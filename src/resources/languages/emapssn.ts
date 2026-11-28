@@ -10350,11 +10350,27 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>The entire tree at the current zoom level, in light colours, without the overview map, the strip at the right edge or the pointer&apos;s highlight.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The tree as it is in view, in light colours, without the overview map, the strip at the right edge or the pointer&apos;s highlight.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lines and text ({width} × {height})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Lines and text, at any size</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>{width} × {height} px</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Too large for a PNG at this zoom. Lower the zoom or switch to SVG.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11174,6 +11190,14 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>MSA Guide Tree</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Network threshold tree</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>{name} ({reason})</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11231,6 +11255,14 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>The tree and the Viewer differ in a way this page has no words for: {code}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Single-linkage clustering of network edges, not a phylogenetic tree. For phylogenetic analysis, infer a tree with a dedicated tool (e.g. IQ-TREE, FastTree, RAxML) and open it here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exploratory embedding-distance guide tree, not a formal phylogeny. For phylogenetic analysis, infer a tree with a dedicated tool (e.g. IQ-TREE, FastTree, RAxML) and open it here.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11650,6 +11682,22 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Zoom level (100% resolves every leaf; labels appear at 300%)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Zoom level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Horizontal zoom (100% fits the tree width)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Horizontal zoom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Could not copy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11670,11 +11718,11 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Network threshold tree</source>
+        <source>Network threshold tree (clustering only)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>MSA Guide Tree</source>
+        <source>MSA Guide Tree (approximate)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11814,6 +11862,10 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Note about this tree</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Warnings about the tree</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11835,6 +11887,26 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Overview of the whole tree</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Zoom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>X</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Y</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Vertical zoom (100% resolves every leaf; labels appear at 300%)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Vertical zoom</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11866,7 +11938,15 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The tree as it is in view, in light colours, without the overview map, the strip at the right edge or the pointer&apos;s highlight.</source>
+        <source>Area</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Current view</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Entire tree</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11879,6 +11959,14 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Transparent background</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draw every individual branch instead of collapsing small clades into summary bars (manually folded clades stay folded)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Draw all branches without collapsing</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

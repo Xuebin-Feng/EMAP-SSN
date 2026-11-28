@@ -31,6 +31,8 @@ window.TreeView = window.TreeView || {};
     // Whether the banner's note on the rooting was dismissed with its x. It lasts as long as this page does and is
     // kept nowhere: opening the page again shows the note again.
     let rootingNoteDismissed = false;
+    // Whether the exploratory-tree caveat note (for built-in guide/threshold trees) was dismissed for this page session.
+    let treeNoteDismissed = false;
     // Whether the card of the leaves and nodes the warnings count was open when a tree was being loaded, which takes
     // every card away: it opens again for the tree that comes, if that one has such warnings too.
     let reopenMismatch = false;
@@ -104,6 +106,9 @@ window.TreeView = window.TreeView || {};
         for (const id of ["search-input", "data-btn", "fit-btn", "image-btn", "details-btn", "layout-select", "overview-btn"]) setDisabled(id, !hasTree);
         showSupportControl(hasTree);
         $("minimap").hidden = !hasTree || !overviewOn;
+        const zoomHud = $("zoom-hud");
+        if (zoomHud) zoomHud.hidden = !hasTree;
+        if (TV.placeScaleBar) TV.placeScaleBar();
         if (!hasTree) {
             for (const id of ["search-prev", "search-next", "phylogram-btn", "cladogram-btn", "unfold-btn"]) setDisabled(id, true);
             $("unmatched-btn").hidden = true;
@@ -115,6 +120,7 @@ window.TreeView = window.TreeView || {};
             if (which === "loading") $("manage-trees-card").classList.remove("shown");
             if ($("mismatch-card").classList.contains("shown")) reopenMismatch = true;
             TV.showMismatch(false);
+            $("tree-note-banner").classList.remove("shown");
             $("banner").classList.remove("shown");
             measureBanner();
             $("summary").textContent = "";
@@ -281,12 +287,17 @@ window.TreeView = window.TreeView || {};
             }
             const entry = state.sources.find((item) => item.id === option.value);
             option.disabled = !!entry && !entry.available;
-            // The page's own words for the option, kept: the reason is written after them and replaced when it changes.
+            // Keep both the full displayed label (with caveat qualifier) and the short base label (used when appending an unavailability reason).
             if (option.dataset.label === undefined) option.dataset.label = option.textContent;
+            const baseLabel = option.value === "guide"
+                ? t("MSA Guide Tree")
+                : option.value === "threshold"
+                    ? t("Network threshold tree")
+                    : option.dataset.label;
             const why = entry && !entry.available && entry.reason ? emptyCard({ status: entry.reason, alignment: payload.alignment }).title : "";
             // The reason is in the text too, not only the tooltip, which a keyboard or a screen reader never gets.
             option.title = why;
-            option.textContent = why ? t("{name} ({reason})", { name: option.dataset.label, reason: why }) : option.dataset.label;
+            option.textContent = why ? t("{name} ({reason})", { name: baseLabel, reason: why }) : option.dataset.label;
         }
         select.value = state.source;
         setDisabled(select, !state.sources.length);
@@ -517,6 +528,34 @@ window.TreeView = window.TreeView || {};
         }
     }
 
+    // Scientific caveat for the two built-in exploratory trees (guide / threshold); null for user-opened trees.
+    function treeCaveatText(model) {
+        if (!model) return null;
+        if (model.source === "threshold") {
+            return t("Single-linkage clustering of network edges, not a phylogenetic tree. For phylogenetic analysis, infer a tree with a dedicated tool (e.g. IQ-TREE, FastTree, RAxML) and open it here.");
+        }
+        if (model.source === "guide") {
+            return t("Exploratory embedding-distance guide tree, not a formal phylogeny. For phylogenetic analysis, infer a tree with a dedicated tool (e.g. IQ-TREE, FastTree, RAxML) and open it here.");
+        }
+        return null;
+    }
+
+    function showTreeNote() {
+        const bar = $("tree-note-banner");
+        const label = $("tree-note-text");
+        if (!bar || !label) return;
+        const text = !treeNoteDismissed ? treeCaveatText(state.model) : null;
+        label.textContent = text || "";
+        bar.classList.toggle("shown", Boolean(text));
+    }
+
+    function dismissTreeNote() {
+        treeNoteDismissed = true;
+        showTreeNote();
+        if (state.fitted) TV.fitView();
+        TV.drawNow();
+    }
+
     // The note on an unrooted tree drawn from a root, or null. A rectangular tree and a circular one grow from a root,
     // and an unrooted tree has none but the one its file was saved with, so the picture would say what the tree does
     // not. A rooted tree in any layout, and an unrooted one in the unrooted layout, say nothing untrue: no note.
@@ -547,6 +586,7 @@ window.TreeView = window.TreeView || {};
     // as tall with one sentence as with five; a line longer than its room rolls while the pointer is over it.
     function showBanner() {
         if (!state.model) return;
+        showTreeNote();
         const list = $("warning-list");
         list.replaceChildren();
         bannerRoll.overClose = bannerRoll.parked = false;
@@ -1236,7 +1276,7 @@ window.TreeView = window.TreeView || {};
             [t("Leaves not in the alignment"), counts.leaves_not_in_alignment === undefined ? undefined : counts.leaves_not_in_alignment.toLocaleString()],
         ]);
 
-        const words = [notes.ROOT, notes.BRANCH_LENGTHS, notes.INTERNAL_LABELS].filter(Boolean);
+        const words = [treeCaveatText(model), notes.ROOT, notes.BRANCH_LENGTHS, notes.INTERNAL_LABELS].filter(Boolean);
         if (words.length) {
             addTitle(t("About this tree"));
             for (const sentence of words) {
@@ -1381,8 +1421,9 @@ window.TreeView = window.TreeView || {};
         addRows([[t("Leaves"), model.counts.leaves.toLocaleString()]]);
         addTitle(t("About this tree"));
         const words = [
+            treeCaveatText(model),
             t("Each branch point is where two groups of nodes first share an edge, at that edge's score. Cutting the tree at the threshold gives the groups of nodes the Viewer shows joined."),
-        ];
+        ].filter(Boolean);
         if (info.forest) words.push(t("Groups that share no kept edge hang from one root below the lowest score; the broken branches show that their lengths are no score."));
         for (const sentence of words) {
             const paragraph = document.createElement("p");
@@ -1599,6 +1640,110 @@ window.TreeView = window.TreeView || {};
         };
     }
 
+    // ---- Zoom level HUD --------------------------------------------------------------------------------------
+
+    function formatZoom(value) {
+        if (!Number.isFinite(value) || value <= 0) return "100";
+        if (value >= 10) return String(Math.round(value));
+        if (value >= 1) return String(Math.round(value * 10) / 10);
+        return String(Math.max(0.01, Math.round(value * 100) / 100));
+    }
+
+    function zoomStep(value) {
+        if (value >= 10) return "10";
+        if (value >= 1) return "1";
+        return "0.1";
+    }
+
+    // Keep the bottom-left zoom spinbox(es) aligned below the scale bar and synced with the current view:
+    // rectangular shows two axes (X horizontal fit %, Y vertical leaf-resolution % where 100% = 4 px/leaf);
+    // circular and unrooted show a single uniform zoom %.
+    TV.syncZoomControls = function () {
+        const hud = $("zoom-hud");
+        if (!hud) return;
+        if (!state.model || !state.layout || !state.view) {
+            hud.hidden = true;
+            return;
+        }
+        hud.hidden = false;
+        hud.style.left = Math.max(12, (state.scaleBarX || 20) - 8) + "px";
+        const z = TV.zoomPercent();
+        const lim = TV.limits();
+        const ref = TV.zoomReference();
+        const uniform = z.uniform;
+        const xAxis = $("zoom-x-axis");
+        const yField = $("zoom-y-field");
+        const xInput = $("zoom-x");
+        const yInput = $("zoom-y");
+        xAxis.hidden = uniform;
+        yField.hidden = uniform;
+        if (uniform) {
+            xInput.title = t("Zoom level (100% resolves every leaf; labels appear at 300%)");
+            xInput.setAttribute("aria-label", t("Zoom level"));
+        } else {
+            xInput.title = t("Horizontal zoom (100% fits the tree width)");
+            xInput.setAttribute("aria-label", t("Horizontal zoom"));
+        }
+        const xMin = Math.max(0.01, (lim.sxMin / ref.x) * 100);
+        const xMax = Math.max(xMin, (lim.sxMax / ref.x) * 100);
+        xInput.min = formatZoom(xMin);
+        xInput.max = formatZoom(xMax);
+        if (document.activeElement !== xInput) {
+            xInput.step = zoomStep(z.x);
+            xInput.value = formatZoom(z.x);
+        }
+        if (!uniform) {
+            const yMin = Math.max(0.01, (lim.syMin / ref.y) * 100);
+            const yMax = Math.max(yMin, (lim.syMax / ref.y) * 100);
+            yInput.min = formatZoom(yMin);
+            yInput.max = formatZoom(yMax);
+            if (document.activeElement !== yInput) {
+                yInput.step = zoomStep(z.y);
+                yInput.value = formatZoom(z.y);
+            }
+        }
+    };
+
+    function applyZoomInput(axis, commit) {
+        if (!state.layout || !state.view) return;
+        const input = axis === "y" ? $("zoom-y") : $("zoom-x");
+        const raw = Number(input.value);
+        if (Number.isFinite(raw) && raw > 0) {
+            if (state.layout.uniform) TV.setZoomPercent(raw, raw);
+            else if (axis === "y") TV.setZoomPercent(null, raw);
+            else TV.setZoomPercent(raw, null);
+        }
+        if (commit) {
+            const z = TV.zoomPercent();
+            const actual = axis === "y" && !z.uniform ? z.y : z.x;
+            input.step = zoomStep(actual);
+            input.value = formatZoom(actual);
+        }
+    }
+
+    function attachZoomControls() {
+        for (const [id, axis] of [["zoom-x", "x"], ["zoom-y", "y"]]) {
+            const input = $(id);
+            if (!input) continue;
+            // Stepper clicks and arrow keys (empty or replacement inputType) update live; typed digits commit on Enter/blur.
+            input.addEventListener("input", (event) => {
+                if (!event.inputType || event.inputType === "insertReplacementText") applyZoomInput(axis, false);
+            });
+            input.addEventListener("change", () => applyZoomInput(axis, true));
+            input.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") {
+                    event.preventDefault();
+                    applyZoomInput(axis, true);
+                } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    input.blur();
+                    TV.syncZoomControls();
+                    TV.canvas.focus();
+                }
+            });
+        }
+    }
+
     // ---- Start -----------------------------------------------------------------------------------------------
 
     // Copy text to the clipboard from a button whose label is a span: the result is said through the status line and shown in
@@ -1680,8 +1825,10 @@ window.TreeView = window.TreeView || {};
             overviewOn = !overviewOn;
             $("overview-btn").setAttribute("aria-pressed", String(overviewOn));
             $("minimap").hidden = !overviewOn;
-            if (overviewOn) TV.requestDraw();
+            TV.placeScaleBar();
+            TV.requestDraw();
         });
+        attachZoomControls();
         // The choice holds for every tree the page shows until it closes.
         $("unmatched-btn").addEventListener("click", () => {
             state.showUnmatched = !state.showUnmatched;
@@ -1704,6 +1851,8 @@ window.TreeView = window.TreeView || {};
         });
         for (const id of CARDS) new MutationObserver(syncCardButtons).observe($(id), { attributes: true, attributeFilter: ["class"] });
         attachBanner();
+        const treeNoteClose = $("tree-note-close");
+        if (treeNoteClose) treeNoteClose.addEventListener("click", dismissTreeNote);
         $("mismatch-btn").addEventListener("click", () => TV.showMismatch(!$("mismatch-card").classList.contains("shown"), $("mismatch-btn")));
         $("open-tree-btn").addEventListener("click", () => TV.chooseFile());
         $("legend-toggle").addEventListener("click", () => TV.toggleLegend());

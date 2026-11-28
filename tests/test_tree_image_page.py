@@ -341,5 +341,202 @@ class SvgTests(ImageCase):
         self.assertEqual(found["joined"], "M0 0L10 0A10 10 0 0 1 30 0")
 
 
+class ZoomControlAndFullTreeImageTests(ImageCase):
+    """Zoom level HUD below the scale bar (100% = leaves resolved, labels hidden) and Entire tree export."""
+
+    def test_default_view_stays_fitted_and_zoom_hud_matches_layout_axes(self):
+        self.start()
+        # Default startup stays fitted (entire tree in view), not forced to 100%.
+        rect = self.state("""(() => {
+            const $ = (id) => document.getElementById(id);
+            const hud = $('zoom-hud');
+            return {
+                fitted: TreeView.state.fitted,
+                hudHidden: hud.hidden,
+                xAxisHidden: $('zoom-x-axis').hidden,
+                yFieldHidden: $('zoom-y-field').hidden,
+                xVal: Number($('zoom-x').value),
+                yVal: Number($('zoom-y').value),
+                sy: TreeView.state.view.sy,
+                scaleBarY: TreeView.state.scaleBarY,
+                hudTop: hud.getBoundingClientRect().top,
+                stageTop: $('stage').getBoundingClientRect().top,
+                hudLeft: parseFloat(hud.style.left),
+                scaleBarX: TreeView.state.scaleBarX,
+            };
+        })()""")
+        self.assertTrue(rect["fitted"])
+        self.assertFalse(rect["hudHidden"])
+        # Rectangular shows both X and Y zoom spinboxes, X starts at 100% (fit width), Y reflects fitted row height.
+        self.assertFalse(rect["xAxisHidden"])
+        self.assertFalse(rect["yFieldHidden"])
+        self.assertEqual(rect["xVal"], 100)
+        self.assertAlmostEqual(rect["yVal"], round(rect["sy"] / 4 * 100), delta=1)
+        # Scale bar sits cleanly above the zoom HUD and aligns horizontally beside the overview map.
+        self.assertLess(rect["scaleBarY"], rect["hudTop"] - rect["stageTop"])
+        self.assertEqual(rect["hudLeft"], rect["scaleBarX"] - 8)
+
+        # Circular and Unrooted layouts switch to a single uniform zoom spinbox.
+        for kind in ("circular", "unrooted"):
+            self.script(f"document.getElementById('layout-select').value = {json.dumps(kind)}; "
+                        "document.getElementById('layout-select').dispatchEvent(new Event('change')); return 1")
+            self.wait_for(f"TreeView.state.layout.kind === {json.dumps(kind)}")
+            self.script("TreeView.drawNow(); return 1")
+            uni = self.state("""(() => {
+                const $ = (id) => document.getElementById(id);
+                return { fitted: TreeView.state.fitted, xAxisHidden: $('zoom-x-axis').hidden, yFieldHidden: $('zoom-y-field').hidden };
+            })()""")
+            self.assertTrue(uni["fitted"])
+            self.assertTrue(uni["xAxisHidden"])
+            self.assertTrue(uni["yFieldHidden"])
+
+    def test_100_percent_resolves_leaves_without_labels_and_300_percent_shows_labels(self):
+        self.start()
+        # Set rectangular Y = 100% (4 px/leaf) and X = 150% via the spinboxes.
+        self.script("""const y = document.getElementById('zoom-y'); y.value = '100'; y.dispatchEvent(new Event('change'));
+            const x = document.getElementById('zoom-x'); x.value = '150'; x.dispatchEvent(new Event('change'));
+            TreeView.drawNow(); return 1""")
+        at100 = self.state("""({
+            sy: TreeView.state.view.sy,
+            sxRatio: TreeView.state.view.sx / TreeView.state.fit.sx,
+            dots: TreeView.lastStats.dots,
+            labels: TreeView.lastStats.labels,
+            bars: TreeView.lastStats.bars,
+        })""")
+        self.assertAlmostEqual(at100["sy"], 4.0, places=5)
+        self.assertAlmostEqual(at100["sxRatio"], 1.5, places=5)
+        self.assertGreater(at100["dots"], 0)
+        self.assertEqual(at100["labels"], 0)
+        self.assertEqual(at100["bars"], 0)
+
+        # At Y = 300% (12 px/leaf), leaf labels turn on.
+        self.script("const y = document.getElementById('zoom-y'); y.value = '300'; y.dispatchEvent(new Event('change')); TreeView.drawNow(); return 1")
+        at300 = self.state("({ sy: TreeView.state.view.sy, labels: TreeView.lastStats.labels })")
+        self.assertAlmostEqual(at300["sy"], 12.0, places=5)
+        self.assertGreater(at300["labels"], 0)
+
+        # In Circular mode, 100% also resolves leaves with dots while keeping labels hidden, and 300% shows labels.
+        self.script("document.getElementById('layout-select').value = 'circular'; "
+                    "document.getElementById('layout-select').dispatchEvent(new Event('change')); return 1")
+        self.wait_for("TreeView.state.layout.kind === 'circular'")
+        self.script("const x = document.getElementById('zoom-x'); x.value = '100'; x.dispatchEvent(new Event('change')); TreeView.drawNow(); return 1")
+        circ100 = self.state("({ dots: TreeView.lastStats.dots, labels: TreeView.lastStats.labels, bars: TreeView.lastStats.bars })")
+        self.assertEqual(circ100["dots"], 40)
+        self.assertEqual(circ100["labels"], 0)
+        self.assertEqual(circ100["bars"], 0)
+        self.script("const x = document.getElementById('zoom-x'); x.value = '300'; x.dispatchEvent(new Event('change')); TreeView.drawNow(); return 1")
+        circ300 = self.state("({ labels: TreeView.lastStats.labels })")
+        self.assertGreater(circ300["labels"], 0)
+
+    def test_entire_tree_export_captures_whole_tree_at_current_zoom_matching_display(self):
+        self.start()
+        # Zoom deep into Cluster A so only a handful of leaves are visible on screen (labels shown).
+        stats = self.zoom_into_a()
+        self.assertLess(stats["labels"], 20)
+        # Current view SVG only has the zoomed clade's labels and Cluster A in the legend.
+        view_svg = self.svg(area="view")
+        view_names = [t["text"] for t in view_svg["drawing"] if t["text"].startswith("leaf")]
+        self.assertLess(len(view_names), 20)
+        self.assertNotIn("Cluster B", [t["text"] for t in view_svg["band"]])
+
+        # Entire tree SVG at the SAME zoom captures all 40 leaves and both clusters in the legend!
+        full_svg = self.svg(area="tree")
+        self.assertFalse(full_svg["error"])
+        full_names = [t["text"] for t in full_svg["drawing"] if t["text"].startswith("leaf")]
+        self.assertEqual(len(full_names), 40)
+        full_band = [t["text"] for t in full_svg["band"]]
+        self.assertIn("Cluster A", full_band)
+        self.assertIn("Cluster B", full_band)
+
+        # At Y = 100% (4 px/leaf), Entire tree matches display: all 40 leaves resolved, 0 leaf labels, compact height.
+        self.script("TreeView.setZoomPercent(100, 100); TreeView.drawNow(); return 1")
+        compact_svg = self.svg(area="tree")
+        compact_names = [t["text"] for t in compact_svg["drawing"] if t["text"].startswith("leaf")]
+        self.assertEqual(len(compact_names), 0)
+        self.assertLess(compact_svg["height"], full_svg["height"])
+        # PNG export works cleanly for Entire tree too.
+        compact_png = self.build(area="tree", format="png", size=100)
+        self.assertGreater(compact_png["width"], 0)
+        self.assertGreater(compact_png["height"], 0)
+
+    def test_image_card_area_toggle_live_zoom_sync_and_png_size_limit(self):
+        self.start()
+        self.script("document.getElementById('image-btn').click(); return 1")
+        # Default area is Current view; switching to Entire tree updates note and reflects live zoom changes.
+        self.assertEqual(self.state("document.getElementById('image-area-view').getAttribute('aria-pressed')"), "true")
+        self.script("document.getElementById('image-area-tree').click(); return 1")
+        self.assertEqual(self.state("document.getElementById('image-area-tree').getAttribute('aria-pressed')"), "true")
+        self.assertIn("entire tree", self.state("document.getElementById('image-note').textContent").lower())
+        px_before = self.state("document.getElementById('image-pixels').textContent")
+        self.script("TreeView.setZoomPercent(100, 100); TreeView.drawNow(); return 1")
+        px_after = self.state("document.getElementById('image-pixels').textContent")
+        self.assertNotEqual(px_before, px_after)
+
+        # When zoomed so far that even a 25% Entire-tree PNG exceeds canvas limits, PNG shows an error and disables Save,
+        # while switching to SVG re-enables Save with vector dimensions.
+        self.script("TreeView.state.view.sy = 2000; TreeView.drawNow(); return 1")
+        blocked = self.state("""({
+            disabled: document.getElementById('image-save').disabled,
+            error: document.getElementById('image-error').textContent,
+        })""")
+        self.assertTrue(blocked["disabled"])
+        self.assertIn("SVG", blocked["error"])
+        self.script("document.getElementById('image-svg').click(); return 1")
+        unblocked = self.state("""({
+            disabled: document.getElementById('image-save').disabled,
+            error: document.getElementById('image-error').textContent,
+            pixels: document.getElementById('image-pixels').textContent,
+        })""")
+        self.assertFalse(unblocked["disabled"])
+        self.assertEqual(unblocked["error"], "")
+        self.assertIn("Lines and text", unblocked["pixels"])
+
+    def test_draw_all_branches_defaults_on_for_svg_entire_tree_and_keeps_manual_folds(self):
+        self.start()
+        # Zoom out in Circular mode so tiny clades definitely collapse into summary bars on screen.
+        self.script("document.getElementById('layout-select').value = 'circular'; "
+                    "document.getElementById('layout-select').dispatchEvent(new Event('change')); return 1")
+        self.wait_for("TreeView.state.layout.kind === 'circular'")
+        self.script("TreeView.setZoomPercent(30, 30); TreeView.drawNow(); return 1")
+        self.assertGreater(self.state("TreeView.lastStats.bars"), 0)
+
+        # Open Save an image: unchecked for Current view + PNG, auto-checks ON for Entire tree + SVG.
+        self.script("document.getElementById('image-btn').click(); return 1")
+        self.assertFalse(self.state("document.getElementById('image-all-branches').checked"))
+        self.script("document.getElementById('image-area-tree').click(); return 1")
+        self.assertFalse(self.state("document.getElementById('image-all-branches').checked"))
+        self.script("document.getElementById('image-svg').click(); return 1")
+        self.assertTrue(self.state("document.getElementById('image-all-branches').checked"))
+
+        # Manually fold one internal clade so we verify manual folds are still respected when allBranches is on.
+        folded = self.script("""const m = TreeView.state.model;
+            for (let i = 0; i < m.nodeCount; i++) {
+                const n = m.lastLeaf[i] - m.firstLeaf[i] + 1;
+                if (m.childCount[i] > 0 && i !== m.root && n >= 4 && n <= 8) { TreeView.toggleFold(i); return i; }
+            }
+            return -1;""")
+        self.assertGreaterEqual(folded, 0)
+
+        # Measure drawScene stats directly for allBranches=False vs default SVG Entire tree (allBranches=True).
+        stats = self.state("""(() => {
+            const c = document.createElement('canvas'); c.width = 800; c.height = 800;
+            const ctx = c.getContext('2d');
+            const p = TreeView.readPalette();
+            const scene = Object.assign({}, TreeView.state, { palette: p, hover: -1, pinned: -1, box: null, moving: false });
+            const collapsed = TreeView.drawScene(ctx, scene, 800, 800, 1, { transparent: true, fullTree: true, allBranches: false });
+            const expanded = TreeView.drawScene(ctx, scene, 800, 800, 1, { transparent: true, fullTree: true, allBranches: true });
+            return { collapsed, expanded };
+        })()""")
+        self.assertGreater(stats["collapsed"]["bars"], 0)
+        self.assertEqual(stats["expanded"]["bars"], 0)
+        self.assertEqual(stats["expanded"]["collapsed"], 1)
+        self.assertGreater(stats["expanded"]["visited"], stats["collapsed"]["visited"])
+
+        # SVG Entire tree (default allBranches=True) has more branch path commands than allBranches=False.
+        svg_all = self.build(area="tree", format="svg")
+        svg_collapsed = self.build(area="tree", format="svg", allBranches=False)
+        self.assertGreater(len(svg_all["text"]), len(svg_collapsed["text"]))
+
+
 if __name__ == "__main__":
     unittest.main()

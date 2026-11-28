@@ -14817,7 +14817,7 @@ Fedora / RHEL：
         <translation type="obsolete">簇 {id}</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_nav.js" line="+949"/>
+        <location filename="../../../web_ui/tree_nav.js" line="+1049"/>
         <source>A node of this network</source>
         <translation type="unfinished">此网络的节点</translation>
     </message>
@@ -14933,7 +14933,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+7"/>
-        <location filename="../../../web_ui/tree_session.js" line="+1376"/>
+        <location filename="../../../web_ui/tree_session.js" line="+1416"/>
         <source>{count} groups share no kept edge</source>
         <translation type="unfinished">{count} 个组之间没有保留的边</translation>
     </message>
@@ -14996,7 +14996,7 @@ Fedora / RHEL：
         <translation type="obsolete">滚轮：缩放行。Shift+滚轮：缩放宽度。拖动：移动。双击进化枝：缩放到该进化枝。点击其方块可折叠。右键点击：在网络中选择。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="-1197"/>
+        <location filename="../../../web_ui/tree_session.js" line="-1231"/>
         <source>No alignment is loaded</source>
         <translation type="unfinished">未加载比对</translation>
     </message>
@@ -15052,7 +15052,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree.html" line="+802"/>
+        <location filename="../../../web_ui/tree.html" line="+870"/>
         <location line="+2"/>
         <source>Open a tree file</source>
         <translation type="unfinished">打开树文件</translation>
@@ -15251,9 +15251,9 @@ Fedora / RHEL：
         <translation type="obsolete">树与网络的匹配情况</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="+948"/>
+        <location filename="../../../web_ui/tree_session.js" line="+982"/>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree.html" line="+74"/>
+        <location filename="../../../web_ui/tree.html" line="+93"/>
         <location line="+0"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
@@ -15349,14 +15349,14 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+229"/>
-        <location filename="../../../web_ui/tree_session.js" line="-945"/>
+        <location filename="../../../web_ui/tree_session.js" line="-979"/>
         <source>Tree View could not reach the Viewer</source>
         <translation type="unfinished">树视图无法连接到查看器</translation>
     </message>
     <message>
         <location line="+1"/>
         <location filename="../../../web_ui/tree_session.js" line="+1"/>
-        <location line="+768"/>
+        <location line="+802"/>
         <source>The Viewer did not answer: {reason}</source>
         <translation type="unfinished">查看器没有响应：{reason}</translation>
     </message>
@@ -15411,7 +15411,7 @@ Fedora / RHEL：
         <translation type="unfinished">粘贴的文本</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="-767"/>
+        <location filename="../../../web_ui/tree_session.js" line="-801"/>
         <source>Check that the Viewer is still running, and press Check again.</source>
         <translation type="unfinished">请确认查看器仍在运行，然后点击“重新检查”。</translation>
     </message>
@@ -15450,7 +15450,7 @@ Fedora / RHEL：
     <message>
         <location filename="../../../web_ui/tree_data.js" line="+283"/>
         <location line="+1011"/>
-        <location filename="../../../web_ui/tree_session.js" line="+1049"/>
+        <location filename="../../../web_ui/tree_session.js" line="+1083"/>
         <source>File colours</source>
         <translation type="unfinished">文件颜色</translation>
     </message>
@@ -15486,7 +15486,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+23"/>
-        <location filename="../../../web_ui/tree.html" line="-37"/>
+        <location filename="../../../web_ui/tree.html" line="-56"/>
         <source>Branch data</source>
         <translation type="unfinished">分支数据</translation>
     </message>
@@ -15570,7 +15570,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+3"/>
-        <location filename="../../../web_ui/tree.html" line="+27"/>
+        <location filename="../../../web_ui/tree.html" line="+46"/>
         <source>Support metric</source>
         <translation type="unfinished">支持度指标</translation>
     </message>
@@ -15957,18 +15957,18 @@ Fedora / RHEL：
         <translation type="unfinished">标出这些叶节点</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_image.js" line="+108"/>
+        <location filename="../../../web_ui/tree_image.js" line="+164"/>
         <location filename="../../../web_ui/tree_legend.js" line="+20"/>
         <source>Unlabelled colours</source>
         <translation type="unfinished">未标注的颜色</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+157"/>
         <source>Low support (&lt; {cutoff})</source>
         <translation type="unfinished">低支持度（&lt; {cutoff}）</translation>
     </message>
     <message>
-        <location line="+454"/>
+        <location line="+484"/>
         <source>Saved {file}.</source>
         <translation type="unfinished">已保存 {file}。</translation>
     </message>
@@ -15978,18 +15978,34 @@ Fedora / RHEL：
         <translation type="unfinished">无法生成图片。可尝试较小的尺寸。</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+22"/>
+        <source>The entire tree at the current zoom level, in light colours, without the overview map, the strip at the right edge or the pointer&apos;s highlight.</source>
+        <translation type="unfinished">当前缩放级别下的整棵树，采用浅色主题，不含缩略图、右侧滚动条与指针高亮。</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Lines and text ({width} × {height})</source>
+        <translation type="unfinished">矢量线条与文字（{width} × {height}）</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Lines and text, at any size</source>
         <translation type="unfinished">线条和文字，任意尺寸</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
+        <location line="+13"/>
         <source>{width} × {height} px</source>
         <translation type="unfinished">{width} × {height} 像素</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <location filename="../../../web_ui/tree.html" line="+35"/>
+        <location line="-10"/>
+        <source>Too large for a PNG at this zoom. Lower the zoom or switch to SVG.</source>
+        <translation type="unfinished">当前缩放下 PNG 尺寸过大。请调低缩放或切换为 SVG。</translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <location filename="../../../web_ui/tree.html" line="+41"/>
         <source>Support legend</source>
         <translation type="unfinished">支持度图例</translation>
     </message>
@@ -16008,7 +16024,7 @@ Fedora / RHEL：
         <translation type="obsolete">另有 {count} 种颜色</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="-1031"/>
+        <location filename="../../../web_ui/tree_session.js" line="-1060"/>
         <source>{name} ({reason})</source>
         <translation type="unfinished">{name}（{reason}）</translation>
     </message>
@@ -16083,7 +16099,7 @@ Fedora / RHEL：
         <translation type="unfinished">树与查看器之间存在此页面无法描述的差异：{code}</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+39"/>
         <source>Drawn from the root the file writes; the tree itself is unrooted.</source>
         <translation type="unfinished">按文件中写明的根绘制；这棵树本身是无根树。</translation>
     </message>
@@ -16098,8 +16114,10 @@ Fedora / RHEL：
         <translation type="unfinished">{count} 条警告：{warnings}</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+30"/>
         <location line="+1"/>
+        <location filename="../../../web_ui/tree.html" line="-75"/>
+        <location line="+0"/>
         <source>Hide this note</source>
         <translation type="unfinished">隐藏此提示</translation>
     </message>
@@ -16212,7 +16230,17 @@ Fedora / RHEL：
         <translation type="unfinished">保存时间</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-720"/>
+        <source>Single-linkage clustering of network edges, not a phylogenetic tree. For phylogenetic analysis, infer a tree with a dedicated tool (e.g. IQ-TREE, FastTree, RAxML) and open it here.</source>
+        <translation type="unfinished">基于网络边的单链接聚类结果，并非系统发育树。如需进行系统发育分析，请使用专用工具（如 IQ-TREE、FastTree、RAxML）构建进化树并在此打开。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Exploratory embedding-distance guide tree, not a formal phylogeny. For phylogenetic analysis, infer a tree with a dedicated tool (e.g. IQ-TREE, FastTree, RAxML) and open it here.</source>
+        <translation type="unfinished">用于探索性查看的嵌入距离引导树，并非正式系统发育树。如需进行系统发育分析，请使用专用工具（如 IQ-TREE、FastTree、RAxML）构建进化树并在此打开。</translation>
+    </message>
+    <message>
+        <location line="+502"/>
         <location line="+57"/>
         <source>Enter a tree name before saving.</source>
         <translation type="unfinished">保存前请输入树的名称。</translation>
@@ -16379,7 +16407,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../../../web_ui/tree.html" line="-16"/>
+        <location filename="../../../web_ui/tree.html" line="+58"/>
         <source>Format</source>
         <translation type="unfinished">格式</translation>
     </message>
@@ -16603,7 +16631,7 @@ Fedora / RHEL：
         <translation type="unfinished">{seconds} 秒</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Each branch point is where two groups of nodes first share an edge, at that edge&apos;s score. Cutting the tree at the threshold gives the groups of nodes the Viewer shows joined.</source>
         <translation type="unfinished">每个分支点是两组节点首次共享一条边的位置，高度为该边的得分。在阈值处切割此树，即得到查看器中显示为相连的各组节点。</translation>
     </message>
@@ -16635,7 +16663,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../../../web_ui/tree.html" line="-77"/>
+        <location filename="../../../web_ui/tree.html" line="-101"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
@@ -16650,7 +16678,30 @@ Fedora / RHEL：
         <translation type="unfinished">正在重新连接…</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+91"/>
+        <source>Zoom level (100% resolves every leaf; labels appear at 300%)</source>
+        <translation type="unfinished">缩放级别（100% 时所有叶节点彼此分辨；300% 时显示标签）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location filename="../../../web_ui/tree.html" line="+57"/>
+        <source>Zoom level</source>
+        <translation type="unfinished">缩放级别</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location filename="../../../web_ui/tree.html" line="+4"/>
+        <source>Horizontal zoom (100% fits the tree width)</source>
+        <translation type="unfinished">水平缩放（100% 适配树的宽度）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location filename="../../../web_ui/tree.html" line="+0"/>
+        <source>Horizontal zoom</source>
+        <translation type="unfinished">水平缩放</translation>
+    </message>
+    <message>
+        <location line="+76"/>
         <source>Could not copy</source>
         <translation type="unfinished">无法复制</translation>
     </message>
@@ -16660,18 +16711,28 @@ Fedora / RHEL：
         <translation type="unfinished">已复制</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree.html" line="+114"/>
+        <location filename="../../../web_ui/tree.html" line="+78"/>
         <source>Copy the path</source>
         <translation type="unfinished">复制路径</translation>
     </message>
     <message>
-        <location line="-897"/>
-        <location line="+769"/>
+        <location line="-990"/>
+        <location line="+837"/>
         <source>EMAP-SSN Tree View</source>
         <translation type="unfinished">EMAP-SSN 树视图</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+7"/>
+        <source>Network threshold tree (clustering only)</source>
+        <translation type="unfinished">网络阈值树（仅聚类）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>MSA Guide Tree (approximate)</source>
+        <translation type="unfinished">MSA 引导树（近似）</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Manage saved trees (rename or delete)</source>
         <translation type="unfinished">管理已保存的树（重命名或删除）</translation>
     </message>
@@ -16737,7 +16798,7 @@ Fedora / RHEL：
         <translation type="unfinished">显示哪一棵树</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../../../web_ui/tree_session.js" line="-1472"/>
         <source>Network threshold tree</source>
         <translation type="unfinished">网络阈值树</translation>
     </message>
@@ -16746,7 +16807,7 @@ Fedora / RHEL：
         <translation type="obsolete">引导树</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location filename="../../../web_ui/tree.html" line="+23"/>
         <source>Layout</source>
         <translation type="unfinished">布局</translation>
     </message>
@@ -16817,12 +16878,17 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+0"/>
-        <location line="+39"/>
+        <location line="+58"/>
         <source>Save an image</source>
         <translation type="unfinished">保存图片</translation>
     </message>
     <message>
-        <location line="-31"/>
+        <location line="-51"/>
+        <source>Note about this tree</source>
+        <translation type="unfinished">关于此树的说明</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Warnings about the tree</source>
         <translation type="unfinished">关于这棵树的警告</translation>
     </message>
@@ -16842,17 +16908,58 @@ Fedora / RHEL：
         <translation type="unfinished">网络旁的树</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+4"/>
+        <source>Zoom</source>
+        <translation type="unfinished">缩放</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>X</source>
+        <translation type="unfinished">X</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Y</source>
+        <translation type="unfinished">Y</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Vertical zoom (100% resolves every leaf; labels appear at 300%)</source>
+        <translation type="unfinished">垂直缩放（100% 时所有叶节点彼此分辨；300% 时显示标签）</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Vertical zoom</source>
+        <translation type="unfinished">垂直缩放</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Show how stable each split is under distance noise, as dots on the clades, where the tree is zoomed in</source>
         <translation type="unfinished">在树放大时，用进化枝上的圆点显示每个分裂在距离噪声下的稳定程度</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
+        <source>Area</source>
+        <translation type="unfinished">范围</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Current view</source>
+        <translation type="unfinished">当前视图</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Entire tree</source>
+        <translation type="unfinished">整棵树</translation>
+    </message>
+    <message>
+        <location filename="../../../web_ui/tree_image.js" line="-79"/>
+        <location filename="../../../web_ui/tree.html" line="-5"/>
         <source>The tree as it is in view, in light colours, without the overview map, the strip at the right edge or the pointer&apos;s highlight.</source>
         <translation type="unfinished">视图中的树，以浅色绘制，不含概览图、右侧边缘的条带和指针处的高亮。</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location filename="../../../web_ui/tree.html" line="+12"/>
         <source>Size</source>
         <translation type="unfinished">尺寸</translation>
     </message>
@@ -16865,6 +16972,16 @@ Fedora / RHEL：
         <location line="+6"/>
         <source>Transparent background</source>
         <translation type="unfinished">透明背景</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Draw every individual branch instead of collapsing small clades into summary bars (manually folded clades stay folded)</source>
+        <translation type="unfinished">逐条绘制每个分支，而不将微小分支群折叠为汇总条（手动折叠的分支群仍保持折叠）</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Draw all branches without collapsing</source>
+        <translation type="unfinished">绘制所有分支（不折叠微小分支群）</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -16887,12 +17004,12 @@ Fedora / RHEL：
         <translation type="unfinished">保存图片</translation>
     </message>
     <message>
-        <location line="-72"/>
+        <location line="-97"/>
         <source>Open every clade that is folded up</source>
         <translation type="unfinished">展开所有已折叠的进化枝</translation>
     </message>
     <message>
-        <location line="-33"/>
+        <location filename="../../../web_ui/tree_session.js" line="-2"/>
         <source>MSA Guide Tree</source>
         <translation type="unfinished">MSA 引导树</translation>
     </message>
@@ -16909,7 +17026,7 @@ Fedora / RHEL：
         <translation type="obsolete">匹配</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location filename="../../../web_ui/tree.html" line="+0"/>
         <source>Open all</source>
         <translation type="unfinished">全部展开</translation>
     </message>
@@ -16948,7 +17065,7 @@ Fedora / RHEL：
         <translation type="obsolete">已加载比对的引导树</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+22"/>
         <source>The whole tree. Press or drag to move there.</source>
         <translation type="unfinished">整棵树。按下或拖动可移动到该处。</translation>
     </message>
@@ -16958,7 +17075,7 @@ Fedora / RHEL：
         <translation type="unfinished">整棵树的概览</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+14"/>
         <source>The colours of the network</source>
         <translation type="unfinished">网络的颜色</translation>
     </message>
@@ -16992,7 +17109,7 @@ Fedora / RHEL：
         <translation type="obsolete">已打开的树与网络的匹配情况</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+47"/>
         <source>Loading the tree...</source>
         <translation type="unfinished">正在加载树…</translation>
     </message>

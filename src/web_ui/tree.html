@@ -272,8 +272,8 @@
             cursor: pointer;
         }
         /* A select is as wide as its longest option, and an unavailable tree's option says why: the list,
-           open, shows it whole, so the closed box keeps about its old width. */
-        #source-select { max-width: 256px; }
+           open, shows it whole, so the closed box keeps a compact width while fitting built-in labels. */
+        #source-select { max-width: 310px; }
         .field select:hover { border-color: var(--field-border-hover); }
         .field select:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
         .field select:disabled, .field select[aria-disabled="true"] { background-color: var(--input-disabled-bg); color: var(--text-disabled); cursor: default; }
@@ -316,6 +316,40 @@
         .banner li .note-close:hover { background-color: var(--bg-muted); color: var(--text-primary); }
         .banner li .note-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
         .banner .btn { min-height: 24px; padding: 0 10px; flex: none; }
+
+        /* Calm informational strip for exploratory built-in trees (guide / threshold), separate from warnings. */
+        .info-banner {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 16px;
+            background-color: var(--bg-inset);
+            color: var(--text-secondary);
+            border-bottom: 1px solid var(--border-color);
+            font-size: 12px;
+            line-height: 1.4;
+            flex-shrink: 0;
+        }
+        .info-banner.shown { display: flex; }
+        .info-banner .icon { flex: none; color: var(--text-subtle); }
+        .info-banner .info-text { flex: 1; min-width: 0; }
+        .info-banner .info-close {
+            margin: 0;
+            padding: 0;
+            width: 22px;
+            height: 22px;
+            flex-shrink: 0;
+            border: none;
+            background: transparent;
+            color: var(--text-subtle);
+            border-radius: 6px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .info-banner .info-close:hover { background-color: var(--bg-muted); color: var(--text-primary); }
+        .info-banner .info-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
         /* The drawing */
         .stage { position: relative; flex: 1; min-height: 0; background-color: var(--bg-card); }
@@ -570,6 +604,40 @@
         }
         .stage .minimap[hidden] { display: none; }
 
+        /* The zoom level control, anchored below the scale bar and beside the overview map, borderless like the scale bar plate */
+        .zoom-hud {
+            position: absolute;
+            z-index: 4;
+            bottom: 12px;
+            left: 12px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 2px 8px;
+            border-radius: 6px;
+            background-color: color-mix(in srgb, var(--bg-card) 85%, transparent);
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        .zoom-hud[hidden], .zoom-hud .zoom-field[hidden], .zoom-hud .zoom-axis[hidden] { display: none; }
+        .zoom-hud .zoom-title { font-weight: 600; color: var(--text-secondary); }
+        .zoom-hud .zoom-field { display: inline-flex; align-items: center; gap: 4px; color: var(--text-subtle); }
+        .zoom-hud .zoom-axis { font-weight: 600; color: var(--text-subtle); }
+        .zoom-hud input {
+            width: 64px;
+            min-height: 24px;
+            padding: 0 6px;
+            border: 1px solid var(--field-border);
+            border-radius: 6px;
+            background-color: var(--input-bg);
+            color: var(--input-text);
+            font: inherit;
+            font-variant-numeric: tabular-nums;
+        }
+        .zoom-hud input:hover { border-color: var(--field-border-hover); }
+        .zoom-hud input:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); outline: 2px solid transparent; }
+        .zoom-hud .zoom-unit { color: var(--text-soft); }
+
         .tooltip {
             position: absolute;
             z-index: 6;
@@ -692,8 +760,8 @@
         .details .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
         .details .head h2 { margin: 0 0 8px; }
         .details .head .btn { margin-bottom: 8px; }
-        /* Save an image (tree_image.js): a card like Details, its two choices in rows under the note, then the switches. */
-        .image-card { width: 340px; }
+        /* Save an image (tree_image.js): a card like Details, its choices in rows under the note, then the switches. */
+        .image-card { width: 360px; }
         .image-card .image-rows { display: grid; grid-template-columns: max-content 1fr; gap: 10px 12px; align-items: center; margin: 16px 0 14px; font-size: 12px; color: var(--text-secondary); }
         .image-card .image-rows .k { color: var(--text-subtle); }
         .image-card .image-size { display: flex; align-items: center; gap: 6px; }
@@ -795,8 +863,8 @@
                  list, not an entry of it: a list that acts on every arrow key must only switch between trees. -->
             <label class="field" for="source-select"><span data-i18n>Tree</span>
                 <select id="source-select" title="Which tree is shown" disabled>
-                    <option value="threshold" data-i18n>Network threshold tree</option>
-                    <option value="guide" data-i18n>MSA Guide Tree</option>
+                    <option value="threshold" data-i18n>Network threshold tree (clustering only)</option>
+                    <option value="guide" data-i18n>MSA Guide Tree (approximate)</option>
                 </select>
             </label>
             <button class="btn" id="open-tree-btn"><svg class="icon" aria-hidden="true"><use href="#i-folder-open"/></svg><span data-i18n>Open a tree file</span></button>
@@ -842,6 +910,12 @@
     <!-- The one place that announces: a short message when the warnings change or a copy ends (tree_session.js, TV.say). -->
     <div class="sr-only" id="announcer" role="status" aria-live="polite"></div>
 
+    <div class="info-banner" id="tree-note-banner" role="note" aria-label="Note about this tree">
+        <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+        <span class="info-text" id="tree-note-text"></span>
+        <button type="button" class="info-close" id="tree-note-close" title="Hide this note" aria-label="Hide this note"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+
     <div class="banner" id="banner">
         <div class="banner-line" id="banner-line" tabindex="0" role="group" aria-label="Warnings about the tree"><ul id="warning-list"></ul></div>
         <button class="btn" id="mismatch-btn" title="List the leaves and the nodes these warnings count" aria-expanded="false" aria-controls="mismatch-card" hidden><span data-i18n>Show Details</span></button>
@@ -853,6 +927,19 @@
         <canvas id="tree-canvas" tabindex="0" role="application" aria-label="Tree beside the network" aria-describedby="tree-keys"></canvas>
         <p class="sr-only" id="tree-keys"></p>
         <canvas class="minimap" id="minimap" hidden title="The whole tree. Press or drag to move there." aria-label="Overview of the whole tree"></canvas>
+        <div class="zoom-hud" id="zoom-hud" hidden role="group" aria-label="Zoom level">
+            <span class="zoom-title" data-i18n>Zoom</span>
+            <label class="zoom-field" id="zoom-x-field" for="zoom-x">
+                <span class="zoom-axis" id="zoom-x-axis" data-i18n>X</span>
+                <input type="number" id="zoom-x" min="0.01" step="10" value="100" title="Horizontal zoom (100% fits the tree width)" aria-label="Horizontal zoom">
+                <span class="zoom-unit" aria-hidden="true">%</span>
+            </label>
+            <label class="zoom-field" id="zoom-y-field" for="zoom-y">
+                <span class="zoom-axis" id="zoom-y-axis" data-i18n>Y</span>
+                <input type="number" id="zoom-y" min="0.01" step="10" value="100" title="Vertical zoom (100% resolves every leaf; labels appear at 300%)" aria-label="Vertical zoom">
+                <span class="zoom-unit" aria-hidden="true">%</span>
+            </label>
+        </div>
         <aside class="legend" id="legend" aria-label="The colours of the network">
             <button class="legend-head" id="legend-toggle" aria-expanded="true" title="Show or hide the list of colours"><span data-i18n>Colours</span><svg class="icon" id="legend-icon" aria-hidden="true"><use href="#i-chevron-up"/></svg></button>
             <div class="legend-list" id="legend-list"></div>
@@ -877,8 +964,13 @@
                 <h2 id="image-title" data-i18n>Save an image</h2>
                 <button class="btn btn-icon btn-ghost" id="image-close" title="Close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
             </div>
-            <p class="note" data-i18n>The tree as it is in view, in light colours, without the overview map, the strip at the right edge or the pointer's highlight.</p>
+            <p class="note" id="image-note" data-i18n>The tree as it is in view, in light colours, without the overview map, the strip at the right edge or the pointer's highlight.</p>
             <div class="image-rows">
+                <span class="k" id="image-area-label" data-i18n>Area</span>
+                <div class="segmented" role="group" aria-labelledby="image-area-label">
+                    <button class="btn" id="image-area-view" aria-pressed="true"><span data-i18n>Current view</span></button>
+                    <button class="btn" id="image-area-tree" aria-pressed="false"><span data-i18n>Entire tree</span></button>
+                </div>
                 <span class="k" id="image-format-label" data-i18n>Format</span>
                 <div class="segmented" role="group" aria-labelledby="image-format-label">
                     <button class="btn" id="image-png" aria-pressed="true" translate="no">PNG</button>
@@ -893,6 +985,7 @@
             </div>
             <div class="image-checks">
                 <label class="check"><input type="checkbox" id="image-transparent" checked><span data-i18n>Transparent background</span></label>
+                <label class="check" title="Draw every individual branch instead of collapsing small clades into summary bars (manually folded clades stay folded)"><input type="checkbox" id="image-all-branches"><span data-i18n>Draw all branches without collapsing</span></label>
                 <label class="check"><input type="checkbox" id="image-scale" checked><span data-i18n>Scale bar</span></label>
                 <label class="check"><input type="checkbox" id="image-legend" checked><span data-i18n>Colour legend</span></label>
                 <label class="check"><input type="checkbox" id="image-support" checked><span id="image-support-label" data-i18n>Support legend</span></label>

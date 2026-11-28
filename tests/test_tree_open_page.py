@@ -286,7 +286,7 @@ class OpeningTests(OpenCase):
         self.open_text(text_of("nested.json"), "two.json")
         self.wait_for("TreeView.state.source === 'uploaded' && TreeView.state.model.uploaded.file === 'two.json'")
         self.assertEqual(self.state("Array.from(document.getElementById('source-select').options).map(o => o.textContent.trim())"),
-                         ["Network threshold tree", "MSA Guide Tree", "one.nwk", "two.json"])
+                         ["Network threshold tree (clustering only)", "MSA Guide Tree (approximate)", "one.nwk", "two.json"])
         for source, leaves in (("threshold", len(NETWORK)), ("guide", len(NETWORK)), ("uploaded", 4), ("guide", len(NETWORK)), ("threshold", len(NETWORK))):
             with self.subTest(source):
                 self.script(f"""const select = document.getElementById('source-select');

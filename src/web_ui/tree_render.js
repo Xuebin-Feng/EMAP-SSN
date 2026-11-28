@@ -243,7 +243,9 @@ window.TreeView = window.TreeView || {};
     // with `leafCount` leaves drawn on their own. A rectangular row says it by its height; a circular tree by the arc
     // that a leaf has at its farthest, and an unrooted one the same (its leaves are as far as that, or nearer, and
     // none lie closer to each other than their slice of the circle there), and by how many are to be marked or named.
-    TV.leafDetail = function (layout, view, leafCount) {
+    // When `fullTree` is true (entire-tree figure export), unrooted dot/label detail follows the zoom threshold alone
+    // rather than interactive viewport leaf counts so the export matches what is visible on screen at that zoom.
+    TV.leafDetail = function (layout, view, leafCount, fullTree) {
         if (layout.kind === "rectangular") {
             return { dots: view.sy >= TV.DOT_PX, labels: view.sy >= TV.LABEL_PX, size: view.sy };
         }
@@ -252,6 +254,9 @@ window.TreeView = window.TreeView || {};
             return { dots: slot >= TV.DOT_PX, labels: slot >= TV.LABEL_PX, size: slot };
         }
         const slot = layout.far[layout.far.length - 1] * layout.slot * view.sx;
+        if (fullTree) {
+            return { dots: slot >= TV.DOT_PX, labels: slot >= TV.LABEL_PX, size: 14 };
+        }
         return { dots: slot >= TV.DOT_PX && leafCount <= TV.UNROOTED_DOTS, labels: slot >= TV.LABEL_PX && leafCount <= TV.UNROOTED_LABELS, size: 14 };
     };
 
@@ -363,9 +368,11 @@ window.TreeView = window.TreeView || {};
 
     // Draw the tree of scene on the context, which is `width` x `height` CSS pixels: the lines, the shapes of the
     // collapsed and the tiny, and the dots, handles and names that have room. scene: { model, layout, view, palette,
-    // collapsed, matches }. mini is true for the overview map, which draws only the shapes of the tree. Returns
-    // what was drawn: { visited, bars, collapsed, labels, dots, handles }, and in `pieces` what the callers add to.
-    TV.paintTree = function (ctx, scene, width, height, mini) {
+    // collapsed, matches }. mini is true for the overview map, which draws only the shapes of the tree. fullTree is
+    // true for entire-tree image exports so per-frame interactive caps do not clip annotations across a tall figure.
+    // allBranches is true when exporting without automatic tiny-clade collapsing (manually folded clades stay folded).
+    // Returns what was drawn: { visited, bars, collapsed, labels, dots, handles }, and in `pieces` what callers add.
+    TV.paintTree = function (ctx, scene, width, height, mini, fullTree, allBranches) {
         const { model, layout, view, palette, collapsed } = scene;
         const stats = {
             visited: 0, bars: 0, collapsed: 0, labels: 0, dots: 0, handles: 0, supports: 0,
@@ -376,8 +383,12 @@ window.TreeView = window.TreeView || {};
         const { parent, childCount, childStart, childList, firstLeaf, lastLeaf, leafOrdinal, viewerNode } = model;
         const margin = 8;
         const rectangular = layout.kind === "rectangular";
+        const supportMax = fullTree ? 200000 : TV.SUPPORT_MAX;
+        const hpdMax = fullTree ? 200000 : TV.HPD_MAX;
+        const shapeMax = fullTree ? 200000 : TV.SHAPE_MAX;
+        const branchLabelMax = fullTree ? 50000 : TV.BRANCH_LABEL_MAX;
         const labelsPossible = !mini && (rectangular ? view.sy >= TV.LABEL_PX : layout.kind === "circular"
-            ? TV.leafDetail(layout, view, 0).labels : true);
+            ? TV.leafDetail(layout, view, 0, fullTree).labels : true);
         // Names reach out of a leaf: to the right of a rectangular tree, to any side of the others.
         const padOut = labelsPossible ? LABEL_REACH_PX : 0;
         const padLeft = padOut;
@@ -557,7 +568,7 @@ window.TreeView = window.TreeView || {};
             return inkOf(cls);
         };
         const recordShape = (i, cx, cy, r) => {
-            if (!shapePaths || stats.nodeShapes >= TV.SHAPE_MAX) return;
+            if (!shapePaths || stats.nodeShapes >= shapeMax) return;
             const code = shapeScheme.attr.codeAt(i);
             if (code < 0) return;
             const entry = shapeScheme.byCode.get(code);
@@ -568,7 +579,7 @@ window.TreeView = window.TreeView || {};
             stats.nodeShapes++;
         };
         const recordHpd = (i, nodeY) => {
-            if (!hpdBars || stats.hpdBars >= TV.HPD_MAX) return;
+            if (!hpdBars || stats.hpdBars >= hpdMax) return;
             const bounds = rangeSpec.boundsAt(i);
             if (!bounds) return;
             const px0 = ox + Math.min(bounds[0], bounds[1]) * sx;
@@ -645,7 +656,7 @@ window.TreeView = window.TreeView || {};
                     const text = TV.branchLabelText(model, bd, i);
                     if (text) branchCandidates.push([text, nodeX, nodeY, stemX0, stemY0, span]);
                 }
-            } else if (layout.tiny(i, sx, sy, limit)) {
+            } else if (!allBranches && layout.tiny(i, sx, sy, limit)) {
                 addStem(stemPathOf(cls, i), out, view, snap);
                 markOf(i);
                 stats.bars++;
@@ -660,7 +671,7 @@ window.TreeView = window.TreeView || {};
                     handles.push([i, nodeX, nodeY, false]);
                 }
                 // A clade with room round it shows how stable its split is.
-                if (drawSupport && !pass && i !== model.root && stats.supports < TV.SUPPORT_MAX
+                if (drawSupport && !pass && i !== model.root && stats.supports < supportMax
                     && Math.min(right - left, bottom - top) >= TV.SUPPORT_CLADE_PX) {
                     if (recordSupportDot(i, nodeX, nodeY)) stats.supports++;
                 }
@@ -777,7 +788,7 @@ window.TreeView = window.TreeView || {};
         }
 
         // The leaves drawn on their own: a dot where there is room, a name where there is more.
-        const detail = TV.leafDetail(layout, view, leaves.length);
+        const detail = TV.leafDetail(layout, view, leaves.length, fullTree);
         const dotRadius = Math.min(3.2, Math.max(1.1, detail.size * 0.25));
         const dots = TV.newPath(ctx);
         const fadedDots = TV.newPath(ctx);
@@ -890,8 +901,11 @@ window.TreeView = window.TreeView || {};
             ctx.font = "10.5px " + palette.font;
             ctx.fillStyle = palette.label;
             ctx.textBaseline = "bottom";
-            const placed = [];
-            for (let c = 0; c < branchCandidates.length && placed.length < TV.BRANCH_LABEL_MAX; c++) {
+            const placedGrid = new Map();
+            const CELL_W = 64;
+            const CELL_H = 24;
+            let placedCount = 0;
+            for (let c = 0; c < branchCandidates.length && placedCount < branchLabelMax; c++) {
                 const [raw, nx, ny, x0, y0] = branchCandidates[c];
                 if (nx < -40 || nx > width + 40 || ny < -20 || ny > height + 20) continue;
                 const text = raw.length > 40 ? raw.slice(0, 39) + "…" : raw;
@@ -920,20 +934,39 @@ window.TreeView = window.TreeView || {};
                 const bTop = ly - 12;
                 const bBottom = ly + 1;
                 if (bRight < 0 || bLeft > width || bBottom < 0 || bTop > height) continue;
+                const cx0 = Math.floor(bLeft / CELL_W);
+                const cx1 = Math.floor(bRight / CELL_W);
+                const cy0 = Math.floor(bTop / CELL_H);
+                const cy1 = Math.floor(bBottom / CELL_H);
                 let collides = false;
-                for (let p = 0; p < placed.length; p++) {
-                    const box = placed[p];
-                    if (bLeft < box[2] && bRight > box[0] && bTop < box[3] && bBottom > box[1]) {
-                        collides = true;
-                        break;
+                for (let cx = cx0; cx <= cx1 && !collides; cx++) {
+                    for (let cy = cy0; cy <= cy1 && !collides; cy++) {
+                        const bucket = placedGrid.get((cx + 16384) * 1048576 + (cy + 16384));
+                        if (!bucket) continue;
+                        for (let p = 0; p < bucket.length; p++) {
+                            const box = bucket[p];
+                            if (bLeft < box[2] && bRight > box[0] && bTop < box[3] && bBottom > box[1]) {
+                                collides = true;
+                                break;
+                            }
+                        }
                     }
                 }
                 if (collides) continue;
-                placed.push([bLeft, bTop, bRight, bBottom]);
+                const box = [bLeft, bTop, bRight, bBottom];
+                for (let cx = cx0; cx <= cx1; cx++) {
+                    for (let cy = cy0; cy <= cy1; cy++) {
+                        const key = (cx + 16384) * 1048576 + (cy + 16384);
+                        let bucket = placedGrid.get(key);
+                        if (!bucket) placedGrid.set(key, bucket = []);
+                        bucket.push(box);
+                    }
+                }
+                placedCount++;
                 ctx.textAlign = align;
                 ctx.fillText(text, lx, ly);
             }
-            stats.branchLabels = placed.length;
+            stats.branchLabels = placedCount;
         }
         stats.leafSize = detail.size;
         return stats;
@@ -1003,7 +1036,9 @@ window.TreeView = window.TreeView || {};
                 if (node !== undefined && node >= 0) drawHighlight(ctx, scene, node, fill);
             }
         }
-        const stats = TV.paintTree(ctx, scene, width, height, false);
+        const fullTree = !!(figure && figure.fullTree);
+        const allBranches = !!(figure && figure.allBranches);
+        const stats = TV.paintTree(ctx, scene, width, height, false, fullTree, allBranches);
         stats.width = width;
         stats.height = height;
         stats.breaks = TV.drawForestBreaks(ctx, scene, width, height);
@@ -1026,14 +1061,15 @@ window.TreeView = window.TreeView || {};
             }
             ctx.stroke(path);
         }
-        TV.drawMatches(ctx, scene, width, height);
+        TV.drawMatches(ctx, scene, width, height, fullTree);
         TV.drawNodeHighlights(ctx, scene, width, height);
-        stats.selected = TV.drawSelection(ctx, scene, width, height);
+        stats.selected = TV.drawSelection(ctx, scene, width, height, fullTree);
         if (figure) return stats;
         if (layout.kind === "rectangular") TV.drawRuler(ctx, scene, width, height);
-        // The scale bar at the foot of the drawing, scene.scaleBarX pixels from its left edge (beside the overview map).
+        // The scale bar at the foot of the drawing, scene.scaleBarX pixels from its left edge (beside the overview map)
+        // and above the zoom level control (scene.scaleBarY).
         const bar = TV.scaleBar(scene);
-        if (bar) TV.drawScaleBar(ctx, bar, palette, scene.scaleBarX || 20, height - 20, true);
+        if (bar) TV.drawScaleBar(ctx, bar, palette, scene.scaleBarX || 20, scene.scaleBarY || (height - 20), true);
         stats.scale = bar;
         if (scene.box) drawBox(ctx, scene.box, palette.accent, ratio);
         return stats;
@@ -1196,7 +1232,7 @@ window.TreeView = window.TreeView || {};
     // tick where the rows are thin) at the tip of each selected leaf that is in view; a ring round the leaf with the
     // click focus. A leaf inside a folded clade has no tip: the clade's shape is outlined instead (paintTree).
     // Returns how many leaves were marked.
-    TV.drawSelection = function (ctx, scene, width, height) {
+    TV.drawSelection = function (ctx, scene, width, height, fullTree) {
         const selection = scene.selection;
         if (!selection || !scene.layout || !scene.model) return 0;
         const { model, layout, view, palette } = scene;
@@ -1208,8 +1244,8 @@ window.TreeView = window.TreeView || {};
         // The neighbours of the selected nodes first, so that a node that is both is drawn as selected, as the Viewer does.
         const colors = TV.markColors(scene);
         const connected = selection.connected || [];
-        TV.drawLeafMarks(ctx, scene, connected, colors.connected, width, height);
-        const marked = TV.drawLeafMarks(ctx, scene, selection.leaves, colors.selected, width, height);
+        TV.drawLeafMarks(ctx, scene, connected, colors.connected, width, height, fullTree);
+        const marked = TV.drawLeafMarks(ctx, scene, selection.leaves, colors.selected, width, height, fullTree);
 
         const focus = selection.focus;
         if (focus >= 0 && !(hidden && hidden[focus]) && !(live && !live[model.leafNode[focus]])) {
@@ -1245,15 +1281,15 @@ window.TreeView = window.TreeView || {};
     // A ring at the tip of each of the sorted `leaves` that is in view, in `color`, hollow so that what is under it
     // (a match's soft fill, the branch) shows through; a short tick where the rows are thin or there are very many. A
     // leaf inside a folded clade, or left out, has no tip. Returns how many were marked.
-    TV.drawLeafMarks = function (ctx, scene, leaves, color, width, height) {
+    TV.drawLeafMarks = function (ctx, scene, leaves, color, width, height, fullTree) {
         if (!leaves.length) return 0;
         const { model, layout, view } = scene;
         const rectangular = layout.kind === "rectangular";
         const hidden = scene.leafHidden;
         const live = layout.live;
         const first = rectangular ? firstInView(layout, view, leaves) : 0;
-        const thin = rectangular ? view.sy < 6 : leaves.length > 1500;
-        const size = rectangular ? view.sy : TV.leafDetail(layout, view, 1).size;
+        const size = rectangular ? view.sy : TV.leafDetail(layout, view, 1, fullTree).size;
+        const thin = rectangular ? view.sy < 6 : (fullTree ? size < 6 : leaves.length > 1500);
         const radius = Math.min(8, Math.max(3.5, size * 0.45));
         const path = TV.newPath(ctx);
         const centres = [];
@@ -1357,7 +1393,7 @@ window.TreeView = window.TreeView || {};
 
     // A ring at the tip of each leaf the search found that is in view; a short tick where its row is too thin for one.
     // A leaf inside a collapsed clade has no tip: the clade's shape is outlined instead (paintTree).
-    TV.drawMatches = function (ctx, scene, width, height) {
+    TV.drawMatches = function (ctx, scene, width, height, fullTree) {
         const matches = scene.matches;
         if (!matches || !matches.length) return;
         const { model, layout, view, palette } = scene;
@@ -1367,7 +1403,8 @@ window.TreeView = window.TreeView || {};
         // A rectangular tree's matches are sorted by row, so those above the view are skipped by a search.
         const first = rectangular ? firstInView(layout, view, matches) : 0;
         // A thin row, or so many matches that rings would be a smear, get a small mark instead of a ring.
-        const thin = rectangular ? view.sy < 6 : matches.length > 1500;
+        const detailSize = rectangular ? view.sy : TV.leafDetail(layout, view, 1, fullTree).size;
+        const thin = rectangular ? view.sy < 6 : (fullTree ? detailSize < 6 : matches.length > 1500);
         ctx.lineWidth = 1.5;
         for (let m = first; m < matches.length; m++) {
             const leaf = matches[m];

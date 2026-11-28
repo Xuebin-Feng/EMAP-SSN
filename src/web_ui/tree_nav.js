@@ -82,17 +82,70 @@ window.TreeView = window.TreeView || {};
         return Math.min(high, Math.max(low, value));
     }
 
+    // Scale at 100% zoom: where individual leaves resolve with distinct branches and tip dots (TV.DOT_PX = 4 px/leaf;
+    // leaf labels remain hidden at 100% and appear at 300% = TV.LABEL_PX). A rectangular tree has two independent
+    // zoom axes: horizontal 100% fits the tree width (fit.sx), and vertical 100% is TV.DOT_PX per leaf row.
+    TV.zoomReference = function (layout, fit) {
+        const lay = layout || state.layout;
+        const fitted = fit || state.fit;
+        if (!lay) return { x: 1, y: 1 };
+        const leafPx = TV.DOT_PX || 4;
+        if (!lay.uniform) {
+            return { x: fitted && fitted.sx > 0 ? fitted.sx : 1, y: leafPx };
+        }
+        const outer = lay.kind === "circular"
+            ? lay.reach[lay.reach.length - 1] * lay.slot
+            : lay.far[lay.far.length - 1] * lay.slot;
+        const scale = outer > 1e-12 ? leafPx / outer : (fitted && fitted.sx > 0 ? fitted.sx : 1);
+        return { x: scale, y: scale };
+    };
+
     TV.limits = function () {
         const fit = state.fit;
         if (state.layout && state.layout.uniform) {
-            return { sxMin: fit.sx * 0.25, sxMax: fit.sx * 8000, syMin: fit.sy * 0.25, syMax: fit.sy * 8000 };
+            const ref = TV.zoomReference(state.layout, fit).x;
+            const lo = Math.min(fit.sx * 0.25, ref * 0.25);
+            const hi = Math.max(fit.sx * 8000, ref * 10);
+            return { sxMin: lo, sxMax: hi, syMin: lo, syMax: hi };
         }
+        const leafPx = TV.DOT_PX || 4;
         return {
-            sxMin: fit.sx * 0.25,
+            sxMin: fit.sx * 0.1,
             sxMax: fit.sx * 2000,
-            syMin: Math.min(fit.sy, MAX_ROW_PX) * 0.25,
+            syMin: Math.min(fit.sy, MAX_ROW_PX, leafPx) * 0.25,
             syMax: Math.max(MAX_ROW_PX, fit.sy),
         };
+    };
+
+    // Current zoom as percentages of TV.zoomReference(): { x, y, uniform }.
+    TV.zoomPercent = function () {
+        if (!state.layout || !state.view) return { x: 100, y: 100, uniform: true };
+        const ref = TV.zoomReference(state.layout, state.fit);
+        const x = ref.x > 0 ? (state.view.sx / ref.x) * 100 : 100;
+        const y = ref.y > 0 ? (state.view.sy / ref.y) * 100 : 100;
+        return { x, y, uniform: !!state.layout.uniform };
+    };
+
+    // Set the zoom level in percent (xPct for horizontal or uniform, yPct for rectangular vertical), zooming about
+    // the middle of the canvas. Passing null or undefined leaves that axis unchanged.
+    TV.setZoomPercent = function (xPct, yPct) {
+        if (!state.layout || !TV.canvas) return;
+        const ref = TV.zoomReference(state.layout, state.fit);
+        const view = state.view;
+        const cx = TV.canvas.clientWidth / 2;
+        const cy = TV.canvas.clientHeight / 2;
+        if (state.layout.uniform) {
+            const pct = Number.isFinite(xPct) ? xPct : yPct;
+            if (!Number.isFinite(pct) || pct <= 0) return;
+            const factor = ((pct / 100) * ref.x) / view.sx;
+            if (Number.isFinite(factor) && factor > 0) TV.zoomAbout(cx, cy, factor, factor);
+            return;
+        }
+        const fx = Number.isFinite(xPct) && xPct > 0 ? ((xPct / 100) * ref.x) / view.sx : 1;
+        const fy = Number.isFinite(yPct) && yPct > 0 ? ((yPct / 100) * ref.y) / view.sy : 1;
+        if (Number.isFinite(fx) && Number.isFinite(fy) && fx > 0 && fy > 0) {
+            TV.zoomAbout(cx, cy, fx, fy);
+        }
     };
 
     // Keep some of the tree in view, so that it cannot be dragged out of sight and lost.
@@ -165,6 +218,44 @@ window.TreeView = window.TreeView || {};
         const text = longest * nameFont(sy) / NAME_REFERENCE_PX * 1.02 + 2;
         return Math.min(NAME_SHARE * width, nameGap(sy) + text + NAME_PAD);
     }
+
+    // Full unclipped room past a tip (in CSS pixels) needed to draw the widest visible leaf name at leaf slot `size`.
+    // Used by entire-tree image export so labels never clip at the edge of the figure.
+    TV.fullLabelRoom = function (layout, size) {
+        const model = state.model;
+        if (!model || !layout) return 0;
+        const live = layout.live;
+        let longest = 0;
+        if (model.leafCount <= 2000) {
+            for (let k = 0; k < model.leafCount; k++) {
+                if (live && !live[model.leafNode[k]]) continue;
+                longest = Math.max(longest, referenceWidth(k));
+            }
+        } else {
+            // Fast path for huge trees: measure only the 64 longest labels by character length.
+            const top = [];
+            let minLen = 0;
+            for (let k = 0; k < model.leafCount; k++) {
+                if (live && !live[model.leafNode[k]]) continue;
+                const len = Math.min(model.labels[k].length, TV.MAX_LABEL_CHARACTERS);
+                if (top.length < 64) {
+                    top.push([len, k]);
+                    if (top.length === 64) {
+                        top.sort((a, b) => a[0] - b[0]);
+                        minLen = top[0][0];
+                    }
+                } else if (len > minLen) {
+                    top[0] = [len, k];
+                    top.sort((a, b) => a[0] - b[0]);
+                    minLen = top[0][0];
+                }
+            }
+            for (const [, k] of top) longest = Math.max(longest, referenceWidth(k));
+        }
+        if (!(longest > 0)) return 0;
+        const text = longest * nameFont(size) / NAME_REFERENCE_PX * 1.02 + 2;
+        return Math.ceil(nameGap(size) + text + NAME_PAD);
+    };
 
     // The view that shows the whole tree: a rectangular tree from the left, centred when it is short; the others
     // centred, in one scale. Where a rectangular tree's rows have room for names, the fit leaves room for them to the right. The legend, which overlays the top right corner and can be folded,
@@ -695,8 +786,8 @@ window.TreeView = window.TreeView || {};
         return Object.assign({}, state, { selection, box: boxRect(boxDrag) });
     }
 
-    // Where the scale bar begins, in canvas pixels: beside the overview map while the map is shown. The map's right
-    // edge is measured the first time it is needed and again after the page changes size (TV.placeScaleBar).
+    // Where the scale bar begins, in canvas pixels: beside the overview map while the map is shown, and lifted above
+    // the zoom control when the zoom HUD is visible. The map's right edge is measured when needed and after resize.
     let mapRight = null;
     TV.placeScaleBar = function () {
         mapRight = null;
@@ -707,14 +798,23 @@ window.TreeView = window.TreeView || {};
         if (mapRight === null) mapRight = map.offsetLeft + map.offsetWidth;
         return mapRight + 20;
     }
+    function scaleBarY(height) {
+        const hud = document.getElementById("zoom-hud");
+        if (!hud || hud.hidden) return height - 20;
+        const hudH = hud.offsetHeight || 34;
+        return height - 12 - hudH - 16;
+    }
 
     TV.drawNow = function () {
         drawQueued = false;
         if (!TV.canvas) return null;
         if (!state.palette) state.palette = TV.readPalette();
         state.scaleBarX = scaleBarX();
+        state.scaleBarY = scaleBarY(TV.canvas.clientHeight);
         TV.lastStats = TV.drawTree(TV.canvas, sceneNow());
         if (TV.drawMinimap) TV.drawMinimap();
+        if (TV.syncZoomControls) TV.syncZoomControls();
+        if (TV.refreshImageCard) TV.refreshImageCard();
         return TV.lastStats;
     };
 

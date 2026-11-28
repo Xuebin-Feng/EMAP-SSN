@@ -25,8 +25,14 @@ window.TreeView = window.TreeView || {};
     const MAX_AREA = 16384 * 8192;
     const FILE_NAME = "tree-view";
 
-    // What the card asks, kept while the page is open.
-    const choices = { format: "png", size: 200, transparent: true, scale: true, legend: true, support: true };
+    // What the card asks, kept while the page is open. allBranches: null means automatic (on for SVG Entire tree, off
+    // otherwise) until the user toggles the switch directly.
+    const choices = { area: "view", format: "png", size: 200, transparent: true, allBranches: null, scale: true, legend: true, support: true };
+
+    function resolveAllBranches(options) {
+        if (typeof options.allBranches === "boolean") return options.allBranches;
+        return options.format === "svg" && options.area === "tree";
+    }
 
     // ---- What goes in the image ------------------------------------------------------------------------------------
 
@@ -43,10 +49,10 @@ window.TreeView = window.TreeView || {};
         }
     }
 
-    // The scene the image is drawn from: the page's, in `palette`, with nothing under the pointer, nothing pinned, no
-    // box being drawn, and the names drawn even while the view moves.
-    function figureScene(palette) {
-        return Object.assign({}, state, { palette, hover: -1, pinned: -1, box: null, moving: false });
+    // The scene the image is drawn from: the page's, in `palette` and `view`, with nothing under the pointer, nothing
+    // pinned, no box being drawn, and the names drawn even while the view moves.
+    function figureScene(palette, view) {
+        return Object.assign({}, state, { palette, view: view || state.view, hover: -1, pinned: -1, box: null, moving: false });
     }
 
     // The drawing's size in CSS pixels, as the canvas has it.
@@ -55,9 +61,59 @@ window.TreeView = window.TreeView || {};
         return { width: Math.max(1, Math.floor(canvas.clientWidth)), height: Math.max(1, Math.floor(canvas.clientHeight)) };
     }
 
-    // For each leaf, 1 when its tip is in view.
-    function leavesInView(width, height) {
+    // The full tree framed at the current zoom level (state.view.sx, state.view.sy), with margins and unclipped room
+    // for leaf labels when labels are drawn at this zoom, plus any active HPD range bars.
+    const FULL_TREE_PAD = 20;
+    function fullTreeFrame() {
         const { model, layout, view } = state;
+        const sx = view.sx;
+        const sy = view.sy;
+        let minX = layout.bounds.minX;
+        let maxX = layout.bounds.maxX;
+        const minY = layout.bounds.minY;
+        const maxY = layout.bounds.maxY;
+        if (layout.kind === "rectangular" && state.branchData && state.branchData.hpdAttr !== "off" && TV.rangeBarSpec) {
+            const spec = TV.rangeBarSpec(model, layout, state.branchData.hpdAttr);
+            if (spec) {
+                const live = layout.live;
+                for (let i = 0; i < model.nodeCount; i++) {
+                    if (model.childCount[i] === 0 || (live && !live[i])) continue;
+                    const bounds = spec.boundsAt(i);
+                    if (!bounds) continue;
+                    if (bounds[0] < minX) minX = bounds[0];
+                    if (bounds[1] > maxX) maxX = bounds[1];
+                }
+            }
+        }
+        const detail = TV.leafDetail(layout, view, 0, true);
+        const labelRoom = detail.labels && TV.fullLabelRoom ? TV.fullLabelRoom(layout, detail.size) : 0;
+        let padLeft = FULL_TREE_PAD;
+        let padRight = FULL_TREE_PAD;
+        let padTop = FULL_TREE_PAD;
+        let padBottom = FULL_TREE_PAD;
+        if (layout.kind === "rectangular") {
+            padRight += labelRoom;
+        } else if (layout.kind === "circular") {
+            padLeft += labelRoom;
+            padRight += labelRoom;
+            padTop += labelRoom;
+            padBottom += labelRoom;
+        } else {
+            padLeft += labelRoom;
+            padRight += labelRoom;
+            if (detail.labels) {
+                padTop += 10;
+                padBottom += 10;
+            }
+        }
+        const width = Math.max(1, Math.ceil(padLeft + (maxX - minX) * sx + padRight));
+        const height = Math.max(1, Math.ceil(padTop + (maxY - minY) * sy + padBottom));
+        return { width, height, view: { sx, sy, ox: padLeft - minX * sx, oy: padTop - minY * sy } };
+    }
+
+    // For each leaf, 1 when its tip is in the exported rectangle of `scene`.
+    function leavesInView(scene, width, height) {
+        const { model, layout, view } = scene;
         const seen = new Uint8Array(model.leafCount);
         for (let k = 0; k < model.leafCount; k++) {
             const node = model.leafNode[k];
@@ -69,14 +125,14 @@ window.TreeView = window.TreeView || {};
         return seen;
     }
 
-    // The colour legend for the leaves in view, as groups { title, rows: [{ css, label }], gradient }: either the
-    // opt-in branch colour source (when active) or each layer of the network colour key with the rows that have a leaf
-    // in view, a gradient's bar when it has a value, and the unlabelled colours.
-    function legendGroups(width, height) {
-        if (!state.model) return [];
-        const customLegend = state.branchData && state.branchData.customColors && state.branchData.customColors.legend;
+    // The colour legend for the leaves in the exported area, as groups { title, rows: [{ css, label }], gradient }:
+    // either the opt-in branch colour source (when active) or each layer of the network colour key with the rows that
+    // have a leaf in view, a gradient's bar when it has a value, and the unlabelled colours.
+    function legendGroups(scene, width, height) {
+        if (!scene.model) return [];
+        const customLegend = scene.branchData && scene.branchData.customColors && scene.branchData.customColors.legend;
         if (customLegend) {
-            const seen = leavesInView(width, height);
+            const seen = leavesInView(scene, width, height);
             if (customLegend.kind === "gradient" && customLegend.bar && customLegend.bar.count > 0 && customLegend.stops.length) {
                 return [{ title: customLegend.title, rows: [], gradient: { stops: customLegend.stops, min: customLegend.min, max: customLegend.max } }];
             }
@@ -88,9 +144,9 @@ window.TreeView = window.TreeView || {};
             }
             return [];
         }
-        const colors = state.colors;
-        if (!colors || colors.nodeClass.length !== state.model.nodeCount) return [];
-        const seen = leavesInView(width, height);
+        const colors = scene.colors;
+        if (!colors || colors.nodeClass.length !== scene.model.nodeCount) return [];
+        const seen = leavesInView(scene, width, height);
         const groups = [];
         for (const layer of colors.layers || []) {
             const rows = layer.rows.filter((row) => row.leaves.some((k) => seen[k])).map((row) => ({ css: row.css, label: row.label }));
@@ -124,7 +180,8 @@ window.TreeView = window.TreeView || {};
 
     // What the band holds, each item { width, draw(ctx, x, y) } (y the middle of its row): the scale bar, then the
     // colours (a group's title goes with its first row, so that a title never ends a row), then the support dots.
-    function bandItems(options, palette, width, height) {
+    function bandItems(options, scene, width, height) {
+        const palette = scene.palette;
         const font = BAND_FONT_PX + "px " + palette.font;
         const bold = "600 " + font;
         const textWidth = (text, weight) => {
@@ -139,10 +196,10 @@ window.TreeView = window.TreeView || {};
             ctx.fillText(text, x, y);
         };
         const items = [];
-        const bar = options.scale ? TV.scaleBar(state) : null;
+        const bar = options.scale ? TV.scaleBar(scene) : null;
         if (bar) items.push({ width: bar.px, draw: (ctx, x, y) => TV.drawScaleBar(ctx, bar, palette, x, y + 7, false) });
         if (options.legend) {
-            for (const group of legendGroups(width, height)) {
+            for (const group of legendGroups(scene, width, height)) {
                 const title = group.title ? group.title + ":" : "";
                 const titleWidth = title ? textWidth(title, true) + 8 : 0;
                 const pieces = group.rows.map((row) => ({
@@ -367,11 +424,24 @@ window.TreeView = window.TreeView || {};
         return rows;
     }
 
-    // What the image is made of: the drawing's size, the band's rows and height, in CSS pixels.
+    // What the image is made of: the drawing's size, view, scene, and the band's rows and height, in CSS pixels.
     function plan(options, palette) {
-        const { width, height } = drawingSize();
-        const rows = rowsOf(bandItems(options, palette, width, height), width - 2 * BAND_SIDE_PX);
-        return { width, height, rows, band: rows.length ? rows.length * BAND_ROW_PX + 2 * BAND_PAD_PX : 0, palette };
+        const fullTree = options.area === "tree" && !!state.model && !!state.layout;
+        const frame = fullTree ? fullTreeFrame() : Object.assign(drawingSize(), { view: state.view });
+        const scene = figureScene(palette, frame.view);
+        const items = bandItems(options, scene, frame.width, frame.height);
+        let width = frame.width;
+        if (fullTree && items.length) {
+            let widest = 0;
+            for (const item of items) if (item.width > widest) widest = item.width;
+            const needed = Math.ceil(widest + 2 * BAND_SIDE_PX);
+            if (needed > width) {
+                if (state.layout.uniform) frame.view.ox += (needed - width) / 2;
+                width = needed;
+            }
+        }
+        const rows = rowsOf(items, Math.max(1, width - 2 * BAND_SIDE_PX));
+        return { width, height: frame.height, view: frame.view, scene, fullTree, rows, band: rows.length ? rows.length * BAND_ROW_PX + 2 * BAND_PAD_PX : 0, palette };
     }
 
     function drawBand(ctx, made) {
@@ -388,9 +458,11 @@ window.TreeView = window.TreeView || {};
     // The options the card has now: a switch that does not apply (no scale bar for a cladogram) is off.
     function currentOptions() {
         return {
+            area: choices.area,
             format: choices.format,
             size: choices.size,
             transparent: choices.transparent,
+            allBranches: resolveAllBranches({ area: choices.area, format: choices.format, allBranches: choices.allBranches }),
             scale: choices.scale && !$("image-scale").disabled,
             legend: choices.legend && !$("image-legend").disabled,
             support: choices.support && !$("image-support").disabled,
@@ -405,11 +477,12 @@ window.TreeView = window.TreeView || {};
         return { ratio, width: Math.round(made.width * ratio), height: Math.round((made.height + made.band) * ratio) };
     }
 
-    // The largest size, in steps of 25 percent, whose PNG browsers can still make.
-    function largestSize(made) {
+    // Whether a PNG fits inside browser canvas limits, and the largest size (in steps of 25%) that still does.
+    function pngFit(made) {
         const one = pngPixels(made, 100);
         const most = Math.min(MAX_SIDE / Math.max(one.width, one.height), Math.sqrt(MAX_AREA / (one.width * one.height)));
-        return Math.max(25, Math.floor(most * 4) * 25);
+        const max = Math.floor(most * 4) * 25;
+        return { ok: max >= 25, max: Math.max(25, max) };
     }
 
     // Why a PNG could not be made, for the console: the card says it in words of its own.
@@ -433,7 +506,9 @@ window.TreeView = window.TreeView || {};
         ctx.beginPath();
         ctx.rect(0, 0, made.width * ratio, made.height * ratio);
         ctx.clip();
-        TV.drawScene(ctx, figureScene(made.palette), made.width, made.height, ratio, { transparent: true });
+        TV.drawScene(ctx, made.scene, made.width, made.height, ratio, {
+            transparent: true, fullTree: made.fullTree, allBranches: resolveAllBranches(options),
+        });
         ctx.restore();
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         drawBand(ctx, made);
@@ -678,7 +753,9 @@ window.TreeView = window.TreeView || {};
             ctx.fillRect(0, 0, width, height);
         }
         ctx.open(' clip-path="url(#tree-view-drawing)"');
-        TV.drawScene(ctx, figureScene(made.palette), made.width, made.height, 1, { transparent: true, vector: true });
+        TV.drawScene(ctx, made.scene, made.width, made.height, 1, {
+            transparent: true, vector: true, fullTree: made.fullTree, allBranches: resolveAllBranches(options),
+        });
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.close();
         drawBand(ctx, made);
@@ -688,7 +765,7 @@ window.TreeView = window.TreeView || {};
 
     // ---- Saving ----------------------------------------------------------------------------------------------------
 
-    // The image for `options` ({ format, size, transparent, scale, legend, support }): { blob, name }.
+    // The image for `options` ({ area, format, size, transparent, scale, legend, support }): { blob, name }.
     TV.buildImage = async function (options) {
         if (options.format === "svg") {
             return { blob: new Blob([svgText(options)], { type: "image/svg+xml" }), name: FILE_NAME + ".svg" };
@@ -709,10 +786,20 @@ window.TreeView = window.TreeView || {};
 
     async function save() {
         const button = $("image-save");
+        const options = currentOptions();
+        if (options.format === "png") {
+            const made = plan(options, state.palette || TV.readPalette());
+            const fit = pngFit(made);
+            if (!fit.ok) {
+                showPixels();
+                return;
+            }
+            options.size = Math.min(options.size, fit.max);
+        }
         $("image-error").textContent = "";
         button.disabled = true;
         try {
-            const { blob, name } = await TV.buildImage(currentOptions());
+            const { blob, name } = await TV.buildImage(options);
             TV.downloadImage(blob, name);
             TV.closeCard("image-card", true);
             TV.say(t("Saved {file}.", { file: name }));
@@ -722,33 +809,84 @@ window.TreeView = window.TreeView || {};
         } finally {
             button.disabled = false;
             const card = $("image-card");
-            if (card.classList.contains("shown") && !card.contains(document.activeElement)) button.focus();
+            if (card.classList.contains("shown")) {
+                showPixels();
+                if (!card.contains(document.activeElement) && !button.disabled) button.focus();
+            }
         }
     }
 
     // ---- The card --------------------------------------------------------------------------------------------------
 
-    // Say what the image will be: a PNG's size in pixels, or that an SVG has none.
+    // Say what the image will be: a PNG's size in pixels (and whether it fits browser canvas limits), or an SVG's note.
+    let tooLargeShown = false;
     function showPixels() {
         const svg = choices.format === "svg";
         const input = $("image-size");
-        input.disabled = svg;
+        const saveBtn = $("image-save");
+        const note = $("image-note");
+        if (note) {
+            note.textContent = choices.area === "tree"
+                ? t("The entire tree at the current zoom level, in light colours, without the overview map, the strip at the right edge or the pointer's highlight.")
+                : t("The tree as it is in view, in light colours, without the overview map, the strip at the right edge or the pointer's highlight.");
+        }
+        if (tooLargeShown) {
+            $("image-error").textContent = "";
+            tooLargeShown = false;
+        }
+        if (!state.model || !state.layout) return;
+        const made = plan(currentOptions(), state.palette || TV.readPalette());
         if (svg) {
-            $("image-pixels").textContent = t("Lines and text, at any size");
+            input.disabled = true;
+            saveBtn.disabled = false;
+            $("image-pixels").textContent = choices.area === "tree"
+                ? t("Lines and text ({width} × {height})", {
+                    width: made.width.toLocaleString(), height: (made.height + made.band).toLocaleString(),
+                })
+                : t("Lines and text, at any size");
             return;
         }
-        const made = plan(currentOptions(), state.palette || TV.readPalette());
-        input.max = String(largestSize(made));
-        const pixels = pngPixels(made, Math.min(choices.size, Number(input.max)));
+        const fit = pngFit(made);
+        input.max = String(fit.max);
+        if (!fit.ok) {
+            input.disabled = true;
+            const pixels = pngPixels(made, 25);
+            $("image-pixels").textContent = t("{width} × {height} px", {
+                width: pixels.width.toLocaleString(), height: pixels.height.toLocaleString(),
+            });
+            $("image-error").textContent = t("Too large for a PNG at this zoom. Lower the zoom or switch to SVG.");
+            tooLargeShown = true;
+            saveBtn.disabled = true;
+            return;
+        }
+        input.disabled = false;
+        saveBtn.disabled = false;
+        const effective = Math.min(choices.size, fit.max);
+        if (document.activeElement !== input) input.value = String(effective);
+        const pixels = pngPixels(made, effective);
         $("image-pixels").textContent = t("{width} × {height} px", {
             width: pixels.width.toLocaleString(), height: pixels.height.toLocaleString(),
         });
+    }
+
+    function syncAllBranchesBox() {
+        const box = $("image-all-branches");
+        if (box) box.checked = resolveAllBranches({ area: choices.area, format: choices.format, allBranches: choices.allBranches });
+    }
+
+    function chooseArea(area) {
+        choices.area = area;
+        $("image-area-view").setAttribute("aria-pressed", String(area === "view"));
+        $("image-area-tree").setAttribute("aria-pressed", String(area === "tree"));
+        syncAllBranchesBox();
+        showPixels();
     }
 
     function chooseFormat(format) {
         choices.format = format;
         $("image-png").setAttribute("aria-pressed", String(format === "png"));
         $("image-svg").setAttribute("aria-pressed", String(format === "svg"));
+        syncAllBranchesBox();
         showPixels();
     }
 
@@ -756,6 +894,7 @@ window.TreeView = window.TreeView || {};
     TV.prepareImageCard = function () {
         const model = state.model;
         $("image-error").textContent = "";
+        tooLargeShown = false;
         $("image-scale").disabled = !TV.scaleBar(state);
         const colors = state.colors;
         const bd = state.branchData;
@@ -774,9 +913,18 @@ window.TreeView = window.TreeView || {};
             box.checked = choices[key] && !box.disabled;
         }
         $("image-size").value = String(choices.size);
+        chooseArea(choices.area);
         chooseFormat(choices.format);
     };
 
+    // Keep the open card's pixel preview and PNG limit in sync when the user adjusts zoom.
+    TV.refreshImageCard = function () {
+        const card = $("image-card");
+        if (card && card.classList.contains("shown") && state.model && state.layout) showPixels();
+    };
+
+    $("image-area-view").addEventListener("click", () => chooseArea("view"));
+    $("image-area-tree").addEventListener("click", () => chooseArea("tree"));
     $("image-png").addEventListener("click", () => chooseFormat("png"));
     $("image-svg").addEventListener("click", () => chooseFormat("svg"));
     $("image-size").addEventListener("input", (event) => {
@@ -794,6 +942,9 @@ window.TreeView = window.TreeView || {};
         choices.size = Math.min(most, Math.max(25, Number.isFinite(value) && value > 0 ? Math.round(value) : 200));
         input.value = String(choices.size);
         showPixels();
+    });
+    $("image-all-branches").addEventListener("change", (event) => {
+        choices.allBranches = event.target.checked;
     });
     for (const [id, key] of [["image-transparent", "transparent"], ["image-scale", "scale"], ["image-legend", "legend"], ["image-support", "support"]]) {
         $(id).addEventListener("change", (event) => {

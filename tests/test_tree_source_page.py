@@ -186,7 +186,10 @@ class ChooserTests(SourceCase):
         self.assertEqual(found["value"], "guide")
         self.assertFalse(found["disabled"])
         # The list holds trees only (a file is opened by the button beside it), so arrowing through it opens no chooser.
-        self.assertEqual(found["options"], [["threshold", "Network threshold tree", False], ["guide", "MSA Guide Tree", False]])
+        self.assertEqual(found["options"], [
+            ["threshold", "Network threshold tree (clustering only)", False],
+            ["guide", "MSA Guide Tree (approximate)", False],
+        ])
         self.assertEqual((found["source"], found["score"], found["leaves"]), ("guide", False, COUNT))
         self.assertEqual(self.console_errors(), [])
 
@@ -200,7 +203,7 @@ class ChooserTests(SourceCase):
         self.assertEqual(found["why"], "No guide tree was found for this alignment")
         # The reason is in the option's text, which a keyboard or a screen reader reads, not only in its tooltip.
         self.assertEqual(self.state("Array.from(document.getElementById('source-select').options).map(o => o.textContent.trim())"),
-                         ["Network threshold tree", "MSA Guide Tree (No guide tree was found for this alignment)"])
+                         ["Network threshold tree (clustering only)", "MSA Guide Tree (No guide tree was found for this alignment)"])
         self.assertEqual(self.console_errors(), [])
 
     def test_choosing_a_tree_shows_it_and_the_viewer_keeps_the_choice(self):
@@ -264,6 +267,46 @@ class DetailsTests(SourceCase):
             self.start(guide=False)
             text = self.state("document.getElementById('details').textContent")
         self.assertIn("The best 9 edges of each node, from the kept edges", text)
+
+    def test_built_in_trees_show_exploratory_caveat_in_info_banner_and_details(self):
+        from tests.tree_fixtures import upload_tree
+
+        self.start()
+        # MSA Guide Tree shows the exploratory caveat banner and repeats it in Details.
+        guide_note = self.state("""({
+            shown: document.getElementById('tree-note-banner').classList.contains('shown'),
+            text: document.getElementById('tree-note-text').textContent,
+            details: document.getElementById('details').textContent,
+        })""")
+        self.assertTrue(guide_note["shown"])
+        self.assertIn("not a formal phylogeny", guide_note["text"])
+        self.assertIn("IQ-TREE", guide_note["text"])
+        self.assertIn(guide_note["text"], guide_note["details"])
+
+        # Switching to the Network threshold tree updates the caveat for single-linkage clustering.
+        self.choose("threshold")
+        thresh_note = self.state("""({
+            shown: document.getElementById('tree-note-banner').classList.contains('shown'),
+            text: document.getElementById('tree-note-text').textContent,
+            details: document.getElementById('details').textContent,
+        })""")
+        self.assertTrue(thresh_note["shown"])
+        self.assertIn("Single-linkage clustering", thresh_note["text"])
+        self.assertIn("not a phylogenetic tree", thresh_note["text"])
+        self.assertIn(thresh_note["text"], thresh_note["details"])
+
+        # Opening a user tree file hides the exploratory caveat banner.
+        self.assertTrue(upload_tree(self.viewer, caterpillar(headers_of(COUNT)), name="ml.nwk")["ok"])
+        self.script("return await TreeView.loadTree('uploaded')")
+        self.wait_for("TreeView.state.source === 'uploaded'")
+        self.assertFalse(self.state("document.getElementById('tree-note-banner').classList.contains('shown')"))
+
+        # Switching back to guide shows it again, and clicking its close button dismisses it while keeping Details.
+        self.choose("guide")
+        self.assertTrue(self.state("document.getElementById('tree-note-banner').classList.contains('shown')"))
+        self.script("document.getElementById('tree-note-close').click(); return 1")
+        self.assertFalse(self.state("document.getElementById('tree-note-banner').classList.contains('shown')"))
+        self.assertIn("not a formal phylogeny", self.state("document.getElementById('details').textContent"))
 
     def test_the_tooltip_of_a_branch_point_says_the_score_it_joins_at(self):
         self.start(guide=False)
