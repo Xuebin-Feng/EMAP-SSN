@@ -630,3 +630,292 @@ class MismatchTests(unittest.TestCase):
         for query in ("", "source=", "source=upload", "source=guide&source=uploaded", "path=C:/x", "source=uploaded%00"):
             with self.subTest(query=query), self.assertRaises(ValueError):
                 route(query)
+
+
+class BranchDataUploadTests(unittest.TestCase):
+    """Multi-slot support sets, columnar node/branch attributes, clade names, and embedded node colours."""
+
+    def setUp(self):
+        self.viewer = viewer_over(HEADERS)
+        self.labels = HEADERS[:5]
+        # balanced(5): 9 nodes total; leaves are 0, 1, 3, 4, 5; internal nodes are 2, 6, 7, 8 (root).
+        self.parent, self.length, self.support = balanced(5)
+
+    def upload(self, **overrides):
+        return tree_backend.handle_tree_upload(self.viewer, payload(self.labels, **overrides))
+
+    def refused(self, note, **overrides):
+        base = self.upload(name="baseline.nwk")
+        self.assertTrue(base["ok"], base)
+        kept = self.viewer._tree_upload
+        result = self.upload(name="bad.nwk", **overrides)
+        self.assertFalse(result["ok"], result)
+        self.assertEqual(result["note"], note, result)
+        self.assertIs(self.viewer._tree_upload, kept)
+        return result
+
+    def test_multiple_support_sets_keep_exact_raw_values_and_independent_scales(self):
+        # Nodes 2, 6, 7 are internal non-root splits; node 8 is the root.
+        raw_alrt = [None, None, 85.2, None, None, None, None, 60.5, None]
+        sup_alrt = [-1, -1, 85, -1, -1, -1, -1, 61, -1]
+        raw_abayes = [None, None, 0.99, None, None, None, 0.84, 0.91, None]
+        sup_abayes = [-1, -1, 99, -1, -1, -1, 84, 91, -1]
+        raw_ufboot = [None, None, 97.0, None, None, None, 88.0, 100.0, None]
+        sup_ufboot = [-1, -1, 97, -1, -1, -1, 88, 100, -1]
+        raw_counts = [None, None, 450.0, None, None, None, 995.0, -1.5, None]
+        sup_counts = [-1] * 9
+        support_sets = [
+            {"name": "SH-aLRT", "scale": 1, "raw": raw_alrt, "support": sup_alrt},
+            {"name": "aBayes", "scale": 100, "raw": raw_abayes, "support": sup_abayes},
+            {"name": "UFBoot", "scale": 1, "raw": packed([np.nan if v is None else v for v in raw_ufboot], "<f4"),
+             "support": packed(sup_ufboot, "i1")},
+            {"name": "Raw score", "scale": None, "raw": raw_counts, "support": sup_counts},
+        ]
+        result = self.upload(support=sup_alrt, support_name="SH-aLRT", support_sets=support_sets)
+        self.assertTrue(result["ok"], result)
+        state = tree_backend.tree_state(self.viewer)
+        self.assertEqual(state["uploaded"]["support_sets"], 4)
+        returned = state["support_sets"]
+        self.assertEqual([(s["name"], s["scale"], s["count"]) for s in returned], [
+            ("SH-aLRT", 1, 2), ("aBayes", 100, 3), ("UFBoot", 1, 3), ("Raw score", None, 3),
+        ])
+        got_alrt = unpack(returned[0]["raw"], "<f4")
+        self.assertAlmostEqual(float(got_alrt[2]), 85.2, places=4)
+        self.assertTrue(np.isnan(got_alrt[6]))
+        self.assertAlmostEqual(float(got_alrt[7]), 60.5, places=4)
+        self.assertAlmostEqual(returned[1]["min"], 0.84, places=4)
+        self.assertAlmostEqual(returned[1]["max"], 0.99, places=4)
+        self.assertAlmostEqual(returned[3]["min"], -1.5, places=4)
+        self.assertAlmostEqual(returned[3]["max"], 995.0, places=4)
+        # Lists with None and packed float32 buffers with NaN fingerprint identically.
+        packed_sets = [
+            {"name": s["name"], "scale": s["scale"],
+             "raw": packed([np.nan if v is None else v for v in s["raw"]], "<f4") if isinstance(s["raw"], list) else s["raw"],
+             "support": packed(s["support"], "i1") if isinstance(s["support"], list) else s["support"]}
+            for s in support_sets
+        ]
+        again = self.upload(support=sup_alrt, support_name="SH-aLRT", support_sets=packed_sets)
+        self.assertEqual((again["ok"], again["changed"], again["note"]), (True, False, "unchanged"))
+
+    def test_omitting_support_sets_synthesizes_one_when_support_exists(self):
+        self.assertTrue(self.upload(support_name="bootstrap")["ok"])
+        state = tree_backend.tree_state(self.viewer)
+        self.assertEqual(len(state["support_sets"]), 1)
+        self.assertEqual((state["support_sets"][0]["name"], state["support_sets"][0]["scale"]), ("bootstrap", 1))
+        self.assertTrue(self.upload(support=[-1] * 9)["ok"])
+        self.assertEqual(tree_backend.tree_state(self.viewer)["support_sets"], [])
+
+    def test_support_sets_validation_refuses_malformed_inputs(self):
+        valid_raw = [None, None, 85.0, None, None, None, None, None, None]
+        valid_sup = [-1, -1, 85, -1, -1, -1, -1, -1, -1]
+        good = {"name": "S", "scale": 1, "raw": valid_raw, "support": valid_sup}
+        for bad in (
+            "not a list",
+            [good] * (tree_backend.MAX_SUPPORT_SLOTS + 1),
+            ["not a dict"],
+            [{**good, "name": 5}],
+            [{**good, "scale": 50}],
+            [{**good, "scale": True}],
+            [{**good, "raw": valid_raw[:-1]}],
+            [{**good, "raw": [float("inf")] + valid_raw[1:]}],
+            [{**good, "raw": [80.0] + valid_raw[1:]}],  # leaf node 0 cannot hold support
+            [{**good, "support": [90] + valid_sup[1:]}],  # leaf node 0 cannot hold support
+            [{**good, "support": [-1, -1, 101] + valid_sup[3:]}],
+            [{**good, "support": valid_sup[:-1]}],
+            [{**good, "raw": [True] + valid_raw[1:]}],
+        ):
+            with self.subTest(bad=str(bad)[:60]):
+                self.refused("bad_support_sets", support_sets=bad)
+
+    def test_all_four_columnar_attribute_kinds_round_trip(self):
+        attributes = [
+            # Dense number on both leaves and internal nodes.
+            {"key": "rate", "kind": "number", "encoding": "dense",
+             "values": [0.9, 1.1, 1.0, None, None, 0.8, None, None, 1.2]},
+            # Sparse number on leaves only.
+            {"key": "taxid", "kind": "number", "encoding": "sparse",
+             "nodes": [0, 1, 3], "values": [9606.0, 9598.0, 10090.0]},
+            # Sparse range on internal nodes only.
+            {"key": "height_95%_HPD", "kind": "range", "encoding": "sparse",
+             "nodes": [2, 7], "low": [1.2, 2.5], "high": [3.4, 5.0]},
+            # Dense range.
+            {"key": "length_95%_HPD", "kind": "range", "encoding": "dense",
+             "low": [None, None, 0.1, None, None, 0.2, None, None, None],
+             "high": [None, None, 0.5, None, None, 0.6, None, None, None]},
+            # Sparse category on internal nodes (2, 6, 7).
+            {"key": "D", "kind": "category", "encoding": "sparse",
+             "categories": ["N", "Y"], "nodes": [2, 6, 7], "codes": [0, 1, 0]},
+            # Dense category on leaves (0, 1, 3, 5).
+            {"key": "country", "kind": "category", "encoding": "dense",
+             "categories": ["Canada", "USA"], "codes": [0, 1, -1, 0, -1, 1, -1, -1, -1]},
+            # Sparse text.
+            {"key": "mutations", "kind": "text", "encoding": "sparse",
+             "nodes": [2, 7], "values": ["S: D614G", "S: N501Y"]},
+        ]
+        clade_names = {"2": "Clade_A", "7": "Clade_B"}
+        node_colors = {"nodes": [0, 2], "rgb": [204, 0, 0, 0, 0, 204]}
+        result = self.upload(attributes=attributes, clade_names=clade_names, node_colors=node_colors)
+        self.assertTrue(result["ok"], result)
+        state = tree_backend.tree_state(self.viewer)
+        self.assertEqual(state["uploaded"]["attributes"], 7)
+        self.assertEqual(state["uploaded"]["clade_names"], 2)
+        self.assertTrue(state["uploaded"]["has_node_colors"])
+        self.assertEqual(state["clade_names"], clade_names)
+        by_key = {a["key"]: a for a in state["attributes"]}
+        self.assertEqual((by_key["rate"]["scope"], by_key["rate"]["count"]), ("both", 5))
+        self.assertAlmostEqual(by_key["rate"]["min"], 0.8, places=4)
+        self.assertAlmostEqual(by_key["rate"]["max"], 1.2, places=4)
+        self.assertEqual((by_key["taxid"]["scope"], by_key["taxid"]["count"]), ("leaf", 3))
+        self.assertEqual(unpack(by_key["taxid"]["nodes"], "<i4").tolist(), [0, 1, 3])
+        self.assertEqual((by_key["height_95%_HPD"]["scope"], by_key["height_95%_HPD"]["count"]), ("internal", 2))
+        self.assertAlmostEqual(by_key["height_95%_HPD"]["min"], 1.2, places=4)
+        self.assertAlmostEqual(by_key["height_95%_HPD"]["max"], 5.0, places=4)
+        self.assertEqual((by_key["length_95%_HPD"]["encoding"], by_key["length_95%_HPD"]["count"]), ("dense", 2))
+        self.assertEqual((by_key["D"]["scope"], by_key["D"]["categories"], by_key["D"]["category_counts"]),
+                         ("internal", ["N", "Y"], [2, 1]))
+        self.assertEqual((by_key["country"]["scope"], by_key["country"]["category_counts"]), ("leaf", [2, 2]))
+        self.assertEqual((by_key["mutations"]["scope"], by_key["mutations"]["values"]),
+                         ("internal", ["S: D614G", "S: N501Y"]))
+        self.assertEqual(unpack(state["node_colors"]["nodes"], "<i4").tolist(), [0, 2])
+        self.assertEqual(unpack(state["node_colors"]["rgb"], "u1").tolist(), [204, 0, 0, 0, 0, 204])
+        # Changing an attribute changes the fingerprint.
+        changed = self.upload(attributes=attributes[:-1], clade_names=clade_names, node_colors=node_colors)
+        self.assertEqual((changed["ok"], changed["changed"]), (True, True))
+
+    def test_attributes_and_node_colors_refuse_malformed_inputs(self):
+        good_num = {"key": "r", "kind": "number", "encoding": "sparse", "nodes": [2], "values": [1.0]}
+        for bad in (
+            "not a list",
+            [{"key": f"k{i}", "kind": "number", "encoding": "sparse", "nodes": [2], "values": [1.0]}
+             for i in range(tree_backend.MAX_ATTRIBUTES + 1)],
+            [good_num, good_num],  # duplicate key
+            [{**good_num, "key": "   "}],
+            [{**good_num, "kind": "unknown"}],
+            [{**good_num, "encoding": "compressed"}],
+            [{"key": "t", "kind": "text", "encoding": "dense", "values": ["a"] * 9}],
+            [{**good_num, "nodes": [5, 2], "values": [1.0, 2.0]}],  # unsorted sparse nodes
+            [{**good_num, "nodes": [2, 2], "values": [1.0, 2.0]}],  # duplicate sparse nodes
+            [{**good_num, "nodes": [99], "values": [1.0]}],  # out of range
+            [{**good_num, "nodes": [], "values": []}],  # empty
+            [{**good_num, "values": [float("nan")]}],  # NaN in sparse number
+            [{"key": "d", "kind": "number", "encoding": "dense", "values": [None] * 9}],  # all missing
+            [{"key": "d", "kind": "number", "encoding": "dense", "values": [float("inf")] + [None] * 8}],
+            [{"key": "h", "kind": "range", "encoding": "sparse", "nodes": [2], "low": [5.0], "high": [1.0]}],  # low > high
+            [{"key": "h", "kind": "range", "encoding": "dense",
+              "low": [1.0] + [None] * 8, "high": [None] * 9}],  # mismatched missing mask
+            [{"key": "c", "kind": "category", "encoding": "sparse", "categories": [], "nodes": [2], "codes": [0]}],
+            [{"key": "c", "kind": "category", "encoding": "sparse", "categories": ["A", "A"], "nodes": [2], "codes": [0]}],
+            [{"key": "c", "kind": "category", "encoding": "sparse", "categories": ["A"], "nodes": [2], "codes": [1]}],
+            [{"key": "c", "kind": "category", "encoding": "dense", "categories": ["A"], "codes": [-1] * 9}],
+            [{"key": "t", "kind": "text", "encoding": "sparse", "nodes": [2], "values": [123]}],
+            [{"key": "t", "kind": "text", "encoding": "sparse", "nodes": [2, 5], "values": ["only one"]}],
+        ):
+            with self.subTest(bad=str(bad)[:70]):
+                self.refused("bad_attributes", attributes=bad)
+        for bad_colors in (
+            "red",
+            {"nodes": [2, 0], "rgb": [1, 2, 3, 4, 5, 6]},  # unsorted
+            {"nodes": [0], "rgb": [1, 2]},  # wrong rgb length
+            {"nodes": [0], "rgb": [256, 0, 0]},  # out of byte range
+            {"nodes": [0], "rgb": [-1, 0, 0]},
+            {"nodes": [0], "rgb": [1.5, 0, 0]},
+            {"nodes": [99], "rgb": [0, 0, 0]},
+        ):
+            with self.subTest(bad_colors=str(bad_colors)[:70]):
+                self.refused("bad_node_colors", node_colors=bad_colors)
+
+
+class SavedTreesPersistenceTests(unittest.TestCase):
+    """Multi-tree persistence inside the layout cache folder, restart reload, switching, renaming and deletion."""
+
+    def setUp(self):
+        import tempfile
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.cache_dir = pathlib.Path(self._tmp.name)
+
+    def make_viewer(self):
+        viewer = viewer_over(HEADERS)
+        viewer.layout_cache_dir = str(self.cache_dir)
+        return viewer
+
+    def test_multiple_trees_persist_across_viewer_restart_with_branch_data_intact(self):
+        viewer1 = self.make_viewer()
+        labels1 = HEADERS[:5]
+        _parent1, _length1, sup1 = balanced(5)
+        raw_alrt = [float("nan")] * 9
+        raw_alrt[2], raw_alrt[6] = 85.2, 91.5
+        res1 = tree_backend.handle_tree_upload(viewer1, payload(
+            labels1, name="iqtree.treefile",
+            support_sets=[{"name": "SH-aLRT", "scale": 1, "raw": raw_alrt, "support": list(sup1)}],
+            attributes=[{"key": "D", "kind": "category", "encoding": "sparse", "nodes": [2, 6], "categories": ["N", "Y"], "codes": [0, 1]}],
+            clade_names={"2": "CladeA"},
+            node_colors={"nodes": [2], "rgb": [204, 0, 0]},
+        ))
+        self.assertTrue(res1["ok"] and res1["saved"])
+        id1 = res1["tree_id"]
+
+        labels2 = HEADERS[:3]
+        res2 = tree_backend.handle_tree_upload(viewer1, payload(labels2, name="beast.tre"))
+        self.assertTrue(res2["ok"] and res2["saved"])
+        id2 = res2["tree_id"]
+
+        trees_dir = self.cache_dir / "trees"
+        self.assertTrue((trees_dir / "index.json").is_file())
+        self.assertTrue((trees_dir / f"{id1}.tree.json.gz").is_file())
+        self.assertTrue((trees_dir / f"{id2}.tree.json.gz").is_file())
+
+        # Simulate restarting the Viewer against the same layout cache folder.
+        viewer2 = self.make_viewer()
+        state = tree_backend.tree_state(viewer2, "uploaded")
+        self.assertEqual(state["status"], "ok")
+        self.assertEqual([t["name"] for t in state["uploaded_trees"]], ["iqtree.treefile", "beast.tre"])
+        self.assertTrue(state["storage_available"])
+        self.assertEqual(state["uploaded"]["file"], "beast.tre")
+
+        # Switch back to the first saved tree by tree_id and verify all branch data survived reload!
+        switched = tree_backend.tree_state(viewer2, "uploaded", tree_id=id1)
+        self.assertEqual(switched["uploaded"]["file"], "iqtree.treefile")
+        self.assertTrue(switched["uploaded"]["saved"])
+        self.assertEqual(switched["clade_names"], {"2": "CladeA"})
+        self.assertEqual(switched["support_sets"][0]["name"], "SH-aLRT")
+        self.assertAlmostEqual(float(unpack(switched["support_sets"][0]["raw"], "<f4")[2]), 85.2, places=3)
+        self.assertEqual(switched["attributes"][0]["key"], "D")
+        self.assertEqual(unpack(switched["node_colors"]["rgb"], "u1").tolist(), [204, 0, 0])
+
+    def test_duplicate_names_disambiguate_and_rename_delete_persist(self):
+        viewer = self.make_viewer()
+        r1 = tree_backend.handle_tree_upload(viewer, payload(HEADERS[:3], name="tree.nwk"))
+        r2 = tree_backend.handle_tree_upload(viewer, payload(HEADERS[:4], name="tree.nwk"))
+        self.assertEqual([t["name"] for t in tree_backend.tree_state(viewer)["uploaded_trees"]], ["tree.nwk", "tree (2).nwk"])
+
+        self.assertEqual(tree_backend.handle_tree_manage(viewer, {"action": "rename", "id": r2["tree_id"], "name": "   "})["note"], "empty_name")
+        self.assertEqual(tree_backend.handle_tree_manage(viewer, {"action": "rename", "id": "missing", "name": "X"})["note"], "not_found")
+        renamed = tree_backend.handle_tree_manage(viewer, {"action": "rename", "id": r2["tree_id"], "name": "ML_best"})
+        self.assertEqual((renamed["ok"], renamed["name"]), (True, "ML_best"))
+
+        viewer2 = self.make_viewer()
+        self.assertEqual([t["name"] for t in tree_backend.tree_state(viewer2)["uploaded_trees"]], ["tree.nwk", "ML_best"])
+
+        deleted = tree_backend.handle_tree_manage(viewer2, {"action": "delete", "id": r2["tree_id"]})
+        self.assertTrue(deleted["ok"])
+        self.assertFalse((self.cache_dir / "trees" / f"{r2['tree_id']}.tree.json.gz").exists())
+        after_one = tree_backend.tree_state(viewer2)
+        self.assertEqual([t["name"] for t in after_one["uploaded_trees"]], ["tree.nwk"])
+        self.assertEqual(after_one["uploaded"]["file"], "tree.nwk")
+
+        self.assertTrue(tree_backend.handle_tree_manage(viewer2, {"action": "delete", "id": r1["tree_id"]})["ok"])
+        self.assertFalse(hasattr(viewer2, "_tree_upload"))
+        self.assertEqual(tree_backend.tree_state(viewer2)["uploaded_trees"], [])
+
+    def test_corrupt_archive_is_skipped_safely_on_startup(self):
+        viewer = self.make_viewer()
+        r1 = tree_backend.handle_tree_upload(viewer, payload(HEADERS[:3], name="good.nwk"))
+        r2 = tree_backend.handle_tree_upload(viewer, payload(HEADERS[:4], name="broken.nwk"))
+        (self.cache_dir / "trees" / f"{r2['tree_id']}.tree.json.gz").write_bytes(b"corrupt")
+        viewer2 = self.make_viewer()
+        good_state = tree_backend.tree_state(viewer2, "uploaded", tree_id=r1["tree_id"])
+        self.assertEqual(good_state["status"], "ok")
+        with self.assertRaisesRegex(ValueError, "could not be read"):
+            tree_backend.tree_state(viewer2, "uploaded", tree_id=r2["tree_id"])
+

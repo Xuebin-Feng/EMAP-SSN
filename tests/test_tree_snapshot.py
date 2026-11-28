@@ -887,3 +887,157 @@ class AboutRootTests(CladeLabelCase):
         sid = service.capture_snapshot(parts={"tree": {"tree_source": "threshold"}})
         page = service.snapshots.execute("query_clades", sid)
         self.assertEqual(page["about"]["root"], "artificial")
+
+
+class BranchDataSnapshotTests(unittest.TestCase):
+    """Phase 4: frozen support_sets & columnar attributes in snapshots, schema summary, and query_clades extensions."""
+
+    def make_rich_snapshot(self):
+        viewer, service = snapshot_viewer(HEADERS, clusters=CLUSTERS)
+        n = len(SMALL_TREE["parent"])  # 10 nodes: internal clades 2, 6, 7, 9; leaves 0,1,3,4,5,8
+        raw_alrt = [float("nan")] * n
+        raw_alrt[2], raw_alrt[6], raw_alrt[7], raw_alrt[9] = 92.5, 65.0, float("nan"), 100.0
+        sup_alrt = [-1] * n
+        sup_alrt[2], sup_alrt[6], sup_alrt[9] = 93, 65, 100
+        raw_ufboot = [float("nan")] * n
+        raw_ufboot[2], raw_ufboot[6], raw_ufboot[7], raw_ufboot[9] = 99.0, 72.0, 97.0, 100.0
+        sup_ufboot = [-1] * n
+        sup_ufboot[2], sup_ufboot[6], sup_ufboot[7], sup_ufboot[9] = 99, 72, 97, 100
+        support_sets = [
+            {"name": "SH-aLRT", "scale": 1, "raw": raw_alrt, "support": sup_alrt},
+            {"name": "UFBoot", "scale": 1, "raw": raw_ufboot, "support": sup_ufboot},
+        ]
+        attributes = [
+            {"key": "rate", "kind": "number", "encoding": "sparse", "nodes": [2, 6, 7], "values": [0.002, 0.008, 0.004]},
+            {"key": "height_95%_HPD", "kind": "range", "encoding": "sparse",
+             "nodes": [2, 6, 7], "low": [10.0, 16.5, 35.0], "high": [15.0, 19.5, 45.0]},
+            {"key": "D", "kind": "category", "encoding": "sparse",
+             "nodes": [2, 6, 7], "categories": ["N", "Y"], "codes": [0, 1, 0]},
+            {"key": "note", "kind": "text", "encoding": "sparse",
+             "nodes": [2, 6], "values": ["primate_split", "rodent_duplication"]},
+            {"key": "country", "kind": "category", "encoding": "sparse",
+             "nodes": [0, 1, 3, 4, 5, 8], "categories": ["Canada", "USA"], "codes": [0, 0, 1, 1, 1, 0]},
+            {"key": "leaf_score", "kind": "number", "encoding": "sparse",
+             "nodes": [0, 1, 3, 4, 5], "values": [1.0, 3.0, 10.0, 20.0, 30.0]},
+        ]
+        tree = {
+            **SMALL_TREE,
+            "support": sup_alrt,
+            "support_name": "SH-aLRT",
+            "support_sets": support_sets,
+            "attributes": attributes,
+            "clade_names": {"2": "Apes", "6": "Rodents", "7": "Mammals"},
+        }
+        self.assertTrue(upload_tree(viewer, tree)["ok"])
+        sid = service.capture_snapshot(parts={"tree": {"tree_source": "uploaded"}})
+        return viewer, service, sid
+
+    def test_summary_advertises_support_sets_and_attributes_and_freezes_readonly(self):
+        viewer, service, sid = self.make_rich_snapshot()
+        captured = service.snapshots.execute("get_summary", sid)["parts"]["tree"]["captured"]
+        self.assertEqual([s["name"] for s in captured["support_sets"]], ["SH-aLRT", "UFBoot"])
+        self.assertEqual(captured["support_sets"][0]["min"], 65.0)
+        self.assertEqual(captured["support_sets"][0]["max"], 100.0)
+        by_key = {a["key"]: a for a in captured["attributes"]}
+        self.assertEqual(by_key["rate"]["kind"], "number")
+        self.assertEqual(by_key["height_95%_HPD"]["kind"], "range")
+        self.assertEqual((by_key["D"]["kind"], by_key["D"]["categories"]), ("category", ["N", "Y"]))
+        self.assertEqual((by_key["country"]["scope"], by_key["D"]["scope"]), ("leaf", "internal"))
+
+        part = service.snapshots.items[sid]["data"]["parts"]["tree"]
+        self.assertFalse(part["support_sets"][0]["raw"].flags.writeable)
+        self.assertFalse(part["attributes"]["rate"]["values"].flags.writeable)
+        # Replacing the Viewer's upload afterwards does not affect the frozen snapshot.
+        self.assertTrue(upload_tree(viewer, {**SMALL_TREE, "support": [-1] * 10})["ok"])
+        rows = {r["clade"]: r for r in service.snapshots.execute("query_clades", sid, attributes=["D"])["rows"]}
+        self.assertEqual(rows[6]["attributes"]["D"], "Y")
+
+    def test_budget_accounts_for_extra_branch_data(self):
+        viewer, _service, _sid = self.make_rich_snapshot()
+        # Base tree alone needs ~700 bytes; with support_sets + attributes it needs more, so a tight budget refuses it.
+        with self.assertRaisesRegex(ValueError, "too large for the snapshot memory budget"):
+            tree_backend.capture_snapshot_part(viewer, {"tree_source": "uploaded"}, 900)
+
+    def test_support_values_and_attributes_projection_and_json_safety(self):
+        _viewer, service, sid = self.make_rich_snapshot()
+        page = service.snapshots.execute(
+            "query_clades", sid,
+            attributes=["rate", "height_95%_HPD", "D", "note", "country", "leaf_score"],
+        )
+        json.dumps(page, allow_nan=False)
+        rows = {r["clade"]: r for r in page["rows"]}
+        self.assertEqual(rows[2]["support_values"], {"SH-aLRT": 92.5, "UFBoot": 99.0})
+        self.assertEqual(rows[7]["support_values"], {"SH-aLRT": None, "UFBoot": 97.0})
+        self.assertEqual(rows[2]["attributes"]["rate"], 0.002)
+        self.assertEqual(rows[2]["attributes"]["height_95%_HPD"], [10.0, 15.0])
+        self.assertEqual(rows[6]["attributes"]["D"], "Y")
+        self.assertEqual(rows[6]["attributes"]["note"], "rodent_duplication")
+        self.assertIsNone(rows[9]["attributes"]["rate"])
+        # Leaf-scoped attributes summarise over the clade's leaves.
+        self.assertEqual(rows[2]["attributes"]["country"], {"top": ["Canada", 2]})
+        self.assertEqual(rows[7]["attributes"]["country"], {"top": ["USA", 3]})
+        self.assertEqual(rows[2]["attributes"]["leaf_score"], {"median": 2.0})
+        self.assertEqual(rows[7]["attributes"]["leaf_score"], {"median": 20.0})
+
+        # Also works together with `contains`.
+        subset = service.snapshots.execute("create_subset", sid, scope="all", expression='"D" | "E"')["subset_id"]
+        (contained,) = service.snapshots.execute("query_clades", sid, contains=subset, attributes=["D", "height_95%_HPD"])["rows"]
+        self.assertEqual((contained["clade"], contained["attributes"]["D"], contained["attributes"]["height_95%_HPD"]), (6, "Y", [16.5, 19.5]))
+
+    def test_min_support_and_support_slot_filtering(self):
+        _viewer, service, sid = self.make_rich_snapshot()
+        # Default slot (0: SH-aLRT) >= 80 -> clades 2 (92.5) and 9 (100.0); skips clade 7 (NaN) and 6 (65.0).
+        by_default = [r["clade"] for r in service.snapshots.execute("query_clades", sid, min_support=80)["rows"]]
+        self.assertEqual(sorted(by_default), [2, 9])
+        # Slot by name ("UFBoot") >= 95 -> clades 2 (99), 7 (97), 9 (100).
+        by_name = [r["clade"] for r in service.snapshots.execute("query_clades", sid, min_support=95, support_slot="UFBoot")["rows"]]
+        self.assertEqual(sorted(by_name), [2, 7, 9])
+        # Slot by index (1) >= 98 -> clades 2 (99), 9 (100).
+        by_idx = [r["clade"] for r in service.snapshots.execute("query_clades", sid, min_support=98, support_slot=1)["rows"]]
+        self.assertEqual(sorted(by_idx), [2, 9])
+        # Refusals
+        with self.assertRaisesRegex(ViewerInspectionError, "support_slot requires min_support"):
+            service.snapshots.execute("query_clades", sid, support_slot="UFBoot")
+        with self.assertRaisesRegex(ViewerInspectionError, "Unknown support slot"):
+            service.snapshots.execute("query_clades", sid, min_support=50, support_slot="nope")
+
+    def test_attribute_filter_operators_and_refusals(self):
+        _viewer, service, sid = self.make_rich_snapshot()
+        run = lambda filt: sorted(r["clade"] for r in service.snapshots.execute("query_clades", sid, attribute_filter=filt)["rows"])  # noqa: E731
+        self.assertEqual(run({"key": "D", "op": "eq", "value": "Y"}), [6])
+        self.assertEqual(run({"key": "D", "op": "ne", "value": "Y"}), [2, 7])
+        self.assertEqual(run({"key": "D", "op": "in", "value": ["N"]}), [2, 7])
+        self.assertEqual(run({"key": "rate", "op": "gte", "value": 0.004}), [6, 7])
+        self.assertEqual(run({"key": "rate", "op": "lt", "value": 0.004}), [2])
+        self.assertEqual(run({"key": "height_95%_HPD", "op": "width_lte", "value": 4.0}), [6])
+        self.assertEqual(run({"key": "height_95%_HPD", "op": "width_gte", "value": 5.0}), [2, 7])
+        self.assertEqual(run({"key": "note", "op": "contains", "value": "DUP"}), [6])
+        self.assertEqual(run({"key": "note", "op": "present"}), [2, 6])
+        self.assertEqual(run({"key": "note", "op": "missing"}), [7, 9])
+        for bad in (
+            {"key": "nope", "op": "present"},
+            {"key": "D", "op": "gte", "value": 1},
+            {"key": "rate", "op": "width_lte", "value": 1},
+            {"key": "D", "op": "in", "value": []},
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ViewerInspectionError):
+                service.snapshots.execute("query_clades", sid, attribute_filter=bad)
+
+    def test_non_percentage_single_support_sets_support_kind_and_support_values(self):
+        viewer, service = snapshot_viewer(HEADERS)
+        raw = [float("nan")] * 10
+        raw[2], raw[7] = 14.25, 22.8
+        tree = {
+            **SMALL_TREE,
+            "support": [-1] * 10,
+            "support_name": "aBayes",
+            "support_sets": [{"name": "aBayes", "scale": None, "raw": raw, "support": [-1] * 10}],
+        }
+        self.assertTrue(upload_tree(viewer, tree)["ok"])
+        sid = service.capture_snapshot(parts={"tree": {"tree_source": "uploaded"}})
+        captured = service.snapshots.execute("get_summary", sid)["parts"]["tree"]["captured"]
+        self.assertEqual(captured["support_kind"], "file")
+        rows = {r["clade"]: r for r in service.snapshots.execute("query_clades", sid)["rows"]}
+        self.assertEqual(rows[2]["support_values"], {"aBayes": 14.25})
+        self.assertIsNone(rows[2]["support"])
+        self.assertNotIn("support_values", rows[9])

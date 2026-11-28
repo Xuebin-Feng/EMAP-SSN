@@ -30,8 +30,11 @@ window.TreeView = window.TreeView || {};
         pinned: -1,
         palette: null,
         matches: new Int32Array(0),
+        cladeMatches: new Int32Array(0),
         current: -1,
         query: "",
+        // Imported branch/node data display, opt-in colouring and rule-based filtering (tree_data.js).
+        branchData: null,
         // Which clades are folded up (1 at the clade's root), how many, and which leaves are inside one.
         collapsed: null,
         collapsedCount: 0,
@@ -597,6 +600,28 @@ window.TreeView = window.TreeView || {};
         return true;
     };
 
+    // Fold a batch of internal clades (ignoring root, leaves, already-folded clades and pass-through points).
+    TV.foldNodes = function (nodes) {
+        const { model } = state;
+        if (!model || !state.collapsed || !nodes || !nodes.length) return 0;
+        let changed = 0;
+        for (let idx = 0; idx < nodes.length; idx++) {
+            const i = nodes[idx];
+            if (i < 0 || i === model.root || model.childCount[i] === 0 || state.collapsed[i]) continue;
+            if (state.layout && state.layout.through && TV.isThrough(state.layout, state.collapsed, i)) continue;
+            state.collapsed[i] = 1;
+            changed++;
+            if (state.pinned >= 0 && TV.isInside(state.pinned, i)) state.pinned = i;
+            if (state.hover >= 0 && TV.isInside(state.hover, i)) state.hover = i;
+        }
+        if (!changed) return 0;
+        foldedLeaves();
+        TV.minimapChanged();
+        TV.requestDraw();
+        if (TV.onFoldsChanged) TV.onFoldsChanged();
+        return changed;
+    };
+
     // Open every folded clade that holds node d, so that it can be seen. Returns whether any was.
     TV.expandToShow = function (d) {
         const { model } = state;
@@ -936,15 +961,26 @@ window.TreeView = window.TreeView || {};
             const count = layout && layout.shown ? layout.shown[i] : all;
             const unmatched = state.unmatchedOut ? all - TV.shownUnder(model, i) : 0;
             const hidden = all - count - unmatched;
-            title = i === model.root ? t("The root of the tree") : t("A clade");
+            const cladeName = model.cladeNames ? model.cladeNames.get(i) : "";
+            title = cladeName || (i === model.root ? t("The root of the tree") : t("A clade"));
             // The number is the node's, which a command names: select #clade:N#.
             lines.push(t("Clade {number}", { number: i }));
             lines.push(t("Leaves in this clade: {count}", { count: count.toLocaleString() }));
             lines.push(t("Of them in this network: {count}", { count: (TV.shownUnder(model, i) - hidden).toLocaleString() }));
             if (hidden > 0) lines.push(t("Hidden in the network: {count}", { count: hidden.toLocaleString() }));
             if (unmatched > 0) lines.push(t("Not in this network, left out: {count}", { count: unmatched.toLocaleString() }));
-            if (model.support[i] >= 0) {
-                // A tree opened from a file has the support the file gives; the guide tree's is how stable the split is.
+            if (model.source === "uploaded" && TV.nodeSupports) {
+                const supports = TV.nodeSupports(model, i);
+                if (supports.length === 1) {
+                    const s = supports[0];
+                    const shown = s.scale === 1 ? s.text + "%" : s.text;
+                    lines.push(s.name === "Support"
+                        ? t("Support: {value}", { value: shown })
+                        : t("Support ({name}): {value}", { name: s.name, value: shown }));
+                } else if (supports.length > 1) {
+                    lines.push(t("Support: {values}", { values: supports.map((s) => s.name + " " + s.text).join(" · ") }));
+                }
+            } else if (model.support[i] >= 0) {
                 lines.push(model.source === "uploaded"
                     ? t("Support: {percent}%", { percent: model.support[i] })
                     : t("Stable in {percent}% of the replicate trees", { percent: model.support[i] }));
@@ -979,6 +1015,25 @@ window.TreeView = window.TreeView || {};
             }
         } else if (model.hasLengths && i !== model.root) {
             lines.push(t("Branch length: {length}", { length: formatLength(model.length[i]) }));
+            if (model.rootDistance && model.parent[i] !== model.root) {
+                lines.push(t("Distance from root: {distance}", { distance: formatLength(model.rootDistance[i]) }));
+            }
+        }
+        // Imported node/branch annotations (capped neatly for the hover tooltip).
+        if (model.attributes && model.attributes.length) {
+            let shown = 0;
+            let extra = 0;
+            for (const attr of model.attributes) {
+                const value = attr.textAt(i);
+                if (!value) continue;
+                if (shown < 8) {
+                    lines.push(t("{key}: {value}", { key: attr.key, value }));
+                    shown++;
+                } else {
+                    extra++;
+                }
+            }
+            if (extra > 0) lines.push(t("... and {count} more", { count: extra.toLocaleString() }));
         }
         return { title, lines };
     };
@@ -1015,8 +1070,8 @@ window.TreeView = window.TreeView || {};
 
     // ---- Search ----------------------------------------------------------------------------------------------
 
-    // Find the leaves whose header holds `query`, in any case, or equals it when it is in double quotes. Returns
-    // how many; the matches are kept, in tree order, for the drawing.
+    // Find the leaves (and internal clade names or key:value annotations) matching `query`, in any case, or equal when
+    // in double quotes. Returns total match count; leaves go into state.matches and clades into state.cladeMatches.
     TV.runSearch = function (query) {
         const { model } = state;
         const text = query.trim();
@@ -1025,31 +1080,80 @@ window.TreeView = window.TreeView || {};
         TV.minimapChanged();
         if (!model || !text) {
             state.matches = new Int32Array(0);
+            state.cladeMatches = new Int32Array(0);
             return 0;
         }
-        const found = [];
-        // A leaf the layout leaves out is not found: it is not on the page to be gone to.
         const live = state.layout ? state.layout.live : null;
         const here = (k) => !live || live[model.leafNode[k]] === 1;
-        if (text.length >= 2 && text[0] === "\"" && text[text.length - 1] === "\"") {
+        const nodeHere = (node) => !live || live[node] === 1;
+        const foundLeaves = [];
+        const foundClades = [];
+        const quoted = text.length >= 2 && text[0] === "\"" && text[text.length - 1] === "\"";
+
+        // Key:value attribute search (e.g. "D:Y" or "country:Canada") when the prefix matches an imported attribute key.
+        const colon = !quoted ? text.indexOf(":") : -1;
+        let attrMatched = null;
+        if (colon > 0 && model.attributes && model.attributes.length) {
+            const keyLower = text.slice(0, colon).trim().toLowerCase();
+            attrMatched = model.attributes.find((attr) => attr.key.toLowerCase() === keyLower) || null;
+        }
+        if (attrMatched) {
+            const rhs = text.slice(colon + 1).trim();
+            const exactRhs = rhs.length >= 2 && rhs[0] === "\"" && rhs[rhs.length - 1] === "\"" ? rhs.slice(1, -1) : null;
+            const needle = (exactRhs !== null ? exactRhs : rhs).toLowerCase();
+            for (let i = 0; i < model.nodeCount; i++) {
+                if (!nodeHere(i)) continue;
+                const val = attrMatched.textAt(i);
+                if (!val) continue;
+                const hit = exactRhs !== null ? val === exactRhs : (needle === "" || val.toLowerCase().includes(needle));
+                if (!hit) continue;
+                if (model.childCount[i] === 0) foundLeaves.push(model.leafOrdinal[i]);
+                else foundClades.push(i);
+            }
+            foundLeaves.sort((a, b) => a - b);
+            state.matches = Int32Array.from(foundLeaves);
+            state.cladeMatches = Int32Array.from(foundClades);
+            return foundLeaves.length + foundClades.length;
+        }
+
+        if (quoted) {
             const exact = text.slice(1, -1);
-            for (let k = 0; k < model.leafCount; k++) if (model.labels[k] === exact && here(k)) found.push(k);
+            for (let k = 0; k < model.leafCount; k++) if (model.labels[k] === exact && here(k)) foundLeaves.push(k);
+            if (model.cladeNames) {
+                model.cladeNames.forEach((name, node) => { if (name === exact && nodeHere(node)) foundClades.push(node); });
+            }
         } else {
             if (!model.lowerLabels) model.lowerLabels = model.labels.map((label) => label.toLowerCase());
             const needle = text.toLowerCase();
-            for (let k = 0; k < model.leafCount; k++) if (model.lowerLabels[k].includes(needle) && here(k)) found.push(k);
+            for (let k = 0; k < model.leafCount; k++) if (model.lowerLabels[k].includes(needle) && here(k)) foundLeaves.push(k);
+            if (model.cladeNames) {
+                model.cladeNames.forEach((name, node) => { if (name.toLowerCase().includes(needle) && nodeHere(node)) foundClades.push(node); });
+            }
         }
-        state.matches = Int32Array.from(found);
-        return found.length;
+        foundClades.sort((a, b) => a - b);
+        state.matches = Int32Array.from(foundLeaves);
+        state.cladeMatches = Int32Array.from(foundClades);
+        return foundLeaves.length + foundClades.length;
     };
 
-    // Go to the next (delta 1) or previous (delta -1) match, round the ends, and bring it into view. Returns its
-    // place among the matches, from 0, or -1 when there are none.
+    // Go to the next (delta 1) or previous (delta -1) match (leaves first, then matching clades), round the ends,
+    // and bring it into view. Returns its place among the matches, from 0, or -1 when there are none.
     TV.stepMatch = function (delta) {
-        const count = state.matches.length;
+        const leafCount = state.matches.length;
+        const cladeCount = state.cladeMatches ? state.cladeMatches.length : 0;
+        const count = leafCount + cladeCount;
         if (!count) return -1;
         state.current = (state.current + delta + count) % count;
-        TV.focusLeaf(state.matches[state.current]);
+        if (state.current < leafCount) {
+            TV.focusLeaf(state.matches[state.current]);
+        } else {
+            const clade = state.cladeMatches[state.current - leafCount];
+            TV.expandToShow(clade);
+            TV.zoomToNode(clade);
+            state.pinned = clade;
+            if (TV.onPinNode) TV.onPinNode(clade);
+            TV.requestDraw();
+        }
         return state.current;
     };
 
@@ -1087,6 +1191,7 @@ window.TreeView = window.TreeView || {};
     // tooltip (the element), onPin(node, options) to say what the status line shows (options.click: a click that takes the click focus off;
     // options.key: a key pinned it, and the keys may go on walking).
     TV.attachNavigation = function (canvas, ui) {
+        TV.onPinNode = ui.onPin;
         let drag = null;
         let hoverPoint = null;
         let hoverQueued = false;

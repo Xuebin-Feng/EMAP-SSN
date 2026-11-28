@@ -389,7 +389,16 @@ class TreeSnapshotActionTests(unittest.IsolatedAsyncioTestCase):
             action, arguments, _session = client.inspect_data.await_args.args
             self.assertEqual(action, "query_clades")
             self.assertEqual(arguments, {"snapshot_id": "s", "min_leaves": 5, "max_leaves": 50, "within": 7, "contains": None,
-                                         "columns": ["Org"], "order": "tree", "cursor": None, "limit": 10, "max_bytes": 16384})
+                                         "columns": ["Org"], "attributes": None, "min_support": None, "support_slot": None,
+                                         "attribute_filter": None, "order": "tree", "cursor": None, "limit": 10, "max_bytes": 16384})
+            await dispatch("emapssn_viewer_data", "query_clades", {
+                "snapshot_id": "s", "attributes": ["D", "rate"], "min_support": 80.5, "support_slot": "SH-aLRT",
+                "attribute_filter": {"key": "D", "op": "eq", "value": "Y"},
+            }, object())
+            action, arguments, _session = client.inspect_data.await_args.args
+            self.assertEqual((action, arguments["attributes"], arguments["min_support"], arguments["support_slot"]),
+                             ("query_clades", ["D", "rate"], 80.5, "SH-aLRT"))
+            self.assertEqual(arguments["attribute_filter"], {"key": "D", "op": "eq", "value": "Y"})
             await dispatch("emapssn_viewer_data", "query_tree_names", {"snapshot_id": "s", "list": "ambiguous_names"}, object())
             action, arguments, _session = client.inspect_data.await_args.args
             self.assertEqual((action, arguments["list"], arguments["limit"]), ("query_tree_names", "ambiguous_names", 25))
@@ -407,6 +416,9 @@ class TreeSnapshotActionTests(unittest.IsolatedAsyncioTestCase):
             ("query_clades", {"snapshot_id": "s", "within": -1}), ("query_clades", {"snapshot_id": "s", "within": "7"}),
             ("query_clades", {"snapshot_id": "s", "order": "depth"}), ("query_clades", {"snapshot_id": "s", "columns": [1]}),
             ("query_clades", {"snapshot_id": "s", "max_bytes": 100}), ("query_clades", {"snapshot_id": "s", "subset_id": "x"}),
+            ("query_clades", {"snapshot_id": "s", "attributes": [1]}),
+            ("query_clades", {"snapshot_id": "s", "attribute_filter": {"key": "D", "op": "bogus", "value": "Y"}}),
+            ("query_clades", {"snapshot_id": "s", "attribute_filter": {"key": "D", "op": "eq", "extra": 1}}),
             ("query_tree_names", {"snapshot_id": "s"}), ("query_tree_names", {"snapshot_id": "s", "list": "everything"}),
             ("query_tree_names", {"snapshot_id": "s", "list": "ambiguous_names", "limit": 501}),
         ]

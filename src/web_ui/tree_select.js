@@ -101,9 +101,12 @@ window.TreeView = window.TreeView || {};
         return clade;
     };
 
-    // Whether the tree says how stable any of its splits is.
+    // Whether the tree says how stable any of its splits is, or carries imported support values.
     TV.hasSupport = function (model) {
-        if (model.hasSupport === undefined) model.hasSupport = model.support.some((value) => value >= 0);
+        if (model.hasSupport === undefined) {
+            model.hasSupport = model.support.some((value) => value >= 0)
+                || Boolean(model.supportSets && model.supportSets.some((set) => set.count > 0));
+        }
         return model.hasSupport;
     };
 

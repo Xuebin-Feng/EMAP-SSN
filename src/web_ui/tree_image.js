@@ -69,11 +69,27 @@ window.TreeView = window.TreeView || {};
         return seen;
     }
 
-    // The colour legend for the leaves in view, as groups { title, rows: [{ css, label }], gradient }: each layer of the
-    // colour key with the rows that have a leaf in view, a gradient's bar when it has a value, and the unlabelled colours.
+    // The colour legend for the leaves in view, as groups { title, rows: [{ css, label }], gradient }: either the
+    // opt-in branch colour source (when active) or each layer of the network colour key with the rows that have a leaf
+    // in view, a gradient's bar when it has a value, and the unlabelled colours.
     function legendGroups(width, height) {
+        if (!state.model) return [];
+        const customLegend = state.branchData && state.branchData.customColors && state.branchData.customColors.legend;
+        if (customLegend) {
+            const seen = leavesInView(width, height);
+            if (customLegend.kind === "gradient" && customLegend.bar && customLegend.bar.count > 0 && customLegend.stops.length) {
+                return [{ title: customLegend.title, rows: [], gradient: { stops: customLegend.stops, min: customLegend.min, max: customLegend.max } }];
+            }
+            if (customLegend.rows && customLegend.rows.length) {
+                const rows = customLegend.rows
+                    .filter((row) => !row.leaves.length || row.leaves.some((k) => seen[k]))
+                    .map((row) => ({ css: row.css, label: row.label }));
+                return rows.length ? [{ title: customLegend.title, rows, gradient: null }] : [];
+            }
+            return [];
+        }
         const colors = state.colors;
-        if (!colors || !state.model || colors.nodeClass.length !== state.model.nodeCount) return [];
+        if (!colors || colors.nodeClass.length !== state.model.nodeCount) return [];
         const seen = leavesInView(width, height);
         const groups = [];
         for (const layer of colors.layers || []) {
@@ -166,25 +182,169 @@ window.TreeView = window.TreeView || {};
                 });
                 items.push(...pieces.slice(1));
             }
+            // Phase 3 overlay legends in exported figures (node shapes, HPD error bars, branch width, low support).
+            const bd = state.branchData;
+            const model = state.model;
+            if (bd && model) {
+                const shapeScheme = bd.shapeAttr !== "off" && TV.shapeSchemeOf ? TV.shapeSchemeOf(model, bd.shapeAttr) : null;
+                if (shapeScheme && shapeScheme.entries.length) {
+                    const title = shapeScheme.title + ":";
+                    const titleWidth = textWidth(title, true) + 8;
+                    const pieces = shapeScheme.entries.map((entry) => ({
+                        width: SWATCH_PX + 6 + textWidth(entry.label),
+                        draw(ctx, x, y) {
+                            const p = TV.newPath(ctx);
+                            TV.drawShapePath(p, entry.shape, x + SWATCH_PX / 2, y, SWATCH_PX * 0.48);
+                            ctx.fillStyle = entry.css;
+                            ctx.fill(p);
+                            write(ctx, entry.label, x + SWATCH_PX + 6, y);
+                        },
+                    }));
+                    const first = pieces[0];
+                    items.push({
+                        width: titleWidth + first.width,
+                        draw(ctx, x, y) {
+                            write(ctx, title, x, y, true);
+                            first.draw(ctx, x + titleWidth, y);
+                        },
+                    });
+                    items.push(...pieces.slice(1));
+                }
+                const rangeSpec = bd.hpdAttr !== "off" && TV.rangeBarSpec ? TV.rangeBarSpec(model, state.layout, bd.hpdAttr) : null;
+                if (rangeSpec) {
+                    const label = rangeSpec.title;
+                    items.push({
+                        width: 24 + 6 + textWidth(label),
+                        draw(ctx, x, y) {
+                            ctx.save();
+                            ctx.fillStyle = palette.accent;
+                            ctx.globalAlpha = 0.35;
+                            ctx.fillRect(x, y - 3, 24, 6);
+                            ctx.globalAlpha = 0.85;
+                            ctx.strokeStyle = palette.accent;
+                            ctx.lineWidth = 1;
+                            const caps = TV.newPath(ctx);
+                            caps.moveTo(x, y - 4.5); caps.lineTo(x, y + 4.5);
+                            caps.moveTo(x + 24, y - 4.5); caps.lineTo(x + 24, y + 4.5);
+                            ctx.stroke(caps);
+                            ctx.restore();
+                            write(ctx, label, x + 30, y);
+                        },
+                    });
+                }
+                const widthSpec = bd.widthSource !== "off" && TV.widthSpecOf ? TV.widthSpecOf(model, bd.widthSource) : null;
+                if (widthSpec) {
+                    const title = widthSpec.title + ":";
+                    const low = number(widthSpec.min);
+                    const high = number(widthSpec.max);
+                    const maxW = bd.widthMax || 4.5;
+                    items.push({
+                        width: textWidth(title, true) + 8 + textWidth(low) + 6 + 38 + 6 + textWidth(high),
+                        draw(ctx, x, y) {
+                            write(ctx, title, x, y, true);
+                            let at = x + textWidth(title, true) + 8;
+                            write(ctx, low, at, y);
+                            at += textWidth(low) + 6;
+                            const widths = [1, (1 + maxW) / 2, maxW];
+                            ctx.save();
+                            ctx.strokeStyle = palette.branch;
+                            widths.forEach((lw, idx) => {
+                                ctx.lineWidth = lw;
+                                const seg = TV.newPath(ctx);
+                                seg.moveTo(at + idx * 13, y);
+                                seg.lineTo(at + idx * 13 + 10, y);
+                                ctx.stroke(seg);
+                            });
+                            ctx.restore();
+                            write(ctx, high, at + 38 + 6, y);
+                        },
+                    });
+                }
+                if (bd.lowSupportStyle !== "off" && bd.lowSupportCutoff !== null && bd.lowSupportCutoff !== undefined) {
+                    const label = t("Low support (< {cutoff})", { cutoff: TV.formatDataNumber(bd.lowSupportCutoff) });
+                    const style = bd.lowSupportStyle;
+                    items.push({
+                        width: 24 + 6 + textWidth(label),
+                        draw(ctx, x, y) {
+                            ctx.save();
+                            ctx.strokeStyle = palette.branch;
+                            ctx.lineWidth = 1.5;
+                            if (style === "dim" || style === "both") ctx.globalAlpha = 0.35;
+                            if (style === "dash" || style === "both") ctx.setLineDash([5, 4]);
+                            const line = TV.newPath(ctx);
+                            line.moveTo(x, y);
+                            line.lineTo(x + 24, y);
+                            ctx.stroke(line);
+                            ctx.restore();
+                            write(ctx, label, x + 30, y);
+                        },
+                    });
+                }
+            }
         }
         if (options.support) {
             const title = $("support-title").textContent;
-            const low = "0%", high = "100%";
-            const steps = palette.support.length;
-            items.push({
-                width: textWidth(title, true) + 8 + textWidth(low) + 6 + steps * RAMP_STEP_PX + 6 + textWidth(high),
-                draw(ctx, x, y) {
-                    write(ctx, title, x, y, true);
-                    let at = x + textWidth(title, true) + 8;
-                    write(ctx, low, at, y);
-                    at += textWidth(low) + 6;
-                    palette.support.forEach((color, k) => {
-                        ctx.fillStyle = color;
-                        ctx.fillRect(at + k * RAMP_STEP_PX, y - 4, RAMP_STEP_PX, 8);
-                    });
-                    write(ctx, high, at + steps * RAMP_STEP_PX + 6, y);
-                },
-            });
+            const ends = $("support-ends");
+            const low = ends && ends.firstElementChild ? ends.firstElementChild.textContent : "0%";
+            const high = ends && ends.lastElementChild ? ends.lastElementChild.textContent : "100%";
+            const mode = state.branchData ? state.branchData.supportMode : "ramp";
+            if (mode === "threshold") {
+                items.push({
+                    width: textWidth(title, true) + 8 + 10 + 4 + textWidth(low) + 10 + 10 + 4 + textWidth(high),
+                    draw(ctx, x, y) {
+                        write(ctx, title, x, y, true);
+                        let at = x + textWidth(title, true) + 8;
+                        ctx.fillStyle = palette.support[0];
+                        ctx.beginPath();
+                        ctx.arc(at + 4, y, 3, 0, 2 * Math.PI);
+                        ctx.fill();
+                        at += 10 + 4;
+                        write(ctx, low, at, y);
+                        at += textWidth(low) + 10;
+                        ctx.fillStyle = palette.accent;
+                        ctx.beginPath();
+                        ctx.arc(at + 4, y, 4.5, 0, 2 * Math.PI);
+                        ctx.fill();
+                        at += 10 + 4;
+                        write(ctx, high, at, y);
+                    },
+                });
+            } else if (mode === "size") {
+                const steps = palette.support.length;
+                items.push({
+                    width: textWidth(title, true) + 8 + textWidth(low) + 6 + steps * RAMP_STEP_PX + 6 + textWidth(high),
+                    draw(ctx, x, y) {
+                        write(ctx, title, x, y, true);
+                        let at = x + textWidth(title, true) + 8;
+                        write(ctx, low, at, y);
+                        at += textWidth(low) + 6;
+                        ctx.fillStyle = palette.accent;
+                        for (let k = 0; k < steps; k++) {
+                            const r = 1.8 + (k / Math.max(1, steps - 1)) * 3.4;
+                            ctx.beginPath();
+                            ctx.arc(at + k * RAMP_STEP_PX + RAMP_STEP_PX / 2, y, r, 0, 2 * Math.PI);
+                            ctx.fill();
+                        }
+                        write(ctx, high, at + steps * RAMP_STEP_PX + 6, y);
+                    },
+                });
+            } else {
+                const steps = palette.support.length;
+                items.push({
+                    width: textWidth(title, true) + 8 + textWidth(low) + 6 + steps * RAMP_STEP_PX + 6 + textWidth(high),
+                    draw(ctx, x, y) {
+                        write(ctx, title, x, y, true);
+                        let at = x + textWidth(title, true) + 8;
+                        write(ctx, low, at, y);
+                        at += textWidth(low) + 6;
+                        palette.support.forEach((color, k) => {
+                            ctx.fillStyle = color;
+                            ctx.fillRect(at + k * RAMP_STEP_PX, y - 4, RAMP_STEP_PX, 8);
+                        });
+                        write(ctx, high, at + steps * RAMP_STEP_PX + 6, y);
+                    },
+                });
+            }
         }
         return items;
     }
@@ -598,7 +758,15 @@ window.TreeView = window.TreeView || {};
         $("image-error").textContent = "";
         $("image-scale").disabled = !TV.scaleBar(state);
         const colors = state.colors;
-        $("image-legend").disabled = !(colors && ((colors.layers && colors.layers.length) || (colors.unlabelled && colors.unlabelled.length)));
+        const bd = state.branchData;
+        const hasCustomLegend = Boolean(bd && bd.customColors && bd.customColors.legend);
+        const hasOverlayLegend = Boolean(bd && model && (
+            bd.shapeAttr !== "off"
+            || (bd.hpdAttr !== "off" && TV.rangeBarSpec && TV.rangeBarSpec(model, state.layout, bd.hpdAttr))
+            || bd.widthSource !== "off"
+            || bd.lowSupportStyle !== "off"
+        ));
+        $("image-legend").disabled = !(hasCustomLegend || hasOverlayLegend || (colors && ((colors.layers && colors.layers.length) || (colors.unlabelled && colors.unlabelled.length))));
         $("image-support").disabled = !(model && TV.hasSupport(model) && state.showSupport);
         $("image-support-label").textContent = model && model.source === "uploaded" ? t("Support legend") : t("Split stability legend");
         for (const [id, key] of [["image-transparent", "transparent"], ["image-scale", "scale"], ["image-legend", "legend"], ["image-support", "support"]]) {

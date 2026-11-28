@@ -22,7 +22,7 @@ for _path_str in (str(_SRC_DIR), _PROJECT_ROOT):
 
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from mcp_server.core.App_Context import AppContext, _viewer
 from mcp_server.pipeline.Pipeline_Jobs import MAX_WAIT_SECONDS
@@ -170,6 +170,16 @@ async def query_viewer_nodes(
         raise ToolError(str(error)) from error
 
 
+class CladeAttributeFilter(BaseModel):
+    """Single-attribute clade filter for query_clades."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: str
+    op: Literal["eq", "ne", "gte", "lte", "gt", "lt", "in", "contains", "present", "missing", "width_lte", "width_gte"]
+    value: str | float | int | list[str] | None = None
+
+
 async def query_viewer_clades(
     ctx: Context[AppContext],
     snapshot_id: str,
@@ -178,6 +188,10 @@ async def query_viewer_clades(
     within: Annotated[int | None, Field(ge=0)] = None,
     contains: str | None = None,
     columns: list[str] | None = None,
+    attributes: list[str] | None = None,
+    min_support: float | None = None,
+    support_slot: str | int | None = None,
+    attribute_filter: CladeAttributeFilter | None = None,
     order: Literal["size", "tree"] | None = None,
     session_id: str | None = None,
     cursor: str | None = None,
@@ -190,17 +204,23 @@ async def query_viewer_clades(
     group of nodes is a clade, create_subset for them and pass its id as contains: the answer is the one smallest clade
     holding every subset node that is a leaf of the tree, with in_subset, outside_subset (0 means the subset's leaves form
     exactly that clade) and subset_not_in_tree. Otherwise narrow with min_leaves or max_leaves (leaves a clade holds in the
-    tree), within (a clade number: the clades below it) or columns (metadata columns: each clade's top category with its
-    count, or median, over its network leaves). order is size (default: most leaves first, ties by clade number) or tree
-    (from the root, a clade before the clades below it, left to right). Rows: clade (its number, the tree's node number
-    in Tree View), parent, depth (edges from the root), height (distance from the root) and branch_length (null without
-    lengths), support (null if none), name (when the file names the clade), leaves {total, in_network, not_in_network,
-    hidden (network leaves the snapshot has not visible)}, top_clusters (up to 3 [cluster, count] over its network
-    leaves, -1 noise) and artificial (true for a threshold tree's joining root and the branches to it: they stand for no
-    score). Numbers have 4 significant digits. A leaf is a node: read it with query_nodes."""
+    tree), within (a clade number: the clades below it), min_support (with optional support_slot name or 0-based index from
+    parts.tree.captured.support_sets), attribute_filter ({key, op, value} on an imported tree attribute from
+    parts.tree.captured.attributes), columns (metadata columns: each clade's top category with its count, or median, over
+    its network leaves) or attributes (imported tree attribute keys to include on each clade row; leaf-scoped numeric or
+    categorical attributes summarise over the clade's leaves). order is size (default: most leaves first, ties by clade
+    number) or tree (from the root, a clade before the clades below it, left to right). Rows: clade (its number, the
+    tree's node number in Tree View), parent, depth (edges from the root), height (distance from the root) and
+    branch_length (null without lengths), support (null if none), support_values (raw per-slot values when the tree has
+    multiple, fractional or non-percentage support slots), name (when the file names the clade), leaves {total, in_network,
+    not_in_network, hidden (network leaves the snapshot has not visible)}, top_clusters (up to 3 [cluster, count] over its
+    network leaves, -1 noise), artificial (true for a threshold tree's joining root and the branches to it: they stand for
+    no score) and attributes (when requested). Numbers have 4 significant digits. A leaf is a node: read it with query_nodes."""
     arguments = dict(locals())
     arguments.pop("ctx")
     arguments.pop("session_id")
+    if isinstance(arguments.get("attribute_filter"), BaseModel):
+        arguments["attribute_filter"] = arguments["attribute_filter"].model_dump()
     try:
         return await _viewer(ctx).inspect_data("query_clades", arguments, session_id)
     except MCPViewerError as error:

@@ -41,6 +41,11 @@ window.TreeView = window.TreeView || {};
     TV.SUPPORT_CLADE_PX = 28;
     TV.SUPPORT_MAX = 4000;
     TV.SUPPORT_RADIUS = 3.5;
+    // The most branch/node text labels placed in a single frame after screen-space collision avoidance.
+    TV.BRANCH_LABEL_MAX = 600;
+    // Caps on specialized visual overlays per frame so 44k–250k leaf trees remain fast.
+    TV.HPD_MAX = 4000;
+    TV.SHAPE_MAX = 4000;
     // The outline of the selected clade is dashed unless the clade is wider than this many pixels.
     TV.DASH_LIMIT_PX = 6000;
     // The least contrast (WCAG's ratio) between the plain colour and the page that the tree draws it in: the colour
@@ -362,7 +367,10 @@ window.TreeView = window.TreeView || {};
     // what was drawn: { visited, bars, collapsed, labels, dots, handles }, and in `pieces` what the callers add to.
     TV.paintTree = function (ctx, scene, width, height, mini) {
         const { model, layout, view, palette, collapsed } = scene;
-        const stats = { visited: 0, bars: 0, collapsed: 0, labels: 0, dots: 0, handles: 0, supports: 0 };
+        const stats = {
+            visited: 0, bars: 0, collapsed: 0, labels: 0, dots: 0, handles: 0, supports: 0,
+            branchLabels: 0, hpdBars: 0, nodeShapes: 0, styledWidths: 0, weakBranches: 0,
+        };
         const { sx, sy, ox, oy } = view;
         const boxes = layout.boxes;
         const { parent, childCount, childStart, childList, firstLeaf, lastLeaf, leafOrdinal, viewerNode } = model;
@@ -394,15 +402,107 @@ window.TreeView = window.TreeView || {};
         // hidden: such a point is no clade, so it has no square and no dot, and a fold with one leaf left is drawn as the leaf.
         const throughNodes = layout.through;
         const shownBelow = layout.shown;
-        // The dots that show how stable a split is, a path for each of the palette's steps.
-        const support = scene.showSupport && !mini ? model.support : null;
-        const supportDots = support ? palette.support.map(() => TV.newPath(ctx)) : null;
+        const bd = scene.branchData || null;
+        // Support dots: ramp (5 shaded steps), scaled dot size, or pass/fail against per-slot cutoffs.
+        const supportSets = model.source === "uploaded" && model.supportSets && model.supportSets.length ? model.supportSets : null;
+        const supportMode = bd ? bd.supportMode : "ramp";
+        const activeSupportSet = supportSets ? (supportSets[bd ? bd.supportSlot : 0] || supportSets[0]) : null;
+        const drawSupport = !!(scene.showSupport && !mini && (activeSupportSet || model.support));
+        const supportDots = drawSupport && supportMode === "ramp" ? palette.support.map(() => TV.newPath(ctx)) : null;
+        const supportSizeDots = drawSupport && supportMode === "size" ? TV.newPath(ctx) : null;
+        const supportPassDots = drawSupport && supportMode === "threshold" ? TV.newPath(ctx) : null;
+        const supportFailDots = drawSupport && supportMode === "threshold" ? TV.newPath(ctx) : null;
+        const activeCutoffs = [];
+        if (drawSupport && supportMode === "threshold") {
+            const cutoffs = (bd && bd.supportCutoffs) || [];
+            if (supportSets) {
+                for (let s = 0; s < supportSets.length; s++) {
+                    if (cutoffs[s] !== null && cutoffs[s] !== undefined && Number.isFinite(cutoffs[s])) {
+                        activeCutoffs.push([s, cutoffs[s]]);
+                    }
+                }
+            }
+        }
+        const supportFraction = (i) => {
+            if (activeSupportSet) {
+                const raw = activeSupportSet.raw[i];
+                if (Number.isNaN(raw)) return -1;
+                if (activeSupportSet.scale !== null) return Math.min(1, Math.max(0, activeSupportSet.support[i] / 100));
+                const span = activeSupportSet.max - activeSupportSet.min;
+                return span > 0 ? Math.min(1, Math.max(0, (raw - activeSupportSet.min) / span)) : 1;
+            }
+            if (!model.support || model.support[i] < 0) return -1;
+            return Math.min(1, Math.max(0, model.support[i] / 100));
+        };
+        const recordSupportDot = (i, nodeX, nodeY) => {
+            if (supportMode === "threshold") {
+                if (supportSets) {
+                    if (!activeCutoffs.length) {
+                        const frac = supportFraction(i);
+                        if (frac < 0) return false;
+                        supportPassDots.moveTo(nodeX + 4, nodeY);
+                        supportPassDots.arc(nodeX, nodeY, 4, 0, 2 * Math.PI);
+                        return true;
+                    }
+                    let anyPresent = false;
+                    let allPass = true;
+                    for (let c = 0; c < activeCutoffs.length; c++) {
+                        const [slot, cutoff] = activeCutoffs[c];
+                        const v = supportSets[slot].raw[i];
+                        if (Number.isNaN(v)) allPass = false;
+                        else {
+                            anyPresent = true;
+                            if (v < cutoff) allPass = false;
+                        }
+                    }
+                    if (!anyPresent) return false;
+                    const path = allPass ? supportPassDots : supportFailDots;
+                    const radius = allPass ? 4 : 2.5;
+                    path.moveTo(nodeX + radius, nodeY);
+                    path.arc(nodeX, nodeY, radius, 0, 2 * Math.PI);
+                    return true;
+                }
+                if (!model.support || model.support[i] < 0) return false;
+                const cutoff = bd && bd.supportCutoffs && Number.isFinite(bd.supportCutoffs[0]) ? bd.supportCutoffs[0] : 70;
+                const pass = model.support[i] >= cutoff;
+                const path = pass ? supportPassDots : supportFailDots;
+                const radius = pass ? 4 : 2.5;
+                path.moveTo(nodeX + radius, nodeY);
+                path.arc(nodeX, nodeY, radius, 0, 2 * Math.PI);
+                return true;
+            }
+            const frac = supportFraction(i);
+            if (frac < 0) return false;
+            if (supportMode === "size") {
+                const radius = 1.8 + frac * 3.7;
+                supportSizeDots.moveTo(nodeX + radius, nodeY);
+                supportSizeDots.arc(nodeX, nodeY, radius, 0, 2 * Math.PI);
+                return true;
+            }
+            const dots = supportDots[Math.min(supportDots.length - 1, Math.floor(frac * supportDots.length))];
+            dots.moveTo(nodeX + TV.SUPPORT_RADIUS, nodeY);
+            dots.arc(nodeX, nodeY, TV.SUPPORT_RADIUS, 0, 2 * Math.PI);
+            return true;
+        };
+        const wantBranchLabels = !mini && !scene.moving && !!(bd && bd.labelSource !== "off" && TV.branchLabelText);
+        const branchCandidates = wantBranchLabels ? [] : null;
+        // Phase 3 specialized visual overlays (all null/off by default for zero overhead).
+        const rangeSpec = !mini && bd && bd.hpdAttr !== "off" && TV.rangeBarSpec ? TV.rangeBarSpec(model, layout, bd.hpdAttr) : null;
+        const shapeScheme = !mini && bd && bd.shapeAttr !== "off" && TV.shapeSchemeOf ? TV.shapeSchemeOf(model, bd.shapeAttr) : null;
+        const widthSpec = !mini && bd && bd.widthSource !== "off" && TV.widthSpecOf ? TV.widthSpecOf(model, bd.widthSource) : null;
+        const lowStyle = !mini && bd && bd.lowSupportStyle !== "off" ? bd.lowSupportStyle : "off";
+        const styledBranches = !!(widthSpec || lowStyle !== "off");
+        const maxBranchWidth = bd && bd.widthMax ? bd.widthMax : 4.5;
+        const hpdBars = rangeSpec ? [] : null;
+        const shapePaths = shapeScheme ? new Map() : null;
+        const styledInks = styledBranches ? new Map() : null;
         drawW = width;
         drawH = height;
-        // The colours of the network, when they are for this tree: a node's class says what it is drawn in (NO_CLASS
-        // for none, the colour of the branches).
-        const colors = scene.colors && scene.colors.nodeClass.length === model.nodeCount ? scene.colors : null;
-        const nodeClass = colors ? colors.nodeClass : null;
+        // Network colours govern which leaves are hidden/shown; opt-in custom branch colours override only the drawn ink.
+        const netColors = scene.colors && scene.colors.nodeClass.length === model.nodeCount ? scene.colors : null;
+        const customColors = bd && bd.customColors && bd.customColors.nodeClass.length === model.nodeCount ? bd.customColors : null;
+        const drawColors = customColors || netColors;
+        const nodeClass = drawColors ? drawColors.nodeClass : null;
         const NO = TV.NO_CLASS;
 
         const branches = TV.newPath(ctx);
@@ -422,9 +522,63 @@ window.TreeView = window.TreeView || {};
             if (!path) inks.set(cls, path = TV.newPath(ctx));
             return path;
         };
-        const ink = (cls) => TV.inkOf(colors, palette, cls);
+        const ink = (cls) => (drawColors.custom ? drawColors.css[cls] : TV.inkOf(drawColors, palette, cls));
+        // Bucketed styled branch path when continuous branch width or low-support emphasis is active.
+        const styledEntry = (cls, wBucket, weak) => {
+            if (wBucket === 0 && weak === 0) return inkOf(cls);
+            const key = cls * 16 + wBucket * 2 + weak;
+            let entry = styledInks.get(key);
+            if (!entry) {
+                const lw = wBucket === 0 ? 1 : 1 + (wBucket / 4) * (maxBranchWidth - 1);
+                styledInks.set(key, entry = { path: TV.newPath(ctx), cls, width: lw, weak });
+            }
+            return entry.path;
+        };
+        const stemPathOf = (cls, i) => {
+            if (!styledBranches) return inkOf(cls);
+            let wBucket = 0;
+            if (widthSpec) {
+                const v = widthSpec.valueAt(i);
+                if (!Number.isNaN(v)) {
+                    const span = widthSpec.max - widthSpec.min;
+                    const frac = span > 0 ? Math.min(1, Math.max(0, (v - widthSpec.min) / span)) : 1;
+                    wBucket = Math.min(4, Math.max(0, Math.round(frac * 4)));
+                    if (wBucket > 0) stats.styledWidths++;
+                }
+            }
+            const weak = lowStyle !== "off" && TV.isWeakSupportNode && TV.isWeakSupportNode(model, bd, i) ? 1 : 0;
+            if (weak) stats.weakBranches++;
+            return styledEntry(cls, wBucket, weak);
+        };
+        const joinPathOf = (cls, i) => {
+            if (lowStyle !== "off" && TV.isWeakSupportNode && TV.isWeakSupportNode(model, bd, i)) {
+                return styledEntry(cls, 0, 1);
+            }
+            return inkOf(cls);
+        };
+        const recordShape = (i, cx, cy, r) => {
+            if (!shapePaths || stats.nodeShapes >= TV.SHAPE_MAX) return;
+            const code = shapeScheme.attr.codeAt(i);
+            if (code < 0) return;
+            const entry = shapeScheme.byCode.get(code);
+            if (!entry) return;
+            let path = shapePaths.get(code);
+            if (!path) shapePaths.set(code, path = TV.newPath(ctx));
+            TV.drawShapePath(path, entry.shape, cx, cy, r);
+            stats.nodeShapes++;
+        };
+        const recordHpd = (i, nodeY) => {
+            if (!hpdBars || stats.hpdBars >= TV.HPD_MAX) return;
+            const bounds = rangeSpec.boundsAt(i);
+            if (!bounds) return;
+            const px0 = ox + Math.min(bounds[0], bounds[1]) * sx;
+            const px1 = ox + Math.max(bounds[0], bounds[1]) * sx;
+            if (px1 < -16 || px0 > width + 16 || px1 - px0 < 1) return;
+            hpdBars.push([Math.max(-16, px0), Math.min(width + 16, px1), nodeY, px0 >= -16, px1 <= width + 16]);
+            stats.hpdBars++;
+        };
         // A leaf is drawn as part of the network when it is a node of it and, with colours, is not hidden.
-        const shownLeaf = (k) => viewerNode[k] >= 0 && (!colors || colors.leafClass[k] !== NO);
+        const shownLeaf = (k) => viewerNode[k] >= 0 && (!netColors || netColors.leafClass[k] !== NO);
         // A tiny clade is a line, in the bucket of its thickness (to the half pixel, one to three) and the colour most of
         // its shown leaves have (TV.cladeTop): one stroke for each. It is grey only without colours, or with no leaf shown.
         const marks = new Map();
@@ -441,11 +595,13 @@ window.TreeView = window.TreeView || {};
             if (chosen && TV.matchesIn(chosen, firstLeaf[i], lastLeaf[i])) { addWedge(chosenPath, out, view); chosenUsed = true; }
             if (neighbours && TV.matchesIn(neighbours, firstLeaf[i], lastLeaf[i])) { addWedge(neighbourPath, out, view); neighbourUsed = true; }
             if (focused && TV.matchesIn(focused, firstLeaf[i], lastLeaf[i])) { addWedge(focusPath, out, view); focusUsed = true; }
-            if (colors) addMixBar(ctx, mixBars, out, view, TV.cladeMix(colors, model, i));
+            if (drawColors) addMixBar(ctx, mixBars, out, view, TV.cladeMix(drawColors, model, i));
         };
         const markOf = (i) => {
             const width = Math.min(3, Math.max(1, Math.round(layout.thickness(i, sx, sy) * 2) / 2));
-            const cls = colors ? TV.cladeTop(colors, model, i) : NO;
+            const cls = drawColors
+                ? (drawColors.custom && nodeClass[i] !== NO ? nodeClass[i] : TV.cladeTop(drawColors, model, i))
+                : NO;
             const key = width * 2 * 65536 + cls;
             let entry = marks.get(key);
             if (!entry) marks.set(key, entry = { path: TV.newPath(ctx), width, cls });
@@ -468,41 +624,55 @@ window.TreeView = window.TreeView || {};
             if (right + padLeft < -margin || left - padRight > width + margin) continue;
             stats.visited++;
             layout.stem(i, out);
-            // Where node i is, kept before the shapes below use the array for their own.
+            // Where node i and its stem start are, kept before the shapes below use the array for their own.
+            const stemX0 = ox + out[0] * sx;
+            const stemY0 = oy + out[1] * sy;
             const nodeX = ox + out[2] * sx;
             const nodeY = oy + out[3] * sy;
+            const span = Math.max(right - left, bottom - top);
 
             const cls = nodeClass ? nodeClass[i] : NO;
             if (childCount[i] === 0) {
-                addStem(shownLeaf(leafOrdinal[i]) ? inkOf(cls) : faded, out, view, snap);
+                addStem(shownLeaf(leafOrdinal[i]) ? stemPathOf(cls, i) : faded, out, view, snap);
                 leaves.push(i);
             } else if (collapsed && collapsed[i] && !(shownBelow && shownBelow[i] < 2)) {
-                addStem(inkOf(cls), out, view, snap);
+                addStem(stemPathOf(cls, i), out, view, snap);
                 wedgeOf(i);
                 stats.collapsed++;
                 if (!mini) handles.push([i, nodeX, nodeY, true]);
+                if (shapePaths && span >= 14) recordShape(i, nodeX, nodeY, 4.6);
+                if (branchCandidates && span >= 16) {
+                    const text = TV.branchLabelText(model, bd, i);
+                    if (text) branchCandidates.push([text, nodeX, nodeY, stemX0, stemY0, span]);
+                }
             } else if (layout.tiny(i, sx, sy, limit)) {
-                addStem(inkOf(cls), out, view, snap);
+                addStem(stemPathOf(cls, i), out, view, snap);
                 markOf(i);
                 stats.bars++;
             } else {
                 // A clade that is one colour is drawn in it, all its lines.
-                const lines = inkOf(cls);
-                addStem(lines, out, view, snap);
+                addStem(stemPathOf(cls, i), out, view, snap);
                 layout.join(i, out);
-                addJoin(lines, out, view, snap);
+                addJoin(joinPathOf(cls, i), out, view, snap);
                 const pass = throughNodes && throughNodes[i] === 1;
                 if (!pass && !mini && (i === scene.hover || i === scene.pinned) && i !== model.root
-                    && Math.max(right - left, bottom - top) >= TV.HANDLE_CLADE_PX) {
+                    && span >= TV.HANDLE_CLADE_PX) {
                     handles.push([i, nodeX, nodeY, false]);
                 }
                 // A clade with room round it shows how stable its split is.
-                if (support && !pass && i !== model.root && support[i] >= 0 && stats.supports < TV.SUPPORT_MAX
+                if (drawSupport && !pass && i !== model.root && stats.supports < TV.SUPPORT_MAX
                     && Math.min(right - left, bottom - top) >= TV.SUPPORT_CLADE_PX) {
-                    const dots = supportDots[Math.min(supportDots.length - 1, Math.floor(support[i] / 20))];
-                    dots.moveTo(nodeX + TV.SUPPORT_RADIUS, nodeY);
-                    dots.arc(nodeX, nodeY, TV.SUPPORT_RADIUS, 0, 2 * Math.PI);
-                    stats.supports++;
+                    if (recordSupportDot(i, nodeX, nodeY)) stats.supports++;
+                }
+                if (hpdBars && !pass && (bottom - top) >= 8) {
+                    recordHpd(i, nodeY);
+                }
+                if (shapePaths && !pass && Math.min(right - left, bottom - top) >= 14) {
+                    recordShape(i, nodeX, nodeY, 4.8);
+                }
+                if (branchCandidates && !pass && span >= 16) {
+                    const text = TV.branchLabelText(model, bd, i);
+                    if (text) branchCandidates.push([text, nodeX, nodeY, stemX0, stemY0, span]);
                 }
                 for (let k = childStart[i]; k < childStart[i + 1]; k++) if (!live || live[childList[k]]) stack.push(childList[k]);
             }
@@ -512,8 +682,29 @@ window.TreeView = window.TreeView || {};
         ctx.lineWidth = 1;
         ctx.lineCap = "butt";
         for (const [cls, path] of wedgeFills) {
-            ctx.fillStyle = cls === NO ? palette.wedge : tintOf(colors, palette, cls);
+            ctx.fillStyle = cls === NO ? palette.wedge : tintOf(drawColors, palette, cls);
             ctx.fill(path);
+        }
+        // Horizontal HPD / confidence bars behind branch strokes so branches stay sharp on top.
+        if (hpdBars && hpdBars.length) {
+            const barH = Math.min(8, Math.max(4, sy * 0.28));
+            const halfH = barH / 2;
+            const capH = halfH + 1.5;
+            const caps = TV.newPath(ctx);
+            ctx.save();
+            ctx.fillStyle = palette.accent;
+            ctx.globalAlpha = 0.35;
+            for (let b = 0; b < hpdBars.length; b++) {
+                const [px0, px1, ny, leftCap, rightCap] = hpdBars[b];
+                ctx.fillRect(px0, ny - halfH, px1 - px0, barH);
+                if (leftCap) { caps.moveTo(px0, ny - capH); caps.lineTo(px0, ny + capH); }
+                if (rightCap) { caps.moveTo(px1, ny - capH); caps.lineTo(px1, ny + capH); }
+            }
+            ctx.globalAlpha = 0.85;
+            ctx.strokeStyle = palette.accent;
+            ctx.lineWidth = 1;
+            ctx.stroke(caps);
+            ctx.restore();
         }
         for (const { path, width, cls } of marks.values()) {
             ctx.strokeStyle = cls === NO ? palette.mark : ink(cls);
@@ -540,6 +731,20 @@ window.TreeView = window.TreeView || {};
             ctx.strokeStyle = ink(cls);
             strokeLines(ctx, path);
         }
+        // Scaled-width and/or low-support emphasized branches layered over SSN or custom colours.
+        if (styledInks && styledInks.size) {
+            for (const entry of styledInks.values()) {
+                ctx.save();
+                ctx.strokeStyle = entry.cls === NO ? palette.branch : ink(entry.cls);
+                ctx.lineWidth = entry.width;
+                if (entry.weak && (lowStyle === "dim" || lowStyle === "both")) ctx.globalAlpha = 0.35;
+                const dashed = entry.weak && (lowStyle === "dash" || lowStyle === "both");
+                if (dashed) ctx.setLineDash([5, 4]);
+                if (dashed || entry.width > 1.75) ctx.stroke(entry.path);
+                else strokeLines(ctx, entry.path);
+                ctx.restore();
+            }
+        }
         ctx.lineWidth = mini ? 1.5 : 2;
         ctx.strokeStyle = palette.match;
         strokeLines(ctx, matched);
@@ -561,6 +766,14 @@ window.TreeView = window.TreeView || {};
                 ctx.fillStyle = palette.support[step];
                 ctx.fill(supportDots[step]);
             }
+        } else if (supportSizeDots) {
+            ctx.fillStyle = palette.accent;
+            ctx.fill(supportSizeDots);
+        } else if (supportPassDots) {
+            ctx.fillStyle = palette.support[0];
+            ctx.fill(supportFailDots);
+            ctx.fillStyle = palette.accent;
+            ctx.fill(supportPassDots);
         }
 
         // The leaves drawn on their own: a dot where there is room, a name where there is more.
@@ -570,8 +783,12 @@ window.TreeView = window.TreeView || {};
         const fadedDots = TV.newPath(ctx);
         const dotsBy = new Map();
         const names = [];
+        const wantLeafBranchLabels = branchCandidates && detail.labels
+            && (bd.labelSource === "branch_length" || bd.labelSource.startsWith("attr:"));
         for (const i of leaves) {
             layout.stem(i, out);
+            const x0 = ox + out[0] * sx;
+            const y0 = oy + out[1] * sy;
             const x = ox + out[2] * sx;
             const y = oy + out[3] * sy;
             const inNetwork = shownLeaf(leafOrdinal[i]);
@@ -591,6 +808,13 @@ window.TreeView = window.TreeView || {};
                     : Math.atan2(out[3] - out[1], out[2] - out[0]);
                 names.push([model.labels[leafOrdinal[i]], x, y, inNetwork, direction]);
             }
+            if (wantLeafBranchLabels) {
+                const text = TV.branchLabelText(model, bd, i);
+                if (text) branchCandidates.push([text, x, y, x0, y0, detail.size]);
+            }
+            if (shapePaths && shapeScheme.scope !== "internal" && detail.dots) {
+                recordShape(i, x, y, Math.min(4.6, Math.max(2.6, detail.size * 0.32)));
+            }
         }
         if (detail.dots) {
             ctx.fillStyle = palette.faded;
@@ -601,6 +825,19 @@ window.TreeView = window.TreeView || {};
                 ctx.fillStyle = ink(cls);
                 ctx.fill(path);
             }
+        }
+        // Categorical geometric node glyphs (e.g. NHX D=Y square duplication, D=N circle speciation) with halo.
+        if (shapePaths && shapePaths.size) {
+            ctx.save();
+            ctx.strokeStyle = palette.background;
+            ctx.lineWidth = 1.2;
+            for (const [code, path] of shapePaths) {
+                const entry = shapeScheme.byCode.get(code);
+                ctx.fillStyle = entry.css;
+                ctx.fill(path);
+                ctx.stroke(path);
+            }
+            ctx.restore();
         }
 
         // The handles that fold a clade up (a minus) and the ones that open it again (a plus).
@@ -645,6 +882,58 @@ window.TreeView = window.TreeView || {};
                 }
             }
             stats.labels = names.length;
+        }
+
+        // On-tree branch/node text labels with screen-space collision avoidance (largest clades win first).
+        if (branchCandidates && branchCandidates.length) {
+            branchCandidates.sort((a, b) => b[5] - a[5]);
+            ctx.font = "10.5px " + palette.font;
+            ctx.fillStyle = palette.label;
+            ctx.textBaseline = "bottom";
+            const placed = [];
+            for (let c = 0; c < branchCandidates.length && placed.length < TV.BRANCH_LABEL_MAX; c++) {
+                const [raw, nx, ny, x0, y0] = branchCandidates[c];
+                if (nx < -40 || nx > width + 40 || ny < -20 || ny > height + 20) continue;
+                const text = raw.length > 40 ? raw.slice(0, 39) + "…" : raw;
+                const tw = ctx.measureText(text).width;
+                let lx, ly, align, bLeft, bRight;
+                if (rectangular) {
+                    ly = ny - 3;
+                    if (nx - x0 >= tw + 8) {
+                        lx = (x0 + nx) / 2;
+                        align = "center";
+                        bLeft = lx - tw / 2 - 2;
+                        bRight = lx + tw / 2 + 2;
+                    } else {
+                        lx = nx - 5;
+                        align = "right";
+                        bLeft = lx - tw - 2;
+                        bRight = lx + 2;
+                    }
+                } else {
+                    lx = (x0 + nx) / 2;
+                    ly = (y0 + ny) / 2 - 3;
+                    align = "center";
+                    bLeft = lx - tw / 2 - 2;
+                    bRight = lx + tw / 2 + 2;
+                }
+                const bTop = ly - 12;
+                const bBottom = ly + 1;
+                if (bRight < 0 || bLeft > width || bBottom < 0 || bTop > height) continue;
+                let collides = false;
+                for (let p = 0; p < placed.length; p++) {
+                    const box = placed[p];
+                    if (bLeft < box[2] && bRight > box[0] && bTop < box[3] && bBottom > box[1]) {
+                        collides = true;
+                        break;
+                    }
+                }
+                if (collides) continue;
+                placed.push([bLeft, bTop, bRight, bBottom]);
+                ctx.textAlign = align;
+                ctx.fillText(text, lx, ly);
+            }
+            stats.branchLabels = placed.length;
         }
         stats.leafSize = detail.size;
         return stats;
@@ -738,6 +1027,7 @@ window.TreeView = window.TreeView || {};
             ctx.stroke(path);
         }
         TV.drawMatches(ctx, scene, width, height);
+        TV.drawNodeHighlights(ctx, scene, width, height);
         stats.selected = TV.drawSelection(ctx, scene, width, height);
         if (figure) return stats;
         if (layout.kind === "rectangular") TV.drawRuler(ctx, scene, width, height);
@@ -1106,6 +1396,89 @@ window.TreeView = window.TreeView || {};
         }
     };
 
+    // Highlight internal clades matched by clade-name/attribute search or active Branch Data rules.
+    TV.drawNodeHighlights = function (ctx, scene, width, height) {
+        const cladeMatches = scene.cladeMatches;
+        const bd = scene.branchData;
+        const ruleMatches = bd && bd.matchedNodes;
+        const hasClades = cladeMatches && cladeMatches.length > 0;
+        const hasRules = ruleMatches && ruleMatches.length > 0;
+        if (!hasClades && !hasRules) return 0;
+        const { model, layout, view, palette, collapsed } = scene;
+        const live = layout.live;
+        const snap = TV.snapFor(layout);
+        const stemPath = TV.newPath(ctx);
+        const dotPath = TV.newPath(ctx);
+        const foldedWedges = TV.newPath(ctx);
+        const seenNodes = new Set();
+        const seenFolded = new Set();
+        let drawn = 0;
+        const markNode = (node) => {
+            if (seenNodes.has(node) || (live && !live[node])) return;
+            seenNodes.add(node);
+            if (collapsed) {
+                let foldedAncestor = -1;
+                for (let p = model.parent[node]; p >= 0; p = model.parent[p]) {
+                    if (TV.foldedNow(layout, collapsed, p)) foldedAncestor = p;
+                }
+                if (foldedAncestor >= 0) {
+                    if (!seenFolded.has(foldedAncestor)) {
+                        seenFolded.add(foldedAncestor);
+                        layout.wedge(foldedAncestor, scratch);
+                        addWedge(foldedWedges, scratch, view);
+                    }
+                    return;
+                }
+            }
+            layout.stem(node, scratch);
+            addStem(stemPath, scratch, view, snap);
+            const nx = view.ox + scratch[2] * view.sx;
+            const ny = view.oy + scratch[3] * view.sy;
+            if (nx >= -12 && nx <= width + 12 && ny >= -12 && ny <= height + 12) {
+                dotPath.moveTo(nx + 4.5, ny);
+                dotPath.arc(nx, ny, 4.5, 0, 2 * Math.PI);
+                drawn++;
+            }
+        };
+        if (hasClades) for (let i = 0; i < cladeMatches.length; i++) markNode(cladeMatches[i]);
+        if (hasRules) for (let i = 0; i < ruleMatches.length; i++) markNode(ruleMatches[i]);
+        ctx.strokeStyle = palette.match;
+        ctx.lineWidth = 2.5;
+        strokeLines(ctx, stemPath);
+        if (seenFolded.size) {
+            ctx.lineWidth = 2;
+            strokeLines(ctx, foldedWedges);
+        }
+        ctx.fillStyle = palette.matchSoft;
+        ctx.fill(dotPath);
+        ctx.strokeStyle = palette.match;
+        ctx.lineWidth = 1.5;
+        ctx.stroke(dotPath);
+        // Active stepped clade or rule match gets a crisp outer ring.
+        const focusNodes = [];
+        if (hasRules && bd.matchedStep >= 0 && bd.matchedStep < ruleMatches.length) {
+            focusNodes.push(ruleMatches[bd.matchedStep]);
+        }
+        const leafMatchCount = scene.matches ? scene.matches.length : 0;
+        if (hasClades && scene.current >= leafMatchCount && scene.current - leafMatchCount < cladeMatches.length) {
+            focusNodes.push(cladeMatches[scene.current - leafMatchCount]);
+        }
+        for (const node of focusNodes) {
+            if (live && !live[node]) continue;
+            layout.stem(node, scratch);
+            const nx = view.ox + scratch[2] * view.sx;
+            const ny = view.oy + scratch[3] * view.sy;
+            if (nx >= -16 && nx <= width + 16 && ny >= -16 && ny <= height + 16) {
+                ctx.strokeStyle = palette.match;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(nx, ny, 7.5, 0, 2 * Math.PI);
+                ctx.stroke();
+            }
+        }
+        return drawn;
+    };
+
     // The strip at the right edge of a rectangular tree: the whole tree top to bottom, the rows in view as a thumb, a
     // tick for each match.
     TV.drawRuler = function (ctx, scene, width, height) {
@@ -1142,5 +1515,8 @@ window.TreeView = window.TreeView || {};
         if (scene.selection && scene.selection.connected && scene.selection.connected.length) ticks(scene.selection.connected, marks.connected);
         if (scene.selection && scene.selection.leaves.length) ticks(scene.selection.leaves, marks.selected);
         if (scene.matches && scene.matches.length) ticks(scene.matches, palette.match);
+        if (scene.branchData && scene.branchData.matchedLeaves && scene.branchData.matchedLeaves.length) {
+            ticks(scene.branchData.matchedLeaves, palette.match);
+        }
     };
 })(window.TreeView);

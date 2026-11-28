@@ -2018,6 +2018,7 @@ class MainViewer:
             )
             self.cache_manifest = stored_manifest
             self.cache_manifest_id = stored_manifest["manifest_id"]
+            self.layout_cache_dir = os.path.dirname(cache_path)
             cfg.CACHE_MANIFEST_ID = self.cache_manifest_id
             with h5py.File(cfg.INPUT_HDF5, "r") as raw_data:
                 expected_headers, expected_edges, expected_edge_scores = prepare_network(

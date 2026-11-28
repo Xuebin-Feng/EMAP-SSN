@@ -262,7 +262,8 @@ window.TreeView = window.TreeView || {};
                 }
                 if (name === "clade") {
                     const frame = { children: [], at, name: "", length: "", lengthAt: at, confidences: [], scientific: "", code: "", common: "",
-                        sequenceName: "", accession: "", symbol: "", red: "", green: "", blue: "", hasColor: false };
+                        sequenceName: "", accession: "", symbol: "", red: "", green: "", blue: "", hasColor: false,
+                        eventType: "", duplications: "", speciations: "", losses: "" };
                     if (raw) {
                         const given = attributesOf(raw, (reason) => failAt(reason, at, stack)).branch_length;
                         if (given !== undefined) frame.length = given;
@@ -290,6 +291,9 @@ window.TreeView = window.TreeView || {};
                         else if (name === "symbol") field = "symbol";
                     } else if (parent === "color") {
                         if (name === "red" || name === "green" || name === "blue") field = name;
+                    } else if (parent === "events") {
+                        if (name === "type") field = "eventType";
+                        else if (name === "duplications" || name === "speciations" || name === "losses") field = name;
                     }
                 }
                 if (!field) return;
@@ -335,6 +339,16 @@ window.TreeView = window.TreeView || {};
                 if (frame.common) built.annotate(node, "Common name", frame.common);
                 if (frame.accession && frame.accession !== label) built.annotate(node, "Accession", frame.accession);
                 if (frame.symbol) built.annotate(node, "Symbol", frame.symbol);
+                const dup = NUMBER.test(frame.duplications) ? Number(frame.duplications) : 0;
+                const spec = NUMBER.test(frame.speciations) ? Number(frame.speciations) : 0;
+                const loss = NUMBER.test(frame.losses) ? Number(frame.losses) : 0;
+                if (frame.eventType) built.annotate(node, "Event", frame.eventType);
+                else if (dup > 0 && spec === 0) built.annotate(node, "Event", "duplication");
+                else if (spec > 0 && dup === 0) built.annotate(node, "Event", "speciation");
+                else if (loss > 0 && dup === 0 && spec === 0) built.annotate(node, "Event", "loss");
+                if (dup > 0) built.annotate(node, "Duplications", String(dup));
+                if (spec > 0) built.annotate(node, "Speciations", String(spec));
+                if (loss > 0) built.annotate(node, "Losses", String(loss));
                 if (frame.hasColor) {
                     const channels = [frame.red, frame.green, frame.blue].map((value) => (NUMBER.test(value) ? Number(value) : NaN));
                     if (channels.every((value) => value >= 0 && value <= 255)) built.colors.set(node, channels.map(Math.round));
@@ -505,12 +519,19 @@ window.TreeView = window.TreeView || {};
                 built.setLength(id, Number(length));
             }
             const lists = edge ? item.meta.concat(edge.meta) : item.meta;
+            const isLeaf = start[node + 1] === start[node];
             for (const [property, content] of lists) {
-                if (SUPPORT_PROPERTY.test(property) && NUMBER.test(content.trim()) && built.slots[0][id] < 0) {
-                    built.setSupport(id, Number(content.trim()), 0, "");
-                } else {
-                    built.annotate(id, property, content.length > 300 ? content.slice(0, 300) + "…" : content);
+                const trimmed = content.trim();
+                if (!isLeaf && SUPPORT_PROPERTY.test(property) && NUMBER.test(trimmed)) {
+                    const colon = property.lastIndexOf(":");
+                    const localName = colon >= 0 ? property.slice(colon + 1) : property;
+                    const slot = built.slotFor(localName || property);
+                    if (slot >= 0 && !built.hasSupport(id, slot)) {
+                        built.setSupport(id, Number(trimmed), slot, localName || property);
+                        continue;
+                    }
                 }
+                built.annotate(id, property, content.length > 300 ? content.slice(0, 300) + "…" : content);
             }
         }
         return TV.finishTree(built, { name: entry.name, rooted: null, rootChildren });

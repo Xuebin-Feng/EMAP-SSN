@@ -38,6 +38,7 @@ MAX_CATEGORY_TEXT = 80
 TOP_CLUSTERS = 3
 CLADE_ORDERS = ("size", "tree")
 NAME_LISTS = ("leaves_not_in_network", "network_nodes_not_in_tree", "leaves_not_in_alignment", "ambiguous_names")
+ATTR_FILTER_OPS = ("eq", "ne", "gte", "lte", "gt", "lt", "in", "contains", "present", "missing", "width_lte", "width_gte")
 
 
 def _ancestor_sums(parent, weight):
@@ -217,17 +218,290 @@ def _count(value, name, minimum=0):
     return value
 
 
+def _finite_number(value, name):
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(float(value)):
+        raise ViewerInspectionError(f"{name} must be a finite number")
+    return float(value)
+
+
+def _support_slot_keys(support_sets):
+    """Unique display keys for frozen support_sets."""
+    counts = {}
+    raw_names = [item["name"] or f"slot_{item['index'] + 1}" for item in support_sets]
+    for name in raw_names:
+        counts[name] = counts.get(name, 0) + 1
+    seen = {}
+    keys = []
+    for name in raw_names:
+        if counts[name] == 1:
+            keys.append(name)
+        else:
+            seen[name] = seen.get(name, 0) + 1
+            keys.append(f"{name}_{seen[name]}")
+    return keys
+
+
+def _needs_support_values(frozen, support_sets):
+    """True when support_sets carry multi-slot, non-percentage or fractional precision beyond integer ``support``."""
+    if not support_sets:
+        return False
+    if len(support_sets) > 1:
+        return True
+    slot = support_sets[0]
+    if slot["scale"] != 1:
+        return True
+    raw = slot["raw"]
+    finite = ~np.isnan(raw)
+    if not finite.any():
+        return False
+    sup = frozen["support"]
+    return bool(np.any(sup[finite] < 0) or not np.allclose(raw[finite], sup[finite].astype(np.float32), atol=1e-4))
+
+
+def _resolve_support_slot_values(frozen, support_sets, slot_arg):
+    """Resolve ``support_slot`` (index or slot name) into a float64 array over all nodes (NaN = missing)."""
+    if support_sets:
+        if slot_arg is None:
+            return support_sets[0]["raw"].astype(np.float64, copy=False)
+        if isinstance(slot_arg, int) and not isinstance(slot_arg, bool):
+            if 0 <= slot_arg < len(support_sets):
+                return support_sets[slot_arg]["raw"].astype(np.float64, copy=False)
+            raise ViewerInspectionError(f"Unknown support slot: {slot_arg}")
+        if isinstance(slot_arg, str):
+            for item in support_sets:
+                if item["name"] == slot_arg:
+                    return item["raw"].astype(np.float64, copy=False)
+            lowered = slot_arg.lower()
+            ci = [item for item in support_sets if item["name"].lower() == lowered]
+            if len(ci) == 1:
+                return ci[0]["raw"].astype(np.float64, copy=False)
+            keys = _support_slot_keys(support_sets)
+            for key, item in zip(keys, support_sets):
+                if key == slot_arg:
+                    return item["raw"].astype(np.float64, copy=False)
+            raise ViewerInspectionError(f"Unknown support slot: {slot_arg}")
+        raise ViewerInspectionError("support_slot must be a slot name or non-negative integer index")
+    if slot_arg is not None and not (isinstance(slot_arg, int) and not isinstance(slot_arg, bool) and slot_arg == 0):
+        raise ViewerInspectionError(f"Unknown support slot: {slot_arg}")
+    sup = frozen["support"]
+    return np.where(sup >= 0, sup.astype(np.float64), np.nan)
+
+
+def _sparse_lookup(nodes, target):
+    """Return index in sorted ``nodes`` array for scalar ``target``, or -1 if absent."""
+    pos = int(np.searchsorted(nodes, target))
+    if pos < len(nodes) and int(nodes[pos]) == target:
+        return pos
+    return -1
+
+
+def _attribute_reader(attr, index):
+    """Return ``read(clade, low, high)`` for one frozen columnar tree attribute."""
+    kind = attr["kind"]
+    nodes = attr["nodes"]
+    leaf_node = index["leaf_node"]
+
+    # Leaf-scoped numeric and categorical attributes summarise over the clade's tree leaves (like metadata columns).
+    if attr["scope"] == "leaf" and kind == "number":
+        if nodes is None:
+            leaf_vals = attr["values"][leaf_node].astype(np.float64, copy=False)
+        else:
+            full = np.full(len(index["is_leaf"]), np.nan, dtype=np.float64)
+            full[nodes] = attr["values"]
+            leaf_vals = full[leaf_node]
+
+        def read_leaf_number(_clade, low, high):
+            part = leaf_vals[low:high + 1]
+            part = part[~np.isnan(part)]
+            return {"median": significant(np.median(part)) if part.size else None}
+
+        return read_leaf_number
+
+    if attr["scope"] == "leaf" and kind == "category":
+        cats = attr["categories"]
+        if nodes is None:
+            leaf_codes = attr["codes"][leaf_node].astype(np.int64, copy=False)
+        else:
+            full = np.full(len(index["is_leaf"]), -1, dtype=np.int64)
+            full[nodes] = attr["codes"]
+            leaf_codes = full[leaf_node]
+
+        def read_leaf_category(_clade, low, high):
+            part = leaf_codes[low:high + 1]
+            part = part[part >= 0]
+            if not part.size:
+                return {"top": None}
+            counts = np.bincount(part)
+            best = int(np.argmax(counts))
+            return {"top": [_text(cats[best], MAX_CATEGORY_TEXT), int(counts[best])]}
+
+        return read_leaf_category
+
+    # Clade's own annotation value.
+    if kind == "number":
+        vals = attr["values"]
+        if nodes is None:
+            return lambda clade, _l, _h: significant(vals[clade])
+        return lambda clade, _l, _h: (
+            None if (pos := _sparse_lookup(nodes, clade)) < 0 else significant(vals[pos])
+        )
+    if kind == "range":
+        lows, highs = attr["low"], attr["high"]
+        if nodes is None:
+            return lambda clade, _l, _h: (
+                None if np.isnan(lows[clade]) or np.isnan(highs[clade])
+                else [significant(lows[clade]), significant(highs[clade])]
+            )
+        return lambda clade, _l, _h: (
+            None if (pos := _sparse_lookup(nodes, clade)) < 0
+            else [significant(lows[pos]), significant(highs[pos])]
+        )
+    if kind == "category":
+        cats, codes = attr["categories"], attr["codes"]
+        if nodes is None:
+            return lambda clade, _l, _h: None if codes[clade] < 0 else _text(cats[int(codes[clade])], MAX_CATEGORY_TEXT)
+        return lambda clade, _l, _h: (
+            None if (pos := _sparse_lookup(nodes, clade)) < 0 or codes[pos] < 0
+            else _text(cats[int(codes[pos])], MAX_CATEGORY_TEXT)
+        )
+    # text (always sparse)
+    vals = attr["values"]
+    return lambda clade, _l, _h: (
+        None if (pos := _sparse_lookup(nodes, clade)) < 0 else _text(vals[pos], MAX_ROW_TEXT)
+    )
+
+
+def _attribute_filter_mask(frozen_attrs, filt, chosen, total_nodes):
+    """Evaluate a validated ``attribute_filter`` dict over clade indices ``chosen`` -> boolean mask."""
+    if not isinstance(filt, dict):
+        raise ViewerInspectionError("attribute_filter must be an object with key, op and optional value")
+    extra = sorted(set(filt) - {"key", "op", "value"})
+    if extra:
+        raise ViewerInspectionError(f"Unknown attribute_filter field: {', '.join(extra)}")
+    key = filt.get("key")
+    op = filt.get("op")
+    value = filt.get("value")
+    if not isinstance(key, str) or key not in frozen_attrs:
+        raise ViewerInspectionError(f"Unknown tree attribute: {key}")
+    if op not in ATTR_FILTER_OPS:
+        raise ViewerInspectionError("attribute_filter op must be one of " + ", ".join(ATTR_FILTER_OPS))
+    attr = frozen_attrs[key]
+    kind = attr["kind"]
+    nodes = attr["nodes"]
+
+    # Map sparse positions onto `chosen` once.
+    if nodes is not None:
+        pos = np.searchsorted(nodes, chosen)
+        in_bounds = pos < len(nodes)
+        safe_pos = np.where(in_bounds, pos, 0)
+        present = in_bounds & (nodes[safe_pos] == chosen)
+    else:
+        safe_pos = chosen
+        if kind == "number":
+            present = ~np.isnan(attr["values"][chosen])
+        elif kind == "range":
+            present = (~np.isnan(attr["low"][chosen])) & (~np.isnan(attr["high"][chosen]))
+        elif kind == "category":
+            present = attr["codes"][chosen] >= 0
+        else:
+            present = np.zeros(len(chosen), dtype=bool)
+
+    if op == "present":
+        return present
+    if op == "missing":
+        return ~present
+
+    if op in ("gte", "lte", "gt", "lt"):
+        if kind != "number":
+            raise ViewerInspectionError(f"attribute_filter op {op} requires a number attribute")
+        bound = _finite_number(value, "attribute_filter.value")
+        if bound is None:
+            raise ViewerInspectionError(f"attribute_filter op {op} requires a numeric value")
+        arr = np.where(present, attr["values"][safe_pos].astype(np.float64, copy=False), np.nan)
+        if op == "gte":
+            return present & (arr >= bound)
+        if op == "lte":
+            return present & (arr <= bound)
+        if op == "gt":
+            return present & (arr > bound)
+        return present & (arr < bound)
+
+    if op in ("width_lte", "width_gte"):
+        if kind != "range":
+            raise ViewerInspectionError(f"attribute_filter op {op} requires a range attribute")
+        bound = _finite_number(value, "attribute_filter.value")
+        if bound is None:
+            raise ViewerInspectionError(f"attribute_filter op {op} requires a numeric value")
+        lo = np.where(present, attr["low"][safe_pos].astype(np.float64, copy=False), np.nan)
+        hi = np.where(present, attr["high"][safe_pos].astype(np.float64, copy=False), np.nan)
+        width = hi - lo
+        return present & (width <= bound if op == "width_lte" else width >= bound)
+
+    if op in ("eq", "ne") and kind == "number":
+        bound = _finite_number(value, "attribute_filter.value")
+        if bound is None:
+            raise ViewerInspectionError(f"attribute_filter op {op} requires a numeric value")
+        arr = np.where(present, attr["values"][safe_pos].astype(np.float64, copy=False), np.nan)
+        same = present & np.isclose(arr, bound, rtol=1e-5, atol=1e-7)
+        return same if op == "eq" else (present & ~same)
+
+    if kind not in ("category", "text"):
+        raise ViewerInspectionError(f"attribute_filter op {op} is not supported for {kind} attributes")
+
+    if op == "in":
+        if not isinstance(value, list) or not value or not all(isinstance(v, str) for v in value):
+            raise ViewerInspectionError("attribute_filter op in requires a non-empty list of strings")
+        targets = set(value)
+        if kind == "category":
+            matched_codes = {idx for idx, cat in enumerate(attr["categories"]) if cat in targets}
+            if not matched_codes:
+                return np.zeros(len(chosen), dtype=bool)
+            codes = np.where(present, attr["codes"][safe_pos], -1)
+            return present & np.isin(codes, list(matched_codes))
+        vals = attr["values"]
+        return np.array([bool(p and vals[int(idx)] in targets) for p, idx in zip(present, safe_pos)], dtype=bool)
+
+    if not isinstance(value, str):
+        raise ViewerInspectionError(f"attribute_filter op {op} requires a string value")
+    if op in ("eq", "ne"):
+        if kind == "category":
+            matched = [idx for idx, cat in enumerate(attr["categories"]) if cat == value]
+            codes = np.where(present, attr["codes"][safe_pos], -1)
+            same = present & (codes == matched[0]) if matched else np.zeros(len(chosen), dtype=bool)
+            return same if op == "eq" else (present & ~same)
+        vals = attr["values"]
+        same = np.array([bool(p and vals[int(idx)] == value) for p, idx in zip(present, safe_pos)], dtype=bool)
+        return same if op == "eq" else (present & ~same)
+
+    # contains (case-insensitive substring)
+    needle = value.lower()
+    if kind == "category":
+        matched_codes = [idx for idx, cat in enumerate(attr["categories"]) if needle in cat.lower()]
+        if not matched_codes:
+            return np.zeros(len(chosen), dtype=bool)
+        codes = np.where(present, attr["codes"][safe_pos], -1)
+        return present & np.isin(codes, matched_codes)
+    vals = attr["values"]
+    return np.array([bool(p and needle in vals[int(idx)].lower()) for p, idx in zip(present, safe_pos)], dtype=bool)
+
+
 def clade_rows(frozen, snapshot, indices, args):
     """The rows of query_clades: one for each clade (internal node) asked for, as the tree is drawn from its root.
 
     ``args`` may hold ``min_leaves`` and ``max_leaves`` (the leaves a clade holds in the tree), ``within`` (a clade:
     only the clades below it), ``contains`` (a subset id of the snapshot: only the smallest clade that holds every
     node of the subset that is a leaf, with how the subset sits in it; it takes no other filter), ``columns``
-    (metadata columns, summarised for each clade's network leaves) and ``order`` ("size", the default: most leaves
-    first, then by clade number, or "tree": from the root, each clade before the clades below it, left to right).
+    (metadata columns, summarised for each clade's network leaves), ``attributes`` (imported tree attributes to project
+    on each clade), ``min_support`` and optional ``support_slot`` (filter clades by support value), ``attribute_filter``
+    (filter clades by an imported tree attribute), and ``order`` ("size", the default: most leaves first, then by clade
+    number, or "tree": from the root, each clade before the clades below it, left to right).
     """
     index = frozen["index"]
-    unknown = sorted(set(args) - {"min_leaves", "max_leaves", "within", "contains", "columns", "order"})
+    allowed = {"min_leaves", "max_leaves", "within", "contains", "columns", "order",
+               "attributes", "min_support", "support_slot", "attribute_filter"}
+    unknown = sorted(set(args) - allowed)
     if unknown:
         raise ViewerInspectionError(f"Unknown query_clades argument: {', '.join(unknown)}")
     min_leaves, max_leaves = _count(args.get("min_leaves"), "min_leaves", 1), _count(args.get("max_leaves"), "max_leaves", 1)
@@ -238,10 +512,30 @@ def clade_rows(frozen, snapshot, indices, args):
     columns = args.get("columns") or []
     if any(name not in snapshot["metadata"] for name in columns):
         raise ViewerInspectionError("Unknown metadata column")
-    if contains is not None and (within is not None or min_leaves is not None or max_leaves is not None or args.get("order") is not None):
-        raise ViewerInspectionError("contains answers one clade; it takes no within, min_leaves, max_leaves or order")
+    frozen_attrs = frozen.get("attributes") or {}
+    attr_keys = args.get("attributes") or []
+    if not isinstance(attr_keys, list) or not all(isinstance(k, str) for k in attr_keys):
+        raise ViewerInspectionError("attributes must be a list of attribute names")
+    for key in attr_keys:
+        if key not in frozen_attrs:
+            raise ViewerInspectionError(f"Unknown tree attribute: {key}")
+    min_support = _finite_number(args.get("min_support"), "min_support")
+    support_slot = args.get("support_slot")
+    if support_slot is not None and min_support is None:
+        raise ViewerInspectionError("support_slot requires min_support")
+    attr_filter = args.get("attribute_filter")
+    if contains is not None and any(args.get(k) is not None for k in (
+        "within", "min_leaves", "max_leaves", "order", "min_support", "support_slot", "attribute_filter",
+    )):
+        raise ViewerInspectionError(
+            "contains answers one clade; it takes no within, min_leaves, max_leaves, order, min_support, support_slot or attribute_filter"
+        )
     leaves = _Leaves(frozen, snapshot)
     readers = {name: _column_reader(snapshot, name, leaves) for name in columns}
+    attr_readers = {key: _attribute_reader(frozen_attrs[key], index) for key in attr_keys}
+    support_sets = frozen.get("support_sets") or []
+    emit_support_values = _needs_support_values(frozen, support_sets)
+    slot_arrays = list(zip(_support_slot_keys(support_sets), [s["raw"] for s in support_sets])) if emit_support_values else []
     first, last, parent = index["first_leaf"], index["last_leaf"], frozen["parent"]
     names, artificial = frozen["clade_names"], frozen["artificial"]
     clusters = leaves.cluster
@@ -262,6 +556,10 @@ def clade_rows(frozen, snapshot, indices, args):
             "branch_length": significant(frozen["length"][clade]) if has_lengths and parent[clade] >= 0 else None,
             "support": None if frozen["support"][clade] < 0 else int(frozen["support"][clade]),
         }
+        if slot_arrays:
+            vals = {slot_key: significant(arr[clade]) for slot_key, arr in slot_arrays}
+            if any(v is not None for v in vals.values()):
+                result["support_values"] = vals
         if clade in names:
             result["name"] = _text(names[clade], MAX_ROW_TEXT)
         result["leaves"] = {"total": high - low + 1, "in_network": in_network, "not_in_network": high - low + 1 - in_network,
@@ -278,6 +576,8 @@ def clade_rows(frozen, snapshot, indices, args):
             result["artificial"] = True
         if readers:
             result["columns"] = {name: read(low, high) for name, read in readers.items()}
+        if attr_readers:
+            result["attributes"] = {key: read(clade, low, high) for key, read in attr_readers.items()}
         return result
 
     if contains is not None:
@@ -309,6 +609,12 @@ def clade_rows(frozen, snapshot, indices, args):
         keep &= size >= min_leaves
     if max_leaves is not None:
         keep &= size <= max_leaves
+    if min_support is not None:
+        slot_vals = _resolve_support_slot_values(frozen, support_sets, support_slot)
+        vals = slot_vals[chosen]
+        keep &= (~np.isnan(vals)) & (vals >= min_support)
+    if attr_filter is not None:
+        keep &= _attribute_filter_mask(frozen_attrs, attr_filter, chosen, total_nodes)
     chosen, size = chosen[keep], size[keep]
     if order == "size":
         chosen = chosen[np.lexsort((chosen, -size))]

@@ -43,13 +43,16 @@ selection follows it while the button is down (handle_tree_gesture).
 
 import base64
 import datetime
+import gzip
 import json
 import os
 import re
 import threading
 import time
+import uuid
 import weakref
 import zlib
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs
 
@@ -68,6 +71,7 @@ DATA_ROUTE = "/api/tree/data"
 COLORS_ROUTE = "/api/tree/colors"
 SELECTION_ROUTE = "/api/tree/selection"
 UPLOAD_ROUTE = "/api/tree/upload"
+MANAGE_ROUTE = "/api/tree/manage"
 MISMATCH_ROUTE = "/api/tree/mismatch"
 # The ways a tree_select request combines its nodes with the selection the network has.
 SELECT_MODES = ("replace", "add", "toggle")
@@ -405,11 +409,17 @@ MAX_REPORTED_LABELS = 1000
 MAX_EXAMPLES = 5
 # What of a file's own words the Viewer keeps: its name, its format, a tree's name, and the notations it used.
 MAX_TEXT, MAX_WARNINGS, MAX_DIALECTS = 260, 20, 20
+# Bounds on imported branch/node data: multi-slot support sets and columnar typed annotations.
+MAX_SUPPORT_SLOTS, MAX_SUPPORT_NAME = 8, 60
+MAX_ATTRIBUTES, MAX_ATTR_KEY, MAX_ATTR_VALUE, MAX_ATTR_CATEGORIES = 64, 64, 300, 256
+MAX_TEXT_ATTR_CHARS = 16 * 1024 * 1024
+ATTR_KINDS = ("number", "range", "category", "text")
 # The notes of a refused upload; the page says each in its own words.
 UPLOAD_REFUSALS = (
     "bad_request", "too_large", "no_leaves", "too_few_leaves", "too_many_leaves", "bad_labels", "empty_label", "label_too_long",
     "duplicate_label", "bad_arrays", "size_mismatch", "too_many_nodes", "not_post_order", "leaf_count_mismatch", "bad_length",
     "bad_support", "bad_rooted", "bad_text", "bad_warnings", "bad_clade_names",
+    "bad_support_sets", "bad_attributes", "bad_node_colors", "too_many_trees",
 )
 
 _UPLOAD_LOCK = threading.Lock()
@@ -485,6 +495,352 @@ def _clade_names_of(value, parent, internal):
     return names
 
 
+def _typed_bytes_or_list(value, dtype, element_size, kinds, refusal, *, allow_none_as_nan=False):
+    """Decode a base64 packed buffer or a flat JSON list into a 1D NumPy array, or raise ``UploadRefused(refusal)``."""
+    if isinstance(value, str):
+        try:
+            raw = base64.b64decode(value.encode("ascii"), validate=True)
+        except (ValueError, UnicodeEncodeError):
+            raise UploadRefused(refusal) from None
+        if len(raw) % element_size:
+            raise UploadRefused(refusal)
+        return np.frombuffer(raw, dtype=dtype).copy()
+    if not isinstance(value, list):
+        raise UploadRefused(refusal)
+    if allow_none_as_nan:
+        cleaned = []
+        for entry in value:
+            if entry is None:
+                cleaned.append(np.nan)
+            elif isinstance(entry, bool) or not isinstance(entry, (int, float, np.integer, np.floating)):
+                raise UploadRefused(refusal)
+            else:
+                cleaned.append(float(entry))
+        return np.asarray(cleaned, dtype=dtype)
+    for entry in value:
+        if isinstance(entry, bool):
+            raise UploadRefused(refusal)
+    try:
+        array = np.asarray(value)
+    except (ValueError, OverflowError):
+        raise UploadRefused(refusal) from None
+    if array.ndim != 1 or (array.size and array.dtype.kind not in kinds):
+        raise UploadRefused(refusal)
+    if kinds == "iu":
+        # Reject floats sneaking into an integer list and out-of-range integer values.
+        info = np.iinfo(np.dtype(dtype))
+        if array.size and (int(array.min()) < info.min or int(array.max()) > info.max):
+            raise UploadRefused(refusal)
+    return array.astype(dtype, copy=True)
+
+
+def _sparse_nodes_of(value, node_count, refusal):
+    """Strictly ascending unique node indices in ``0..node_count - 1`` as ``<i4``."""
+    nodes = _typed_bytes_or_list(value, "<i4", 4, "iu", refusal)
+    if nodes.size < 1 or nodes.size > node_count:
+        raise UploadRefused(refusal)
+    if int(nodes[0]) < 0 or int(nodes[-1]) >= node_count:
+        raise UploadRefused(refusal)
+    if nodes.size > 1 and not bool(np.all(nodes[1:] > nodes[:-1])):
+        raise UploadRefused(refusal)
+    return nodes
+
+
+def _scope_of(mask, internal):
+    """Whether populated nodes are ``"internal"``, ``"leaf"``, or ``"both"``."""
+    has_internal = bool(np.any(mask & internal))
+    has_leaf = bool(np.any(mask & ~internal))
+    if has_internal and has_leaf:
+        return "both"
+    return "internal" if has_internal else "leaf"
+
+
+def _support_sets_of(value, support8, support_name, internal):
+    """Validate imported multi-slot support sets (or synthesize one from ``support8`` when omitted)."""
+    count = len(internal)
+    if value is None:
+        present = support8 >= 0
+        if not bool(np.any(present)):
+            return []
+        raw = np.where(present, support8.astype("<f4"), np.float32(np.nan)).astype("<f4")
+        valid = raw[present]
+        return [SimpleNamespace(
+            name=support_name or "Support", scale=1, raw=raw, support=support8.copy(),
+            count=int(valid.size), min=float(valid.min()), max=float(valid.max()),
+        )]
+    if not isinstance(value, list) or len(value) > MAX_SUPPORT_SLOTS:
+        raise UploadRefused("bad_support_sets")
+    f32_max = float(np.finfo(np.float32).max)
+    sets = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise UploadRefused("bad_support_sets")
+        raw_name = item.get("name", "")
+        if not isinstance(raw_name, str):
+            raise UploadRefused("bad_support_sets")
+        name = _text_of(raw_name, limit=MAX_SUPPORT_NAME) or f"Support {len(sets) + 1}"
+        scale = item.get("scale")
+        if scale is not None and (isinstance(scale, bool) or scale not in (1, 100)):
+            raise UploadRefused("bad_support_sets")
+        raw64 = _typed_bytes_or_list(item.get("raw"), "<f8", 8, "iuf", "bad_support_sets", allow_none_as_nan=True) if isinstance(item.get("raw"), list) else None
+        if raw64 is not None:
+            if len(raw64) != count:
+                raise UploadRefused("bad_support_sets")
+            present = ~np.isnan(raw64)
+            if np.any(np.isinf(raw64)) or (present.any() and float(np.abs(raw64[present]).max()) > f32_max):
+                raise UploadRefused("bad_support_sets")
+            raw = raw64.astype("<f4")
+        else:
+            raw = _typed_bytes_or_list(item.get("raw"), "<f4", 4, "iuf", "bad_support_sets")
+            if len(raw) != count:
+                raise UploadRefused("bad_support_sets")
+            if np.any(np.isinf(raw)):
+                raise UploadRefused("bad_support_sets")
+            present = ~np.isnan(raw)
+        if np.any(present & ~internal):
+            raise UploadRefused("bad_support_sets")
+        raw = np.where(present, raw, np.float32(np.nan)).astype("<f4", copy=False)
+        sup = _typed_bytes_or_list(item.get("support"), "i1", 1, "iu", "bad_support_sets")
+        if len(sup) != count or np.any(sup < -1) or np.any(sup > 100) or np.any((sup >= 0) & ~internal):
+            raise UploadRefused("bad_support_sets")
+        valid = raw[present]
+        valid_count = int(valid.size)
+        sets.append(SimpleNamespace(
+            name=name, scale=scale, raw=raw, support=sup,
+            count=valid_count,
+            min=float(valid.min()) if valid_count else None,
+            max=float(valid.max()) if valid_count else None,
+        ))
+    return sets
+
+
+def _float32_checked(value, expected_len, refusal, *, allow_nan=False):
+    """Decode a float32 array (from base64 `<f4` or JSON list) and verify finiteness and length."""
+    f32_max = float(np.finfo(np.float32).max)
+    if isinstance(value, list):
+        arr64 = _typed_bytes_or_list(value, "<f8", 8, "iuf", refusal, allow_none_as_nan=allow_nan)
+        if len(arr64) != expected_len or np.any(np.isinf(arr64)):
+            raise UploadRefused(refusal)
+        present = ~np.isnan(arr64)
+        if not allow_nan and not bool(np.all(present)):
+            raise UploadRefused(refusal)
+        if present.any() and float(np.abs(arr64[present]).max()) > f32_max:
+            raise UploadRefused(refusal)
+        return arr64.astype("<f4")
+    arr = _typed_bytes_or_list(value, "<f4", 4, "iuf", refusal)
+    if len(arr) != expected_len or np.any(np.isinf(arr)):
+        raise UploadRefused(refusal)
+    if not allow_nan and bool(np.any(np.isnan(arr))):
+        raise UploadRefused(refusal)
+    if allow_nan:
+        arr = np.where(np.isnan(arr), np.float32(np.nan), arr).astype("<f4", copy=False)
+    return arr
+
+
+def _attributes_of(value, internal):
+    """Validate columnar node/branch annotations (number, range, category, text)."""
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > MAX_ATTRIBUTES:
+        raise UploadRefused("bad_attributes")
+    node_count = len(internal)
+    seen_keys = set()
+    total_text_chars = 0
+    attributes = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise UploadRefused("bad_attributes")
+        raw_key = item.get("key")
+        if not isinstance(raw_key, str):
+            raise UploadRefused("bad_attributes")
+        key = _text_of(raw_key, limit=MAX_ATTR_KEY)
+        if not key or key in seen_keys:
+            raise UploadRefused("bad_attributes")
+        seen_keys.add(key)
+        kind = item.get("kind")
+        encoding = item.get("encoding")
+        if kind not in ATTR_KINDS or encoding not in ("dense", "sparse"):
+            raise UploadRefused("bad_attributes")
+        if kind == "text" and encoding != "sparse":
+            raise UploadRefused("bad_attributes")
+        if kind == "number":
+            if encoding == "dense":
+                values = _float32_checked(item.get("values"), node_count, "bad_attributes", allow_nan=True)
+                present = ~np.isnan(values)
+                if not bool(np.any(present)):
+                    raise UploadRefused("bad_attributes")
+                valid = values[present]
+                attributes.append(SimpleNamespace(
+                    key=key, kind=kind, encoding=encoding, scope=_scope_of(present, internal),
+                    count=int(valid.size), min=float(valid.min()), max=float(valid.max()),
+                    nodes=None, values=values,
+                ))
+            else:
+                nodes = _sparse_nodes_of(item.get("nodes"), node_count, "bad_attributes")
+                values = _float32_checked(item.get("values"), len(nodes), "bad_attributes", allow_nan=False)
+                present = np.zeros(node_count, dtype=bool)
+                present[nodes] = True
+                attributes.append(SimpleNamespace(
+                    key=key, kind=kind, encoding=encoding, scope=_scope_of(present, internal),
+                    count=int(len(nodes)), min=float(values.min()), max=float(values.max()),
+                    nodes=nodes, values=values,
+                ))
+        elif kind == "range":
+            if encoding == "dense":
+                low = _float32_checked(item.get("low"), node_count, "bad_attributes", allow_nan=True)
+                high = _float32_checked(item.get("high"), node_count, "bad_attributes", allow_nan=True)
+                present = ~np.isnan(low)
+                if not bool(np.array_equal(present, ~np.isnan(high))) or not bool(np.any(present)):
+                    raise UploadRefused("bad_attributes")
+                if bool(np.any(low[present] > high[present])):
+                    raise UploadRefused("bad_attributes")
+                attributes.append(SimpleNamespace(
+                    key=key, kind=kind, encoding=encoding, scope=_scope_of(present, internal),
+                    count=int(np.count_nonzero(present)), min=float(low[present].min()), max=float(high[present].max()),
+                    nodes=None, low=low, high=high,
+                ))
+            else:
+                nodes = _sparse_nodes_of(item.get("nodes"), node_count, "bad_attributes")
+                low = _float32_checked(item.get("low"), len(nodes), "bad_attributes", allow_nan=False)
+                high = _float32_checked(item.get("high"), len(nodes), "bad_attributes", allow_nan=False)
+                if bool(np.any(low > high)):
+                    raise UploadRefused("bad_attributes")
+                present = np.zeros(node_count, dtype=bool)
+                present[nodes] = True
+                attributes.append(SimpleNamespace(
+                    key=key, kind=kind, encoding=encoding, scope=_scope_of(present, internal),
+                    count=int(len(nodes)), min=float(low.min()), max=float(high.max()),
+                    nodes=nodes, low=low, high=high,
+                ))
+        elif kind == "category":
+            raw_cats = item.get("categories")
+            if not isinstance(raw_cats, list) or not 1 <= len(raw_cats) <= MAX_ATTR_CATEGORIES:
+                raise UploadRefused("bad_attributes")
+            categories = []
+            seen_cats = set()
+            for entry in raw_cats:
+                if not isinstance(entry, str):
+                    raise UploadRefused("bad_attributes")
+                cleaned = _text_of(entry, limit=MAX_ATTR_VALUE)
+                if not cleaned or cleaned in seen_cats:
+                    raise UploadRefused("bad_attributes")
+                seen_cats.add(cleaned)
+                categories.append(cleaned)
+            cat_count = len(categories)
+            if encoding == "dense":
+                codes = _typed_bytes_or_list(item.get("codes"), "<i2", 2, "iu", "bad_attributes")
+                if len(codes) != node_count or bool(np.any(codes < -1)) or bool(np.any(codes >= cat_count)):
+                    raise UploadRefused("bad_attributes")
+                present = codes >= 0
+                if not bool(np.any(present)):
+                    raise UploadRefused("bad_attributes")
+                valid_codes = codes[present]
+                attributes.append(SimpleNamespace(
+                    key=key, kind=kind, encoding=encoding, scope=_scope_of(present, internal),
+                    count=int(valid_codes.size), categories=categories,
+                    category_counts=np.bincount(valid_codes, minlength=cat_count).tolist(),
+                    nodes=None, codes=codes,
+                ))
+            else:
+                nodes = _sparse_nodes_of(item.get("nodes"), node_count, "bad_attributes")
+                codes = _typed_bytes_or_list(item.get("codes"), "<i2", 2, "iu", "bad_attributes")
+                if len(codes) != len(nodes) or bool(np.any(codes < 0)) or bool(np.any(codes >= cat_count)):
+                    raise UploadRefused("bad_attributes")
+                present = np.zeros(node_count, dtype=bool)
+                present[nodes] = True
+                attributes.append(SimpleNamespace(
+                    key=key, kind=kind, encoding=encoding, scope=_scope_of(present, internal),
+                    count=int(len(nodes)), categories=categories,
+                    category_counts=np.bincount(codes, minlength=cat_count).tolist(),
+                    nodes=nodes, codes=codes,
+                ))
+        else:  # text (sparse)
+            nodes = _sparse_nodes_of(item.get("nodes"), node_count, "bad_attributes")
+            raw_values = item.get("values")
+            if not isinstance(raw_values, list) or len(raw_values) != len(nodes):
+                raise UploadRefused("bad_attributes")
+            values = []
+            for entry in raw_values:
+                if not isinstance(entry, str):
+                    raise UploadRefused("bad_attributes")
+                cleaned = _text_of(entry, limit=MAX_ATTR_VALUE)
+                total_text_chars += len(cleaned)
+                if total_text_chars > MAX_TEXT_ATTR_CHARS:
+                    raise UploadRefused("bad_attributes")
+                values.append(cleaned)
+            present = np.zeros(node_count, dtype=bool)
+            present[nodes] = True
+            attributes.append(SimpleNamespace(
+                key=key, kind=kind, encoding=encoding, scope=_scope_of(present, internal),
+                count=int(len(nodes)), nodes=nodes, values=values,
+            ))
+    return attributes
+
+
+def _node_colors_of(value, node_count):
+    """Validate optional sparse RGB colours per node (FigTree !color / PhyloXML color)."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise UploadRefused("bad_node_colors")
+    nodes = _sparse_nodes_of(value.get("nodes"), node_count, "bad_node_colors")
+    rgb = _typed_bytes_or_list(value.get("rgb"), "u1", 1, "iu", "bad_node_colors")
+    if len(rgb) != len(nodes) * 3:
+        raise UploadRefused("bad_node_colors")
+    return SimpleNamespace(nodes=nodes, rgb=rgb)
+
+
+def _upload_extra_weight(data):
+    """Approximate serialized byte weight of optional ``support_sets``, ``attributes``, ``clade_names`` and ``node_colors``."""
+    weight = 0
+    support_sets = data.get("support_sets")
+    if isinstance(support_sets, list):
+        for item in support_sets:
+            if isinstance(item, dict):
+                for key in ("raw", "support"):
+                    val = item.get(key)
+                    weight += len(val) if isinstance(val, str) else 12 * len(val) if isinstance(val, list) else 0
+    attributes = data.get("attributes")
+    if isinstance(attributes, list):
+        for item in attributes:
+            if isinstance(item, dict):
+                for key in ("nodes", "values", "low", "high", "codes"):
+                    val = item.get(key)
+                    if isinstance(val, str):
+                        weight += len(val)
+                    elif isinstance(val, list):
+                        weight += sum(len(s) + 4 if isinstance(s, str) else 12 for s in val)
+    node_colors = data.get("node_colors")
+    if isinstance(node_colors, dict):
+        for key in ("nodes", "rgb"):
+            val = node_colors.get(key)
+            weight += len(val) if isinstance(val, str) else 6 * len(val) if isinstance(val, list) else 0
+    clade_names = data.get("clade_names")
+    if isinstance(clade_names, dict):
+        weight += sum(len(v) + 12 for v in clade_names.values() if isinstance(v, str))
+    return weight
+
+
+def _serialize_attribute(attr):
+    """Pack one validated columnar attribute into the JSON payload sent to Tree View."""
+    base = {"key": attr.key, "kind": attr.kind, "encoding": attr.encoding, "scope": attr.scope, "count": attr.count}
+    if attr.kind == "number":
+        base.update(min=attr.min, max=attr.max, values=_packed(attr.values, "<f4"))
+        if attr.nodes is not None:
+            base["nodes"] = _packed(attr.nodes, "<i4")
+    elif attr.kind == "range":
+        base.update(min=attr.min, max=attr.max, low=_packed(attr.low, "<f4"), high=_packed(attr.high, "<f4"))
+        if attr.nodes is not None:
+            base["nodes"] = _packed(attr.nodes, "<i4")
+    elif attr.kind == "category":
+        base.update(categories=list(attr.categories), category_counts=list(attr.category_counts), codes=_packed(attr.codes, "<i2"))
+        if attr.nodes is not None:
+            base["nodes"] = _packed(attr.nodes, "<i4")
+    else:
+        base.update(nodes=_packed(attr.nodes, "<i4"), values=list(attr.values))
+    return base
+
+
 def validate_upload(data):
     """The tree a ``tree_upload`` request holds, checked from nothing (the page is never trusted), or UploadRefused.
 
@@ -513,6 +869,7 @@ def validate_upload(data):
     for key in ("parent", "length", "support"):
         value = data.get(key)
         weight += len(value) if isinstance(value, str) else 12 * len(value) if isinstance(value, list) else 0
+    weight += _upload_extra_weight(data)
     if weight > _action_limit():
         raise UploadRefused("too_large", limit=_action_limit())
 
@@ -596,18 +953,46 @@ def validate_upload(data):
         has_lengths = bool(np.any(length > 0))
     elif not isinstance(has_lengths, bool):
         raise UploadRefused("bad_text")
-    clade_names = _clade_names_of(data.get("clade_names"), parent, child_counts > 0)
-
+    internal = child_counts > 0
+    clade_names = _clade_names_of(data.get("clade_names"), parent, internal)
     parent32, length32, support8 = parent.astype("<i4"), length.astype("<f4"), support.astype("i1")
+    support_sets = _support_sets_of(data.get("support_sets"), support8, support_name, internal)
+    attributes = _attributes_of(data.get("attributes"), internal)
+    node_colors = _node_colors_of(data.get("node_colors"), count)
+
     fingerprint = zlib.crc32(parent32.tobytes())
     fingerprint = zlib.crc32(length32.tobytes(), fingerprint)
     fingerprint = zlib.crc32(support8.tobytes(), fingerprint)
     fingerprint = zlib.crc32("\n".join(labels).encode("utf-8", "surrogatepass"), fingerprint)
     fingerprint = zlib.crc32(repr((name, file_format, tree_name, rooted, root_stated, has_lengths)).encode("utf-8", "surrogatepass"), fingerprint)
+    if clade_names:
+        fingerprint = zlib.crc32(repr(sorted(clade_names.items())).encode("utf-8", "surrogatepass"), fingerprint)
+    for item in support_sets:
+        fingerprint = zlib.crc32(repr((item.name, item.scale)).encode("utf-8", "surrogatepass"), fingerprint)
+        fingerprint = zlib.crc32(item.raw.tobytes(), fingerprint)
+        fingerprint = zlib.crc32(item.support.tobytes(), fingerprint)
+    for attr in attributes:
+        fingerprint = zlib.crc32(repr((attr.key, attr.kind, attr.encoding)).encode("utf-8", "surrogatepass"), fingerprint)
+        if attr.nodes is not None:
+            fingerprint = zlib.crc32(attr.nodes.tobytes(), fingerprint)
+        if attr.kind == "number":
+            fingerprint = zlib.crc32(attr.values.tobytes(), fingerprint)
+        elif attr.kind == "range":
+            fingerprint = zlib.crc32(attr.low.tobytes(), fingerprint)
+            fingerprint = zlib.crc32(attr.high.tobytes(), fingerprint)
+        elif attr.kind == "category":
+            fingerprint = zlib.crc32(repr(attr.categories).encode("utf-8", "surrogatepass"), fingerprint)
+            fingerprint = zlib.crc32(attr.codes.tobytes(), fingerprint)
+        else:
+            fingerprint = zlib.crc32("\n".join(attr.values).encode("utf-8", "surrogatepass"), fingerprint)
+    if node_colors is not None:
+        fingerprint = zlib.crc32(node_colors.nodes.tobytes(), fingerprint)
+        fingerprint = zlib.crc32(node_colors.rgb.tobytes(), fingerprint)
     return SimpleNamespace(
         name=name, format=file_format, tree_name=tree_name, support_name=support_name, dialects=dialects, warnings=kept,
-        labels=labels, parent=parent32, length=length32, support=support8, rooted=rooted, root_stated=root_stated,
-        has_lengths=has_lengths, clade_names=clade_names, fingerprint=fingerprint,
+        labels=labels, parent=parent32, length=length32, support=support8, support_sets=support_sets,
+        rooted=rooted, root_stated=root_stated, has_lengths=has_lengths, clade_names=clade_names,
+        attributes=attributes, node_colors=node_colors, fingerprint=fingerprint,
     )
 
 
@@ -674,13 +1059,286 @@ def _match(labels, headers):
     return viewer_node, report, ambiguous
 
 
-def stored_upload(viewer):
-    """The tree the user opened in the page, as validate_upload kept it, or None; kept for the Viewer's session."""
+# Maximum number of uploaded trees kept per layout cache folder (or session library).
+MAX_SAVED_TREES = 100
+_TREE_ID_RE = re.compile(r"^[a-z0-9_]{4,32}$")
+_TREE_STORE_VERSION = 1
+
+
+def _tree_storage_dir(viewer):
+    """Directory ``<layout_cache_dir>/trees`` when the Viewer has an active layout cache folder, else None.
+
+    Unit tests with bare mock viewers have neither ``_tree_storage_dir`` nor ``layout_cache_dir``, so nothing is
+    written to disk unless a real layout cache folder is bound.
+    """
+    explicit = getattr(viewer, "_tree_storage_dir", None)
+    if explicit:
+        return Path(explicit)
+    cache_dir = getattr(viewer, "layout_cache_dir", None)
+    if cache_dir:
+        return Path(cache_dir) / "trees"
+    return None
+
+
+def _serialize_upload_archive(upload):
+    """Canonical JSON-safe dict for persisting a validated upload to ``<id>.tree.json.gz``."""
+    return {
+        "name": upload.name,
+        "format": upload.format,
+        "tree_name": upload.tree_name,
+        "support_name": upload.support_name,
+        "dialects": list(upload.dialects),
+        "warnings": [dict(w) for w in upload.warnings],
+        "labels": list(upload.labels),
+        "parent": _packed(upload.parent, "<i4"),
+        "length": _packed(upload.length, "<f4"),
+        "support": _packed(upload.support, "i1"),
+        "support_sets": [
+            {
+                "name": item.name,
+                "scale": item.scale,
+                "raw": _packed(item.raw, "<f4"),
+                "support": _packed(item.support, "i1"),
+            }
+            for item in upload.support_sets
+        ],
+        "rooted": upload.rooted,
+        "root_stated": upload.root_stated,
+        "has_lengths": upload.has_lengths,
+        "clade_names": {str(node): name for node, name in upload.clade_names.items()},
+        "attributes": [_serialize_attribute(attr) for attr in upload.attributes],
+        "node_colors": None if upload.node_colors is None else {
+            "nodes": _packed(upload.node_colors.nodes, "<i4"),
+            "rgb": _packed(upload.node_colors.rgb, "u1"),
+        },
+    }
+
+
+def _atomic_write_bytes(path, raw_bytes):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        tmp.write_bytes(raw_bytes)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _write_library_index(storage_dir, entries, active_id):
+    if storage_dir is None:
+        return
+    manifest = {
+        "version": _TREE_STORE_VERSION,
+        "active_id": active_id,
+        "trees": [
+            {
+                "id": entry["id"],
+                "name": entry["name"],
+                "file": entry["file"],
+                "format": entry["format"],
+                "tree_name": entry["tree_name"],
+                "leaves": entry["leaves"],
+                "fingerprint": entry["fingerprint"],
+                "added_at": entry["added_at"],
+            }
+            for entry in entries
+            if entry.get("saved")
+        ],
+    }
+    _atomic_write_bytes(storage_dir / "index.json", json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"))
+
+
+def _save_entry_archive(storage_dir, entry_id, upload):
+    if storage_dir is None:
+        return False
+    archive = json.dumps(_serialize_upload_archive(upload), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    _atomic_write_bytes(storage_dir / f"{entry_id}.tree.json.gz", gzip.compress(archive, compresslevel=5))
+    return True
+
+
+def _load_entry_upload(viewer, entry):
+    """Hydrate ``entry["upload"]`` from its on-disk archive when lazily loaded; returns SimpleNamespace or None."""
+    if entry.get("upload") is not None:
+        return entry["upload"]
+    storage_dir = _tree_storage_dir(viewer)
+    if storage_dir is None or not _TREE_ID_RE.fullmatch(entry["id"]):
+        return None
+    archive_path = storage_dir / f"{entry['id']}.tree.json.gz"
+    if not archive_path.is_file():
+        return None
+    try:
+        raw = gzip.decompress(archive_path.read_bytes())
+        data = json.loads(raw.decode("utf-8"))
+        upload = validate_upload(data)
+    except (OSError, UnicodeDecodeError, ValueError, UploadRefused):
+        return None
+    # Keep the manifest's display name (which rename updates in index.json).
+    upload.name = entry["name"]
+    entry["upload"] = upload
+    return upload
+
+
+def _ensure_library(viewer):
+    """Return ``(entries, active_id)`` for ``viewer``, loading ``<layout_cache_dir>/trees/index.json`` once on startup."""
+    entries = getattr(viewer, "_tree_library", None)
+    if entries is None:
+        entries = []
+        active_id = None
+        storage_dir = _tree_storage_dir(viewer)
+        if storage_dir is not None:
+            index_path = storage_dir / "index.json"
+            if index_path.is_file():
+                try:
+                    manifest = json.loads(index_path.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, ValueError):
+                    manifest = {}
+                raw_trees = manifest.get("trees") if isinstance(manifest, dict) else None
+                if isinstance(raw_trees, list):
+                    seen_ids = set()
+                    for item in raw_trees[:MAX_SAVED_TREES]:
+                        if not isinstance(item, dict):
+                            continue
+                        tid = item.get("id")
+                        if not isinstance(tid, str) or not _TREE_ID_RE.fullmatch(tid) or tid in seen_ids:
+                            continue
+                        if not (storage_dir / f"{tid}.tree.json.gz").is_file():
+                            continue
+                        seen_ids.add(tid)
+                        name = _text_of(item.get("name", "")) or tid
+                        entries.append({
+                            "id": tid,
+                            "name": name,
+                            "file": _text_of(item.get("file", "")) or name,
+                            "format": _text_of(item.get("format", ""), limit=40),
+                            "tree_name": _text_of(item.get("tree_name", "")),
+                            "leaves": int(item["leaves"]) if isinstance(item.get("leaves"), int) and item["leaves"] > 0 else 0,
+                            "fingerprint": item.get("fingerprint"),
+                            "added_at": item.get("added_at") or "",
+                            "saved": True,
+                            "upload": None,
+                        })
+                saved_active = manifest.get("active_id") if isinstance(manifest, dict) else None
+                if isinstance(saved_active, str) and any(e["id"] == saved_active for e in entries):
+                    active_id = saved_active
+                elif entries:
+                    active_id = entries[-1]["id"]
+        viewer._tree_library = entries
+        viewer._tree_active_id = active_id
+        # Sync viewer._tree_upload if a saved tree was hydrated on startup.
+        if active_id is not None and getattr(viewer, "_tree_upload", None) is None:
+            active_entry = next((e for e in entries if e["id"] == active_id), None)
+            if active_entry is not None:
+                loaded = _load_entry_upload(viewer, active_entry)
+                if loaded is not None:
+                    viewer._tree_upload = loaded
+    else:
+        active_id = getattr(viewer, "_tree_active_id", None)
+    return entries, active_id
+
+
+def _unique_tree_name(name, existing_names):
+    """Keep ``name`` if unused, else append `` (2)``, `` (3)``... preserving any file extension."""
+    cleaned = _text_of(name)
+    taken = {item.lower() for item in existing_names}
+    if cleaned.lower() not in taken:
+        return cleaned
+    if not cleaned:
+        cleaned = "tree"
+    stem, dot, ext = cleaned.rpartition(".")
+    has_ext = bool(dot and stem and len(ext) <= 12 and " " not in ext)
+    base = stem if has_ext else cleaned
+    suffix = f".{ext}" if has_ext else ""
+    counter = 2
+    while True:
+        tag = f" ({counter})"
+        candidate = base[: max(1, MAX_TEXT - len(tag) - len(suffix))] + tag + suffix
+        if candidate.lower() not in taken:
+            return candidate
+        counter += 1
+
+
+def _find_entry(entries, tree_id):
+    return next((entry for entry in entries if entry["id"] == tree_id), None)
+
+
+def _uploaded_tree_list(viewer):
+    """Metadata summary list of all uploaded trees in ``viewer``'s library (for the UI chooser and manager)."""
     with _UPLOAD_LOCK:
+        entries, active_id = _ensure_library(viewer)
+        if not entries:
+            direct = getattr(viewer, "_tree_upload", None)
+            if direct is None:
+                return []
+            return [{
+                "id": "current",
+                "name": getattr(direct, "name", "") or "tree",
+                "file": getattr(direct, "name", "") or "tree",
+                "format": getattr(direct, "format", ""),
+                "leaves": len(getattr(direct, "labels", ()) or ()),
+                "saved": False,
+                "active": True,
+            }]
+        return [
+            {
+                "id": entry["id"],
+                "name": entry["name"],
+                "file": entry["file"],
+                "format": entry["format"],
+                "leaves": entry["leaves"],
+                "saved": bool(entry.get("saved")),
+                "active": entry["id"] == active_id,
+            }
+            for entry in entries
+        ]
+
+
+def stored_upload(viewer, tree_id=None):
+    """The active (or requested ``tree_id``) uploaded tree, as validate_upload kept it, or None."""
+    with _UPLOAD_LOCK:
+        entries, active_id = _ensure_library(viewer)
+        if tree_id is not None:
+            entry = _find_entry(entries, tree_id)
+            if entry is None:
+                return None
+            return _load_entry_upload(viewer, entry)
+        if entries:
+            entry = _find_entry(entries, active_id) if active_id else entries[-1]
+            if entry is not None:
+                loaded = _load_entry_upload(viewer, entry)
+                if loaded is not None:
+                    viewer._tree_upload = loaded
+                    viewer._tree_active_id = entry["id"]
+                    return loaded
         return getattr(viewer, "_tree_upload", None)
 
 
-def uploaded_state(viewer):
+def activate_uploaded_tree(viewer, tree_id):
+    """Make saved tree ``tree_id`` the active uploaded tree. Raises ValueError if not found or unreadable."""
+    with _UPLOAD_LOCK:
+        entries, _ = _ensure_library(viewer)
+        entry = _find_entry(entries, tree_id)
+        if entry is None:
+            raise ValueError(translate("Viewer", "Tree View does not know a saved tree called {name}.").format(name=str(tree_id)[:60]))
+        loaded = _load_entry_upload(viewer, entry)
+        if loaded is None:
+            raise ValueError(translate("Viewer", "The saved tree {name} could not be read.").format(name=entry["name"][:60]))
+        viewer._tree_active_id = entry["id"]
+        viewer._tree_upload = loaded
+        viewer._tree_source = SOURCE_UPLOADED
+        storage_dir = _tree_storage_dir(viewer)
+        if storage_dir is not None:
+            try:
+                _write_library_index(storage_dir, entries, entry["id"])
+            except OSError:
+                pass
+        return loaded
+
+
+def uploaded_state(viewer, tree_id=None):
     """What the Tree View page is sent for the tree the user opened: the tree and how it matches the network, or why not.
 
     ``status`` is "ok", "no_upload" (none was opened) or "no_overlap" (none of its leaves is a node of the network: the
@@ -689,9 +1347,13 @@ def uploaded_state(viewer):
     of the tree: its file, format, tree name, notations, the support's name, and the number of names of clades; ``match``
     the report; ``warnings`` the reader's, then those of the match.
     """
-    upload = stored_upload(viewer)
+    upload = stored_upload(viewer, tree_id=tree_id)
     if upload is None:
         return {"status": "no_upload", "source": SOURCE_UPLOADED}
+    with _UPLOAD_LOCK:
+        entries, active_id = _ensure_library(viewer)
+        target_id = tree_id if tree_id is not None else active_id
+        entry = _find_entry(entries, target_id) if target_id else None
     headers = list(getattr(viewer, "full_headers", ()) or ())
     viewer_node, report = match_labels(upload.labels, headers)
     leaves = len(upload.labels)
@@ -704,13 +1366,19 @@ def uploaded_state(viewer):
         "network_nodes_not_in_tree": report["network_nodes_not_in_tree"],
     }
     info = {
-        "file": upload.name,
+        "id": entry["id"] if entry is not None else None,
+        "file": entry["name"] if entry is not None else upload.name,
+        "original_file": entry["file"] if entry is not None else upload.name,
+        "saved": bool(entry.get("saved")) if entry is not None else False,
         "format": upload.format,
         "tree_name": upload.tree_name,
         "dialects": list(upload.dialects),
         "root_stated": upload.root_stated,
         "support_name": upload.support_name,
         "clade_names": len(upload.clade_names),
+        "support_sets": len(upload.support_sets),
+        "attributes": len(upload.attributes),
+        "has_node_colors": upload.node_colors is not None,
     }
     base = {"source": SOURCE_UPLOADED, "counts": counts, "match": report, "uploaded": info}
     if not report["matched"]:
@@ -734,40 +1402,186 @@ def uploaded_state(viewer):
         "parent": _packed(upload.parent, "<i4"),
         "length": _packed(upload.length, "<f4"),
         "support": _packed(upload.support, "i1"),
+        "support_sets": [
+            {
+                "name": item.name,
+                "scale": item.scale,
+                "count": item.count,
+                "min": item.min,
+                "max": item.max,
+                "raw": _packed(item.raw, "<f4"),
+                "support": _packed(item.support, "i1"),
+            }
+            for item in upload.support_sets
+        ],
+        "clade_names": {str(node): name for node, name in upload.clade_names.items()},
+        "attributes": [_serialize_attribute(attr) for attr in upload.attributes],
+        "node_colors": None if upload.node_colors is None else {
+            "nodes": _packed(upload.node_colors.nodes, "<i4"),
+            "rgb": _packed(upload.node_colors.rgb, "u1"),
+        },
         "viewer_node": _packed(viewer_node, "<i4"),
         "labels": upload.labels,
     }
 
 
 def handle_tree_upload(viewer, data):
-    """The ``tree_upload`` action: keep a tree the user opened in the page, and make it the tree Tree View shows.
+    """The ``tree_upload`` action: validate, add to the Viewer's uploaded tree library (persisting to the active layout
+    cache folder when one exists), and make it the tree Tree View shows.
 
-    The tree is checked from nothing (validate_upload) and nothing is changed unless all of it is well formed: a
-    refusal answers {"ok": False, "changed": False, "note": <one of UPLOAD_REFUSALS>, "detail": {...}} and leaves the tree
-    that was kept, and the choice of source, as they were. A tree is kept in the Viewer's memory only, for as long as the
-    Viewer runs, and replaces the one before. The same tree again is no change: it succeeds with the note "unchanged",
-    and is shown all the same. Else {"ok": True, "changed": True, "note": None}, with ``status`` ("ok", or "no_overlap"
-    when no leaf is a node of the network) and ``counts``, ``match`` of uploaded_state.
+    Refusals answer {"ok": False, "changed": False, "note": <one of UPLOAD_REFUSALS>, "detail": {...}} and leave the
+    library and active choice untouched. Re-uploading the exact same tree with the same name activates the existing
+    entry with ``changed=False, note="unchanged"``. Uploading another tree adds it alongside earlier saved trees.
     """
     try:
         upload = validate_upload(data)
     except UploadRefused as refusal:
         return {"ok": False, "changed": False, "note": refusal.note, "detail": refusal.detail}
     with _UPLOAD_LOCK:
-        before = getattr(viewer, "_tree_upload", None)
-        unchanged = before is not None and before.fingerprint == upload.fingerprint
-        if not unchanged:
+        entries, _ = _ensure_library(viewer)
+        existing = next(
+            (e for e in entries if e["fingerprint"] == upload.fingerprint and e["name"] == upload.name),
+            None,
+        )
+        storage_dir = _tree_storage_dir(viewer)
+        if existing is not None:
+            loaded = _load_entry_upload(viewer, existing) or upload
+            existing["upload"] = loaded
+            viewer._tree_upload = loaded
+            viewer._tree_active_id = existing["id"]
+            viewer._tree_source = SOURCE_UPLOADED
+            if storage_dir is not None and existing.get("saved"):
+                try:
+                    _write_library_index(storage_dir, entries, existing["id"])
+                except OSError:
+                    pass
+            changed = False
+            entry_id = existing["id"]
+            saved = bool(existing.get("saved"))
+        else:
+            if len(entries) >= MAX_SAVED_TREES:
+                return {"ok": False, "changed": False, "note": "too_many_trees", "detail": {"limit": MAX_SAVED_TREES}}
+            display_name = _unique_tree_name(upload.name, [e["name"] for e in entries])
+            original_file = upload.name
+            upload.name = display_name
+            entry_id = f"t_{uuid.uuid4().hex[:12]}"
+            saved = False
+            if storage_dir is not None:
+                try:
+                    saved = _save_entry_archive(storage_dir, entry_id, upload)
+                except OSError:
+                    saved = False
+            entry = {
+                "id": entry_id,
+                "name": display_name,
+                "file": original_file,
+                "format": upload.format,
+                "tree_name": upload.tree_name,
+                "leaves": len(upload.labels),
+                "fingerprint": upload.fingerprint,
+                "added_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "saved": saved,
+                "upload": upload,
+            }
+            entries.append(entry)
             viewer._tree_upload = upload
-        viewer._tree_source = SOURCE_UPLOADED
+            viewer._tree_active_id = entry_id
+            viewer._tree_source = SOURCE_UPLOADED
+            if storage_dir is not None and saved:
+                try:
+                    _write_library_index(storage_dir, entries, entry_id)
+                except OSError:
+                    pass
+            changed = True
     state = uploaded_state(viewer)
     return {
         "ok": True,
-        "changed": not unchanged,
-        "note": "unchanged" if unchanged else None,
+        "changed": changed,
+        "note": None if changed else "unchanged",
+        "tree_id": entry_id,
+        "saved": saved,
         "status": state["status"],
         "counts": state["counts"],
         "match": state["match"],
     }
+
+
+def handle_tree_manage(viewer, data):
+    """Rename or delete a saved uploaded tree: ``{"action": "rename", "id", "name"}`` or ``{"action": "delete", "id"}``."""
+    if not isinstance(data, dict):
+        return {"ok": False, "note": "bad_request"}
+    action = data.get("action")
+    tree_id = data.get("id")
+    if not isinstance(tree_id, str) or not tree_id:
+        return {"ok": False, "note": "bad_request"}
+    with _UPLOAD_LOCK:
+        entries, active_id = _ensure_library(viewer)
+        entry = _find_entry(entries, tree_id)
+        if entry is None:
+            return {"ok": False, "note": "not_found"}
+        storage_dir = _tree_storage_dir(viewer)
+        if action == "rename":
+            raw_name = data.get("name")
+            if not isinstance(raw_name, str):
+                return {"ok": False, "note": "bad_request"}
+            cleaned = _text_of(raw_name)
+            if not cleaned:
+                return {"ok": False, "note": "empty_name"}
+            other_names = [e["name"] for e in entries if e["id"] != tree_id]
+            final_name = _unique_tree_name(cleaned, other_names)
+            entry["name"] = final_name
+            if entry.get("upload") is not None:
+                entry["upload"].name = final_name
+            if storage_dir is not None and entry.get("saved"):
+                try:
+                    _write_library_index(storage_dir, entries, active_id)
+                except OSError:
+                    pass
+            return {"ok": True, "id": tree_id, "name": final_name}
+        if action == "delete":
+            entries[:] = [e for e in entries if e["id"] != tree_id]
+            if storage_dir is not None and _TREE_ID_RE.fullmatch(tree_id):
+                archive_path = storage_dir / f"{tree_id}.tree.json.gz"
+                if archive_path.is_file():
+                    try:
+                        archive_path.unlink()
+                    except OSError:
+                        pass
+            if active_id == tree_id:
+                if entries:
+                    next_entry = entries[-1]
+                    viewer._tree_active_id = next_entry["id"]
+                    loaded = _load_entry_upload(viewer, next_entry)
+                    if loaded is not None:
+                        viewer._tree_upload = loaded
+                    elif hasattr(viewer, "_tree_upload"):
+                        delattr(viewer, "_tree_upload")
+                else:
+                    viewer._tree_active_id = None
+                    if hasattr(viewer, "_tree_upload"):
+                        delattr(viewer, "_tree_upload")
+                    if getattr(viewer, "_tree_source", None) == SOURCE_UPLOADED:
+                        viewer._tree_source = None
+            new_active = getattr(viewer, "_tree_active_id", None)
+            if storage_dir is not None:
+                try:
+                    _write_library_index(storage_dir, entries, new_active)
+                except OSError:
+                    pass
+            return {"ok": True, "id": tree_id}
+    return {"ok": False, "note": "bad_request"}
+
+
+def handle_tree_manage_request(viewer, request):
+    """POST /api/tree/manage: rename or delete an uploaded tree and answer with the refreshed tree_state."""
+    try:
+        data = json.loads(request.body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return 200, {"ok": False, "note": "bad_request"}
+    result = handle_tree_manage(viewer, data)
+    if result.get("ok"):
+        result["state"] = tree_state(viewer)
+    return 200, result
 
 
 def handle_tree_upload_request(viewer, request):
@@ -807,14 +1621,16 @@ def source_choices(viewer, guide):
 
 def default_source(kept, available):
     """The tree the page opens on when it asks for none: the source the Viewer kept for the session while it can be
-    shown, else the guide tree when it can, else the threshold tree; with none to show, the guide tree (whose card says
-    why). ``available`` is the set of sources that can be shown."""
+    shown, else the guide tree when it can, else the threshold tree, else a saved uploaded tree; with none to show,
+    the guide tree (whose card says why). ``available`` is the set of sources that can be shown."""
     if kept in available:
         return kept
     if SOURCE_GUIDE in available:
         return SOURCE_GUIDE
     if SOURCE_THRESHOLD in available:
         return SOURCE_THRESHOLD
+    if SOURCE_UPLOADED in available:
+        return SOURCE_UPLOADED
     return SOURCE_GUIDE
 
 
@@ -837,18 +1653,22 @@ def opening_source(viewer):
     return default_source(getattr(viewer, "_tree_source", None), available), guide, threshold_reason
 
 
-def tree_state(viewer, source=None):
+def tree_state(viewer, source=None, tree_id=None):
     """What the Tree View page is sent: one tree, or why there is none to draw, and the trees it can choose from.
 
     ``source`` is "threshold" (the tree of the network's own edges), "guide" (the guide tree of the loaded
-    alignment), "uploaded" (the tree the user opened in the page) or None. A source that is asked for is the one the
-    Viewer keeps for the session, when it can be shown; without one, the kept source is used while it can be shown,
-    else the guide tree when the loaded alignment has one, else the threshold tree. The answer says which it is
-    (``source``) and lists them (``sources``). A source that is asked for and cannot be shown gets the card that says
-    why, and is not kept. An unknown source raises ValueError, which the web server answers as a bad request.
+    alignment), "uploaded" (an uploaded tree, optionally picking a saved ``tree_id``) or None. A source that is asked
+    for is the one the Viewer keeps for the session, when it can be shown; without one, the kept source is used while
+    it can be shown, else the guide tree when the loaded alignment has one, else the threshold tree. The answer says
+    which it is (``source``), lists them (``sources``), and includes ``uploaded_trees`` and ``storage_available``.
     """
     if source is not None and source not in SOURCES:
         raise ValueError(translate("Viewer", "Tree View does not know a tree called {name}.").format(name=str(source)[:60]))
+    if tree_id is not None:
+        if source not in (None, SOURCE_UPLOADED):
+            raise ValueError(translate("Viewer", "Tree View does not know a tree called {name}.").format(name=str(source)[:60]))
+        activate_uploaded_tree(viewer, tree_id)
+        source = SOURCE_UPLOADED
     guide = guide_state(viewer)
     sources = source_choices(viewer, guide)
     available = {entry["id"] for entry in sources if entry["available"]}
@@ -864,13 +1684,20 @@ def tree_state(viewer, source=None):
         answer = uploaded_state(viewer)
     else:
         answer = {**guide, "source": SOURCE_GUIDE}
-    return {**answer, "sources": sources}
+    return {
+        **answer,
+        "sources": sources,
+        "uploaded_trees": _uploaded_tree_list(viewer),
+        "storage_available": _tree_storage_dir(viewer) is not None,
+    }
 
 
 def handle_tree_data(viewer, request):
-    """GET /api/tree/data[?source=threshold|guide|uploaded]: the page's whole picture of the tree (tree_state). The web server has checked the request's origin."""
-    values = parse_qs(request.query or "", keep_blank_values=True).get("source", [])
-    return 200, tree_state(viewer, values[0] if values else None)
+    """GET /api/tree/data[?source=threshold|guide|uploaded[&tree_id=<id>]]: the page's whole picture of the tree."""
+    params = parse_qs(request.query or "", keep_blank_values=True)
+    sources = params.get("source", [])
+    tree_ids = params.get("tree_id", [])
+    return 200, tree_state(viewer, sources[0] if sources else None, tree_id=tree_ids[0] if tree_ids else None)
 
 
 # ---- Which leaves and nodes the warnings count -----------------------------------------------------------------------
@@ -1532,27 +2359,107 @@ def _source_state(viewer, source):
     return state, upload
 
 
+def _snapshot_extra_bytes(upload):
+    """Approximate in-memory bytes for freezing an uploaded tree's support_sets, clade_names and attributes."""
+    if upload is None:
+        return 0
+    total = sum(len(name) + 56 for name in upload.clade_names.values())
+    for item in upload.support_sets:
+        total += len(item.raw) * 4 + len(item.support) + 64
+    for attr in upload.attributes:
+        if attr.nodes is not None:
+            total += len(attr.nodes) * 4
+        if attr.kind == "number":
+            total += len(attr.values) * 4
+        elif attr.kind == "range":
+            total += len(attr.low) * 4 + len(attr.high) * 4
+        elif attr.kind == "category":
+            total += len(attr.codes) * 2 + sum(len(cat) + 48 for cat in attr.categories)
+        else:
+            total += sum(len(val) + 48 for val in attr.values)
+    return total
+
+
+def _readonly_copy(array, dtype):
+    out = np.array(array, dtype=dtype, copy=True)
+    out.flags.writeable = False
+    return out
+
+
+def _freeze_support_sets(upload):
+    if upload is None or not upload.support_sets:
+        return []
+    frozen = []
+    for idx, item in enumerate(upload.support_sets):
+        frozen.append({
+            "index": idx,
+            "name": item.name,
+            "scale": item.scale,
+            "count": item.count,
+            "min": item.min,
+            "max": item.max,
+            "raw": _readonly_copy(item.raw, "<f4"),
+            "support": _readonly_copy(item.support, "i1"),
+        })
+    return frozen
+
+
+def _freeze_attributes(upload):
+    if upload is None or not upload.attributes:
+        return {}
+    frozen = {}
+    for attr in upload.attributes:
+        entry = {
+            "key": attr.key,
+            "kind": attr.kind,
+            "encoding": attr.encoding,
+            "scope": attr.scope,
+            "count": attr.count,
+            "nodes": None if attr.nodes is None else _readonly_copy(attr.nodes, "<i4"),
+        }
+        if attr.kind == "number":
+            entry["min"] = attr.min
+            entry["max"] = attr.max
+            entry["values"] = _readonly_copy(attr.values, "<f4")
+        elif attr.kind == "range":
+            entry["min"] = attr.min
+            entry["max"] = attr.max
+            entry["low"] = _readonly_copy(attr.low, "<f4")
+            entry["high"] = _readonly_copy(attr.high, "<f4")
+        elif attr.kind == "category":
+            entry["categories"] = tuple(attr.categories)
+            entry["category_counts"] = tuple(attr.category_counts)
+            entry["codes"] = _readonly_copy(attr.codes, "<i2")
+        else:
+            entry["values"] = tuple(attr.values)
+        frozen[attr.key] = entry
+    return frozen
+
+
 def capture_snapshot_part(viewer, options, budget_bytes):
     """Freeze one tree for an inspection snapshot: ``options["tree_source"]`` (guide, threshold or uploaded), else the one Tree View opens on.
 
     Read only: the choice of source Tree View keeps is not touched. Raises ValueError, in words, for a source that cannot
     be shown or a tree too big for ``budget_bytes``. Returns what tree_snapshot reads: the arrays Tree View is sent,
-    the leaf labels, the clade names an uploaded file gives, ``artificial`` (the nodes whose place stands for no score),
-    ``not_aligned`` and ``ambiguous`` leaves, ``index`` (tree_snapshot.tree_index) and the ``summary`` the snapshot's
-    overview shows.
+    the leaf labels, the clade names, support sets and columnar attributes an uploaded file gives, ``artificial`` (the
+    nodes whose place stands for no score), ``not_aligned`` and ``ambiguous`` leaves, ``index`` (tree_snapshot.tree_index)
+    and the ``summary`` the snapshot's overview shows.
     """
     from web_ui import tree_snapshot
 
     source = options.get("tree_source") or opening_source(viewer)[0]
     state, upload = _source_state(viewer, source)
     counts = state["counts"]
-    if counts["nodes"] * 40 + sum(len(label) + 56 for label in state["labels"]) > budget_bytes:
+    needed = counts["nodes"] * 40 + sum(len(label) + 56 for label in state["labels"]) + _snapshot_extra_bytes(upload)
+    if needed > budget_bytes:
         raise ValueError("The tree is too large for the snapshot memory budget.")
     parent = _unpacked(state, "parent", "<i4")
     length = _unpacked(state, "length", "<f4")
     support = _unpacked(state, "support", "i1")
     viewer_node = _unpacked(state, "viewer_node", "<i4")
     labels = list(state["labels"])
+    frozen_support_sets = _freeze_support_sets(upload)
+    frozen_attributes = _freeze_attributes(upload)
     index = tree_snapshot.tree_index(parent, length)
     root = len(parent) - 1
     artificial = np.zeros(len(parent), dtype=bool)
@@ -1569,7 +2476,7 @@ def capture_snapshot_part(viewer, options, budget_bytes):
         support_kind = None
     elif source == SOURCE_UPLOADED:
         used = "file"
-        support_kind = "file" if (support >= 0).any() else None
+        support_kind = "file" if ((support >= 0).any() or any(item["count"] > 0 for item in frozen_support_sets)) else None
     else:
         used = "file" if state["rooted"] is True else "midpoint"
         support_kind = "split_stability" if (support >= 0).any() else None
@@ -1596,8 +2503,35 @@ def capture_snapshot_part(viewer, options, budget_bytes):
         "threshold": threshold,
         "fingerprint": _fingerprint(parent, length, support, labels),
     }
+    if frozen_support_sets:
+        summary["support_sets"] = [
+            {
+                "index": s["index"],
+                "name": s["name"],
+                "scale": s["scale"],
+                "count": s["count"],
+                "min": tree_snapshot.significant(s["min"]),
+                "max": tree_snapshot.significant(s["max"]),
+            }
+            for s in frozen_support_sets
+        ]
+    if frozen_attributes:
+        summary["attributes"] = [
+            {
+                "key": attr["key"],
+                "kind": attr["kind"],
+                "scope": attr["scope"],
+                "count": attr["count"],
+                **({"min": tree_snapshot.significant(attr["min"]), "max": tree_snapshot.significant(attr["max"])}
+                   if attr["kind"] in ("number", "range") else {}),
+                **({"categories": list(attr["categories"][:12]), "category_count": len(attr["categories"])}
+                   if attr["kind"] == "category" else {}),
+            }
+            for attr in frozen_attributes.values()
+        ]
     return {
         "source": source, "summary": summary, "parent": parent, "length": length, "support": support,
+        "support_sets": frozen_support_sets, "attributes": frozen_attributes,
         "viewer_node": viewer_node, "labels": labels, "has_lengths": summary["has_lengths"],
         "clade_names": dict(upload.clade_names) if upload is not None else {}, "artificial": artificial,
         "not_aligned": not_aligned, "ambiguous": ambiguous, "index": index,
@@ -1701,6 +2635,10 @@ def register_backend(registry, viewer):
     registry.register_api_route(
         "tree", UPLOAD_ROUTE, lambda request: handle_tree_upload_request(viewer, request), ("POST",),
         max_body=Web_Server.MAX_ACTION_BYTES, content_types=("application/json",),
+    )
+    registry.register_api_route(
+        "tree", MANAGE_ROUTE, lambda request: handle_tree_manage_request(viewer, request), ("POST",),
+        max_body=64 * 1024, content_types=("application/json",),
     )
     register_snapshot_part(registry)
     registry.register_label_namespace("tree", CLADE_NAMESPACE, resolve_live_clade)

@@ -55,6 +55,10 @@ window.TreeView = window.TreeView || {};
             case "bad_text": return t("A name or a note of the file is not text the Viewer accepts.");
             case "bad_warnings": return t("The notes the reader made are not in a form the Viewer accepts.");
             case "bad_clade_names": return t("The names of the clades are not in a form the Viewer accepts.");
+            case "bad_support_sets": return t("The support values of the tree are not in a form the Viewer accepts.");
+            case "bad_attributes": return t("The node annotations of the tree are not in a form the Viewer accepts.");
+            case "bad_node_colors": return t("The node colours of the tree are not in a form the Viewer accepts.");
+            case "too_many_trees": return t("At most {limit} uploaded trees can be saved for one layout cache. Delete an older tree in Saved trees first.", { limit: Number(detail.limit || 100).toLocaleString() });
             default: return t("The Viewer did not take the tree: {note}", { note: String(note) });
         }
     }
@@ -196,6 +200,8 @@ window.TreeView = window.TreeView || {};
         }
         $("details").classList.remove("shown");
         $("image-card").classList.remove("shown");
+        if ($("data-card")) $("data-card").classList.remove("shown");
+        if ($("manage-trees-card")) $("manage-trees-card").classList.remove("shown");
         TV.openCard("mismatch-card", opener);
         loadMismatch();
     };
@@ -231,6 +237,14 @@ window.TreeView = window.TreeView || {};
 
     // ---- Opening -----------------------------------------------------------------------------------------------
 
+    const NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+    const RANGE_RE = /^[{\[]\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*,\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*[}\]]$/;
+    const FLOAT32_MAX = 3.4028234663852886e+38;
+    const MAX_ATTRIBUTES = 64;
+    const MAX_ATTR_KEY = 64;
+    const MAX_ATTR_VALUE = 300;
+    const MAX_ATTR_CATEGORIES = 256;
+
     function base64Of(typed) {
         const bytes = new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength);
         let text = "";
@@ -239,13 +253,161 @@ window.TreeView = window.TreeView || {};
         return btoa(text);
     }
 
+    function cleanLine(text, limit) {
+        return String(text).replace(/[\x00-\x1f\s]+/g, " ").trim().slice(0, limit);
+    }
+
+    // Pack tree.supportSets into columnar binary records: every slot keeps its exact Float32Array (NaN for missing),
+    // its scale (100 for 0..1, 1 for 0..100, null for non-percentage) and its rounded Int8Array percentage.
+    function packSupportSets(tree) {
+        if (!tree.supportSets || !tree.supportSets.length) return [];
+        return tree.supportSets.map((set) => ({
+            name: cleanLine(set.name || "", 60),
+            scale: set.scale === 1 || set.scale === 100 ? set.scale : null,
+            raw: base64Of(set.raw),
+            support: base64Of(set.support),
+        }));
+    }
+
+    // Infer the column type of each annotation key across all nodes (number, range, category or text) and pack it as
+    // dense or sparse binary arrays so large trees (up to 250,000 leaves) stay compact and fast.
+    function packAttributes(tree) {
+        if (!tree.annotations || !tree.annotations.size) return [];
+        const nodeCount = tree.nodeCount;
+        const columns = new Map();
+        const orderedNodes = Array.from(tree.annotations.keys()).sort((a, b) => a - b);
+        for (const node of orderedNodes) {
+            const list = tree.annotations.get(node);
+            const seenOnNode = new Set();
+            for (let i = 0; i + 1 < list.length; i += 2) {
+                const key = cleanLine(list[i], MAX_ATTR_KEY);
+                const value = cleanLine(list[i + 1], MAX_ATTR_VALUE);
+                if (!key || !value || seenOnNode.has(key)) continue;
+                seenOnNode.add(key);
+                let column = columns.get(key);
+                if (!column) columns.set(key, column = { key, order: columns.size, nodes: [], values: [] });
+                column.nodes.push(node);
+                column.values.push(value);
+            }
+        }
+        let entries = Array.from(columns.values());
+        if (entries.length > MAX_ATTRIBUTES) {
+            entries.sort((a, b) => b.nodes.length - a.nodes.length || a.order - b.order);
+            entries = entries.slice(0, MAX_ATTRIBUTES).sort((a, b) => a.order - b.order);
+        }
+        const packed = [];
+        for (const entry of entries) {
+            const count = entry.nodes.length;
+            const dense = count * 4 >= nodeCount;
+            // 1. Continuous numeric?
+            let allNumbers = true;
+            for (let i = 0; i < count; i++) {
+                const text = entry.values[i];
+                if (!NUMBER_RE.test(text)) { allNumbers = false; break; }
+                const n = Number(text);
+                if (!Number.isFinite(n) || Math.abs(n) > FLOAT32_MAX) { allNumbers = false; break; }
+            }
+            if (allNumbers) {
+                if (dense) {
+                    const values = new Float32Array(nodeCount).fill(NaN);
+                    for (let i = 0; i < count; i++) values[entry.nodes[i]] = Number(entry.values[i]);
+                    packed.push({ key: entry.key, kind: "number", encoding: "dense", values: base64Of(values) });
+                } else {
+                    const nodes = Int32Array.from(entry.nodes);
+                    const values = Float32Array.from(entry.values, Number);
+                    packed.push({ key: entry.key, kind: "number", encoding: "sparse", nodes: base64Of(nodes), values: base64Of(values) });
+                }
+                continue;
+            }
+            // 2. Numeric interval {low,high} or [low,high]?
+            let allRanges = true;
+            const lows = new Array(count);
+            const highs = new Array(count);
+            for (let i = 0; i < count; i++) {
+                const match = RANGE_RE.exec(entry.values[i]);
+                if (!match) { allRanges = false; break; }
+                const a = Number(match[1]);
+                const b = Number(match[2]);
+                if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a) > FLOAT32_MAX || Math.abs(b) > FLOAT32_MAX) {
+                    allRanges = false;
+                    break;
+                }
+                lows[i] = Math.min(a, b);
+                highs[i] = Math.max(a, b);
+            }
+            if (allRanges) {
+                if (dense) {
+                    const low = new Float32Array(nodeCount).fill(NaN);
+                    const high = new Float32Array(nodeCount).fill(NaN);
+                    for (let i = 0; i < count; i++) {
+                        low[entry.nodes[i]] = lows[i];
+                        high[entry.nodes[i]] = highs[i];
+                    }
+                    packed.push({ key: entry.key, kind: "range", encoding: "dense", low: base64Of(low), high: base64Of(high) });
+                } else {
+                    const nodes = Int32Array.from(entry.nodes);
+                    packed.push({
+                        key: entry.key, kind: "range", encoding: "sparse",
+                        nodes: base64Of(nodes), low: base64Of(Float32Array.from(lows)), high: base64Of(Float32Array.from(highs)),
+                    });
+                }
+                continue;
+            }
+            // 3. Low-cardinality categorical?
+            const distinct = new Set();
+            let tooMany = false;
+            for (let i = 0; i < count; i++) {
+                distinct.add(entry.values[i]);
+                if (distinct.size > MAX_ATTR_CATEGORIES) { tooMany = true; break; }
+            }
+            if (!tooMany && (distinct.size <= 16 || distinct.size <= count * 0.5)) {
+                const categories = Array.from(distinct).sort();
+                const codeOf = new Map(categories.map((cat, idx) => [cat, idx]));
+                if (dense) {
+                    const codes = new Int16Array(nodeCount).fill(-1);
+                    for (let i = 0; i < count; i++) codes[entry.nodes[i]] = codeOf.get(entry.values[i]);
+                    packed.push({ key: entry.key, kind: "category", encoding: "dense", categories, codes: base64Of(codes) });
+                } else {
+                    const nodes = Int32Array.from(entry.nodes);
+                    const codes = new Int16Array(count);
+                    for (let i = 0; i < count; i++) codes[i] = codeOf.get(entry.values[i]);
+                    packed.push({ key: entry.key, kind: "category", encoding: "sparse", categories, nodes: base64Of(nodes), codes: base64Of(codes) });
+                }
+                continue;
+            }
+            // 4. Free-form text (sparse).
+            packed.push({
+                key: entry.key, kind: "text", encoding: "sparse",
+                nodes: base64Of(Int32Array.from(entry.nodes)), values: entry.values,
+            });
+        }
+        return packed;
+    }
+
+    // Pack embedded FigTree / PhyloXML node colours as sparse node indices + 3 RGB bytes per node.
+    function packNodeColors(tree) {
+        if (!tree.nodeColors || !tree.nodeColors.size) return null;
+        const sorted = Array.from(tree.nodeColors.keys()).sort((a, b) => a - b);
+        const nodes = Int32Array.from(sorted);
+        const rgb = new Uint8Array(sorted.length * 3);
+        for (let i = 0; i < sorted.length; i++) {
+            const [r, g, b] = tree.nodeColors.get(sorted[i]);
+            rgb[i * 3] = Math.min(255, Math.max(0, Math.round(r)));
+            rgb[i * 3 + 1] = Math.min(255, Math.max(0, Math.round(g)));
+            rgb[i * 3 + 2] = Math.min(255, Math.max(0, Math.round(b)));
+        }
+        return { nodes: base64Of(nodes), rgb: base64Of(rgb) };
+    }
+
     // What the Viewer is sent for a tree the reader made: the arrays of the nodes in post-order (as the base64 of their
-    // bytes), the leaves' names, and what the file said of the tree. A branch that has a negative length is drawn with none.
+    // bytes), the leaves' names, and all branch/node data the file carried. A branch with a negative length is drawn with 0.
     function bodyOf(tree, reader, source) {
         const length = new Float32Array(tree.length);
         for (let i = 0; i < length.length; i++) if (length[i] < 0) length[i] = 0;
         const names = {};
         if (tree.cladeNames) tree.cladeNames.forEach((name, node) => { names[node] = name; });
+        const supportSets = packSupportSets(tree);
+        const primarySet = (tree.supportSets || []).find((set) => set.scale !== null) || (tree.supportSets && tree.supportSets[0]) || null;
         return {
             name: source.name,
             format: reader.format,
@@ -254,15 +416,19 @@ window.TreeView = window.TreeView || {};
             parent: base64Of(tree.parent),
             length: base64Of(length),
             support: base64Of(tree.support),
+            support_sets: supportSets,
             rooted: tree.rooted === true ? true : tree.rooted === false ? false : null,
             root_stated: !!tree.rootStated,
             has_lengths: !!tree.hasLengths,
-            support_name: tree.supportSets && tree.supportSets[0] ? tree.supportSets[0].name || "" : "",
+            support_name: primarySet ? primarySet.name || "" : "",
             dialects: tree.dialects || [],
             clade_names: names,
+            attributes: packAttributes(tree),
+            node_colors: packNodeColors(tree),
             warnings: (tree.warnings || []).map((warning) => (warning.count === undefined ? { code: warning.code } : { code: warning.code, count: warning.count })),
         };
     }
+    TV.bodyOf = bodyOf;
 
     // Send tree `index` of `reader` (read from `source`: { name, size, pasted }) to the Viewer, and draw what it answers: the
     // tree, with the card of the match; or the card that says why not. Resolves to whether a tree is drawn.

@@ -29,9 +29,9 @@ window.TreeView = window.TreeView || {};
 
     const TreeParseError = TV.TreeParseError;
     const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
-    const SUPPORT_MEMBERS = ["posterior", "support", "bootstrap", "confidence", "prob"];
-    const AUSPICE_SUPPORT = ["posterior", "support", "bootstrap"];
-    const RESERVED = new Set(["name", "label", "children", "length", "branch_length", "branchLength", "rooted"]);
+    const SUPPORT_MEMBERS = ["posterior", "support", "bootstrap", "confidence", "prob", "pp1"];
+    const AUSPICE_SUPPORT = ["posterior", "support", "bootstrap", "confidence"];
+    const RESERVED = new Set(["name", "label", "children", "length", "branch_length", "branchLength", "rooted", "node_attrs", "branch_attrs"]);
 
     const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
@@ -44,9 +44,29 @@ window.TreeView = window.TreeView || {};
 
     function textOf(value) {
         if (isObject(value) && "value" in value) return textOf(value.value);
+        if (Array.isArray(value) && value.length === 2 && typeof value[0] === "number" && typeof value[1] === "number"
+            && Number.isFinite(value[0]) && Number.isFinite(value[1])) {
+            return "{" + value[0] + "," + value[1] + "}";
+        }
         if (typeof value === "string") return value.length > 300 ? value.slice(0, 300) + "…" : value;
         if (typeof value === "number" || typeof value === "boolean") return String(value);
         return null;
+    }
+
+    // Format Auspice branch_attrs.mutations ({ S: ["D614G"], nuc: ["A23403G"] }) into a concise text annotation.
+    function mutationsText(mutations) {
+        if (!isObject(mutations)) return null;
+        const parts = [];
+        for (const gene of Object.keys(mutations)) {
+            const list = mutations[gene];
+            if (!Array.isArray(list) || !list.length) continue;
+            const items = list.filter((entry) => typeof entry === "string" && entry);
+            if (!items.length) continue;
+            parts.push(gene + ": " + items.join(", "));
+        }
+        if (!parts.length) return null;
+        const joined = parts.join("; ");
+        return joined.length > 300 ? joined.slice(0, 300) + "…" : joined;
     }
 
     // The error JSON.parse threw, as a TreeParseError with the line and column of the mistake.
@@ -199,22 +219,50 @@ window.TreeView = window.TreeView || {};
             }
             if (Number.isFinite(length)) built.setLength(id, length);
 
-            // Support, and every other value as an annotation.
+            // Support (all recognised support keys, preserving their names), and every other value as an annotation.
             const members = auspice && isObject(node.node_attrs) ? node.node_attrs : (auspice ? {} : node);
-            let supported = false;
+            const supportEntries = [];
             for (const key of Object.keys(members)) {
                 if (RESERVED.has(key) || key === "div") continue;
                 const value = members[key];
-                if (!supported && supportKeys.includes(key.toLowerCase())) {
+                const rank = supportKeys.indexOf(key.toLowerCase());
+                if (rank >= 0) {
                     const number = numberOf(value);
                     if (!Number.isNaN(number)) {
-                        built.setSupport(id, number, 0, "");
-                        supported = true;
+                        if (count > 0) supportEntries.push([rank, key, number]);
                         continue;
                     }
                 }
                 const shown = textOf(value);
                 if (shown !== null && shown !== "") built.annotate(id, key, shown);
+                if (auspice && isObject(value) && Array.isArray(value.confidence)) {
+                    const conf = textOf(value.confidence);
+                    if (conf) built.annotate(id, key + "_confidence", conf);
+                }
+            }
+            if (supportEntries.length) {
+                supportEntries.sort((a, b) => a[0] - b[0]);
+                for (const [, key, number] of supportEntries) {
+                    const slot = built.slotFor(key);
+                    if (slot >= 0 && !built.hasSupport(id, slot)) built.setSupport(id, number, slot, key);
+                }
+            }
+            if (auspice && isObject(node.branch_attrs)) {
+                for (const key of Object.keys(node.branch_attrs)) {
+                    const value = node.branch_attrs[key];
+                    if (key === "mutations") {
+                        const text = mutationsText(value);
+                        if (text) built.annotate(id, "mutations", text);
+                    } else if (key === "labels" && isObject(value)) {
+                        for (const labelKey of Object.keys(value)) {
+                            const shown = textOf(value[labelKey]);
+                            if (shown !== null && shown !== "") built.annotate(id, labelKey, shown);
+                        }
+                    } else {
+                        const shown = textOf(value);
+                        if (shown !== null && shown !== "") built.annotate(id, key, shown);
+                    }
+                }
             }
 
             frames.pop();

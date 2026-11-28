@@ -101,7 +101,7 @@ window.TreeView = window.TreeView || {};
         $("loading").classList.toggle("shown", which === "loading");
         $("empty").classList.toggle("shown", which === "empty");
         const hasTree = which === "tree";
-        for (const id of ["search-input", "fit-btn", "image-btn", "details-btn", "layout-select", "overview-btn"]) setDisabled(id, !hasTree);
+        for (const id of ["search-input", "data-btn", "fit-btn", "image-btn", "details-btn", "layout-select", "overview-btn"]) setDisabled(id, !hasTree);
         showSupportControl(hasTree);
         $("minimap").hidden = !hasTree || !overviewOn;
         if (!hasTree) {
@@ -111,6 +111,8 @@ window.TreeView = window.TreeView || {};
             $("search-count").textContent = "";
             $("details").classList.remove("shown");
             $("image-card").classList.remove("shown");
+            $("data-card").classList.remove("shown");
+            if (which === "loading") $("manage-trees-card").classList.remove("shown");
             if ($("mismatch-card").classList.contains("shown")) reopenMismatch = true;
             TV.showMismatch(false);
             $("banner").classList.remove("shown");
@@ -234,47 +236,79 @@ window.TreeView = window.TreeView || {};
 
     // ---- Which tree is shown -----------------------------------------------------------------------------------
 
-    // Fill in the chooser from the trees the Viewer offers (payload.sources): each is listed, one that cannot be shown is
-    // disabled and says why when the pointer rests on it, and the one in use is selected. The chooser stays on while the
-    // Viewer is reachable, so that another tree can be chosen when this one has nothing to draw.
+    // Fill in the chooser from the trees the Viewer offers (payload.sources) plus every saved uploaded tree
+    // (payload.uploaded_trees): the active uploaded tree keeps value "uploaded" and additional saved trees take
+    // "uploaded:<id>" so every tree is directly selectable in the dropdown and persists across restarts.
     function showSources(payload) {
         const select = $("source-select");
         if (Array.isArray(payload.sources)) state.sources = payload.sources;
         if (payload.source) state.source = payload.source;
-        // The tree the user opened is listed by its file's name, after the others.
-        const opened = state.sources.find((item) => item.id === "uploaded");
-        let option = select.querySelector('option[value="uploaded"]');
-        if (opened && !option) {
-            option = document.createElement("option");
-            option.value = "uploaded";
-            select.appendChild(option);
-        } else if (!opened && option) {
-            option.remove();
+        if (Array.isArray(payload.uploaded_trees)) state.uploadedTrees = payload.uploaded_trees;
+        else if (!state.uploadedTrees) state.uploadedTrees = [];
+        if (typeof payload.storage_available === "boolean") state.storageAvailable = payload.storage_available;
+        // Rebuild uploaded tree options cleanly while preserving the built-in threshold and guide options.
+        for (const existing of [...select.querySelectorAll('option[data-uploaded="1"], option[value="uploaded"]')]) {
+            existing.remove();
         }
-        if (opened) {
-            option.textContent = opened.name || t("The opened tree");
-            option.title = opened.name || "";
+        const uploadedList = state.uploadedTrees;
+        if (uploadedList.length) {
+            for (const item of uploadedList) {
+                const opt = document.createElement("option");
+                opt.value = item.active ? "uploaded" : ("uploaded:" + item.id);
+                opt.dataset.uploaded = "1";
+                opt.dataset.treeId = item.id;
+                opt.textContent = item.name || t("The opened tree");
+                opt.title = item.name || "";
+                opt.dataset.label = opt.textContent;
+                select.appendChild(opt);
+            }
+        } else {
+            const opened = state.sources.find((item) => item.id === "uploaded");
+            if (opened) {
+                const opt = document.createElement("option");
+                opt.value = "uploaded";
+                opt.dataset.uploaded = "1";
+                opt.textContent = opened.name || t("The opened tree");
+                opt.title = opened.name || "";
+                opt.dataset.label = opt.textContent;
+                select.appendChild(opt);
+            }
         }
         for (const option of select.options) {
+            if (option.dataset.uploaded === "1") {
+                option.disabled = false;
+                continue;
+            }
             const entry = state.sources.find((item) => item.id === option.value);
             option.disabled = !!entry && !entry.available;
             // The page's own words for the option, kept: the reason is written after them and replaced when it changes.
-            if (option.dataset.label === undefined || option.value === "uploaded") option.dataset.label = option.textContent;
-            if (option.value !== "uploaded") {
-                const why = entry && !entry.available && entry.reason ? emptyCard({ status: entry.reason, alignment: payload.alignment }).title : "";
-                // The reason is in the text too, not only the tooltip, which a keyboard or a screen reader never gets.
-                option.title = why;
-                option.textContent = why ? t("{name} ({reason})", { name: option.dataset.label, reason: why }) : option.dataset.label;
-            }
+            if (option.dataset.label === undefined) option.dataset.label = option.textContent;
+            const why = entry && !entry.available && entry.reason ? emptyCard({ status: entry.reason, alignment: payload.alignment }).title : "";
+            // The reason is in the text too, not only the tooltip, which a keyboard or a screen reader never gets.
+            option.title = why;
+            option.textContent = why ? t("{name} ({reason})", { name: option.dataset.label, reason: why }) : option.dataset.label;
         }
         select.value = state.source;
         setDisabled(select, !state.sources.length);
+        const manageBtn = $("manage-trees-btn");
+        if (manageBtn) {
+            manageBtn.hidden = uploadedList.length === 0;
+            setDisabled(manageBtn, uploadedList.length === 0);
+        }
+        if ($("manage-trees-card") && $("manage-trees-card").classList.contains("shown")) {
+            renderManageTreesCard();
+        }
     }
 
     // Choose another tree: the Viewer keeps the choice for the session. What is folded and where the view is start over,
     // as they do for any new tree; the colours, the selection and the nodes the network hides come through the nodes the
     // leaves stand for, so they carry over to it.
     function chooseSource(value) {
+        if (value.startsWith("uploaded:")) {
+            const treeId = value.slice(9);
+            TV.loadTree("uploaded", treeId).then((ok) => { $("source-select").value = state.source; return ok; });
+            return;
+        }
         if (value === state.source && state.model) return;
         TV.loadTree(value).then((ok) => { $("source-select").value = state.source; return ok; });
     }
@@ -329,6 +363,7 @@ window.TreeView = window.TreeView || {};
         const unmatchedBefore = state.unmatchedOut;
         if (TV.applyRemoved(leftOutLeaves())) {
             if (state.query) showSearch(TV.runSearch(state.query));
+            if (state.branchData && state.branchData.rules.length) TV.evaluateBranchRules();
             showLayoutControls();
         }
         if (state.unmatchedOut !== unmatchedBefore) showBanner();
@@ -380,6 +415,7 @@ window.TreeView = window.TreeView || {};
     function applyLeftOut() {
         if (TV.applyRemoved(leftOutLeaves())) {
             if (state.query) showSearch(TV.runSearch(state.query));
+            if (state.branchData && state.branchData.rules.length) TV.evaluateBranchRules();
             showLayoutControls();
         }
         showBanner();
@@ -440,6 +476,8 @@ window.TreeView = window.TreeView || {};
         showBanner();
         // The note can change the room the drawing has: fit it to what is left, not to what there was.
         if (state.fitted) TV.fitView();
+        if (TV.showLegend) TV.showLegend();
+        if (TV.renderDataCard && $("data-card").classList.contains("shown")) TV.renderDataCard();
         TV.drawNow();
     }
 
@@ -798,16 +836,60 @@ window.TreeView = window.TreeView || {};
     // The switch that shows how stable each split is, with the legend that goes with it once it is on: both only for a
     // tree that says how stable its splits are.
     function showSupportControl(hasTree) {
-        const usable = !!(hasTree && state.model && TV.hasSupport(state.model));
+        const model = state.model;
+        const usable = !!(hasTree && model && TV.hasSupport(model));
         $("support-legend").hidden = !usable;
         $("support-btn").setAttribute("aria-pressed", String(usable && state.showSupport));
         $("support-body").hidden = !(usable && state.showSupport);
         // The guide tree's dots say how stable a split is under noise; a tree from a file gives support of its own.
-        const own = !!(state.model && state.model.source === "uploaded");
-        $("support-title").textContent = own ? t("Support") : supportWords.heading;
-        $("support-note").textContent = own ? t("The support the file gives each split, as a percentage. The dots show where the tree is zoomed in.") : supportWords.note;
+        const own = !!(model && model.source === "uploaded");
+        const bd = state.branchData;
+        const sets = own && model.supportSets ? model.supportSets : [];
+        const activeSet = sets.length ? (sets[bd ? bd.supportSlot : 0] || sets[0]) : null;
+        const slotSelect = $("support-slot-select");
+        if (slotSelect) {
+            slotSelect.hidden = !(own && sets.length > 1 && (!bd || bd.supportMode !== "threshold"));
+            if (!slotSelect.hidden) {
+                slotSelect.replaceChildren();
+                for (const set of sets) {
+                    const opt = document.createElement("option");
+                    opt.value = String(set.index);
+                    opt.textContent = TV.supportLabelOf(set);
+                    if (activeSet && set.index === activeSet.index) opt.selected = true;
+                    slotSelect.appendChild(opt);
+                }
+            }
+        }
+        const title = own
+            ? (bd && bd.supportMode === "threshold"
+                ? t("Support threshold")
+                : (activeSet ? TV.supportLabelOf(activeSet) : t("Support")))
+            : supportWords.heading;
+        $("support-title").textContent = title;
+        const ends = $("support-ends");
+        if (ends) {
+            if (own && bd && bd.supportMode === "threshold") {
+                ends.firstElementChild.textContent = t("Below");
+                ends.lastElementChild.textContent = t("Meets cutoff");
+            } else if (own && activeSet && activeSet.scale === 100) {
+                ends.firstElementChild.textContent = "0";
+                ends.lastElementChild.textContent = "1";
+            } else if (own && activeSet && activeSet.scale === null && activeSet.min !== null && activeSet.max !== null) {
+                ends.firstElementChild.textContent = TV.formatDataNumber(activeSet.min);
+                ends.lastElementChild.textContent = TV.formatDataNumber(activeSet.max);
+            } else {
+                ends.firstElementChild.textContent = "0%";
+                ends.lastElementChild.textContent = "100%";
+            }
+        }
+        $("support-note").textContent = own
+            ? (bd && bd.supportMode === "threshold"
+                ? t("Solid dots meet every support cutoff set in Branch data; pale dots fall below.")
+                : t("The support the file gives each split, as a percentage. The dots show where the tree is zoomed in."))
+            : supportWords.note;
         $("support-btn").title = own ? t("Show the support the file gives each split, as dots on the clades, where the tree is zoomed in") : supportWords.tip;
     }
+    TV.refreshSupportUi = () => showSupportControl(Boolean(state.model));
     // What the legend says for the guide tree, as the page was served.
     const supportWords = { heading: "", note: "", tip: "" };
 
@@ -829,8 +911,14 @@ window.TreeView = window.TreeView || {};
     // which says its name: the lists inside are filled in again as the Viewer answers), and closing it with its Close button,
     // its button or Esc gives the focus back to what opened it, else to the drawing. A card the page opens or closes of
     // itself (a tree that was loaded, another card taking its place) moves no focus.
-    const CARDS = ["details", "mismatch-card", "image-card"];
-    const CARD_BUTTONS = { "details": "details-btn", "mismatch-card": "mismatch-btn", "image-card": "image-btn" };
+    const CARDS = ["details", "data-card", "manage-trees-card", "mismatch-card", "image-card"];
+    const CARD_BUTTONS = {
+        "details": "details-btn",
+        "data-card": "data-btn",
+        "manage-trees-card": "manage-trees-btn",
+        "mismatch-card": "mismatch-btn",
+        "image-card": "image-btn",
+    };
     const openers = {};
 
     // Each button says whether its card is open, whoever opened or closed the card.
@@ -850,22 +938,206 @@ window.TreeView = window.TreeView || {};
         if (opener) panel.focus({ preventScroll: true });
     };
 
-    // Open the Details panel in place of the other card. opener: the button that asked, which takes the focus into it; none
+    // Open the Details panel in place of the other cards. opener: the button that asked, which takes the focus into it; none
     // when the page opens it of itself, after a tree is opened from a file (it says how the leaves matched).
     TV.openDetails = function (opener) {
+        TV.closeCard("data-card");
+        TV.closeCard("manage-trees-card");
         TV.closeCard("mismatch-card");
         TV.closeCard("image-card");
         TV.openCard("details", opener);
+    };
+
+    // Open the Branch Data card in place of the others.
+    TV.openDataCard = function (opener) {
+        TV.closeCard("details");
+        TV.closeCard("manage-trees-card");
+        TV.closeCard("mismatch-card");
+        TV.closeCard("image-card");
+        if (TV.renderDataCard) TV.renderDataCard();
+        TV.openCard("data-card", opener);
+    };
+
+    // Open the Saved trees management card (rename, switch or delete persisted uploaded trees).
+    TV.openManageTrees = function (opener) {
+        TV.closeCard("details");
+        TV.closeCard("data-card");
+        TV.closeCard("mismatch-card");
+        TV.closeCard("image-card");
+        renderManageTreesCard();
+        TV.openCard("manage-trees-card", opener);
     };
 
     // Open the Save an image card in place of the others, its choices fitted to the tree and the view in hand
     // (tree_image.js). opener: the button that asked, which takes the focus into it.
     TV.openImageCard = function (opener) {
         TV.closeCard("details");
+        TV.closeCard("data-card");
+        TV.closeCard("manage-trees-card");
         TV.closeCard("mismatch-card");
         TV.prepareImageCard();
         TV.openCard("image-card", opener);
     };
+
+    async function manageUploadedTree(payload, errorEl) {
+        if (errorEl) errorEl.textContent = "";
+        let result;
+        try {
+            const response = await fetch("/api/tree/manage", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            if (!response.ok) throw new Error(response.status + " " + response.statusText);
+            result = await response.json();
+        } catch (error) {
+            if (errorEl) errorEl.textContent = t("The Viewer did not answer: {reason}", { reason: String(error.message || error) });
+            return null;
+        }
+        if (!result.ok) {
+            if (errorEl) {
+                errorEl.textContent = result.note === "empty_name"
+                    ? t("Enter a tree name before saving.")
+                    : t("That tree could not be updated.");
+            }
+            return null;
+        }
+        return result;
+    }
+
+    function renderManageTreesCard() {
+        const panel = $("manage-trees-card");
+        if (!panel) return;
+        panel.replaceChildren();
+        panel.appendChild(TV.cardHead("manage-trees-card", t("Saved trees"), "manage-trees-title"));
+        const note = document.createElement("p");
+        note.className = "note";
+        note.textContent = state.storageAvailable
+            ? t("Uploaded trees are copied to this layout's cache folder and stay available next time EMAP-SSN starts.")
+            : t("Uploaded trees are kept for this session only (no layout cache folder is active).");
+        panel.appendChild(note);
+
+        const errorBox = document.createElement("p");
+        errorBox.className = "manage-trees-error";
+        errorBox.id = "manage-trees-error";
+        errorBox.setAttribute("role", "alert");
+        panel.appendChild(errorBox);
+
+        const list = state.uploadedTrees || [];
+        if (!list.length) {
+            const empty = document.createElement("p");
+            empty.className = "note";
+            empty.textContent = t("No uploaded trees are saved yet.");
+            panel.appendChild(empty);
+            return;
+        }
+        const wrap = document.createElement("div");
+        wrap.className = "manage-trees-list";
+        for (const item of list) {
+            const isShown = state.source === "uploaded" && item.active;
+            const card = document.createElement("div");
+            card.className = "manage-tree-item" + (isShown ? " active" : "");
+            card.dataset.treeId = item.id;
+
+            const row = document.createElement("div");
+            row.className = "manage-tree-row";
+            const input = document.createElement("input");
+            input.type = "text";
+            input.maxLength = 260;
+            input.value = item.name;
+            input.setAttribute("aria-label", t("Name for {name}", { name: item.name }));
+
+            const saveBtn = document.createElement("button");
+            saveBtn.type = "button";
+            saveBtn.className = "btn btn-sm";
+            saveBtn.textContent = t("Rename");
+            const doRename = async () => {
+                const nextName = input.value.trim();
+                if (!nextName) {
+                    errorBox.textContent = t("Enter a tree name before saving.");
+                    input.focus();
+                    return;
+                }
+                saveBtn.disabled = true;
+                const result = await manageUploadedTree({ action: "rename", id: item.id, name: nextName }, errorBox);
+                saveBtn.disabled = false;
+                if (!result) return;
+                if (state.model && state.model.uploaded && state.model.uploaded.id === item.id) {
+                    state.model.uploaded.file = result.name;
+                }
+                showSources(result.state);
+                TV.say(t("Renamed tree to {name}.", { name: result.name }));
+            };
+            saveBtn.addEventListener("click", doRename);
+            input.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") {
+                    event.preventDefault();
+                    doRename();
+                }
+            });
+
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "btn btn-icon btn-ghost manage-tree-delete";
+            delBtn.title = t("Delete tree");
+            delBtn.setAttribute("aria-label", t("Delete {name}", { name: item.name }));
+            delBtn.appendChild(icon("trash-2"));
+            delBtn.addEventListener("click", async () => {
+                delBtn.disabled = true;
+                const deletedActive = state.source === "uploaded" && item.active;
+                const result = await manageUploadedTree({ action: "delete", id: item.id }, errorBox);
+                if (!result) {
+                    delBtn.disabled = false;
+                    return;
+                }
+                TV.say(t("Deleted {name}.", { name: item.name }));
+                if (deletedActive || !state.model) {
+                    TV.applyPayload(result.state);
+                } else {
+                    showSources(result.state);
+                }
+                if (!(state.uploadedTrees && state.uploadedTrees.length)) {
+                    TV.closeCard("manage-trees-card", true);
+                } else if ($("manage-trees-card").classList.contains("shown")) {
+                    renderManageTreesCard();
+                }
+            });
+
+            row.append(input, saveBtn, delBtn);
+            card.appendChild(row);
+
+            const meta = document.createElement("div");
+            meta.className = "manage-tree-meta";
+            const desc = document.createElement("span");
+            const parts = [];
+            if (item.format) parts.push(item.format);
+            if (item.leaves) parts.push(t("{count} leaves", { count: item.leaves.toLocaleString() }));
+            if (item.saved) parts.push(t("Saved"));
+            desc.textContent = parts.join(" · ");
+            meta.appendChild(desc);
+
+            if (isShown) {
+                const badge = document.createElement("span");
+                badge.className = "manage-tree-active";
+                badge.textContent = t("Shown");
+                meta.appendChild(badge);
+            } else {
+                const openBtn = document.createElement("button");
+                openBtn.type = "button";
+                openBtn.className = "btn btn-sm";
+                openBtn.textContent = t("Open");
+                openBtn.addEventListener("click", () => {
+                    TV.loadTree("uploaded", item.id).then(() => {
+                        if ($("manage-trees-card").classList.contains("shown")) renderManageTreesCard();
+                    });
+                });
+                meta.appendChild(openBtn);
+            }
+            card.appendChild(meta);
+            wrap.appendChild(card);
+        }
+        panel.appendChild(wrap);
+    }
 
     // Take the card `id` away. restoreFocus: the user closed it, so the focus goes back (unless it is already elsewhere on
     // the page, as when Esc is pressed on the drawing).
@@ -994,7 +1266,7 @@ window.TreeView = window.TreeView || {};
             [t("Leaves"), model.leafCount.toLocaleString()],
             [t("Rooting"), kind],
             [t("Branch lengths"), model.hasLengths ? t("Yes") : t("No (drawn as a cladogram)")],
-            [t("Support"), TV.hasSupport(model) ? (info.support_name || t("Yes")) : t("No")],
+            [t("Support"), TV.hasSupport(model) ? ((model.supportSets && model.supportSets.length) ? model.supportSets.map(TV.supportLabelOf).join(" / ") : (info.support_name || t("Yes"))) : t("No")],
             [t("Clade names"), info.clade_names ? Number(info.clade_names).toLocaleString() : t("None")],
         ]);
         const rooting = document.createElement("p");
@@ -1002,6 +1274,52 @@ window.TreeView = window.TreeView || {};
         rooting.id = "details-rooting";
         rooting.hidden = true;
         panel.appendChild(rooting);
+        // Imported support slots (with inline session renaming) and discovered node/branch annotations.
+        const sets = model.supportSets || [];
+        const attrs = model.attributes || [];
+        if (sets.length || attrs.length || (model.nodeColors && model.nodeColors.size)) {
+            addTitle(t("Branch and node data"));
+            if (sets.length) {
+                for (const set of sets) {
+                    const row = document.createElement("div");
+                    row.className = "support-rename-row";
+                    const input = document.createElement("input");
+                    input.type = "text";
+                    input.maxLength = 60;
+                    input.value = TV.supportLabelOf(set);
+                    input.setAttribute("aria-label", t("Name for support slot {number}", { number: set.index + 1 }));
+                    input.title = t("Rename this support metric for labels, tooltips and legends");
+                    input.addEventListener("change", () => TV.renameSupportSet(set.index, input.value));
+                    const meta = document.createElement("span");
+                    meta.className = "meta";
+                    const rangeText = set.min !== null && set.max !== null
+                        ? TV.formatDataNumber(set.min) + "–" + TV.formatDataNumber(set.max)
+                        : "";
+                    meta.textContent = rangeText
+                        ? t("{count} clades ({range})", { count: set.count.toLocaleString(), range: rangeText })
+                        : t("{count} clades", { count: set.count.toLocaleString() });
+                    row.append(input, meta);
+                    panel.appendChild(row);
+                }
+            }
+            if (attrs.length) {
+                const kindLabel = (kind) => ({
+                    number: t("Number"), range: t("Range"), category: t("Category"), text: t("Text"),
+                }[kind] || kind);
+                addRows(attrs.map((attr) => {
+                    let detail = kindLabel(attr.kind) + " · " + t("{count} nodes", { count: attr.count.toLocaleString() });
+                    if ((attr.kind === "number" || attr.kind === "range") && attr.min !== null && attr.max !== null) {
+                        detail += " (" + TV.formatDataNumber(attr.min) + "–" + TV.formatDataNumber(attr.max) + ")";
+                    } else if (attr.kind === "category" && attr.categories) {
+                        detail += " (" + attr.categories.slice(0, 4).join(", ") + (attr.categories.length > 4 ? ", …" : "") + ")";
+                    }
+                    return [attr.key, detail];
+                }));
+            }
+            if (model.nodeColors && model.nodeColors.size) {
+                addRows([[t("File colours"), t("{count} nodes", { count: model.nodeColors.size.toLocaleString() })]]);
+            }
+        }
         addTitle(t("How it fits"));
         addRows([
             [t("Leaves in this network"), match.matched.toLocaleString()],
@@ -1015,7 +1333,9 @@ window.TreeView = window.TreeView || {};
         addTitle(t("About this tree"));
         const paragraph = document.createElement("p");
         paragraph.className = "note";
-        paragraph.textContent = t("The leaves are matched to the nodes of the network by full sequence name. This tree is kept in the Viewer until it is closed, and is written nowhere.");
+        paragraph.textContent = info.saved
+            ? t("The leaves are matched to the nodes of the network by full sequence name. A copy of this tree is saved in this layout's cache folder.")
+            : t("The leaves are matched to the nodes of the network by full sequence name. This tree is kept in the Viewer until it is closed, and is written nowhere.");
         panel.appendChild(paragraph);
         // What the reader noted of the file, which the banner says too.
         const noted = model.warnings.filter((warning) => !["leaves_not_in_network", "network_nodes_not_in_tree", "ambiguous_names"].includes(warning.code));
@@ -1097,6 +1417,7 @@ window.TreeView = window.TreeView || {};
         state.removed = null;
         state.legendMark = null;
         state.legendRange = null;
+        if (TV.resetBranchData) TV.resetBranchData();
         TV.resetFolds();
         // A rooted tree opens rectangular; an unrooted tree, or one that does not say, opens unrooted. The leaves that are
         // not nodes of the network are left out from the start while the Unmatched leaves button is off.
@@ -1107,6 +1428,7 @@ window.TreeView = window.TreeView || {};
         TV.minimapChanged();
         state.hover = state.pinned = -1;
         state.matches = new Int32Array(0);
+        state.cladeMatches = new Int32Array(0);
         state.current = -1;
         state.selection = TV.emptySelection();
         postedFocus = -1;
@@ -1131,12 +1453,15 @@ window.TreeView = window.TreeView || {};
 
     // Ask the Viewer for a tree, and show it: the one named (it keeps the choice), else the one it has kept, else its default
     // (the guide tree when the loaded alignment has one, else the tree of the network's edges).
-    TV.loadTree = async function (source) {
+    TV.loadTree = async function (source, treeId) {
         if (loading) return false;
         loading = true;
         show("loading");
         try {
-            const query = typeof source === "string" ? "?source=" + encodeURIComponent(source) : "";
+            const params = new URLSearchParams();
+            if (typeof source === "string") params.set("source", source);
+            if (typeof treeId === "string" && treeId) params.set("tree_id", treeId);
+            const query = params.toString() ? "?" + params.toString() : "";
             const response = await fetch("/api/tree/data" + query, { cache: "no-store" });
             if (!response.ok) throw new Error(response.status + " " + response.statusText);
             return TV.applyPayload(await response.json());
@@ -1163,9 +1488,13 @@ window.TreeView = window.TreeView || {};
 
     function search(value) {
         // What a search finds replaces what the legend marked.
-        if (state.legendMark !== null) {
+        if (state.legendMark !== null || (state.branchData && state.branchData.customLegendMark !== null)) {
             state.legendMark = null;
             state.legendRange = null;
+            if (state.branchData) {
+                state.branchData.customLegendMark = null;
+                state.branchData.customLegendRange = null;
+            }
             TV.refreshLegendMarks();
         }
         const count = TV.runSearch(value);
@@ -1174,7 +1503,8 @@ window.TreeView = window.TreeView || {};
     }
 
     function step(delta) {
-        if (TV.stepMatch(delta) >= 0) showSearch(state.matches.length);
+        const total = state.matches.length + (state.cladeMatches ? state.cladeMatches.length : 0);
+        if (TV.stepMatch(delta) >= 0) showSearch(total);
     }
 
     // ---- Theme -----------------------------------------------------------------------------------------------
@@ -1322,6 +1652,29 @@ window.TreeView = window.TreeView || {};
             state.showSupport = !state.showSupport;
             showSupportControl(true);
             TV.requestDraw();
+        });
+        if ($("support-slot-select")) {
+            $("support-slot-select").addEventListener("change", (event) => {
+                if (!state.branchData) return;
+                state.branchData.supportSlot = Number(event.target.value);
+                showSupportControl(true);
+                if (TV.renderDataCard) TV.renderDataCard();
+                TV.requestDraw();
+            });
+        }
+        $("data-btn").addEventListener("click", () => {
+            if ($("data-card").classList.contains("shown")) {
+                TV.closeCard("data-card", true);
+                return;
+            }
+            TV.openDataCard($("data-btn"));
+        });
+        $("manage-trees-btn").addEventListener("click", () => {
+            if ($("manage-trees-card").classList.contains("shown")) {
+                TV.closeCard("manage-trees-card", true);
+                return;
+            }
+            TV.openManageTrees($("manage-trees-btn"));
         });
         $("overview-btn").addEventListener("click", () => {
             overviewOn = !overviewOn;

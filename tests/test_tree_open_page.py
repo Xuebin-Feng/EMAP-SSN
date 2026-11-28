@@ -278,7 +278,7 @@ class OpeningTests(OpenCase):
         self.assertFalse(self.state("document.getElementById('details').classList.contains('shown')"))
         self.assertEqual(self.state("document.getElementById('source-select').value"), "uploaded")
 
-    def test_opening_another_tree_replaces_the_first_and_all_three_sources_can_be_switched_between(self):
+    def test_opening_another_tree_keeps_both_and_all_sources_can_be_switched_between(self):
         self.start(guide=True)
         self.assertEqual(self.state("TreeView.state.source"), "guide")
         self.open_text(text_of("primates.nwk"), "one.nwk")
@@ -286,7 +286,7 @@ class OpeningTests(OpenCase):
         self.open_text(text_of("nested.json"), "two.json")
         self.wait_for("TreeView.state.source === 'uploaded' && TreeView.state.model.uploaded.file === 'two.json'")
         self.assertEqual(self.state("Array.from(document.getElementById('source-select').options).map(o => o.textContent.trim())"),
-                         ["Network threshold tree", "MSA Guide Tree", "two.json"])
+                         ["Network threshold tree", "MSA Guide Tree", "one.nwk", "two.json"])
         for source, leaves in (("threshold", len(NETWORK)), ("guide", len(NETWORK)), ("uploaded", 4), ("guide", len(NETWORK)), ("threshold", len(NETWORK))):
             with self.subTest(source):
                 self.script(f"""const select = document.getElementById('source-select');
@@ -1236,6 +1236,165 @@ class ShowDetailsTests(BannerCase):
         self.wait_for("document.querySelector('#mismatch-card .note') !== null")
         self.assertEqual(self.state("document.querySelector('#mismatch-card .note').textContent"), "The Viewer could not list them.")
         self.assertEqual(self.card()["boxes"], [])
+
+
+class BranchDataImportTests(OpenCase):
+    """Phase 1 end-to-end import: parser -> columnar packer -> /api/tree/upload -> backend storage & wire payload."""
+
+    def upload_and_state(self, text, name):
+        self.open_text(text, name)
+        self.wait_for(
+            f"(TreeView.state.source === 'uploaded' && TreeView.state.model && TreeView.state.model.uploaded.file === {json.dumps(name)})"
+            " || (document.body.dataset.view === 'empty' && !document.getElementById('empty-choice').hidden)"
+        )
+        if self.state("document.body.dataset.view === 'empty'"):
+            self.script("document.getElementById('empty-choice').selectedIndex = 0; document.getElementById('empty-open').click(); return 1")
+            self.wait_for(f"TreeView.state.source === 'uploaded' && TreeView.state.model && TreeView.state.model.uploaded.file === {json.dumps(name)}")
+        return tree_backend.tree_state(self.viewer, "uploaded")
+
+    def unpack_f32(self, text):
+        import base64
+
+        return np.frombuffer(base64.b64decode(text), dtype="<f4")
+
+    def unpack_i32(self, text):
+        import base64
+
+        return np.frombuffer(base64.b64decode(text), dtype="<i4")
+
+    def unpack_u8(self, text):
+        import base64
+
+        return np.frombuffer(base64.b64decode(text), dtype="u1")
+
+    def test_iqtree_paired_missing_slots_and_triple_support_survive_upload(self):
+        self.start()
+        # Standard IQ-TREE SH-aLRT / UFBoot fixture (85.2/97 and 60.5/88).
+        state = self.upload_and_state(text_of("iqtree.treefile"), "iqtree.treefile")
+        self.assertEqual(len(state["support_sets"]), 2)
+        self.assertEqual([(s["name"], s["scale"], s["count"]) for s in state["support_sets"]], [
+            ("First value", 1, 2), ("Second value", 1, 2),
+        ])
+        s0 = self.unpack_f32(state["support_sets"][0]["raw"])
+        s1 = self.unpack_f32(state["support_sets"][1]["raw"])
+        self.assertEqual(sorted(round(float(v), 1) for v in s0[~np.isnan(s0)]), [60.5, 85.2])
+        self.assertEqual(sorted(round(float(v), 1) for v in s1[~np.isnan(s1)]), [88.0, 97.0])
+
+        # Missing placeholders ("-/97", "85.2/-") and mixed-scale triple ("99.1/0.98/100").
+        mixed = "(((Homo_sapiens:0.1,Pan_troglodytes:0.1)-/0.98/97:0.1,Mus_musculus:0.2)99.1/1/100:0.1,(Rattus_norvegicus:0.1,Bos_taurus:0.1)85.2/-/88:0.1);"
+        state = self.upload_and_state(mixed, "iqtree_mixed.treefile")
+        self.assertEqual(state["clade_names"], {})
+        self.assertEqual([(s["scale"], s["count"]) for s in state["support_sets"]], [(1, 2), (100, 2), (1, 3)])
+        self.assertAlmostEqual(state["support_sets"][1]["min"], 0.98, places=4)
+        self.assertAlmostEqual(state["support_sets"][1]["max"], 1.0, places=4)
+
+        # Non-percentage support values (e.g., raw 1000-replicate bootstrap counts) stay intact in raw with scale None.
+        counts = "((Homo_sapiens:0.1,Pan_troglodytes:0.1)850:0.1,(Mus_musculus:0.1,Rattus_norvegicus:0.1)995:0.1,Bos_taurus:0.2);"
+        state = self.upload_and_state(counts, "raw_counts.nwk")
+        self.assertEqual(len(state["support_sets"]), 1)
+        self.assertIsNone(state["support_sets"][0]["scale"])
+        self.assertEqual((state["support_sets"][0]["min"], state["support_sets"][0]["max"]), (850.0, 995.0))
+        self.assertEqual(self.console_errors(), [])
+
+    def test_beast_mrbayes_nhx_figtree_and_multi_metacomment_data_round_trip(self):
+        self.start()
+        # BEAST: posterior + rate + height + height_95%_HPD range.
+        beast = self.upload_and_state(text_of("beast.tre"), "beast.tre")
+        self.assertEqual((beast["support_sets"][0]["name"], beast["support_sets"][0]["scale"], beast["support_sets"][0]["count"]),
+                         ("posterior", 100, 4))
+        by_key = {a["key"]: a for a in beast["attributes"]}
+        self.assertEqual(by_key["rate"]["kind"], "number")
+        self.assertEqual(by_key["height"]["kind"], "number")
+        self.assertEqual(by_key["height_95%_HPD"]["kind"], "range")
+        self.assertAlmostEqual(by_key["height_95%_HPD"]["min"], 1.2, places=4)
+        self.assertAlmostEqual(by_key["height_95%_HPD"]["max"], 3.4, places=4)
+
+        # MrBayes: prob + prob_stddev + prob_range.
+        mb = self.upload_and_state(text_of("mrbayes.con.tre"), "mrbayes.con.tre")
+        self.assertEqual((mb["support_sets"][0]["name"], mb["support_sets"][0]["scale"]), ("prob", 100))
+        mb_attrs = {a["key"]: a for a in mb["attributes"]}
+        self.assertEqual(mb_attrs["prob_stddev"]["kind"], "number")
+        self.assertEqual(mb_attrs["prob_range"]["kind"], "range")
+
+        # NHX: B -> bootstrap, D -> category (N/Y), S -> category (species), T -> number (taxids).
+        nhx = self.upload_and_state(text_of("nhx.nwk"), "nhx.nwk")
+        self.assertEqual((nhx["support_sets"][0]["name"], nhx["support_sets"][0]["scale"]), ("bootstrap", 1))
+        nhx_attrs = {a["key"]: a for a in nhx["attributes"]}
+        self.assertEqual((nhx_attrs["D"]["kind"], nhx_attrs["D"]["categories"], nhx_attrs["D"]["scope"]),
+                         ("category", ["N", "Y"], "internal"))
+        self.assertEqual((nhx_attrs["S"]["kind"], nhx_attrs["S"]["scope"]), ("category", "leaf"))
+        self.assertEqual((nhx_attrs["T"]["kind"], nhx_attrs["T"]["scope"]), ("number", "leaf"))
+
+        # FigTree: !color -> node_colors, !name -> clade_names, support -> named support_set.
+        ft = self.upload_and_state(text_of("figtree.nex"), "figtree.nex")
+        self.assertEqual((ft["support_sets"][0]["name"], ft["support_sets"][0]["scale"]), ("support", 100))
+        self.assertIn("clade", ft["clade_names"].values())
+        self.assertIsNotNone(ft["node_colors"])
+        self.assertEqual(len(self.unpack_i32(ft["node_colors"]["nodes"])), 4)
+        self.assertIn(204, self.unpack_u8(ft["node_colors"]["rgb"]).tolist())
+
+        # Multiple support keys in one metacomment keep both without dropping either.
+        dual = "((Alpha:0.1,Beta:0.1)[&bootstrap=92,posterior=0.99]:0.1,(Gamma:0.1,Delta:0.1)[&posterior=0.85,bootstrap=77]:0.1);"
+        both = self.upload_and_state(dual, "dual_meta.nwk")
+        self.assertEqual([(s["name"], s["scale"]) for s in both["support_sets"]], [("posterior", 100), ("bootstrap", 1)])
+        self.assertEqual(self.console_errors(), [])
+
+    def test_phyloxml_nexml_and_auspice_metadata_round_trip(self):
+        self.start()
+        # PhyloXML: two named confidences, clade name, RGB colors, taxonomy & accession annotations.
+        px = self.upload_and_state(text_of("primates.phyloxml.xml"), "primates.phyloxml.xml")
+        self.assertEqual([(s["name"], s["scale"]) for s in px["support_sets"]], [("bootstrap", 1), ("probability", 100)])
+        self.assertIn("Mammals", px["clade_names"].values())
+        self.assertIsNotNone(px["node_colors"])
+        px_attrs = {a["key"]: a for a in px["attributes"]}
+        self.assertIn("Taxonomy code", px_attrs)
+        self.assertIn("Accession", px_attrs)
+
+        # PhyloXML <events> (duplication / speciation).
+        px_events = """<?xml version="1.0" encoding="UTF-8"?>
+        <phyloxml xmlns="http://www.phyloxml.org">
+          <phylogeny rooted="true"><clade>
+            <clade><events><duplications>1</duplications></events><clade><name>Alpha</name></clade><clade><name>Beta</name></clade></clade>
+            <clade><events><speciations>1</speciations></events><clade><name>Gamma</name></clade><clade><name>Delta</name></clade></clade>
+          </clade></phylogeny>
+        </phyloxml>"""
+        ev = self.upload_and_state(px_events, "events.phyloxml.xml")
+        ev_attrs = {a["key"]: a for a in ev["attributes"]}
+        self.assertEqual((ev_attrs["Event"]["kind"], ev_attrs["Event"]["categories"]), ("category", ["duplication", "speciation"]))
+
+        # NeXML: named support property, clade name, meta annotation.
+        nx = self.upload_and_state(text_of("primates.nexml.xml"), "primates.nexml.xml")
+        self.assertEqual(nx["support_sets"][0]["name"], "has_Support_Value")
+        self.assertIn("Primates", nx["clade_names"].values())
+        self.assertIn("ex:habitat", {a["key"] for a in nx["attributes"]})
+
+        # Auspice v2: support, country, num_date, num_date_confidence range, branch_attrs.mutations.
+        auspice_rich = json.dumps({
+            "version": "v2",
+            "tree": {
+                "name": "NODE_0000000",
+                "node_attrs": {"div": 0, "num_date": {"value": 2019.9, "confidence": [2019.7, 2020.0]}},
+                "children": [
+                    {"name": "Isolate_A", "node_attrs": {"div": 0.01, "country": {"value": "Canada"}, "num_date": {"value": 2020.5}},
+                     "branch_attrs": {"mutations": {"S": ["D614G", "N501Y"]}}},
+                    {"name": "NODE_0000001", "node_attrs": {"div": 0.005, "bootstrap": 88},
+                     "children": [
+                         {"name": "Isolate_B", "node_attrs": {"div": 0.02, "country": {"value": "USA"}}},
+                         {"name": "Isolate_C", "node_attrs": {"div": 0.03, "country": {"value": "Mexico"}}},
+                     ]},
+                ],
+            },
+        })
+        au = self.upload_and_state(auspice_rich, "auspice_rich.json")
+        self.assertEqual(au["support_sets"][0]["name"], "bootstrap")
+        au_attrs = {a["key"]: a for a in au["attributes"]}
+        self.assertEqual(au_attrs["country"]["kind"], "category")
+        self.assertEqual(au_attrs["num_date"]["kind"], "number")
+        self.assertEqual(au_attrs["num_date_confidence"]["kind"], "range")
+        self.assertAlmostEqual(au_attrs["num_date_confidence"]["min"], 2019.7, places=3)
+        self.assertAlmostEqual(au_attrs["num_date_confidence"]["max"], 2020.0, places=3)
+        self.assertIn("mutations", au_attrs)
+        self.assertEqual(self.console_errors(), [])
 
 
 if __name__ == "__main__":

@@ -9978,7 +9978,367 @@ The file was left unchanged and the tool was not started. Correct the file, or d
 <context>
     <name>TreePage</name>
     <message>
+        <source>Support</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>File colours</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch length</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Leaves in clade</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clade name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add a rule to highlight, fold or select clades and leaves by branch data.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{current} of {count}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No nodes match the current rules.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{nodes} matched{step} · {leaves} leaves ({network} in network)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch data</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Labels on branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch label source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All support ({names})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clade names</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch lengths</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Minimum</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show all</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Minimum value to label</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Support dots</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Support dot style</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shaded colour (0–100%)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Scaled dot size</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Threshold pass / fail</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Metric</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Support metric</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Threshold for {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch colour source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Colour by</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Network colours (default)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Support: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Visual overlays</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error bars</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Node uncertainty bars</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Node shapes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Categorical node shapes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch width</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Scale branch thickness by</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Uniform (1 px)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low support</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low-support branch emphasis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dim branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dashed branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dim and dashed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low-support cutoff</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Node uncertainty bars are drawn in Rectangular Phylogram mode.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filter and select</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Strong splits (≥80 / ≥95)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add rule</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rule combination</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match all (AND)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match any (OR)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rule target</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clades only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Leaves only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clades and leaves</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rule field</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rule comparison</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>between</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>present</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>width ≤</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>width ≥</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>low ≥</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>high ≤</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>is</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>is not</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>contains</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>equals</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Remove rule</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rule value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Upper bound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fold matching</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Which matched clades to select</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All matched clades</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Most specific clades</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Current clade only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Network selection mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Toggle</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select in network</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Unlabelled colours</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low support (&lt; {cutoff})</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10018,11 +10378,47 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Clear</source>
+        <source>Take the marks off</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Take the marks off</source>
+        <source>Mark these nodes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Press or drag to mark nodes with a value in that range</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select the marked leaves in the network</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Node shapes: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch width: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dimmed (&lt; {cutoff})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dashed (&lt; {cutoff})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dimmed and dashed (&lt; {cutoff})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch colour</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Network colours</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10082,6 +10478,18 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Support: {value}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Support ({name}): {value}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Support: {values}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Support: {percent}%</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10123,6 +10531,18 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Branch length: {length}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Distance from root: {distance}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{key}: {value}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>... and {count} more</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10230,6 +10650,22 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>The support values of the tree are not in a form the Viewer accepts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The node annotations of the tree are not in a form the Viewer accepts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The node colours of the tree are not in a form the Viewer accepts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>At most {limit} uploaded trees can be saved for one layout cache. Delete an older tree in Saved trees first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>The Viewer did not take the tree: {note}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10259,10 +10695,6 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Leaves that are not in the network</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>... and {count} more</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10838,7 +11270,19 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Support</source>
+        <source>Support threshold</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Below</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Meets cutoff</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Solid dots meet every support cutoff set in Branch data; pale dots fall below.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10847,6 +11291,70 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Show the support the file gives each split, as dots on the clades, where the tree is zoomed in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter a tree name before saving.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>That tree could not be updated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved trees</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Uploaded trees are copied to this layout&apos;s cache folder and stay available next time EMAP-SSN starts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Uploaded trees are kept for this session only (no layout cache folder is active).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No uploaded trees are saved yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name for {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Renamed tree to {name}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete tree</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Deleted {name}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} leaves</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10875,10 +11383,6 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Alignment</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10966,10 +11470,6 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Branch lengths</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Yes</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10982,11 +11482,47 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Clade names</source>
+        <source>None</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>None</source>
+        <source>Branch and node data</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Name for support slot {number}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rename this support metric for labels, tooltips and legends</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} clades ({range})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} clades</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Range</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} nodes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10999,6 +11535,10 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Left unmatched because another leaf reaches the same node</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The leaves are matched to the nodes of the network by full sequence name. A copy of this tree is saved in this layout&apos;s cache folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11094,10 +11634,6 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>{current} of {count}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Light Mode</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11139,6 +11675,14 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>MSA Guide Tree</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Manage saved trees (rename or delete)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Manage saved trees</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11239,6 +11783,10 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Unmatched leaves</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch data: labels, support, colouring and selection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -11518,6 +12066,14 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Open Metadata Spreadsheet in browser</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tree View does not know a saved tree called {name}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The saved tree {name} could not be read.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

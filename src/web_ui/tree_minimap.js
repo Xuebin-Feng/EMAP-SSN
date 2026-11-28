@@ -56,7 +56,7 @@ window.TreeView = window.TreeView || {};
         const scene = {
             model: state.model, layout: state.layout, view: map, palette: state.palette,
             collapsed: state.collapsed, matches: state.matches, colors: state.colors, selection: state.selection,
-            marks: state.marks,
+            marks: state.marks, branchData: state.branchData,
         };
         TV.paintTree(ctx, scene, width, height, true);
         // The leaves the network has selected, and those next to them, as points, one to a pixel; the matches go over them.
@@ -81,6 +81,9 @@ window.TreeView = window.TreeView || {};
         };
         points(state.selection.connected || [], marks.connected);
         points(state.selection.leaves, marks.selected);
+        if (state.branchData && state.branchData.matchedLeaves && state.branchData.matchedLeaves.length) {
+            points(state.branchData.matchedLeaves, state.palette.match);
+        }
         // A leaf the search found, as a point; a leaf inside a folded clade is in its outlined shape.
         if (state.matches.length) {
             ctx.fillStyle = state.palette.match;

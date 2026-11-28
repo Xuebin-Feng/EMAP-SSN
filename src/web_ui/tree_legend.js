@@ -65,6 +65,11 @@ window.TreeView = window.TreeView || {};
     }
 
     function markWith(key, leaves, range) {
+        if (state.branchData) {
+            state.branchData.customLegendMark = null;
+            state.branchData.customLegendRange = null;
+        }
+        state.cladeMatches = new Int32Array(0);
         state.legendMark = key;
         state.legendRange = range;
         TV.markLeaves(leaves);
@@ -82,12 +87,34 @@ window.TreeView = window.TreeView || {};
 
     // The marks without a new tree view of the list: pressed rows, the bands and the range lines of the bars.
     function refreshLegendMarks() {
+        const bd = state.branchData;
+        const customMark = bd ? bd.customLegendMark : null;
+        const activeRange = bd && bd.customColors ? bd.customLegendRange : state.legendRange;
         for (const button of $("legend-list").querySelectorAll(".legend-row")) {
-            button.setAttribute("aria-pressed", String(state.legendMark === button.dataset.key));
+            const key = button.dataset.key || "";
+            const pressed = key.startsWith("custom-") || key.startsWith("shape:")
+                ? customMark === key
+                : state.legendMark === key;
+            button.setAttribute("aria-pressed", String(pressed));
         }
         for (const wrap of $("legend-list").querySelectorAll(".legend-scale")) {
-            const range = state.legendRange && String(state.legendRange.layer) === wrap.dataset.layer ? state.legendRange : null;
+            const range = activeRange && String(activeRange.layer) === wrap.dataset.layer ? activeRange : null;
             showRange(wrap, range);
+        }
+        const actions = $("legend-custom-actions");
+        if (actions) {
+            const hasMark = customMark !== null;
+            actions.hidden = !hasMark;
+            const sel = $("legend-custom-select");
+            if (sel && hasMark && state.model) {
+                const netColors = state.colors && state.colors.leafClass.length === state.model.leafCount ? state.colors : null;
+                let inNet = 0;
+                for (let i = 0; i < state.matches.length; i++) {
+                    const k = state.matches[i];
+                    if (state.model.viewerNode[k] >= 0 && (!netColors || netColors.leafClass[k] !== TV.NO_CLASS)) inNet++;
+                }
+                sel.disabled = inNet < 1;
+            }
         }
     }
 
@@ -218,15 +245,294 @@ window.TreeView = window.TreeView || {};
         return group;
     }
 
-    // The legend: the layers of the colour key, newest first, then the colours the key does not cover.
+    function customRowOf(key, row) {
+        const item = element("li");
+        const button = element("button", "legend-row");
+        button.type = "button";
+        button.dataset.key = key;
+        const bd = state.branchData;
+        button.setAttribute("aria-pressed", String(!!(bd && bd.customLegendMark === key)));
+        button.title = t("Mark these nodes");
+        const swatch = element("span", "swatch");
+        swatch.style.backgroundColor = row.css;
+        const name = element("span", "name", row.label);
+        name.title = row.label;
+        const total = element("span", "count", row.count.toLocaleString());
+        button.append(swatch, name, total);
+        button.addEventListener("click", () => {
+            if (state.branchData && state.branchData.customLegendMark === key) TV.clearCustomLegendMark();
+            else TV.markCustomLegend(key, row.nodes, row.leaves, null);
+        });
+        item.appendChild(button);
+        return item;
+    }
+
+    function markCustomBarRange(customLegend, a, b) {
+        const lowShare = Math.min(1, Math.max(0, Math.min(a, b)));
+        const highShare = Math.min(1, Math.max(0, Math.max(a, b)));
+        const span = customLegend.max - customLegend.min;
+        const range = { layer: "custom", low: customLegend.min + span * lowShare, high: customLegend.min + span * highShare };
+        const nodes = TV.customBarNodesInRange(customLegend.bar, range.low, range.high);
+        const leaves = state.model ? TV.leavesUnderNodes(state.model, nodes) : new Int32Array(0);
+        TV.markCustomLegend("custom-range", nodes, leaves, range);
+    }
+
+    function customBarOf(customLegend) {
+        const wrap = element("div", "legend-scale");
+        wrap.dataset.layer = "custom";
+        wrap.dataset.min = String(customLegend.min);
+        wrap.dataset.max = String(customLegend.max);
+        const bar = element("div", "legend-bar");
+        bar.tabIndex = 0;
+        bar.setAttribute("role", "slider");
+        bar.setAttribute("aria-valuemin", String(customLegend.min));
+        bar.setAttribute("aria-valuemax", String(customLegend.max));
+        bar.setAttribute("aria-valuenow", String(customLegend.min));
+        const hint = t("Press or drag to mark nodes with a value in that range");
+        bar.title = hint;
+        bar.setAttribute("aria-label", customLegend.title + ": " + hint);
+        bar.style.backgroundImage = customLegend.stops.length > 1 ? "linear-gradient(to right, " + customLegend.stops.join(", ") + ")" : "none";
+        if (customLegend.stops.length === 1) bar.style.backgroundColor = customLegend.stops[0];
+        const band = element("div", "legend-band");
+        band.hidden = true;
+        bar.appendChild(band);
+        const ends = element("div", "legend-ends");
+        const low = element("span", "", number(customLegend.min));
+        const high = element("span", "", number(customLegend.max));
+        ends.append(low, high);
+        const line = element("div", "legend-range");
+        line.hidden = true;
+        const clear = element("button", "legend-clear", t("Clear"));
+        clear.type = "button";
+        clear.hidden = true;
+        clear.title = t("Take the marks off");
+        clear.addEventListener("click", () => TV.clearCustomLegendMark());
+        const footer = element("div", "legend-range-line");
+        footer.append(line, clear);
+        wrap.append(bar, ends, footer);
+
+        const shareAt = (event) => {
+            const box = bar.getBoundingClientRect();
+            return box.width > 0 ? Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) : 0;
+        };
+        let start = null;
+        let moved = false;
+        const cover = (end) => {
+            if (!moved) markCustomBarRange(customLegend, start - CLICK_SPAN, start + CLICK_SPAN);
+            else markCustomBarRange(customLegend, start, end);
+        };
+        bar.addEventListener("pointerdown", (event) => {
+            if (event.button !== undefined && event.button !== 0) return;
+            start = shareAt(event);
+            moved = false;
+            try { bar.setPointerCapture(event.pointerId); } catch (error) {}
+            cover(start);
+            event.preventDefault();
+        });
+        bar.addEventListener("pointermove", (event) => {
+            if (start === null) return;
+            const here = shareAt(event);
+            if (!moved && Math.abs(here - start) * bar.getBoundingClientRect().width < 3) return;
+            moved = true;
+            cover(here);
+        });
+        const finish = () => { start = null; };
+        bar.addEventListener("pointerup", finish);
+        bar.addEventListener("pointercancel", finish);
+        bar.addEventListener("keydown", (event) => {
+            const bd = state.branchData;
+            const marked = bd && bd.customLegendMark === "custom-range" && bd.customLegendRange;
+            let bandIdx = marked ? Math.round(((bd.customLegendRange.low - customLegend.min) / (customLegend.max - customLegend.min || 1)) * BANDS) : -1;
+            if (event.key === "Escape") TV.clearCustomLegendMark();
+            else if (event.key === "ArrowRight" || event.key === "ArrowUp") bandIdx = Math.min(BANDS - 1, bandIdx + 1);
+            else if (event.key === "ArrowLeft" || event.key === "ArrowDown") bandIdx = Math.max(0, bandIdx - 1);
+            else if (event.key === "Home") bandIdx = 0;
+            else if (event.key === "End") bandIdx = BANDS - 1;
+            else return;
+            event.preventDefault();
+            if (event.key !== "Escape") markCustomBarRange(customLegend, bandIdx / BANDS, (bandIdx + 1) / BANDS);
+        });
+        return wrap;
+    }
+
+    // Inline 14x14 SVG glyph matching tree_data.js TV.drawShapePath for the categorical node-shape legend.
+    function shapeIconOf(shape, css) {
+        const NS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(NS, "svg");
+        svg.setAttribute("viewBox", "0 0 14 14");
+        svg.setAttribute("aria-hidden", "true");
+        svg.setAttribute("class", "shape-icon");
+        let glyph;
+        if (shape === "square") {
+            glyph = document.createElementNS(NS, "rect");
+            glyph.setAttribute("x", "2.5");
+            glyph.setAttribute("y", "2.5");
+            glyph.setAttribute("width", "9");
+            glyph.setAttribute("height", "9");
+        } else if (shape === "diamond") {
+            glyph = document.createElementNS(NS, "polygon");
+            glyph.setAttribute("points", "7,1.5 12.5,7 7,12.5 1.5,7");
+        } else if (shape === "triangle") {
+            glyph = document.createElementNS(NS, "polygon");
+            glyph.setAttribute("points", "7,1.5 12.5,11.5 1.5,11.5");
+        } else if (shape === "triangle-down") {
+            glyph = document.createElementNS(NS, "polygon");
+            glyph.setAttribute("points", "1.5,2.5 12.5,2.5 7,12.5");
+        } else if (shape === "hexagon") {
+            glyph = document.createElementNS(NS, "polygon");
+            glyph.setAttribute("points", "7,1.5 11.8,4.25 11.8,9.75 7,12.5 2.2,9.75 2.2,4.25");
+        } else {
+            glyph = document.createElementNS(NS, "circle");
+            glyph.setAttribute("cx", "7");
+            glyph.setAttribute("cy", "7");
+            glyph.setAttribute("r", "5");
+        }
+        glyph.setAttribute("fill", css);
+        svg.appendChild(glyph);
+        return svg;
+    }
+
+    function shapeRowOf(entry) {
+        const key = "shape:" + entry.code;
+        const item = element("li");
+        const button = element("button", "legend-row");
+        button.type = "button";
+        button.dataset.key = key;
+        const bd = state.branchData;
+        button.setAttribute("aria-pressed", String(!!(bd && bd.customLegendMark === key)));
+        button.title = t("Mark these nodes");
+        const icon = shapeIconOf(entry.shape, entry.css);
+        const name = element("span", "name", entry.label);
+        name.title = entry.label;
+        const total = element("span", "count", entry.count.toLocaleString());
+        button.append(icon, name, total);
+        button.addEventListener("click", () => {
+            if (state.branchData && state.branchData.customLegendMark === key) TV.clearCustomLegendMark();
+            else TV.markCustomLegend(key, entry.nodes, entry.leaves, null);
+        });
+        item.appendChild(button);
+        return item;
+    }
+
+    function customActionsBar(bd) {
+        const actions = element("div", "legend-custom-actions");
+        actions.id = "legend-custom-actions";
+        actions.hidden = !bd || bd.customLegendMark === null;
+        const selBtn = element("button", "btn btn-sm btn-primary", t("Select in network"));
+        selBtn.type = "button";
+        selBtn.id = "legend-custom-select";
+        selBtn.title = t("Select the marked leaves in the network");
+        selBtn.addEventListener("click", () => {
+            if (!state.model || !state.matches.length) return;
+            const netColors = state.colors && state.colors.leafClass.length === state.model.leafCount ? state.colors : null;
+            const selectable = [];
+            for (let i = 0; i < state.matches.length; i++) {
+                const k = state.matches[i];
+                if (state.model.viewerNode[k] >= 0 && (!netColors || netColors.leafClass[k] !== TV.NO_CLASS)) selectable.push(k);
+            }
+            if (selectable.length) TV.selectLeaves(Int32Array.from(selectable), "replace");
+        });
+        const clearBtn = element("button", "btn btn-sm", t("Clear"));
+        clearBtn.type = "button";
+        clearBtn.id = "legend-custom-clear";
+        clearBtn.addEventListener("click", () => TV.clearCustomLegendMark());
+        actions.append(selBtn, clearBtn);
+        return actions;
+    }
+
+    // Append active Phase 3 overlay legends (node shapes, HPD error bars, branch width, low-support emphasis).
+    function appendOverlayLegends(list) {
+        const bd = state.branchData;
+        const model = state.model;
+        if (!bd || !model) return { any: false, hasInteractive: false };
+        let any = false;
+        let hasInteractive = false;
+        const shapeScheme = bd.shapeAttr !== "off" && TV.shapeSchemeOf ? TV.shapeSchemeOf(model, bd.shapeAttr) : null;
+        if (shapeScheme && shapeScheme.entries.length) {
+            const group = groupOf(t("Node shapes: {name}", { name: shapeScheme.title }));
+            const rows = element("ul", "legend-rows");
+            for (const entry of shapeScheme.entries) rows.appendChild(shapeRowOf(entry));
+            group.appendChild(rows);
+            list.appendChild(group);
+            any = true;
+            hasInteractive = true;
+        }
+        const rangeSpec = bd.hpdAttr !== "off" && TV.rangeBarSpec ? TV.rangeBarSpec(model, state.layout, bd.hpdAttr) : null;
+        if (rangeSpec) {
+            const group = groupOf(t("Error bars"));
+            const note = element("div", "legend-note");
+            const swatch = element("span", "legend-hpd-swatch");
+            const label = element("span", "", rangeSpec.title);
+            note.append(swatch, label);
+            group.appendChild(note);
+            list.appendChild(group);
+            any = true;
+        }
+        const widthSpec = bd.widthSource !== "off" && TV.widthSpecOf ? TV.widthSpecOf(model, bd.widthSource) : null;
+        if (widthSpec) {
+            const group = groupOf(t("Branch width: {name}", { name: widthSpec.title }));
+            group.appendChild(element("div", "legend-note", number(widthSpec.min) + " – " + number(widthSpec.max)));
+            list.appendChild(group);
+            any = true;
+        }
+        if (bd.lowSupportStyle !== "off" && bd.lowSupportCutoff !== null && bd.lowSupportCutoff !== undefined) {
+            const group = groupOf(t("Low support"));
+            const styleText = bd.lowSupportStyle === "dim"
+                ? t("Dimmed (< {cutoff})", { cutoff: TV.formatDataNumber(bd.lowSupportCutoff) })
+                : bd.lowSupportStyle === "dash"
+                    ? t("Dashed (< {cutoff})", { cutoff: TV.formatDataNumber(bd.lowSupportCutoff) })
+                    : t("Dimmed and dashed (< {cutoff})", { cutoff: TV.formatDataNumber(bd.lowSupportCutoff) });
+            group.appendChild(element("div", "legend-note", styleText));
+            list.appendChild(group);
+            any = true;
+        }
+        return { any, hasInteractive };
+    }
+
+    // The legend: when opt-in branch colouring is active, show that palette with a reset to network colours;
+    // otherwise show the layers of the network colour key, newest first, then unlabelled colours. Active visual
+    // overlays (node shapes, HPD bars, branch width, low support) append cleanly underneath.
     TV.showLegend = function () {
-        const colors = state.colors;
         const legend = $("legend");
         const list = $("legend-list");
         list.replaceChildren();
+        const bd = state.branchData;
+        const customLegend = bd && bd.customColors && bd.customColors.legend;
+        if (customLegend) {
+            legend.classList.toggle("shown", true);
+            const topBar = element("div", "legend-custom-bar");
+            topBar.appendChild(element("span", "", t("Branch colour")));
+            const reset = element("button", "btn btn-sm", t("Network colours"));
+            reset.type = "button";
+            reset.id = "legend-reset-network";
+            reset.addEventListener("click", () => {
+                if (TV.clearCustomLegendMark) TV.clearCustomLegendMark();
+                if (TV.setColorSource) TV.setColorSource("network");
+            });
+            topBar.appendChild(reset);
+            list.appendChild(topBar);
+
+            const group = groupOf(customLegend.title);
+            if (customLegend.kind === "gradient" && customLegend.bar && customLegend.bar.count > 0) {
+                group.appendChild(customBarOf(customLegend));
+            } else if (customLegend.rows && customLegend.rows.length) {
+                const rows = element("ul", "legend-rows");
+                customLegend.rows.forEach((row, idx) => rows.appendChild(customRowOf("custom-row:" + idx, row)));
+                group.appendChild(rows);
+            }
+            list.appendChild(group);
+            appendOverlayLegends(list);
+            list.appendChild(customActionsBar(bd));
+
+            list.hidden = !legendOpen;
+            $("legend-toggle").setAttribute("aria-expanded", String(legendOpen));
+            setIconOf($("legend-icon"), legendOpen ? "chevron-up" : "chevron-down");
+            refreshLegendMarks();
+            return;
+        }
+        const colors = state.colors;
         const layers = colors ? colors.layers : [];
         const unlabelled = colors ? colors.unlabelled : [];
-        legend.classList.toggle("shown", layers.length > 0 || unlabelled.length > 0);
         if (layers.length > 0 || unlabelled.length > 0) {
             const rowTitle = t("Mark these leaves");
             for (const layer of layers) {
@@ -258,6 +564,9 @@ window.TreeView = window.TreeView || {};
                 list.appendChild(group);
             }
         }
+        const overlays = appendOverlayLegends(list);
+        if (overlays.hasInteractive) list.appendChild(customActionsBar(bd));
+        legend.classList.toggle("shown", layers.length > 0 || unlabelled.length > 0 || overlays.any);
         list.hidden = !legendOpen;
         $("legend-toggle").setAttribute("aria-expanded", String(legendOpen));
         setIconOf($("legend-icon"), legendOpen ? "chevron-up" : "chevron-down");

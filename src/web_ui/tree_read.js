@@ -199,8 +199,10 @@ window.TreeView = window.TreeView || {};
     // ---- What a tree is, once it is read ----------------------------------------------------------------------------
 
     const NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+    // Placeholders used for a missing slot in slash-separated support labels (e.g. "-/97", "85.2/-", "/97").
+    const MISSING_SLOT = /^(?:-+|NA|nan|null)?$/i;
     // The keys of a metacomment that give a node's support, best first.
-    const SUPPORT_KEYS = ["posterior", "support", "bootstrap", "prob"];
+    const SUPPORT_KEYS = ["posterior", "support", "bootstrap", "prob", "pp1"];
     // The most annotations kept for a node, and the longest value kept: a file cannot fill the page with them.
     const MAX_ANNOTATIONS = 40;
     const MAX_VALUE_CHARACTERS = 300;
@@ -274,8 +276,10 @@ window.TreeView = window.TreeView || {};
             this.nodes = 0;
             this.parent = new Int32Array(1024);
             this.length = new Float32Array(1024);
-            this.slots = [new Float32Array(1024).fill(-1)];
+            this.slots = [new Float32Array(1024).fill(NaN)];
             this.slotNames = [""];
+            this.slotUsed = [false];
+            this.slotByName = new Map();
             this.labels = [];
             this.cladeNames = new Map();
             this.annotations = new Map();
@@ -292,7 +296,7 @@ window.TreeView = window.TreeView || {};
                 this.parent = grow(this.parent, this.nodes + 1);
                 this.length = grow(this.length, this.nodes + 1);
                 this.slots = this.slots.map((slot) => {
-                    const bigger = new Float32Array(this.parent.length).fill(-1);
+                    const bigger = new Float32Array(this.parent.length).fill(NaN);
                     bigger.set(slot);
                     return bigger;
                 });
@@ -326,14 +330,45 @@ window.TreeView = window.TreeView || {};
             this.hasLengths = true;
         }
 
+        // Whether `node` already holds a support value in `slot` (default 0).
+        hasSupport(node, slot) {
+            const index = slot === undefined ? 0 : slot;
+            return index >= 0 && index < this.slots.length && !Number.isNaN(this.slots[index][node]);
+        }
+
+        // Slot index for a named support key (reuses empty unnamed slot 0 first, else allocates the next slot).
+        slotFor(name) {
+            const label = String(name || "").trim();
+            const key = label.toLowerCase();
+            if (key && this.slotByName.has(key)) return this.slotByName.get(key);
+            const slot = !this.slotUsed[0] && !this.slotNames[0] ? 0 : this.slots.length;
+            if (slot >= MAX_SUPPORT_SLOTS) return -1;
+            while (this.slots.length <= slot) {
+                this.slots.push(new Float32Array(this.parent.length).fill(NaN));
+                this.slotNames.push("");
+                this.slotUsed.push(false);
+            }
+            if (label) {
+                this.slotNames[slot] = label;
+                this.slotByName.set(key, slot);
+            }
+            this.slotUsed[slot] = true;
+            return slot;
+        }
+
         // Support value `value` in slot `slot` (named `name`, when it has not been).
         setSupport(node, value, slot, name) {
-            if (!Number.isFinite(value) || slot >= MAX_SUPPORT_SLOTS) return;
+            if (!Number.isFinite(value) || slot < 0 || slot >= MAX_SUPPORT_SLOTS) return;
             while (this.slots.length <= slot) {
-                this.slots.push(new Float32Array(this.parent.length).fill(-1));
+                this.slots.push(new Float32Array(this.parent.length).fill(NaN));
                 this.slotNames.push("");
+                this.slotUsed.push(false);
             }
-            if (name && !this.slotNames[slot]) this.slotNames[slot] = name;
+            if (name && !this.slotNames[slot]) {
+                this.slotNames[slot] = name;
+                this.slotByName.set(name.toLowerCase(), slot);
+            }
+            this.slotUsed[slot] = true;
             this.slots[slot][node] = value;
         }
 
@@ -358,41 +393,45 @@ window.TreeView = window.TreeView || {};
         const rootStated = info.rooted !== null && info.rooted !== undefined;
         const rooted = rootStated ? info.rooted : info.rootChildren < 3;
 
-        // Support: values from 0 to 1 are shares, scaled to percent; others are percentages from 0 to 100. Each slot is
-        // scaled by its own largest value.
+        // Support: values in [0, 1] are shares scaled to percent (scale 100); values in [0, 100] are percentages (scale 1);
+        // values outside [0, 100] (e.g. raw replicate counts or likelihood ratios) keep their exact raw floats with scale null.
         const sets = [];
-        let ignored = 0;
         // A leaf has no split to be sure of: a support value some file gives it (NHX's B on a leaf) is not kept.
         const inner = new Uint8Array(nodes);
         for (let i = 0; i < nodes; i++) if (built.parent[i] >= 0) inner[built.parent[i]] = 1;
         built.slots.forEach((values, index) => {
-            for (let i = 0; i < nodes; i++) if (!inner[i]) values[i] = -1;
+            for (let i = 0; i < nodes; i++) if (!inner[i]) values[i] = NaN;
+            let min = Infinity;
             let max = -Infinity;
-            let any = false;
-            for (let i = 0; i < nodes; i++) {
-                if (values[i] >= 0) {
-                    any = true;
-                    if (values[i] > max) max = values[i];
-                }
-            }
-            if (!any) return;
-            const scale = max <= 1 ? 100 : 1;
-            const support = new Int8Array(nodes).fill(-1);
-            let kept = 0;
+            let count = 0;
             for (let i = 0; i < nodes; i++) {
                 const value = values[i];
-                if (value < 0) continue;
-                const percent = value * scale;
-                if (percent <= 100) { support[i] = Math.round(percent); kept++; } else ignored++;
+                if (!Number.isNaN(value)) {
+                    count++;
+                    if (value < min) min = value;
+                    if (value > max) max = value;
+                }
             }
-            if (kept) sets.push({ name: built.slotNames[index], slot: index, support, raw: values.slice(0, nodes), scale });
+            if (!count) return;
+            const raw = values.slice(0, nodes);
+            const support = new Int8Array(nodes).fill(-1);
+            let scale = null;
+            if (min >= 0 && max <= 1) scale = 100;
+            else if (min >= 0 && max <= 100) scale = 1;
+            if (scale !== null) {
+                for (let i = 0; i < nodes; i++) {
+                    const value = raw[i];
+                    if (!Number.isNaN(value)) support[i] = Math.round(value * scale);
+                }
+            }
+            sets.push({ name: built.slotNames[index], slot: index, support, raw, scale, min, max, count });
         });
-        if (ignored) warnings.push({ code: "support_out_of_range", count: ignored });
         // A name for a set that the file did not name.
         for (const set of sets) {
             if (!set.name) set.name = sets.length > 1 ? ORDINALS[set.slot] + " value" : "Support";
         }
-        const support = sets.length ? sets[0].support : new Int8Array(nodes).fill(-1);
+        const primary = sets.find((set) => set.scale !== null) || sets[0] || null;
+        const support = primary ? primary.support : new Int8Array(nodes).fill(-1);
 
         if (built.unnamed) warnings.push({ code: "unnamed_leaves", count: built.unnamed });
         // Warnings about the tree: names that repeat, and branches of negative length.
@@ -413,7 +452,7 @@ window.TreeView = window.TreeView || {};
             parent: built.parent.slice(0, nodes),
             length: built.length.slice(0, nodes),
             support,
-            supportSets: sets.length > 1 ? sets : null,
+            supportSets: sets.length ? sets : null,
             labels,
             cladeNames: built.cladeNames.size ? built.cladeNames : null,
             annotations: built.annotations.size ? built.annotations : null,
@@ -456,12 +495,12 @@ window.TreeView = window.TreeView || {};
         let ended = false;
 
         // What a comment after a node says about it: a metacomment [&key=value,...], NHX [&&NHX:key=value:...], FigTree's
-        // !color, or RAxML's [100] (a number: the node's support, when it is an internal node).
+        // !color / !name, or RAxML's [100] (a number: the node's support, when it is an internal node).
         const comment = (text) => {
             if (!started || last < 0) return;
             if (text[0] !== "&") {
                 if (!lastIsLeaf) {
-                    if (built.slots[0][last] < 0) built.setSupport(last, Number(text), 0, "");
+                    if (!built.hasSupport(last, 0)) built.setSupport(last, Number(text), 0, "");
                     dialects.add("RAxML branch support");
                 }
                 return;
@@ -470,8 +509,7 @@ window.TreeView = window.TreeView || {};
             const pairs = splitPairs(nhx ? text.slice(5).replace(/^:/, "") : text.slice(1), nhx ? ":" : ",");
             if (!pairs.length) return;
             if (nhx) dialects.add("NHX");
-            let rank = SUPPORT_KEYS.length;
-            let given = NaN;
+            const supportEntries = [];
             for (const [key, value] of pairs) {
                 const lower = key.toLowerCase();
                 if (lower[0] === "!") {
@@ -481,35 +519,47 @@ window.TreeView = window.TreeView || {};
                             built.colors.set(last, rgb);
                             dialects.add("FigTree colours");
                         }
+                    } else if (lower === "!name" && !lastIsLeaf && value && !cladeNames.has(last)) {
+                        if (value.length <= TV.MAX_LABEL_CHARACTERS) cladeNames.set(last, value);
                     }
                     continue;
                 }
                 let found = SUPPORT_KEYS.indexOf(lower);
-                if (nhx && lower === "b") found = 1;
+                let supportLabel = key;
+                if (nhx && lower === "b") { found = 2; supportLabel = "bootstrap"; }
                 if (found >= 0 && NUMBER.test(value)) {
-                    if (found < rank) {
-                        rank = found;
-                        given = Number(value);
-                    }
+                    supportEntries.push([found, supportLabel, Number(value)]);
                     continue;
                 }
                 built.annotate(last, key, value);
                 if (!nhx) dialects.add("[&...] annotations");
             }
-            if (!Number.isNaN(given) && built.slots[0][last] < 0) built.setSupport(last, given, 0, "");
+            if (!lastIsLeaf && supportEntries.length) {
+                supportEntries.sort((a, b) => a[0] - b[0]);
+                for (const [, supportLabel, num] of supportEntries) {
+                    const slot = built.slotFor(supportLabel);
+                    if (slot >= 0 && !built.hasSupport(last, slot)) {
+                        built.setSupport(last, num, slot, supportLabel);
+                    }
+                }
+            }
         };
 
         // A label on a node that a ")" closed: its support when it is a number (or the numbers a/b/c of IQ-TREE and
-        // RAxML-NG, each a support value), else its name.
+        // RAxML-NG, allowing missing placeholders like "-/97" or "85.2/-"), else its name.
         const label = (value, at) => {
             if (NUMBER.test(value)) {
                 built.setSupport(last, Number(value), 0, "");
                 return;
             }
-            if (value.indexOf("/") > 0 && value.length < 200) {
+            if (value.indexOf("/") >= 0 && value.length < 200) {
                 const parts = value.split("/");
-                if (parts.length > 1 && parts.length <= MAX_SUPPORT_SLOTS && parts.every((part) => NUMBER.test(part))) {
-                    parts.forEach((part, slot) => built.setSupport(last, Number(part), slot, ""));
+                if (parts.length > 1 && parts.length <= MAX_SUPPORT_SLOTS
+                    && parts.some((part) => NUMBER.test(part))
+                    && parts.every((part) => NUMBER.test(part) || MISSING_SLOT.test(part))) {
+                    parts.forEach((part, slot) => {
+                        if (NUMBER.test(part)) built.setSupport(last, Number(part), slot, "");
+                    });
                     dialects.add("paired support values");
                     return;
                 }

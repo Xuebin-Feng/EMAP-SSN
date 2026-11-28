@@ -7682,7 +7682,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
     <message>
-        <location line="+823"/>
+        <location line="+824"/>
         <source>Undo successful.</source>
         <translation type="unfinished">已撤销。</translation>
     </message>
@@ -10184,7 +10184,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">树视图界面</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_backend.py" line="+1615"/>
+        <location filename="../../../web_ui/tree_backend.py" line="+2549"/>
         <source>the network threshold tree</source>
         <translation type="unfinished">网络阈值树</translation>
     </message>
@@ -14817,7 +14817,7 @@ Fedora / RHEL：
         <translation type="obsolete">簇 {id}</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_nav.js" line="+924"/>
+        <location filename="../../../web_ui/tree_nav.js" line="+949"/>
         <source>A node of this network</source>
         <translation type="unfinished">此网络的节点</translation>
     </message>
@@ -14842,7 +14842,7 @@ Fedora / RHEL：
         <translation type="unfinished">簇：{id}</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>The root of the tree</source>
         <translation type="unfinished">树的根</translation>
     </message>
@@ -14875,6 +14875,21 @@ Fedora / RHEL：
         <location line="+1"/>
         <source>Not in this network, left out: {count}</source>
         <translation type="unfinished">不在此网络中、已省略：{count}</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Support: {value}</source>
+        <translation type="unfinished">支持度：{value}</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Support ({name}): {value}</source>
+        <translation type="unfinished">支持度（{name}）：{value}</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Support: {values}</source>
+        <translation type="unfinished">支持度：{values}</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -14918,7 +14933,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+7"/>
-        <location filename="../../../web_ui/tree_session.js" line="+1056"/>
+        <location filename="../../../web_ui/tree_session.js" line="+1376"/>
         <source>{count} groups share no kept edge</source>
         <translation type="unfinished">{count} 个组之间没有保留的边</translation>
     </message>
@@ -14933,7 +14948,17 @@ Fedora / RHEL：
         <translation type="unfinished">分支长度：{length}</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+2"/>
+        <source>Distance from root: {distance}</source>
+        <translation type="unfinished">距根节点距离：{distance}</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>{key}: {value}</source>
+        <translation type="unfinished">{key}：{value}</translation>
+    </message>
+    <message>
+        <location line="+21"/>
         <source>Click to open this clade</source>
         <translation type="unfinished">点击展开此进化枝</translation>
     </message>
@@ -14943,7 +14968,7 @@ Fedora / RHEL：
         <translation type="unfinished">点击折叠此进化枝</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+114"/>
         <source>Wheel: zoom. Drag: move. Double-click a clade: zoom to it. Click its square to fold it up. Right-click or right-drag: select in the network.</source>
         <translation type="unfinished">滚轮：缩放。拖动：移动。双击进化枝：缩放到该进化枝。点击其方块可折叠。右键点击或右键拖动：在网络中选择。</translation>
     </message>
@@ -14971,7 +14996,7 @@ Fedora / RHEL：
         <translation type="obsolete">滚轮：缩放行。Shift+滚轮：缩放宽度。拖动：移动。双击进化枝：缩放到该进化枝。点击其方块可折叠。右键点击：在网络中选择。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="-879"/>
+        <location filename="../../../web_ui/tree_session.js" line="-1197"/>
         <source>No alignment is loaded</source>
         <translation type="unfinished">未加载比对</translation>
     </message>
@@ -15027,8 +15052,8 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree.html" line="+700"/>
-        <location line="+1"/>
+        <location filename="../../../web_ui/tree.html" line="+802"/>
+        <location line="+2"/>
         <source>Open a tree file</source>
         <translation type="unfinished">打开树文件</translation>
     </message>
@@ -15164,6 +15189,26 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
+        <source>The support values of the tree are not in a form the Viewer accepts.</source>
+        <translation type="unfinished">这棵树的支持值不是查看器可接受的形式。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The node annotations of the tree are not in a form the Viewer accepts.</source>
+        <translation type="unfinished">这棵树的节点注释不是查看器可接受的形式。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The node colours of the tree are not in a form the Viewer accepts.</source>
+        <translation type="unfinished">这棵树的节点颜色不是查看器可接受的形式。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>At most {limit} uploaded trees can be saved for one layout cache. Delete an older tree in Saved trees first.</source>
+        <translation type="unfinished">单个布局缓存最多可保存 {limit} 棵上传的系统发育树。请先在“已保存的树”中删除旧的树。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>The Viewer did not take the tree: {note}</source>
         <translation type="unfinished">查看器未接收这棵树：{note}</translation>
     </message>
@@ -15186,13 +15231,13 @@ Fedora / RHEL：
     <message>
         <location line="-9"/>
         <location line="+10"/>
-        <location line="+219"/>
+        <location line="+381"/>
         <location line="+45"/>
         <source>Back to the tree</source>
         <translation type="unfinished">返回树</translation>
     </message>
     <message>
-        <location line="-267"/>
+        <location line="-429"/>
         <source>The Viewer did not take this tree</source>
         <translation type="unfinished">查看器未接收这棵树</translation>
     </message>
@@ -15206,9 +15251,9 @@ Fedora / RHEL：
         <translation type="obsolete">树与网络的匹配情况</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="+678"/>
+        <location filename="../../../web_ui/tree_session.js" line="+948"/>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree.html" line="+70"/>
+        <location filename="../../../web_ui/tree.html" line="+74"/>
         <location line="+0"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
@@ -15246,12 +15291,13 @@ Fedora / RHEL：
         <translation type="unfinished">不在网络中的叶节点</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location filename="../../../web_ui/tree_nav.js" line="-151"/>
+        <location filename="../../../web_ui/tree_open.js" line="+18"/>
         <source>... and {count} more</source>
         <translation type="unfinished">……另有 {count} 个</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../../web_ui/tree_open.js" line="+6"/>
         <source>Copy the list</source>
         <translation type="unfinished">复制列表</translation>
     </message>
@@ -15272,7 +15318,7 @@ Fedora / RHEL：
         <translation type="unfinished">查看器无法列出它们。</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+53"/>
         <source>No leaf of this tree is a node of the network</source>
         <translation type="unfinished">这棵树没有任何叶节点是网络的节点</translation>
     </message>
@@ -15302,14 +15348,15 @@ Fedora / RHEL：
         <translation type="unfinished">打开其他树文件</translation>
     </message>
     <message>
-        <location line="+69"/>
-        <location filename="../../../web_ui/tree_session.js" line="-675"/>
+        <location line="+229"/>
+        <location filename="../../../web_ui/tree_session.js" line="-945"/>
         <source>Tree View could not reach the Viewer</source>
         <translation type="unfinished">树视图无法连接到查看器</translation>
     </message>
     <message>
         <location line="+1"/>
         <location filename="../../../web_ui/tree_session.js" line="+1"/>
+        <location line="+768"/>
         <source>The Viewer did not answer: {reason}</source>
         <translation type="unfinished">查看器没有响应：{reason}</translation>
     </message>
@@ -15364,7 +15411,7 @@ Fedora / RHEL：
         <translation type="unfinished">粘贴的文本</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="+1"/>
+        <location filename="../../../web_ui/tree_session.js" line="-767"/>
         <source>Check that the Viewer is still running, and press Check again.</source>
         <translation type="unfinished">请确认查看器仍在运行，然后点击“重新检查”。</translation>
     </message>
@@ -15379,12 +15426,13 @@ Fedora / RHEL：
         <translation type="unfinished">查看器返回了此页面不认识的状态：{status}</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+28"/>
+        <location line="+11"/>
         <source>The opened tree</source>
         <translation type="unfinished">已打开的树</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_legend.js" line="+108"/>
+        <location filename="../../../web_ui/tree_legend.js" line="+135"/>
         <location line="+7"/>
         <source>{low} to {high}</source>
         <translation type="unfinished">{low} 至 {high}</translation>
@@ -15400,28 +15448,527 @@ Fedora / RHEL：
         <translation type="unfinished">按下或拖动以标出数值在该范围内的叶节点</translation>
     </message>
     <message>
+        <location filename="../../../web_ui/tree_data.js" line="+283"/>
+        <location line="+1011"/>
+        <location filename="../../../web_ui/tree_session.js" line="+1049"/>
+        <source>File colours</source>
+        <translation type="unfinished">文件颜色</translation>
+    </message>
+    <message>
+        <location line="-455"/>
+        <source>Branch length</source>
+        <translation type="unfinished">枝长</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Leaves in clade</source>
+        <translation type="unfinished">分支中的叶节点数</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Clade name</source>
+        <translation type="unfinished">分支名称</translation>
+    </message>
+    <message>
+        <location line="+292"/>
+        <source>Add a rule to highlight, fold or select clades and leaves by branch data.</source>
+        <translation type="unfinished">添加规则，按分支数据高亮、折叠或选择分支和叶节点。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>No nodes match the current rules.</source>
+        <translation type="unfinished">没有节点匹配当前规则。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>{nodes} matched{step} · {leaves} leaves ({network} in network)</source>
+        <translation type="unfinished">匹配 {nodes} 个节点{step} · {leaves} 个叶节点（网络中 {network} 个）</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <location filename="../../../web_ui/tree.html" line="-37"/>
+        <source>Branch data</source>
+        <translation type="unfinished">分支数据</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Labels on branches</source>
+        <translation type="unfinished">分支标签</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Show</source>
+        <translation type="unfinished">显示</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Branch label source</source>
+        <translation type="unfinished">分支标签来源</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+144"/>
+        <location line="+19"/>
+        <location line="+46"/>
+        <source>Off</source>
+        <translation type="unfinished">关闭</translation>
+    </message>
+    <message>
+        <location line="-206"/>
+        <source>All support ({names})</source>
+        <translation type="unfinished">全部支持度（{names}）</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Minimum</source>
+        <translation type="unfinished">最小值</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Show all</source>
+        <translation type="unfinished">全部显示</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Minimum value to label</source>
+        <translation type="unfinished">显示标签的最小值</translation>
+    </message>
+    <message>
         <location line="+14"/>
+        <source>Support dots</source>
+        <translation type="unfinished">支持度圆点</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Style</source>
+        <translation type="unfinished">样式</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Support dot style</source>
+        <translation type="unfinished">支持度圆点样式</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Shaded colour (0–100%)</source>
+        <translation type="unfinished">深浅色阶（0–100%）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Scaled dot size</source>
+        <translation type="unfinished">按比例缩放圆点大小</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Threshold pass / fail</source>
+        <translation type="unfinished">阈值达标 / 未达标</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Metric</source>
+        <translation type="unfinished">指标</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location filename="../../../web_ui/tree.html" line="+27"/>
+        <source>Support metric</source>
+        <translation type="unfinished">支持度指标</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Threshold for {name}</source>
+        <translation type="unfinished">{name} 的阈值</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <location line="+5"/>
+        <source>Branch colour source</source>
+        <translation type="unfinished">分支着色来源</translation>
+    </message>
+    <message>
+        <location line="-3"/>
+        <source>Colour by</source>
+        <translation type="unfinished">着色依据</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Network colours (default)</source>
+        <translation type="unfinished">网络颜色（默认）</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+68"/>
+        <source>Support: {name}</source>
+        <translation type="unfinished">支持度：{name}</translation>
+    </message>
+    <message>
+        <location line="-51"/>
+        <source>Visual overlays</source>
+        <translation type="unfinished">视觉叠加层</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location filename="../../../web_ui/tree_legend.js" line="+296"/>
+        <source>Error bars</source>
+        <translation type="unfinished">误差棒</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Node uncertainty bars</source>
+        <translation type="unfinished">节点不确定性误差棒</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Node shapes</source>
+        <translation type="unfinished">节点形状</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Categorical node shapes</source>
+        <translation type="unfinished">分类节点形状</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Branch width</source>
+        <translation type="unfinished">分支粗细</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Scale branch thickness by</source>
+        <translation type="unfinished">按此指标缩放分支粗细</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Uniform (1 px)</source>
+        <translation type="unfinished">统一（1 px）</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <location filename="../../../web_ui/tree_legend.js" line="+17"/>
+        <source>Low support</source>
+        <translation type="unfinished">低支持度</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Low-support branch emphasis</source>
+        <translation type="unfinished">低支持度分支强调样式</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Dim branches</source>
+        <translation type="unfinished">淡化分支</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dashed branches</source>
+        <translation type="unfinished">虚线分支</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dim and dashed</source>
+        <translation type="unfinished">淡化并虚线显示</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Cutoff</source>
+        <translation type="unfinished">阈值</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Low-support cutoff</source>
+        <translation type="unfinished">低支持度阈值</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Node uncertainty bars are drawn in Rectangular Phylogram mode.</source>
+        <translation type="unfinished">节点不确定性误差棒仅在矩形系统发育树（枝长）模式下显示。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Filter and select</source>
+        <translation type="unfinished">筛选与选择</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Strong splits (≥80 / ≥95)</source>
+        <translation type="unfinished">强支持分支（≥80 / ≥95）</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Add rule</source>
+        <translation type="unfinished">添加规则</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Rule combination</source>
+        <translation type="unfinished">规则组合方式</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Match all (AND)</source>
+        <translation type="unfinished">满足全部（AND）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Match any (OR)</source>
+        <translation type="unfinished">满足任一（OR）</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Rule target</source>
+        <translation type="unfinished">规则作用范围</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Clades only</source>
+        <translation type="unfinished">仅内部分支</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Leaves only</source>
+        <translation type="unfinished">仅叶节点</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Clades and leaves</source>
+        <translation type="unfinished">分支和叶节点</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location filename="../../../web_ui/tree_legend.js" line="-299"/>
+        <location line="+125"/>
+        <location line="+130"/>
         <source>Clear</source>
         <translation type="unfinished">清除</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+20"/>
+        <source>Rule field</source>
+        <translation type="unfinished">规则字段</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Rule comparison</source>
+        <translation type="unfinished">规则比较方式</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>between</source>
+        <translation type="unfinished">介于</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location line="+2"/>
+        <location line="+2"/>
+        <location line="+1"/>
+        <source>present</source>
+        <translation type="unfinished">存在</translation>
+    </message>
+    <message>
+        <location line="-5"/>
+        <location line="+2"/>
+        <location line="+2"/>
+        <location line="+1"/>
+        <source>missing</source>
+        <translation type="unfinished">缺失</translation>
+    </message>
+    <message>
+        <location line="-3"/>
+        <source>width ≤</source>
+        <translation type="unfinished">宽度 ≤</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>width ≥</source>
+        <translation type="unfinished">宽度 ≥</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>low ≥</source>
+        <translation type="unfinished">下界 ≥</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>high ≤</source>
+        <translation type="unfinished">上界 ≤</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>is</source>
+        <translation type="unfinished">属于</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>is not</source>
+        <translation type="unfinished">不属于</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>contains</source>
+        <translation type="unfinished">包含</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>equals</source>
+        <translation type="unfinished">等于</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <location line="+1"/>
+        <source>Remove rule</source>
+        <translation type="unfinished">移除规则</translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>Rule value</source>
+        <translation type="unfinished">规则值</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>to</source>
+        <translation type="unfinished">至</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Upper bound</source>
+        <translation type="unfinished">上限</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Previous</source>
+        <translation type="unfinished">上一个</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Next</source>
+        <translation type="unfinished">下一个</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Fold matching</source>
+        <translation type="unfinished">折叠匹配分支</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Which matched clades to select</source>
+        <translation type="unfinished">要选择的匹配分支范围</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All matched clades</source>
+        <translation type="unfinished">所有匹配分支</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Most specific clades</source>
+        <translation type="unfinished">最具体的分支</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Current clade only</source>
+        <translation type="unfinished">仅当前分支</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Network selection mode</source>
+        <translation type="unfinished">网络选择模式</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Replace</source>
+        <translation type="unfinished">替换</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Add</source>
+        <translation type="unfinished">添加</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Toggle</source>
+        <translation type="unfinished">切换</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location filename="../../../web_ui/tree_legend.js" line="-14"/>
+        <source>Select in network</source>
+        <translation type="unfinished">在网络中选择</translation>
+    </message>
+    <message>
+        <location filename="../../../web_ui/tree_legend.js" line="-238"/>
+        <location line="+125"/>
         <source>Take the marks off</source>
         <translation type="unfinished">取消标记</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="-53"/>
+        <location line="+148"/>
+        <source>Mark these nodes</source>
+        <translation type="unfinished">标记这些节点</translation>
+    </message>
+    <message>
+        <location line="-112"/>
+        <source>Press or drag to mark nodes with a value in that range</source>
+        <translation type="unfinished">点击或拖动以标记值在此范围内的节点</translation>
+    </message>
+    <message>
+        <location line="+161"/>
+        <source>Node shapes: {name}</source>
+        <translation type="unfinished">节点形状：{name}</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Branch width: {name}</source>
+        <translation type="unfinished">分支粗细：{name}</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Dimmed (&lt; {cutoff})</source>
+        <translation type="unfinished">淡化显示（&lt; {cutoff}）</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Dashed (&lt; {cutoff})</source>
+        <translation type="unfinished">虚线显示（&lt; {cutoff}）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dimmed and dashed (&lt; {cutoff})</source>
+        <translation type="unfinished">淡化并虚线显示（&lt; {cutoff}）</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Branch colour</source>
+        <translation type="unfinished">分支颜色</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Network colours</source>
+        <translation type="unfinished">网络颜色</translation>
+    </message>
+    <message>
+        <location line="-81"/>
+        <source>Select the marked leaves in the network</source>
+        <translation type="unfinished">在网络中选择已标记的叶节点</translation>
+    </message>
+    <message>
+        <location line="+113"/>
         <source>Mark these leaves</source>
         <translation type="unfinished">标出这些叶节点</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_image.js" line="+92"/>
+        <location filename="../../../web_ui/tree_image.js" line="+108"/>
         <location filename="../../../web_ui/tree_legend.js" line="+20"/>
         <source>Unlabelled colours</source>
         <translation type="unfinished">未标注的颜色</translation>
     </message>
     <message>
-        <location line="+466"/>
+        <location line="+156"/>
+        <source>Low support (&lt; {cutoff})</source>
+        <translation type="unfinished">低支持度（&lt; {cutoff}）</translation>
+    </message>
+    <message>
+        <location line="+454"/>
         <source>Saved {file}.</source>
         <translation type="unfinished">已保存 {file}。</translation>
     </message>
@@ -15441,8 +15988,8 @@ Fedora / RHEL：
         <translation type="unfinished">{width} × {height} 像素</translation>
     </message>
     <message>
-        <location line="+20"/>
-        <location filename="../../../web_ui/tree.html" line="+25"/>
+        <location line="+28"/>
+        <location filename="../../../web_ui/tree.html" line="+35"/>
         <source>Support legend</source>
         <translation type="unfinished">支持度图例</translation>
     </message>
@@ -15461,12 +16008,12 @@ Fedora / RHEL：
         <translation type="obsolete">另有 {count} 种颜色</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="+12"/>
+        <location filename="../../../web_ui/tree_session.js" line="-1031"/>
         <source>{name} ({reason})</source>
         <translation type="unfinished">{name}（{reason}）</translation>
     </message>
     <message>
-        <location line="+185"/>
+        <location line="+201"/>
         <source>This tree was made for the alignment {tree}, but the loaded alignment is {loaded}.</source>
         <translation type="unfinished">此树是为比对 {tree} 生成的，但已加载的比对是 {loaded}。</translation>
     </message>
@@ -15582,34 +16129,62 @@ Fedora / RHEL：
         <translation type="unfinished">在网络中已选择 {count} 个，其中 {leaves} 个在此树中</translation>
     </message>
     <message>
-        <location line="+133"/>
-        <location line="+190"/>
+        <location filename="../../../web_ui/tree_data.js" line="-1589"/>
+        <location line="+33"/>
+        <location line="+714"/>
+        <location line="+47"/>
+        <location line="+350"/>
+        <location line="+74"/>
+        <location line="+0"/>
+        <location line="+108"/>
+        <location filename="../../../web_ui/tree_session.js" line="+154"/>
+        <location line="+403"/>
         <source>Support</source>
         <translation type="unfinished">支持度</translation>
     </message>
     <message>
-        <location line="-189"/>
+        <location filename="../../../web_ui/tree_session.js" line="-404"/>
+        <source>Support threshold</source>
+        <translation type="unfinished">支持度阈值</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Below</source>
+        <translation type="unfinished">低于阈值</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Meets cutoff</source>
+        <translation type="unfinished">达到阈值</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Solid dots meet every support cutoff set in Branch data; pale dots fall below.</source>
+        <translation type="unfinished">深色圆点满足“分支数据”中设置的所有支持度阈值；浅色圆点低于阈值。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>The support the file gives each split, as a percentage. The dots show where the tree is zoomed in.</source>
         <translation type="unfinished">文件给出的每个分裂的支持度，以百分数表示。圆点显示在树被放大的位置。</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Show the support the file gives each split, as dots on the clades, where the tree is zoomed in</source>
         <translation type="unfinished">把文件给出的每个分裂的支持度显示为进化枝上的圆点（在树被放大的位置）</translation>
     </message>
     <message>
-        <location line="+100"/>
+        <location line="+291"/>
         <source>This tree</source>
         <translation type="unfinished">此树</translation>
     </message>
     <message>
         <location line="+30"/>
-        <location line="+119"/>
+        <location line="+167"/>
         <source>Rooted</source>
         <translation type="unfinished">有根</translation>
     </message>
     <message>
-        <location line="-119"/>
+        <location line="-167"/>
         <source>Unrooted (rooted at its midpoint in the file)</source>
         <translation type="unfinished">无根（文件中以中点为根）</translation>
     </message>
@@ -15631,12 +16206,89 @@ Fedora / RHEL：
         <translation type="unfinished">比对</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-99"/>
+        <location line="+100"/>
         <source>Saved</source>
         <translation type="unfinished">保存时间</translation>
     </message>
     <message>
+        <location line="-215"/>
+        <location line="+57"/>
+        <source>Enter a tree name before saving.</source>
+        <translation type="unfinished">保存前请输入树的名称。</translation>
+    </message>
+    <message>
+        <location line="-56"/>
+        <source>That tree could not be updated.</source>
+        <translation type="unfinished">无法更新该树。</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Saved trees</source>
+        <translation type="unfinished">已保存的树</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Uploaded trees are copied to this layout&apos;s cache folder and stay available next time EMAP-SSN starts.</source>
+        <translation type="unfinished">上传的树会复制到当前布局的缓存文件夹中，并在下次启动 EMAP-SSN 时自动可用。</translation>
+    </message>
+    <message>
         <location line="+1"/>
+        <source>Uploaded trees are kept for this session only (no layout cache folder is active).</source>
+        <translation type="unfinished">上传的树仅在当前会话中保留（未启用布局缓存文件夹）。</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>No uploaded trees are saved yet.</source>
+        <translation type="unfinished">尚未保存任何上传的树。</translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Name for {name}</source>
+        <translation type="unfinished">{name} 的名称</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Rename</source>
+        <translation type="unfinished">重命名</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Renamed tree to {name}.</source>
+        <translation type="unfinished">已将树重命名为 {name}。</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Delete tree</source>
+        <translation type="unfinished">删除树</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Delete {name}</source>
+        <translation type="unfinished">删除 {name}</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Deleted {name}.</source>
+        <translation type="unfinished">已删除 {name}。</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>{count} leaves</source>
+        <translation type="unfinished">{count} 个叶节点</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Shown</source>
+        <translation type="unfinished">当前显示</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Open</source>
+        <translation type="unfinished">打开</translation>
+    </message>
+    <message>
+        <location line="+88"/>
         <source>Program</source>
         <translation type="unfinished">程序</translation>
     </message>
@@ -15657,56 +16309,56 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
-        <location line="+110"/>
+        <location line="+158"/>
         <source>Kind</source>
         <translation type="unfinished">类型</translation>
     </message>
     <message>
-        <location line="-101"/>
-        <location line="+48"/>
-        <location line="+55"/>
+        <location line="-149"/>
+        <location line="+94"/>
+        <location line="+57"/>
         <source>How it fits</source>
         <translation type="unfinished">匹配情况</translation>
     </message>
     <message>
-        <location line="-100"/>
+        <location line="-148"/>
         <location line="+34"/>
-        <location line="+67"/>
+        <location line="+115"/>
         <source>Leaves</source>
         <translation type="unfinished">叶节点</translation>
     </message>
     <message>
-        <location line="-100"/>
-        <location line="+46"/>
+        <location line="-148"/>
+        <location line="+92"/>
         <source>Leaves in this network</source>
         <translation type="unfinished">在此网络中的叶节点</translation>
     </message>
     <message>
-        <location line="-45"/>
-        <location line="+48"/>
+        <location line="-91"/>
+        <location line="+94"/>
         <source>Leaves not in this network</source>
         <translation type="unfinished">不在此网络中的叶节点</translation>
     </message>
     <message>
-        <location line="-47"/>
-        <location line="+49"/>
+        <location line="-93"/>
+        <location line="+95"/>
         <source>Network nodes not in the tree</source>
         <translation type="unfinished">不在树中的网络节点</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="-94"/>
         <source>Leaves not in the alignment</source>
         <translation type="unfinished">不在比对中的叶节点</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+46"/>
-        <location line="+47"/>
+        <location line="+92"/>
+        <location line="+49"/>
         <source>About this tree</source>
         <translation type="unfinished">关于此树</translation>
     </message>
     <message>
-        <location line="-77"/>
+        <location line="-125"/>
         <source>Rooted (the file says so)</source>
         <translation type="unfinished">有根（文件中这样说明）</translation>
     </message>
@@ -15752,12 +16404,13 @@ Fedora / RHEL：
         <translation type="unfinished">有根或无根</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../../../web_ui/tree_data.js" line="-176"/>
+        <location filename="../../../web_ui/tree_session.js" line="+1"/>
         <source>Branch lengths</source>
         <translation type="unfinished">分支长度</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location filename="../../../web_ui/tree_session.js" line="+0"/>
         <location line="+1"/>
         <source>Yes</source>
         <translation type="unfinished">有</translation>
@@ -15773,17 +16426,69 @@ Fedora / RHEL：
         <translation type="unfinished">无</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../../../web_ui/tree_data.js" line="-3"/>
+        <location filename="../../../web_ui/tree_session.js" line="+1"/>
         <source>Clade names</source>
         <translation type="unfinished">进化枝名称</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location filename="../../../web_ui/tree_session.js" line="+0"/>
         <source>None</source>
         <translation type="unfinished">无</translation>
     </message>
     <message>
+        <location line="+11"/>
+        <source>Branch and node data</source>
+        <translation type="unfinished">分支与节点数据</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Name for support slot {number}</source>
+        <translation type="unfinished">支持度槽位 {number} 的名称</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Rename this support metric for labels, tooltips and legends</source>
+        <translation type="unfinished">重命名此支持度指标，用于标签、提示和图例</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>{count} clades ({range})</source>
+        <translation type="unfinished">{count} 个分支（{range}）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>{count} clades</source>
+        <translation type="unfinished">{count} 个分支</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Number</source>
+        <translation type="unfinished">数值</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Range</source>
+        <translation type="unfinished">范围</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Category</source>
+        <translation type="unfinished">类别</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Text</source>
+        <translation type="unfinished">文本</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <location line="+10"/>
+        <source>{count} nodes</source>
+        <translation type="unfinished">{count} 个节点</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Matched by the exact name</source>
         <translation type="unfinished">按完全一致的名称匹配</translation>
     </message>
@@ -15798,7 +16503,12 @@ Fedora / RHEL：
         <translation type="unfinished">因另一个叶节点对应同一节点而未匹配</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
+        <source>The leaves are matched to the nodes of the network by full sequence name. A copy of this tree is saved in this layout&apos;s cache folder.</source>
+        <translation type="unfinished">叶节点按完整序列名与网络节点匹配。该树的副本已保存在当前布局的缓存文件夹中。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>The leaves are matched to the nodes of the network by full sequence name. This tree is kept in the Viewer until it is closed, and is written nowhere.</source>
         <translation type="unfinished">叶节点按完整序列名称与网络的节点匹配。这棵树保存在查看器中，直到查看器关闭，不会写入任何位置。</translation>
     </message>
@@ -15903,7 +16613,7 @@ Fedora / RHEL：
         <translation type="unfinished">没有共享保留边的各组挂在最低得分之下的同一个根上；断开的分支表示它们的长度不对应任何得分。</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+98"/>
         <source>No match</source>
         <translation type="unfinished">无匹配</translation>
     </message>
@@ -15913,18 +16623,19 @@ Fedora / RHEL：
         <translation type="unfinished">找到 {count} 个</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../../../web_ui/tree_data.js" line="-48"/>
+        <location filename="../../../web_ui/tree_session.js" line="+1"/>
         <source>{current} of {count}</source>
         <translation type="unfinished">第 {current} 个，共 {count} 个</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location filename="../../../web_ui/tree_session.js" line="+41"/>
         <source>Light Mode</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../../../web_ui/tree.html" line="-73"/>
+        <location filename="../../../web_ui/tree.html" line="-77"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
@@ -15949,18 +16660,28 @@ Fedora / RHEL：
         <translation type="unfinished">已复制</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree.html" line="+110"/>
+        <location filename="../../../web_ui/tree.html" line="+114"/>
         <source>Copy the path</source>
         <translation type="unfinished">复制路径</translation>
     </message>
     <message>
-        <location line="-790"/>
-        <location line="+667"/>
+        <location line="-897"/>
+        <location line="+769"/>
         <source>EMAP-SSN Tree View</source>
         <translation type="unfinished">EMAP-SSN 树视图</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+12"/>
+        <source>Manage saved trees (rename or delete)</source>
+        <translation type="unfinished">管理已保存的树（重命名或删除）</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Manage saved trees</source>
+        <translation type="unfinished">管理已保存的树</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Connecting...</source>
         <translation type="unfinished">正在连接…</translation>
     </message>
@@ -16006,7 +16727,7 @@ Fedora / RHEL：
         <translation type="unfinished">下一个匹配</translation>
     </message>
     <message>
-        <location line="-20"/>
+        <location line="-21"/>
         <source>Tree</source>
         <translation type="unfinished">树</translation>
     </message>
@@ -16025,7 +16746,7 @@ Fedora / RHEL：
         <translation type="obsolete">引导树</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+22"/>
         <source>Layout</source>
         <translation type="unfinished">布局</translation>
     </message>
@@ -16085,18 +16806,23 @@ Fedora / RHEL：
         <translation type="unfinished">未匹配的叶节点</translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>Branch data: labels, support, colouring and selection</source>
+        <translation type="unfinished">分支数据：标签、支持度、着色与选择</translation>
+    </message>
+    <message>
         <location line="+2"/>
         <source>Save the tree as it is in view as a PNG or SVG image</source>
         <translation type="unfinished">将视图中的树保存为 PNG 或 SVG 图片</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+36"/>
+        <location line="+39"/>
         <source>Save an image</source>
         <translation type="unfinished">保存图片</translation>
     </message>
     <message>
-        <location line="-28"/>
+        <location line="-31"/>
         <source>Warnings about the tree</source>
         <translation type="unfinished">关于这棵树的警告</translation>
     </message>
@@ -16121,7 +16847,7 @@ Fedora / RHEL：
         <translation type="unfinished">在树放大时，用进化枝上的圆点显示每个分裂在距离噪声下的稳定程度</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+19"/>
         <source>The tree as it is in view, in light colours, without the overview map, the strip at the right edge or the pointer&apos;s highlight.</source>
         <translation type="unfinished">视图中的树，以浅色绘制，不含概览图、右侧边缘的条带和指针处的高亮。</translation>
     </message>
@@ -16161,12 +16887,12 @@ Fedora / RHEL：
         <translation type="unfinished">保存图片</translation>
     </message>
     <message>
-        <location line="-68"/>
+        <location line="-72"/>
         <source>Open every clade that is folded up</source>
         <translation type="unfinished">展开所有已折叠的进化枝</translation>
     </message>
     <message>
-        <location line="-32"/>
+        <location line="-33"/>
         <source>MSA Guide Tree</source>
         <translation type="unfinished">MSA 引导树</translation>
     </message>
@@ -16183,7 +16909,7 @@ Fedora / RHEL：
         <translation type="obsolete">匹配</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+33"/>
         <source>Open all</source>
         <translation type="unfinished">全部展开</translation>
     </message>
@@ -16198,7 +16924,7 @@ Fedora / RHEL：
         <translation type="unfinished">概览</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Show the whole tree (Home)</source>
         <translation type="unfinished">显示整棵树（Home）</translation>
     </message>
@@ -16257,7 +16983,7 @@ Fedora / RHEL：
         <translation type="unfinished">分裂稳定性</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Stability under distance noise, not bootstrap support. The dots show where the tree is zoomed in.</source>
         <translation type="unfinished">距离噪声下的稳定性，不是 bootstrap 支持率。圆点在树放大时显示。</translation>
     </message>
@@ -16266,7 +16992,7 @@ Fedora / RHEL：
         <translation type="obsolete">已打开的树与网络的匹配情况</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+41"/>
         <source>Loading the tree...</source>
         <translation type="unfinished">正在加载树…</translation>
     </message>
@@ -16282,7 +17008,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location filename="../../../web_ui/tree_read.js" line="+62"/>
-        <location filename="../../../web_ui/tree_read_json.js" line="+61"/>
+        <location filename="../../../web_ui/tree_read_json.js" line="+81"/>
         <source>line {line}</source>
         <translation type="unfinished">第 {line} 行</translation>
     </message>
@@ -16317,12 +17043,12 @@ Fedora / RHEL：
     <message>
         <location line="+27"/>
         <location line="+36"/>
-        <location line="+430"/>
+        <location line="+480"/>
         <source>A comment in [ ] never closes</source>
         <translation type="unfinished">[ ] 中的注释没有闭合</translation>
     </message>
     <message>
-        <location line="-333"/>
+        <location line="-379"/>
         <source>The tree has more than {count} nodes</source>
         <translation type="unfinished">这棵树的节点超过 {count} 个</translation>
     </message>
@@ -16333,8 +17059,8 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+6"/>
-        <location line="+30"/>
-        <location line="+176"/>
+        <location line="+61"/>
+        <location line="+191"/>
         <source>A name is longer than {count} characters</source>
         <translation type="unfinished">有名称超过 {count} 个字符</translation>
     </message>
@@ -16361,8 +17087,8 @@ Fedora / RHEL：
     <message>
         <location line="+10"/>
         <location filename="../../../web_ui/tree_read_json.js" line="+135"/>
-        <location filename="../../../web_ui/tree_read_xml.js" line="+187"/>
-        <location line="+184"/>
+        <location filename="../../../web_ui/tree_read_xml.js" line="+191"/>
+        <location line="+194"/>
         <source>A branch length is not a number: {value}</source>
         <translation type="unfinished">分支长度不是数字：{value}</translation>
     </message>
@@ -16503,7 +17229,7 @@ Fedora / RHEL：
         <translation type="unfinished">子节点不是对象</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_read_xml.js" line="-449"/>
+        <location filename="../../../web_ui/tree_read_xml.js" line="-463"/>
         <source>An &amp; that is not an entity (write &amp;amp;)</source>
         <translation type="unfinished">&amp; 不是实体（请写成 &amp;amp;）</translation>
     </message>
@@ -16584,7 +17310,7 @@ Fedora / RHEL：
         <translation type="unfinished">文件中没有 phylogeny 元素</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+118"/>
         <source>A color has a red, green or blue that is not a number from 0 to 255</source>
         <translation type="unfinished">有颜色的红、绿或蓝分量不是 0 到 255 的数字</translation>
     </message>
@@ -16733,7 +17459,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-2652"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-2653"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -16789,7 +17515,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2147"/>
+        <location line="+2148"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -16891,8 +17617,19 @@ Fedora / RHEL：
         <translation type="unfinished">使用 Biohub 折叠需要你的 Biohub API 令牌。它会被保存供以后的折叠使用，且不会再次显示。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_backend.py" line="-814"/>
-        <location line="+56"/>
+        <location filename="../../../web_ui/tree_backend.py" line="-1274"/>
+        <source>Tree View does not know a saved tree called {name}.</source>
+        <translation type="unfinished">Tree View 不存在名为 {name} 的已保存树。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>The saved tree {name} could not be read.</source>
+        <translation type="unfinished">无法读取已保存的树 {name}。</translation>
+    </message>
+    <message>
+        <location line="+338"/>
+        <location line="+3"/>
+        <location line="+65"/>
         <source>Tree View does not know a tree called {name}.</source>
         <translation type="unfinished">树视图不认识名为 {name} 的树。</translation>
     </message>
@@ -16902,7 +17639,7 @@ Fedora / RHEL：
         <translation type="unfinished">树视图需要指定一棵树的名称。</translation>
     </message>
     <message>
-        <location line="+759"/>
+        <location line="+870"/>
         <source>Tree View</source>
         <translation type="unfinished">树视图</translation>
     </message>
