@@ -258,6 +258,20 @@ class TreePageMixin:
             self.pump(0.05)
         self.fail("Never true: " + expression)
 
+    def close_caveat_banner(self):
+        """Close the note strip of the built-in trees and wait until the canvas has its full height again.
+
+        The built-in trees show a caveat strip above the canvas, which makes it 33 px lower. A few tests chose their
+        probe points (a point below a clade, a pointer at (5, 5), the leaf nearest the middle of eight leaves that
+        lie on a ring) for the canvas without the strip, and a point that is empty there can lie on a branch with it.
+        """
+        shown = "document.getElementById('tree-note-banner').classList.contains('shown')"
+        if not self.state(shown):
+            return
+        height = self.state("TreeView.canvas.clientHeight")
+        self.script("document.getElementById('tree-note-close').click(); return 1")
+        self.wait_for(f"!({shown}) && TreeView.canvas.clientHeight > {height}")
+
     def load_page(self, path="/tree.html"):
         loaded = []
         self.view.loadFinished.connect(loaded.append)

@@ -702,6 +702,7 @@ class HitTestTests(TreeCase):
         self.assertEqual(result["unsound"], [])
 
     def test_nothing_is_found_in_empty_space_or_off_the_tree(self):
+        self.close_caveat_banner()
         result = self.script(f"""
             const clade = {clade_of(10, 14)};
             TreeView.zoomToNode(clade);
@@ -828,8 +829,11 @@ class TooltipAndPinTests(TreeCase):
         self.assertFalse(any(line.startswith("Branch length") for line in root["lines"]))
 
     def test_the_tooltip_goes_when_the_pointer_moves_off_or_leaves(self):
+        self.close_caveat_banner()
         point = self.name_point(100)
         self.hover(*point)
+        self.assertIsNone(self.state("TreeView.hitTest(5, 5)"),
+                          "the test's empty point (5, 5) now lies on the tree: the geometry of the view changed")
         self.script("fire.move(5, 5); return 1")
         self.wait_for("document.getElementById('tooltip').style.display === 'none'")
         self.hover(*point)
