@@ -728,7 +728,7 @@ class HiddenNodeTests(AppearanceCase):
             with self.subTest(kind=kind):
                 self.hide([])
                 self.choose(kind)
-                before =self.state("""(() => { const s = TreeView.state, c = TreeView.canvas;
+                before = self.state("""(() => { const s = TreeView.state, c = TreeView.canvas;
                     TreeView.focusLeaf(5); TreeView.zoomAbout(c.clientWidth / 2, c.clientHeight / 2, 1.5, 1.5); TreeView.drawNow();
                     const m = s.model, L = s.layout, v = s.view; let best = -1, near = Infinity;
                     for (let k = 0; k < m.leafCount; k++) { const n = m.leafNode[k], d = Math.hypot(v.ox + L.x[n] * v.sx - c.clientWidth / 2, v.oy + L.y[n] * v.sy - c.clientHeight / 2);
