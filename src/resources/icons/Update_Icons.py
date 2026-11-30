@@ -64,6 +64,7 @@ ICONS = (
     "square-terminal",
     # Viewer web page tree.html (Tree View)
     "list-tree",
+    "library",
 )
 
 ALLOWED_ELEMENTS = {"svg", "path", "circle", "rect", "line", "polyline", "polygon", "ellipse"}
