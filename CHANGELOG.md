@@ -1591,8 +1591,12 @@ still change before version 1.0.0.
   the Mac of the third test round, 2,047 on the Windows test computer. Above it a node
   first lost its outline and was then cut off straight. Such a node is now drawn whole
   at the largest size the driver allows, a click or the pointer finds it at that size,
-  and `print` shows it so. `print svg` still writes the size that was asked for. Not
-  yet confirmed on a Mac.
+  and `print` shows it so, as a PNG and as an SVG. `print svg` at first still wrote the
+  size that was asked for, so on such a driver a large node was larger in the SVG than on
+  the screen and in the PNG; it now writes the size the screen draws, and its frame
+  follows. Where no node reaches the driver's limit, the SVG is the same file as before.
+  The drawing is confirmed by the marker tests on a Mac. The SVG's size is tested on
+  Windows with the Mac's limit of 64 set by hand, and not yet on a Mac.
 - **macOS: the Dock named every window "python".** Config and the Viewer now start
   through a link named `EMAP-SSN` in `.venv/bin`, and Tools through one named
   `EMAP-SSN Tools`, and the Dock shows those names. Setup makes the links. A start that
