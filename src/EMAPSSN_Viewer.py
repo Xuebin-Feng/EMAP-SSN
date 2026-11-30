@@ -2939,6 +2939,16 @@ class MainViewer:
             return read_point_size_limit()
         return getattr(self, '_point_size_limit', None)
 
+    def drawn_marker_sizes(self, sizes, edge_widths):
+        """sizes (logical pixels) as the screen draws them: none larger than the
+        driver's point limit allows (clamp_marker_sizes), at this canvas's
+        pixel scale and the markers' antialias. update_nodes draws these, and
+        print's SVG copies them; with no limit known, or none reached, the
+        sizes come back unchanged."""
+        return clamp_marker_sizes(
+            sizes, edge_widths, getattr(getattr(self, 'canvas', None), 'pixel_scale', 1.0),
+            getattr(getattr(self, 'markers', None), 'antialias', 1.0), self._marker_point_limit())
+
     def _install_point_limit_probe(self):
         """Read the driver's point limit once, when the node markers are first
         drawn (the GL context is certainly current then, on screen and in
@@ -3038,9 +3048,7 @@ class MainViewer:
 
             # No point beyond what the driver draws (Viewer_Markers): a larger
             # node is drawn whole at the limit; the picker gets the same sizes.
-            marker_sizes = clamp_marker_sizes(
-                marker_sizes, marker_edge_widths, getattr(self.canvas, 'pixel_scale', 1.0),
-                getattr(self.markers, 'antialias', 1.0), self._marker_point_limit())
+            marker_sizes = self.drawn_marker_sizes(marker_sizes, marker_edge_widths)
 
             # One name when every node has the same shape: VisPy looks a list
             # up name by name in Python (3 ms at 60,000 nodes).

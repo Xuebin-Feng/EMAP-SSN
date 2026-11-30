@@ -930,6 +930,7 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
     import matplotlib.image as mpimg
     from PySide6 import QtCore, QtGui, QtSvg
     from desktop.Viewer_Edges import ViewerEdges
+    from desktop.Viewer_Markers import clamp_marker_sizes, read_point_size_limit
     import desktop.Viewer_Zoom, utilities.Output_Names, Viewer_Visual_State
 
     SAVE_DIR = tempfile.mkdtemp(prefix="print_png_svg_")
@@ -954,6 +955,23 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
         sys.exit(3)
     print("CONTEXT OK", flush=True)
     DPR = float(canvas.pixel_scale)
+    # The driver's largest point, learned as the Viewer learns it: at the markers' first draw
+    # (SSN_MARKER_POINT_LIMIT, when set, stands in for the driver). None: nothing is clamped.
+    learned = []
+    original_prepare = markers._prepare_draw
+
+    def probe(*args, **kwargs):
+        if not learned:
+            learned.append(read_point_size_limit())
+        return original_prepare(*args, **kwargs)
+
+    markers._prepare_draw = probe
+    markers.set_data(pos=np.zeros((1, 2), np.float32), size=np.array([5.0], np.float32))
+    canvas.render()
+    markers._prepare_draw = original_prepare
+    if not learned:
+        sys.exit(4)
+    LIMIT = learned[0]
     # Device pixels per scene unit, from the view rather than from print.
     PPU = canvas.physical_size[0] / view.camera.rect.width
 
@@ -974,8 +992,15 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
         colors = np.tile(np.asarray(color, dtype=np.float32), (count, 1))
         outline_colors = np.asarray(outline_colors, dtype=np.float32)
         outline_widths = np.asarray(outline_widths, dtype=np.float32)
+        asked = np.asarray(sizes, dtype=np.float32)
+
+        # The Viewer's drawn_marker_sizes: the same clamp, at the learned limit.
+        def drawn_marker_sizes(values, edge_widths):
+            return clamp_marker_sizes(values, edge_widths, canvas.pixel_scale, markers.antialias, LIMIT)
+
+        drawn = drawn_marker_sizes(asked, outline_widths)
         markers.set_data(pos=pos, face_color=colors, edge_color=outline_colors,
-                         size=np.asarray(sizes, np.float32), edge_width=outline_widths, symbol=list(shapes))
+                         size=drawn, edge_width=outline_widths, symbol=list(shapes))
         if layer is not None:
             layer.visual.parent = None
             layer = None
@@ -991,7 +1016,8 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
         return SimpleNamespace(
             canvas=canvas, view=view, markers=markers, n_nodes=count,
             visible_mask=np.ones(count, dtype=bool), pos=pos, current_colors=colors,
-            current_sizes=np.asarray(sizes, dtype=np.float32), current_shapes=np.array(shapes, dtype=object),
+            current_sizes=asked, current_shapes=np.array(shapes, dtype=object),
+            drawn_marker_sizes=drawn_marker_sizes, drawn=drawn,
             edges=edges, edge_scores=np.ones(len(edges)) if scores is None else np.asarray(scores),
             current_slider_threshold=0.0, selected_indices=[], edge_layer=layer,
             node_outlines=lambda: (outline_colors, outline_widths), background_job_scheduler=Scheduler(),
@@ -1035,18 +1061,26 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
     outline_colors = np.tile([0.0, 0.0, 0.0, 1.0], (5, 1))
     outline_colors[3] = (1.0, 0.0, 0.0, 1.0)
     pos = [[20.0 + 40.0 * k, 75.0 + (8.0 if k % 2 else 0.0)] for k in range(5)]
-    png, svg = prints(show(pos, [24.0] * 5, ["disc"] * 5, outline_colors, widths), "outlines")
+    viewer = show(pos, [24.0] * 5, ["disc"] * 5, outline_colors, widths)
+    png, svg = prints(viewer, "outlines")
+    # Each node as the screen draws it: the node over the driver's limit is smaller than asked.
+    radii = [float(size) / 2.0 for size in viewer.drawn]
+    ys = [p[1] for p in pos]
+    # The node whose edge sets the top of the picture: the highest, the widest of those.
+    top_node = max((k for k in range(5) if ys[k] == max(ys)), key=lambda k: radii[k] + widths[k] / 2.0)
     inks = []
     for cover in (png, svg):
         left, top = margins(cover)[:2]
-        half, per_node = int(18.0 * DPR), []
-        for x, y in pos:
-            cx = left + (x - pos[0][0]) * PPU + 12.0 * DPR
-            cy = top + (max(p[1] for p in pos) - y) * PPU + 12.0 * DPR
+        per_node = []
+        for k, (x, y) in enumerate(pos):
+            cx = left + (x - pos[0][0]) * PPU + radii[0] * DPR
+            cy = top + (max(ys) - y) * PPU + radii[top_node] * DPR
+            half = int((1.5 * radii[k] + widths[k]) * DPR)
             window = cover[int(cy) - half:int(cy) + half + 1, int(cx) - half:int(cx) + half + 1]
-            per_node.append(float(window.sum() / (2.0 * np.pi * 12.0 * DPR) / DPR))
+            per_node.append(float(window.sum() / (2.0 * np.pi * radii[k] * DPR) / DPR))
         inks.append(per_node)
-    results["outlines"] = dict(frame(png, svg), png_ink=inks[0], svg_ink=inks[1])
+    results["outlines"] = dict(frame(png, svg), png_ink=inks[0], svg_ink=inks[1],
+                               asked=[24.0] * 5, drawn=[float(size) for size in viewer.drawn])
 
     # Long straight edges at odd places between nodes of no size.
     pos = [[10.0, 20.0], [190.0, 20.0], [10.3, 40.0], [190.3, 40.0],
@@ -1076,8 +1110,9 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
     shapes = {}
     for shape in ("disc", "square", "triangle_up", "triangle_down", "diamond", "star", "cross", "x",
                   "vbar", "hbar", "arrow", "tailed_arrow", "clobber", "cross_lines", "ring"):
-        png, svg = prints(show([[100.0, 75.0]], [60.0], [shape], [[0.0, 0.0, 0.0, 1.0]], [1.0],
-                               color=(0.2, 0.4, 0.9, 1.0)), "shape_" + shape)
+        viewer = show([[100.0, 75.0]], [60.0], [shape], [[0.0, 0.0, 0.0, 1.0]], [1.0],
+                      color=(0.2, 0.4, 0.9, 1.0))
+        png, svg = prints(viewer, "shape_" + shape)
         height, width = min(png.shape[0], svg.shape[0]), min(png.shape[1], svg.shape[1])
         a, b = png[:height, :width] > 0.25, svg[:height, :width] > 0.25
         # Overlap at the best shift of up to 3 pixels: the frames may differ by that.
@@ -1086,7 +1121,8 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
             for dy in range(-3, 4) for dx in range(-3, 4)
         )
         shapes[shape] = dict(png_shape=list(png.shape), svg_shape=list(svg.shape),
-                             overlap=float(overlap), ink_ratio=float(svg.sum() / max(png.sum(), 1e-9)))
+                             overlap=float(overlap), ink_ratio=float(svg.sum() / max(png.sum(), 1e-9)),
+                             asked=60.0, drawn=float(viewer.drawn[0]))
     results["shapes"] = shapes
     shutil.rmtree(SAVE_DIR, ignore_errors=True)
     print("RESULTS " + json.dumps(results), flush=True)
@@ -1107,19 +1143,25 @@ class PrintSvgMatchesPngTests(unittest.TestCase):
     def setUpClass(cls):
         cls.results = {}
 
-    def compare(self, scale):
-        if scale in self.results:
-            return self.results[scale]
+    def compare(self, scale, point_limit=None):
+        """The child script's results at this display scale; point_limit stands in for the
+        driver's largest point (SSN_MARKER_POINT_LIMIT), else the real driver's applies."""
+        key = (scale, point_limit)
+        if key in self.results:
+            return self.results[key]
         from tests.gl_window_environment import native_display_scale, run_gl_script
 
-        output = run_gl_script(self, _PNG_SVG_SCRIPT, args=(SRC_DIR,), scale=scale, timeout=300)
+        environment = {} if point_limit is None else {"SSN_MARKER_POINT_LIMIT": str(point_limit)}
+        output = run_gl_script(self, _PNG_SVG_SCRIPT, args=(SRC_DIR,), scale=scale,
+                               unset=() if point_limit is not None else ("SSN_MARKER_POINT_LIMIT",),
+                               environment=environment, timeout=300)
         lines = [line for line in output.splitlines() if line.startswith("RESULTS ")]
         self.assertTrue(lines, output[-3000:])
         results = json.loads(lines[-1][len("RESULTS "):])
         expected_dpr = scale * native_display_scale()
         if results["dpr"] != expected_dpr:
             self.skipTest(f"Qt drew at a display scale of {results['dpr']}, not {expected_dpr}")
-        self.results[scale] = results
+        self.results[key] = results
         return results
 
     def assert_frames_match(self, scene):
@@ -1184,6 +1226,97 @@ class PrintSvgMatchesPngTests(unittest.TestCase):
                     # says little; its colour above says how wide it is.
                     if shape != "cross_lines":
                         self.assertGreaterEqual(scene["overlap"], 0.9, scene)
+
+    def test_nodes_over_the_drivers_point_limit_are_drawn_as_on_the_png(self):
+        # A driver that draws no point beyond 64 device pixels (Apple's), stood in for by
+        # SSN_MARKER_POINT_LIMIT=64, at the device pixel ratios 2 and 4 of a Retina Mac at its
+        # display scales 1 and 2. The screen and the PNG draw a node over the limit whole at the
+        # limit, smaller than asked; the SVG must draw it at that size too.
+        from tests.gl_window_environment import native_display_scale
+
+        for dpr in (2, 4):
+            with self.subTest(dpr=dpr):
+                results = self.compare(dpr / native_display_scale(), point_limit=64)
+                self.assertEqual(results["dpr"], dpr)
+                outlines, shapes = results["outlines"], results["shapes"]
+                # The clamp really happened: every node of the shapes scene (60 px, 1-px outline:
+                # a point of 134 device pixels at ratio 2, 262 at ratio 4) is drawn smaller than asked.
+                for shape, scene in shapes.items():
+                    self.assertLess(scene["drawn"], scene["asked"] / 2.0, (shape, scene))
+                    point = scene["drawn"] * dpr + 4.0 * (1.0 * dpr + 1.5)
+                    self.assertLessEqual(point, 64.0 + 1e-3, (shape, scene))
+                # The outlines scene: at ratio 2 only the 24-px node with the 2-px outline is over
+                # the limit, at ratio 4 all of them.
+                drawn = outlines["drawn"]
+                over = [size < asked for size, asked in zip(drawn, outlines["asked"])]
+                self.assertEqual(over, [False, False, False, True, False] if dpr == 2 else [True] * 5, outlines)
+                # The frame, the outlines and every shape agree with the PNG's, as without a limit.
+                self.assertEqual(outlines["png_margins"], [20, 20, 20, 20])
+                self.assert_frames_match(outlines)
+                for margin in outlines["svg_margins"]:
+                    self.assertLessEqual(abs(margin - 20), 2, outlines)
+                for node, (png, svg) in enumerate(zip(outlines["png_ink"], outlines["svg_ink"])):
+                    self.assertAlmostEqual(svg / png, 1.0, delta=0.08, msg=(node, outlines))
+                for shape, scene in shapes.items():
+                    with self.subTest(shape=shape):
+                        self.assert_frames_match(scene)
+                        self.assertAlmostEqual(scene["ink_ratio"], 1.0, delta=0.1, msg=scene)
+                        if shape != "cross_lines":
+                            self.assertGreaterEqual(scene["overlap"], 0.9, scene)
+
+
+class PrintSvgDrawnSizesTests(unittest.TestCase):
+    """print's SVG writes each node at the size the screen draws it (the Viewer's
+    drawn_marker_sizes), and is the file it always was where nothing is clamped."""
+
+    ASKED = np.array([60.0, 10.0, 60.0, 10.0], dtype=np.float32)
+
+    def network(self, limit, scale=2.0, with_method=True, sizes=None):
+        import types
+        from EMAPSSN_Viewer import MainViewer
+
+        viewer = square_network(
+            current_sizes=self.ASKED.copy() if sizes is None else sizes,
+            canvas=SimpleNamespace(bgcolor=SimpleNamespace(rgba=(1.0, 1.0, 1.0, 1.0)), pixel_scale=scale),
+            markers=SimpleNamespace(antialias=1.0),
+            node_outlines=lambda: (np.tile([0.0, 0.0, 0.0, 1.0], (4, 1)), np.full(4, 1.0, dtype=np.float32)),
+            _marker_point_limit=lambda: limit,
+        )
+        if with_method:
+            viewer.drawn_marker_sizes = types.MethodType(MainViewer.drawn_marker_sizes, viewer)
+        return viewer
+
+    def snapshot(self, viewer):
+        with mock.patch.multiple(print_command.cfg, create=True, UMAP_MODE=False):
+            return print_command._svg_snapshot(viewer)
+
+    def test_a_node_over_the_limit_is_written_at_the_size_the_screen_draws(self):
+        viewer = self.network(64.0)
+        # 60 px with a 1-px outline at pixel scale 2 is a point of 134 device pixels: 25 px fit 64.
+        snapshot = self.snapshot(viewer)
+        self.assertEqual(snapshot.sizes.tolist(), [25.0, 10.0, 25.0, 10.0])
+        self.assertEqual(snapshot.sizes.dtype, np.float32)
+        # The viewer's own sizes stay as asked; the file is the one a viewer sized 25 and 10 gives.
+        self.assertEqual(viewer.current_sizes.tolist(), self.ASKED.tolist())
+        clamped = self.network(None, with_method=False, sizes=np.array([25, 10, 25, 10], dtype=np.float32))
+        self.assertEqual(export_svg(viewer), export_svg(clamped))
+        self.assertNotEqual(export_svg(viewer), export_svg(self.network(None)))
+
+    def test_with_no_limit_or_none_reached_the_file_is_unchanged(self):
+        plain = self.network(None, with_method=False)
+        expected = export_svg(plain)
+        expected_sizes = self.snapshot(plain).sizes
+        for limit in (None, 200.0):
+            with self.subTest(limit=limit):
+                viewer = self.network(limit)
+                sizes = self.snapshot(viewer).sizes
+                self.assertEqual(sizes.tolist(), expected_sizes.tolist())
+                self.assertEqual(sizes.dtype, expected_sizes.dtype)
+                self.assertEqual(export_svg(viewer), expected)
+
+    def test_a_viewer_without_the_method_is_written_as_before(self):
+        viewer = self.network(64.0, with_method=False)
+        self.assertEqual(self.snapshot(viewer).sizes.tolist(), self.ASKED.tolist())
 
 
 if __name__ == "__main__":

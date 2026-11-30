@@ -761,10 +761,18 @@ def _svg_snapshot(viewer, view_width=None):
     # The edges on screen: the similarity threshold, visible endpoints and
     # the selection of a UMAP or PaCMAP layout, in a new array.
     active_edges, _ = edge_stages(viewer, cfg)
+
+    # Each node at the size the screen draws it: the Viewer clamps a node the
+    # driver's largest point would cut off (drawn_marker_sizes), and the PNG
+    # shows that. A viewer without the method or a limit draws the sizes as set.
+    sizes = viewer.current_sizes[visible]
+    drawn_sizes = getattr(viewer, 'drawn_marker_sizes', None)
+    if callable(drawn_sizes):
+        sizes = drawn_sizes(sizes, outline_widths)
     return _SvgSnapshot(
         pos=viewer.pos[visible],
         colors=viewer.current_colors[visible],
-        sizes=viewer.current_sizes[visible],
+        sizes=sizes,
         shapes=[_canonical_shape(shape) for shape in viewer.current_shapes[visible]],
         all_positions=np.array(np.asarray(viewer.pos)[:, :2]),
         edges=active_edges,
