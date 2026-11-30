@@ -84,7 +84,7 @@ class DistributionTests(unittest.TestCase):
         viewer, output, outcomes = self.run_distribution(list("KRDEwHA"), ["[1]"])
         for node, residue in enumerate("KRDEWHA"):
             self.assert_color(viewer, node, rgba(residue))
-        self.assertEqual(RESIDUE_COLORS["K"], "#1f77b4")
+        self.assertEqual(RESIDUE_COLORS["K"], "#08589f")
         self.assertEqual(outcomes, [("ok", "Colored 7 nodes by the residue at position 1.")])
         self.assertEqual(viewer.console_text.text, "Colored 7 nodes by the residue at position 1.")
 
@@ -229,6 +229,57 @@ class DistributionTests(unittest.TestCase):
         with redirect_stdout(output):
             print_help()
         self.assertIn("distribution [EXPRESSION] [POSITION]", output.getvalue())
+
+    def test_residue_palette_is_high_contrast_clear_of_noise_and_distinguishable(self):
+        from desktop.Node_Colors import (
+            _ciede2000_to_many,
+            _hex_to_rgb,
+            _rgb_to_lab,
+            _rgb_to_oklab_chroma,
+            _srgb_to_linear,
+        )
+
+        pairs = (
+            ("K", "R"), ("D", "E"), ("N", "Q"), ("S", "T"), ("I", "V"),
+            ("L", "M"), ("F", "Y"), ("W", "H"), ("A", "G"), ("P", "C"),
+        )
+        keys = [aa for pair in pairs for aa in pair]
+        self.assertEqual(set(RESIDUE_COLORS), set(keys))
+        self.assertEqual(len(set(RESIDUE_COLORS.values())), 20)
+
+        rgbs = np.array([_hex_to_rgb(RESIDUE_COLORS[k]) for k in keys])
+        labs = _rgb_to_lab(rgbs)
+        chromas = _rgb_to_oklab_chroma(rgbs)
+        lin = _srgb_to_linear(rgbs)
+        lum = 0.2126 * lin[:, 0] + 0.7152 * lin[:, 1] + 0.0722 * lin[:, 2]
+        cr_white = 1.05 / (lum + 0.05)
+        cr_dark = (lum + 0.05) / (0.009 + 0.05)
+
+        # Every residue is readable on both white and dark canvases and stays saturated.
+        self.assertGreaterEqual(float(cr_white.min()), 2.25)
+        self.assertGreaterEqual(float(cr_dark.min()), 2.25)
+        self.assertGreaterEqual(float(chromas.min()), 0.075)
+        self.assertGreaterEqual(float(labs[:, 0].min()), 28.0)
+        self.assertLessEqual(float(labs[:, 0].max()), 76.0)
+
+        # Every residue stays far from gray NOISE_COLOR (#ccc / #ebebeb), white, and black.
+        anchors = _rgb_to_lab(np.array([[1.0, 1.0, 1.0], [0.0, 0.0, 0.0], [0.8, 0.8, 0.8], [0.92, 0.92, 0.92]]))
+        for anchor in anchors:
+            self.assertGreaterEqual(float(_ciede2000_to_many(anchor, labs).min()), 20.0)
+
+        # Strong pairwise separation across all 190 pairs and within every chemistry pair.
+        min_all = min(
+            float(_ciede2000_to_many(labs[i], labs[i + 1:]).min())
+            for i in range(len(keys) - 1)
+        )
+        self.assertGreaterEqual(min_all, 16.0)
+
+        for idx, (dark_aa, light_aa) in enumerate(pairs):
+            i, j = 2 * idx, 2 * idx + 1
+            within_de = float(_ciede2000_to_many(labs[i], labs[j:j + 1])[0])
+            self.assertGreaterEqual(within_de, 18.0, f"{dark_aa}-{light_aa}")
+            # First residue of each chemistry pair stays distinctly darker than the second.
+            self.assertLessEqual(float(labs[i, 0]), float(labs[j, 0]) - 14.0, f"{dark_aa}-{light_aa}")
 
 
 if __name__ == "__main__":

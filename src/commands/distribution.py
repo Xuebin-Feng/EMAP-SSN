@@ -44,19 +44,21 @@ AGENT_PROMPT = """
 - If EXPRESSION is omitted, the selected nodes are used; with no selection, all visible nodes. An expression that matches no visible node succeeds with a note; nodes that match but are not in the alignment make the command fail.
 """
 
-# One color per residue, tab20 hue pairs by chemistry (tab20's grey pair is replaced by tab20b's gold pair, so
-# grey means "no residue" only). The first of each pair is the darker one.
+# One fixed color per residue, grouped into 10 chemistry hue pairs (first darker, second brighter)
+# optimized in CIEDE2000 so every residue meets CR >= 2.25 on both white and dark (#18181b) canvases,
+# stays clear of gray NOISE_COLOR (CIEDE2000 >= 24 from #ccc, OKLab chroma >= 0.075), keeps min pairwise
+# CIEDE2000 >= 16.6 across all 190 pairs (>= 18.5 within each chemistry pair), and avoids severe CVD collapses.
 RESIDUE_COLORS = {
-    'K': '#1f77b4', 'R': '#aec7e8',  # positive
-    'D': '#d62728', 'E': '#ff9896',  # negative
-    'N': '#e377c2', 'Q': '#f7b6d2',  # amide
-    'S': '#ff7f0e', 'T': '#ffbb78',  # hydroxyl
-    'I': '#2ca02c', 'V': '#98df8a',  # branched
-    'L': '#bcbd22', 'M': '#dbdb8d',  # aliphatic
-    'F': '#8c564b', 'Y': '#c49c94',  # aromatic
-    'W': '#9467bd', 'H': '#c5b0d5',  # ring
-    'A': '#17becf', 'G': '#9edae5',  # small
-    'P': '#8c6d31', 'C': '#e7ba52',  # special
+    'K': '#08589f', 'R': '#38a7ff',  # positive  (deep cobalt blue / vivid sky blue)
+    'D': '#cf1030', 'E': '#ff7870',  # negative  (crimson red / coral red)
+    'N': '#a70068', 'Q': '#ff78cf',  # amide     (deep berry magenta / vivid rose-magenta)
+    'S': '#c75000', 'T': '#ff8f00',  # hydroxyl  (burnt orange / vivid tangerine)
+    'I': '#006838', 'V': '#00a768',  # branched  (forest green / emerald green)
+    'L': '#608000', 'M': '#97b748',  # aliphatic (deep olive / bright lime-olive)
+    'F': '#804028', 'Y': '#b78760',  # aromatic  (chocolate brown / warm cinnamon)
+    'W': '#7028bf', 'H': '#8f78ff',  # ring      (royal purple / vivid lavender-violet)
+    'A': '#008087', 'G': '#00bfc7',  # small     (deep teal / vivid cyan)
+    'P': '#705810', 'C': '#cfa700',  # special   (antique bronze / sulfur gold)
 }
 # The colors a node can get: a residue's opaque color, or cluster's noise color for a gap or any other symbol.
 _RESIDUE_RGBA = {residue: mcolors.to_rgba(color) for residue, color in RESIDUE_COLORS.items()}
@@ -90,15 +92,15 @@ def print_help():
       a range or a frequency comparison is refused, and nothing changes.
 
     Colors (fixed for each residue, upper or lower case):
-      K blue         R light blue     (positive)
-      D red          E pink-red       (negative)
-      N magenta      Q light magenta  (amide)
-      S orange       T light orange   (hydroxyl)
-      I green        V light green    (branched)
-      L olive        M light olive    (aliphatic)
-      F brown        Y light brown    (aromatic)
-      W purple       H light purple   (ring)
-      A cyan         G light cyan     (small)
+      K deep blue    R sky blue       (positive)
+      D crimson      E coral red      (negative)
+      N deep magenta Q rose-magenta   (amide)
+      S burnt orange T tangerine      (hydroxyl)
+      I forest green V emerald green  (branched)
+      L deep olive   M lime-olive     (aliphatic)
+      F dark brown   Y warm cinnamon  (aromatic)
+      W royal purple H violet         (ring)
+      A deep teal    G cyan           (small)
       P bronze       C gold           (special)
       Gaps and every other symbol (X, B, Z, U, O, *) are grey, as noise is in
       cluster.
