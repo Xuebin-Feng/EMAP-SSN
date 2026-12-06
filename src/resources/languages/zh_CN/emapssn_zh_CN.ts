@@ -104,6 +104,7 @@
     </message>
     <message>
         <location line="+3"/>
+        <location line="+0"/>
         <source>Select model card</source>
         <translation type="unfinished">选择模型卡</translation>
     </message>
@@ -118,6 +119,7 @@
     </message>
     <message>
         <location line="+1"/>
+        <location line="+0"/>
         <location line="+41"/>
         <location line="+4"/>
         <source>Clear Chat</source>
@@ -135,6 +137,8 @@
     </message>
     <message>
         <location line="+1"/>
+        <location line="+0"/>
+        <location line="+0"/>
         <source>Capture Viewer</source>
         <translation type="unfinished">截取查看器</translation>
     </message>
@@ -153,6 +157,7 @@
     </message>
     <message>
         <location line="+13"/>
+        <location line="+0"/>
         <source>Close panel</source>
         <translation type="unfinished">关闭面板</translation>
     </message>
@@ -267,6 +272,8 @@
     </message>
     <message>
         <location line="+3"/>
+        <location line="+0"/>
+        <location line="+0"/>
         <source>Stop</source>
         <translation type="unfinished">停止</translation>
     </message>
@@ -3722,6 +3729,7 @@ Command-line usage:
     </message>
     <message>
         <location filename="../../../web_ui/esmfold.html" line="+70"/>
+        <location line="+0"/>
         <source>Clear</source>
         <translation type="unfinished">清除</translation>
     </message>
@@ -4133,43 +4141,52 @@ Command-line usage:
     </message>
     <message>
         <location line="+1"/>
+        <location line="+0"/>
         <source>Reset view</source>
         <translation type="unfinished">重置视图</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+0"/>
         <location line="+101"/>
+        <location line="+0"/>
         <source>Zoom to the pinned residue</source>
         <translation type="unfinished">缩放到已固定的残基</translation>
     </message>
     <message>
         <location line="-99"/>
+        <location line="+0"/>
         <source>Measure a distance</source>
         <translation type="unfinished">测量距离</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+0"/>
         <source>Label residues</source>
         <translation type="unfinished">标注残基</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+0"/>
         <source>Clear measurements and labels</source>
         <translation type="unfinished">清除测量和标注</translation>
     </message>
     <message>
         <location line="+2"/>
+        <location line="+0"/>
         <location line="+145"/>
         <source>Save an image</source>
         <translation type="unfinished">保存图片</translation>
     </message>
     <message>
         <location line="-144"/>
+        <location line="+0"/>
         <source>Full screen</source>
         <translation type="unfinished">全屏</translation>
     </message>
     <message>
         <location line="+4"/>
+        <location line="+0"/>
         <source>Advanced: Mol*&apos;s own panels</source>
         <translation type="unfinished">高级：Mol* 自带的面板</translation>
     </message>
@@ -4251,6 +4268,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+3"/>
+        <location line="+0"/>
         <source>Close the Scene panel</source>
         <translation type="unfinished">关闭场景面板</translation>
     </message>
@@ -4370,6 +4388,7 @@ Command-line usage:
     </message>
     <message>
         <location line="-55"/>
+        <location line="+0"/>
         <source>Sequence</source>
         <translation type="unfinished">序列</translation>
     </message>
@@ -10347,6 +10366,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="-5"/>
+        <location line="+0"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
@@ -10901,7 +10921,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">自动 32 位</translation>
     </message>
     <message>
-        <location line="+202"/>
+        <location line="+204"/>
         <source>Sequence &amp;&amp; Embedding Preparation</source>
         <translation type="unfinished">序列与 embedding 准备</translation>
     </message>
@@ -11736,14 +11756,14 @@ Outputs the query sequence followed by ranked matching sequences.</source>
     <message>
         <location line="+9"/>
         <location line="+46"/>
-        <location line="+133"/>
+        <location line="+134"/>
         <location line="+205"/>
         <location line="+67"/>
         <source>Sequence Set (.fasta):</source>
         <translation type="unfinished">序列集（.fasta）：</translation>
     </message>
     <message>
-        <location line="-446"/>
+        <location line="-447"/>
         <source>Show Length Histogram:</source>
         <translation type="unfinished">显示长度直方图：</translation>
     </message>
@@ -13158,7 +13178,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="obsolete">自动（第一个加速器）</translation>
     </message>
     <message>
-        <location line="+1788"/>
+        <location line="+1789"/>
         <source>Select FASTA File</source>
         <translation type="unfinished">选择 FASTA 文件</translation>
     </message>
@@ -13167,7 +13187,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="obsolete">目标少于 512 条的搜索保持标量方式；更大的 CUDA 搜索可能会分批处理目标。</translation>
     </message>
     <message>
-        <location line="-2347"/>
+        <location line="-2348"/>
         <location line="+568"/>
         <source>Considers IEEE FP32 and validated TF32 only (TF32 is considered for at least 4,096 targets).</source>
         <translation type="unfinished">只考虑 IEEE FP32 和经过验证的 TF32（目标至少 4,096 条时才考虑 TF32）。</translation>
@@ -13205,28 +13225,28 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
     </message>
     <message>
         <location line="+6"/>
-        <location line="+146"/>
+        <location line="+147"/>
         <source>Float32 (Full Precision)</source>
         <comment>saving mode</comment>
         <translation type="unfinished">Float32（全精度）</translation>
     </message>
     <message>
-        <location line="-145"/>
-        <location line="+146"/>
+        <location line="-146"/>
+        <location line="+147"/>
         <source>Float16 (Half Size)</source>
         <comment>saving mode</comment>
         <translation type="unfinished">Float16（体积减半）</translation>
     </message>
     <message>
-        <location line="-141"/>
-        <location line="+145"/>
+        <location line="-142"/>
+        <location line="+146"/>
         <source>Saving Mode:</source>
         <translation type="unfinished">保存模式：</translation>
     </message>
     <message>
-        <location line="-140"/>
-        <location line="+77"/>
-        <location line="+132"/>
+        <location line="-141"/>
+        <location line="+73"/>
+        <location line="+137"/>
         <location line="+282"/>
         <location line="+117"/>
         <location line="+238"/>
@@ -13234,7 +13254,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">设备：</translation>
     </message>
     <message>
-        <location line="-839"/>
+        <location line="-840"/>
         <source>Embedding Cropping Settings:</source>
         <translation type="unfinished">Embedding 裁剪设置：</translation>
     </message>
@@ -13249,7 +13269,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">裁剪序列集（.fasta）：</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+117"/>
         <location line="+214"/>
         <source>Input &amp; Output Settings:</source>
         <translation type="unfinished">输入与输出设置：</translation>
@@ -13280,8 +13300,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">比对设置：</translation>
     </message>
     <message>
-        <location line="-409"/>
-        <location line="+122"/>
+        <location line="-287"/>
         <location line="+548"/>
         <location line="+92"/>
         <source>Local Align Gap Penalty:</source>
@@ -13300,8 +13319,8 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">硬件设置：</translation>
     </message>
     <message>
-        <location line="-120"/>
-        <location line="+127"/>
+        <location line="-125"/>
+        <location line="+132"/>
         <location line="+83"/>
         <location line="+204"/>
         <location line="+112"/>
@@ -13317,8 +13336,8 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">批大小：</translation>
     </message>
     <message>
-        <location line="-512"/>
-        <location line="+132"/>
+        <location line="-517"/>
+        <location line="+137"/>
         <location line="+637"/>
         <source>Precision:</source>
         <translation type="unfinished">精度：</translation>
@@ -13371,7 +13390,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="obsolete">开启校准插补时，运行开始时会比对缺失序列对的一个样本，因此拟合覆盖这些序列对，并报告它对其计算得分的预测效果。</translation>
     </message>
     <message>
-        <location line="-755"/>
+        <location line="-756"/>
         <source>The embeddings the network was made from. Needed only when the Embedding Set is of another model than the network&apos;s.</source>
         <translation type="unfinished">生成网络所用的 embedding。仅当 Embedding 数据库与网络属于不同模型时才需要。</translation>
     </message>
@@ -13413,7 +13432,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">仅用于由本程序生成、记录了空位罚分且缺失至少 10% 序列对的稀疏网络；运行按其实际使用的序列计算，并以运行的结果为准。</translation>
     </message>
     <message>
-        <location line="+739"/>
+        <location line="+740"/>
         <source>Parse External BLAST Output:</source>
         <translation type="unfinished">解析外部 BLAST 输出：</translation>
     </message>
@@ -13465,7 +13484,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">比特得分列：</translation>
     </message>
     <message>
-        <location line="-2779"/>
+        <location line="-2782"/>
         <source>FASTA files (*.fasta *.fa *.faa *.fna *.fas *.fsa);;All files (*)</source>
         <translation type="unfinished">FASTA 文件 (*.fasta *.fa *.faa *.fna *.fas *.fsa);;所有文件 (*)</translation>
     </message>
@@ -13480,7 +13499,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">ID 映射文件 (*.tsv *.csv *.txt);;所有文件 (*)</translation>
     </message>
     <message>
-        <location line="+196"/>
+        <location line="+198"/>
         <source>Embedding Import</source>
         <translation type="unfinished">Embedding 导入</translation>
     </message>
@@ -13651,12 +13670,12 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1193"/>
+        <location line="+1194"/>
         <source>Maximum Sequences</source>
         <translation type="unfinished">最大序列数</translation>
     </message>
     <message>
-        <location line="-1192"/>
+        <location line="-1193"/>
         <source>A run that would fold more is refused before anything is folded. Structures that already exist are not counted. Raise it, or use a smaller FASTA file, to fold more.</source>
         <translation type="unfinished">会折叠更多序列的运行在折叠之前即被拒绝。已存在的结构不计入。调大该值或改用更小的 FASTA 文件即可折叠更多。</translation>
     </message>
@@ -13693,12 +13712,22 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">参考结构域序列：</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+5"/>
+        <source>Output FASTA Name:</source>
+        <translation type="unfinished">输出 FASTA 名称：</translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Min Ref Coverage (%):</source>
         <translation type="unfinished">最小参考覆盖率（%）：</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+5"/>
+        <source>Gap Penalty:</source>
+        <translation type="unfinished">空位罚分：</translation>
+    </message>
+    <message>
+        <location line="+38"/>
         <source>Embedding Import Settings:</source>
         <translation type="unfinished">Embedding 导入设置：</translation>
     </message>
@@ -13941,8 +13970,8 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">相似度矩阵：</translation>
     </message>
     <message>
-        <location line="-769"/>
-        <location line="+682"/>
+        <location line="-743"/>
+        <location line="+656"/>
         <source>Generate Report:</source>
         <translation type="unfinished">生成报告：</translation>
     </message>
@@ -13972,8 +14001,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">查询序列（可选）：</translation>
     </message>
     <message>
-        <location line="-733"/>
-        <location line="+738"/>
+        <location line="+5"/>
         <source>Output Name:</source>
         <translation type="unfinished">输出名称：</translation>
     </message>
@@ -14049,12 +14077,12 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">脚本说明</translation>
     </message>
     <message>
-        <location line="-1705"/>
+        <location line="-1706"/>
         <source>Supports local ESM-2/ESM-C/ProtBERT/ProtT5/ProstT5/Ankh/Ankh3 and remote API models (e.g. `ESM C 6B` with API key).</source>
         <translation type="unfinished">支持本地的 ESM-2/ESM-C/ProtBERT/ProtT5/ProstT5/Ankh/Ankh3 和远程 API 模型（如需要 API 密钥的 `ESM C 6B`）。</translation>
     </message>
     <message>
-        <location line="+1197"/>
+        <location line="+1198"/>
         <source>Calibrated Imputation:</source>
         <translation type="unfinished">校准插补：</translation>
     </message>
@@ -14150,12 +14178,12 @@ The window shows the default values, and the file was left unchanged. Saving dir
     <message>
         <location line="+10"/>
         <location line="+512"/>
-        <location line="+1222"/>
+        <location line="+1225"/>
         <source>Open Folder</source>
         <translation type="unfinished">打开文件夹</translation>
     </message>
     <message>
-        <location line="-1731"/>
+        <location line="-1734"/>
         <location line="+534"/>
         <source>Browse...</source>
         <translation type="unfinished">浏览…</translation>
@@ -14298,14 +14326,14 @@ The file was left unchanged. Correct it, or delete it to start over from the def
     <message>
         <location line="+10"/>
         <location line="+13"/>
-        <location line="+1689"/>
+        <location line="+1692"/>
         <location line="+483"/>
         <location line="+41"/>
         <source>Error</source>
         <translation type="unfinished">错误</translation>
     </message>
     <message>
-        <location line="-2225"/>
+        <location line="-2228"/>
         <source>Failed to save directories:
 {error}</source>
         <translation type="unfinished">保存目录失败：
@@ -14381,7 +14409,7 @@ The file was left unchanged. Correct it, or delete it to start over from the def
         <translation type="obsolete">设置：{name}</translation>
     </message>
     <message>
-        <location line="+336"/>
+        <location line="+338"/>
         <location line="+7"/>
         <source>Remote API — local device not applicable</source>
         <translation type="unfinished">远程 API——本地设备不适用</translation>
@@ -14426,7 +14454,7 @@ The file was left unchanged. Correct it, or delete it to start over from the def
         <translation type="obsolete">⏱️ 基准测试</translation>
     </message>
     <message>
-        <location line="+284"/>
+        <location line="+285"/>
         <location line="+57"/>
         <source>Run Benchmark</source>
         <translation type="unfinished">运行基准测试</translation>
@@ -14630,17 +14658,17 @@ The file was left unchanged and the tool was not started. Correct the file, or d
 {error}</translation>
     </message>
     <message>
-        <location line="-5705"/>
+        <location line="-5709"/>
         <source>Embedding Multiple Sequence Alignment</source>
         <translation type="unfinished">Embedding 多序列比对</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-217"/>
         <source>FP32 (Full Precision)</source>
         <translation type="unfinished">FP32（全精度）</translation>
     </message>
     <message>
-        <location line="+216"/>
+        <location line="+218"/>
         <source>Sparse MSA Converter</source>
         <translation type="unfinished">稀疏 MSA 转换器</translation>
     </message>
@@ -14840,7 +14868,7 @@ Fedora / RHEL：
         <translation type="obsolete">要折叠的序列：</translation>
     </message>
     <message>
-        <location line="+996"/>
+        <location line="+997"/>
         <source>Batch Input:</source>
         <translation type="unfinished">批量输入：</translation>
     </message>
@@ -14892,12 +14920,12 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+156"/>
-        <location line="+1555"/>
+        <location line="+1558"/>
         <source>Benchmark</source>
         <translation type="unfinished">基准测试</translation>
     </message>
     <message>
-        <location line="-1540"/>
+        <location line="-1543"/>
         <source>Internal Documentation</source>
         <translation type="unfinished">内部文档</translation>
     </message>
@@ -14911,7 +14939,7 @@ Fedora / RHEL：
         <translation type="obsolete">（无）</translation>
     </message>
     <message>
-        <location line="+2160"/>
+        <location line="+2163"/>
         <source>{window} Startup Error</source>
         <translation type="unfinished">{window}启动错误</translation>
     </message>
@@ -15365,6 +15393,7 @@ Fedora / RHEL：
         <location filename="../../../web_ui/tree_session.js" line="+982"/>
         <location line="+1"/>
         <location filename="../../../web_ui/tree.html" line="+93"/>
+        <location line="+0"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
@@ -16227,6 +16256,7 @@ Fedora / RHEL：
         <location line="+30"/>
         <location line="+1"/>
         <location filename="../../../web_ui/tree.html" line="-75"/>
+        <location line="+0"/>
         <source>Hide this note</source>
         <translation type="unfinished">隐藏此提示</translation>
     </message>
@@ -16262,6 +16292,7 @@ Fedora / RHEL：
         <location line="+47"/>
         <location line="+350"/>
         <location line="+74"/>
+        <location line="+0"/>
         <location line="+108"/>
         <location filename="../../../web_ui/tree_session.js" line="+154"/>
         <location line="+403"/>
@@ -16871,6 +16902,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
+        <location line="+0"/>
         <source>Clear the search</source>
         <translation type="unfinished">清除搜索</translation>
     </message>

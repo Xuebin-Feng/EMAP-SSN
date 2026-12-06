@@ -9328,7 +9328,7 @@ covered by these commands, install the package that provides it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Output Name:</source>
+        <source>Output FASTA Name:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9336,11 +9336,7 @@ covered by these commands, install the package that provides it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Local Align Gap Penalty:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Generate Report:</source>
+        <source>Gap Penalty:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9349,6 +9345,10 @@ covered by these commands, install the package that provides it.</source>
     </message>
     <message>
         <source>Precision:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generate Report:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9401,6 +9401,10 @@ covered by these commands, install the package that provides it.</source>
     </message>
     <message>
         <source>Alignment Settings:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Local Align Gap Penalty:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9663,6 +9667,10 @@ covered by these commands, install the package that provides it.</source>
     </message>
     <message>
         <source>Query Sequence (Optional):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Output Name:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

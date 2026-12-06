@@ -187,8 +187,8 @@ COMPACT_ROW_GROUPS = {
         ("MODEL_NAME", "SAVING_MODE", "DEVICE_SELECTION"),
     ],
     "Embedding_Cropping.py": [
-        ("OUTPUT_NAME", "MIN_REF_COVERAGE"),
-        ("DEVICE_SELECTION", "ACCELERATOR_PRECISION"),
+        ("CROP_MODE", "CROPPED_FASTA"),
+        ("OUTPUT_NAME", "MIN_REF_COVERAGE", "LOCAL_GAP_P"),
     ],
     "Align_Similarity_Matrix.py": [
         ("LOCAL_GAP_P", "GLOBAL_GAP_P"),
@@ -266,7 +266,7 @@ INLINE_FIELD_GROUPS = {
         ("MODEL_LABEL", "SAVING_MODE"),
     ],
     "Embedding_Cropping.py": [
-        ("LOCAL_GAP_P", "GENERATE_REPORT"),
+        ("DEVICE_SELECTION", "ACCELERATOR_PRECISION", "GENERATE_REPORT"),
     ],
 }
 # Rows whose second column starts where another row's does, so their second labels start at one x
@@ -291,11 +291,13 @@ INLINE_FIELD_RATIOS = {
     ("INPUT_FASTA", "SCORE_METRIC"): (2, 1),
     ("BLAST_LAYOUT", "BITSCORE_COLUMN"): (2, 1),
     ("QUERY_COLUMN", "SUBJECT_COLUMN", "EVALUE_COLUMN"): (1, 1, 1),
+    ("OUTPUT_NAME", "MIN_REF_COVERAGE", "LOCAL_GAP_P"): (2, 1, 1),
 }
 # Ratios that count the columns of a row of that many equal fields.
 INLINE_FIELD_GRID_GROUPS = {
     ("INPUT_FASTA", "SCORE_METRIC"),
     ("BLAST_LAYOUT", "BITSCORE_COLUMN"),
+    ("OUTPUT_NAME", "MIN_REF_COVERAGE", "LOCAL_GAP_P"),
 }
 # Rows that are side by side or stacked together, at the widest width any needs.
 STACK_TOGETHER_GROUPS = {
@@ -340,7 +342,7 @@ INLINE_TRAILING_CONTROL_GROUPS = {
     ("ALIGNMENT_MODE", "SIMILARITY_MATRIX", "GENERATE_REPORT"),
     ("QUERY_HEADER", "MANUAL_QUERY_SEQ"),
     ("PREDICTION_MODEL", "MAX_SEQUENCES", "BATCH_INPUT"),
-    ("LOCAL_GAP_P", "GENERATE_REPORT"),
+    ("DEVICE_SELECTION", "ACCELERATOR_PRECISION", "GENERATE_REPORT"),
 }
 MATCHED_TRAILING_LABEL_VARS = {
     "SHOW_REGRESSION_PLOT",
@@ -2662,22 +2664,18 @@ class ToolsGUI(QMainWindow):
                         {
                             "var_name": "OUTPUT_NAME",
                             "type": "text",
-                            "display": translate("Tools", "Output Name:")
+                            "display": translate("Tools", "Output FASTA Name:")
                         },
                         {
                             "var_name": "MIN_REF_COVERAGE",
                             "type": "text",
+                            "minimum_characters": 5,
                             "display": translate("Tools", "Min Ref Coverage (%):")
                         },
                         {
                             "var_name": "LOCAL_GAP_P",
                             "type": "negative_number",
-                            "display": translate("Tools", "Local Align Gap Penalty:")
-                        },
-                        {
-                            "var_name": "GENERATE_REPORT",
-                            "type": "switch",
-                            "display": translate("Tools", "Generate Report:")
+                            "display": translate("Tools", "Gap Penalty:")
                         },
                         {
                             "var_name": "WORKERS",
@@ -2704,6 +2702,11 @@ class ToolsGUI(QMainWindow):
                                 "automatic_32bit", "float32", "tf32", "bf16"
                             ],
                             "display": translate("Tools", "Precision:")
+                        },
+                        {
+                            "var_name": "GENERATE_REPORT",
+                            "type": "switch",
+                            "display": translate("Tools", "Generate Report:")
                         }
                     ],
                     "Embedding_Import.py": [
@@ -4430,6 +4433,8 @@ class ToolsGUI(QMainWindow):
                 # The run treats an empty value as not given; the text "None" showed in the field, was saved
                 # as text and was exported as text (the tool's loader reads it back as None).
                 ui_element = QLineEdit("" if actual_val is None else str(actual_val))
+                if s_def.get("minimum_characters"):
+                    ui_element.setProperty("minimumCharacters", s_def["minimum_characters"])
 
             label = QLabel(s_def['display'])
             if s_def.get("accessible_name"):
@@ -5374,7 +5379,8 @@ class ToolsGUI(QMainWindow):
         for editor in self.findChildren(QLineEdit):
             if isinstance(editor.parentWidget(), (QSpinBox, QDoubleSpinBox, QComboBox)):
                 continue
-            editor.setMinimumWidth(editor.fontMetrics().horizontalAdvance("M" * 12))
+            chars = editor.property("minimumCharacters") or 12
+            editor.setMinimumWidth(editor.fontMetrics().horizontalAdvance("M" * chars))
             editor.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         for slider in self.findChildren(QSlider):
             slider.setMinimumWidth(slider.fontMetrics().horizontalAdvance("M" * 8))

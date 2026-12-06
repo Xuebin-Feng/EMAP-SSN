@@ -1,4 +1,4 @@
-<!-- Translation of Sequence_and_Embedding_Preparation.md, sha256 aea91695d722f555fad20cbe53c248b9b538b2ca4f2c3fb2a6182977e5812f1f -->
+<!-- Translation of Sequence_and_Embedding_Preparation.md, sha256 921cc0f8612ed9228281f20e53e68a5aaa980122efbb634d6cad11fbeafe1bea -->
 # 清理序列 (`Sanitize_Sequences.py`)
 
 该脚本清理（sanitize）原始 FASTA 序列数据库，为语言模型生成 embedding 做好准备。它会过滤掉长度超出目标范围的序列，排除序列标题（FASTA header）中含有特定关键词（例如片段或不完整序列）的序列，替换不安全的非标准字符，并报告序列长度分布。
@@ -143,8 +143,8 @@
 | :--- | :--- |
 | 裁剪模式 **`CROP_MODE`** | `cropped_fasta`（根据 `CROPPED_FASTA` 查找精确连续子串，不运行 pLM）或 `domain_template`（与 `DOMAIN_REFERENCE_SEQ` 执行局部 embedding 比对）。 |
 | 参考结构域序列 **`DOMAIN_REFERENCE_SEQ`** | 参考结构域模板的原始氨基酸序列（或单条 FASTA 记录文本，仅 `domain_template` 模式）。在比对前会使用 `INPUT_EMBED` 对应的模型实时生成 embedding。 |
-| 输出名称 **`OUTPUT_NAME`** | 裁剪后的 HDF5、裁剪 FASTA 以及可选报告的基础文件名（仅 `domain_template` 模式）。留空则默认为 `<source_set>_cropped`。 |
-| 局部比对空位罚分 **`LOCAL_GAP_P`** | Smith–Waterman 局部结构域比对使用的线性空位罚分（$\le 0$，默认 `-2.0`，仅 `domain_template` 模式；使用 EMAP-SSN 标准的局部得分偏移量 `2.0`）。 |
+| 输出 FASTA 名称 **`OUTPUT_NAME`** | 裁剪后的 FASTA、裁剪 HDF5 以及可选报告的基础文件名（仅 `domain_template` 模式）。留空则默认为 `<source_set>_cropped`。 |
+| 空位罚分 **`LOCAL_GAP_P`** | Smith–Waterman 局部结构域比对使用的线性空位罚分（$\le 0$，默认 `-2.0`，仅 `domain_template` 模式；使用 EMAP-SSN 标准的局部得分偏移量 `2.0`）。 |
 | 最小参考覆盖率（%） **`MIN_REF_COVERAGE`** | 局部比对跨越参考结构域长度的可选最小百分比（`0`–`100`，默认留空/`None`，计算公式为 `(Ref_End - Ref_Start + 1) / Ref_Len * 100`）。低于此阈值或没有正局部比对命中的序列会从裁剪后的 embedding 和 FASTA 中排除。 |
 | CPU 工作进程数 **`WORKERS`** | 分配给结构域模板比对动态规划的并行 CPU 工作进程/线程数（默认 `8`）。 |
 | 计算设备 **`DEVICE_SELECTION`** | 用于参考结构域 embedding 生成和局部比对的硬件（仅 `domain_template` 模式）。`auto` 会在部分目标样本上对 CPU 和可用本地加速器（包括融合 GPU CUDA/ROCm 内核、分块/标量 GPU 和 CPU 进程池）进行基准测试，并选用最快的执行方案。 |

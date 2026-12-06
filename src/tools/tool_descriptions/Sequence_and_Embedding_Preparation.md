@@ -142,8 +142,8 @@ Two cropping modes are supported:
 | :--- | :--- |
 | Cropping Mode **`CROP_MODE`** | `cropped_fasta` (exact contiguous substring lookup from `CROPPED_FASTA`, no pLM run) or `domain_template` (local embedding alignment against `DOMAIN_REFERENCE_SEQ`). |
 | Reference Domain Sequence **`DOMAIN_REFERENCE_SEQ`** | Raw amino acid sequence (or single-record FASTA text) of the reference domain template (`domain_template` mode only). Embedded on the fly with `INPUT_EMBED`'s model before alignment. |
-| Output Name **`OUTPUT_NAME`** | Optional plain base name for the cropped HDF5, cropped FASTA, and optional reports (`domain_template` mode only). Leave blank to default to `<source_set>_cropped`. |
-| Local Align Gap Penalty **`LOCAL_GAP_P`** | Linear gap penalty ($\le 0$, default `-2.0`) applied in Smith–Waterman local domain alignment (`domain_template` mode only; uses EMAP-SSN's standard local score shift of `2.0`). |
+| Output FASTA Name **`OUTPUT_NAME`** | Optional plain base name for the cropped FASTA, cropped HDF5, and optional reports (`domain_template` mode only). Leave blank to default to `<source_set>_cropped`. |
+| Gap Penalty **`LOCAL_GAP_P`** | Linear gap penalty ($\le 0$, default `-2.0`) applied in Smith–Waterman local domain alignment (`domain_template` mode only; uses EMAP-SSN's standard local score shift of `2.0`). |
 | Min Ref Coverage (%) **`MIN_REF_COVERAGE`** | Optional minimum percentage (`0`–`100`, default blank/`None`) of the reference domain length spanned by the local alignment (`(Ref_End - Ref_Start + 1) / Ref_Len * 100`). Sequences below this cutoff, or with no positive local hit, are excluded from the cropped embeddings and FASTA. |
 | CPU Workers **`WORKERS`** | Number of parallel CPU worker processes/threads used for domain-template alignment dynamic programming (default `8`). |
 | Compute Device **`DEVICE_SELECTION`** | Hardware used for reference domain embedding and local alignment (`domain_template` mode only). `auto` benchmarks CPU and available local accelerators (including fused GPU CUDA/ROCm kernels, tiled/scalar GPU, and CPU pool) on a sample of targets and picks the fastest plan. |

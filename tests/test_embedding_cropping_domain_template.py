@@ -1066,6 +1066,22 @@ class DomainTemplateMCPAndGUITests(unittest.TestCase):
         input_combo.setCurrentIndex(idx_src)
         self.assertIsNone(EMAPSSN_Tools._missing_saved_file(window, crop_path))
 
+        # Verify updated row grouping, labels, and right-aligned trailing controls.
+        from PySide6.QtWidgets import QWidget
+
+        row_mode = window.findChild(QWidget, "compactRow_CROP_MODE_CROPPED_FASTA")
+        row_out = window.findChild(QWidget, "compactRow_OUTPUT_NAME_MIN_REF_COVERAGE_LOCAL_GAP_P")
+        row_last = window.findChild(
+            QWidget, "compactRow_DEVICE_SELECTION_ACCELERATOR_PRECISION_GENERATE_REPORT"
+        )
+        self.assertIsNotNone(row_mode)
+        self.assertIsNotNone(row_out)
+        self.assertIsNotNone(row_last)
+        out_labels = [lbl.text() for lbl, _ in row_out.layout().pairs]
+        self.assertEqual(out_labels, ["Output FASTA Name:", "Min Ref Coverage (%):", "Gap Penalty:"])
+        last_labels = [lbl.text() for lbl, _ in row_last.layout().pairs]
+        self.assertEqual(last_labels, ["Device:", "Precision:", "Generate Report:"])
+
 
 if __name__ == "__main__":
     unittest.main()
