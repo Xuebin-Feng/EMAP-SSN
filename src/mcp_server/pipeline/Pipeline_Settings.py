@@ -37,7 +37,7 @@ _CONTRACTS =json.loads(Path(__file__).with_name("Pipeline_Settings_Contracts.jso
 DESCRIPTIONS = {
     "sanitize_sequences": "Clean, deduplicate, and optionally filter FASTA sequences.",
     "generate_embeddings": "Generate residue embeddings from FASTA sequences.",
-    "embedding_cropping": "Crop embedding residues using a corresponding FASTA set.",
+    "embedding_cropping": "Crop full-length embedding residues using a cropped FASTA set or by local alignment to a reference domain sequence.",
     "embedding_import": "Convert per-residue embeddings computed elsewhere (HDF5, .npz or .npy folder) into an embedding database.",
     "embedding_extraction": "Extract embeddings for a FASTA subset.",
     "embedding_injection": "Add FASTA sequences to an embedding database.",
@@ -118,6 +118,9 @@ def _parameter_schema(tool_id, project_root, *, execution=True):
         rules.append({"if": {"properties": {"MANUAL_REF_SEQ": {"const": True}, "MANUAL_TAR_SEQ": {"const": True}},
                               "required": ["MANUAL_REF_SEQ", "MANUAL_TAR_SEQ"]},
                       "then": _required_fields("EMBEDDING_MODEL")})
+    elif tool_id == "embedding_cropping":
+        rules.extend([_when("CROP_MODE", "cropped_fasta", "CROPPED_FASTA"),
+                      _when("CROP_MODE", "domain_template", "DOMAIN_REFERENCE_SEQ")])
     elif tool_id == "embedding_ssearch":
         rules.extend([_when("MANUAL_QUERY_SEQ", True, "QUERY_SEQUENCE"),
                       _when("MANUAL_QUERY_SEQ", False, "QUERY_HEADER"),
@@ -177,6 +180,8 @@ def get_pipeline_schema(tool_id, project_root):
         example["INPUT_BLAST_TABULAR"] = "example.tsv"
     elif tool_id == "predict_structures":
         example = {"SEQUENCE": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQ", "SEQUENCE_NAME": "my_protein"}
+    elif tool_id == "embedding_cropping":
+        example = {"INPUT_EMBED": "example.h5", "CROPPED_FASTA": "cropped.fasta"}
     elif tool_id == "embedding_import":
         example = {"INPUT_FASTA": "example.fasta", "SOURCE_PATH": "/path/to/per-residue.h5",
                    "MODEL_LABEL": "uniprot_prot_t5"}
@@ -266,6 +271,16 @@ def _combination_errors(tool_id, values, project_root):
             os.path.join(project_root, "src", "resources", "pLM_models")):
         fail("MODEL_LABEL", "Names a model EMAP-SSN computes itself; give imported embeddings a label of "
                             "their own, such as 'uniprot_' followed by the model's identifier.")
+    if tool_id == "embedding_cropping" and values.get("CROP_MODE") == "domain_template":
+        raw_ref = str(values.get("DOMAIN_REFERENCE_SEQ") or "").strip()
+        ref_lines = [line.strip() for line in raw_ref.splitlines() if line.strip()]
+        if ref_lines and ref_lines[0].startswith(">"):
+            if any(line.startswith(">") for line in ref_lines[1:]):
+                fail("DOMAIN_REFERENCE_SEQ", "Provide a single reference domain sequence, not multiple FASTA records.")
+            ref_lines = ref_lines[1:]
+        compact_ref = "".join("".join(ref_lines).split())
+        if not sanitize_sequence(compact_ref)[0]:
+            fail("DOMAIN_REFERENCE_SEQ", "Reference domain sequence is empty after sanitization.")
     for switch, field in (("MANUAL_REF_SEQ", "REF_SEQUENCE"), ("MANUAL_TAR_SEQ", "TAR_SEQUENCE"),
                           ("MANUAL_QUERY_SEQ", "QUERY_SEQUENCE")):
         if values.get(switch) and not sanitize_sequence(values[field])[0]:

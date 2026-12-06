@@ -3852,12 +3852,14 @@ def run_fixed_query_cuda_pipeline(
     task_index: Callable = _fixed_query_task_index,
     timing=None,
     gpu_search_config=None,
+    gpu_crop_config=None,
 ):
     """Batch a fixed query against target embeddings and overlap CPU scoring.
 
-    When ``gpu_search_config`` is supplied and CUDA/ROCm runtime alignment kernels
-    pass self-check (and lengths/gap fit the fused search kernel), scoring and
-    dynamic programming run end-to-end on the GPU with zero score-matrix transfer.
+    When ``gpu_search_config`` or ``gpu_crop_config`` is supplied and CUDA/ROCm
+    runtime alignment kernels pass self-check (and lengths/gap fit the fused
+    kernel), scoring and dynamic programming run end-to-end on the GPU with zero
+    score-matrix transfer.
     """
     if getattr(device, "type", None) != "cuda":
         raise ValueError("The fixed-query tiled engine currently requires CUDA.")
@@ -3880,6 +3882,43 @@ def run_fixed_query_cuda_pipeline(
             device=device,
             lanes=lanes,
             search_config=gpu_search_config,
+            precision=precision,
+            progress=progress,
+            matrix_budget_override=matrix_budget_override,
+            task_index=task_index,
+            timing=timing,
+            cuda_matmul_precision_ctx=cuda_matmul_precision,
+            precision_compute_dtype_fn=precision_compute_dtype,
+            precision_element_bytes_fn=precision_element_bytes,
+            accelerator_memory_plan_fn=accelerator_memory_plan,
+            fixed_query_block_ids_fn=fixed_query_block_ids,
+            plan_upload_chunks_fn=plan_upload_chunks,
+            chunk_reader_cls=_ChunkReader,
+            to_normalized_accelerator_fn=_to_normalized_accelerator,
+            torch_source_dtypes=_TORCH_SOURCE_DTYPES,
+            fixed_query_chunk_bytes=FIXED_QUERY_CHUNK_BYTES,
+            fixed_query_min_chunk_bytes=FIXED_QUERY_MIN_CHUNK_BYTES,
+            fixed_query_chunks_per_run=FIXED_QUERY_CHUNKS_PER_RUN,
+            fixed_query_ring_bytes=FIXED_QUERY_RING_BYTES,
+            pins_host_memory_fn=_pins_host_memory,
+            clear_failed_frames_fn=_clear_failed_frames,
+        )
+
+    if (
+        gpu_crop_config is not None
+        and Align_GPU_Kernels.align_kernels(device) is not None
+        and Align_GPU_Kernels.can_use_fused_crop(
+            tasks, int(np.asarray(query_embedding).shape[0]), lengths, gpu_crop_config, task_index
+        )
+    ):
+        return Align_GPU_Kernels.run_fused_fixed_query_crop_gpu_pipeline(
+            tasks,
+            query_embedding=query_embedding,
+            store=store,
+            lengths=lengths,
+            device=device,
+            lanes=lanes,
+            crop_config=gpu_crop_config,
             precision=precision,
             progress=progress,
             matrix_budget_override=matrix_budget_override,

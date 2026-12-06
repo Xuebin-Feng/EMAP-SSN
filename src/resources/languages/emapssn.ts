@@ -8244,11 +8244,95 @@ covered by these commands, install the package that provides it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Selects how cropped domain bounds are determined.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Slices exact contiguous substrings supplied by a cropped FASTA file (no language model run).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Embeds a reference domain sequence with the database model, aligns it locally against every target, and slices the matched domain span.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>FASTA file containing partial/cropped sequence segments.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Headers and sequences must match exact contiguous substrings within the full embedding database.</source>
+        <source>Used only in Cropped FASTA mode. Headers and sequences must match exact contiguous substrings within the full embedding database.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Amino acid sequence (or single-record FASTA text) of the reference domain template.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Used only in Reference Domain Template mode. Sanitized and embedded on the fly using the source database&apos;s model, then aligned locally against every full-length sequence.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Optional base name for the cropped embedding database, cropped FASTA, and optional cropping report.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Used only in Reference Domain Template mode. If left blank, defaults to `&lt;source_set&gt;_cropped`.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Linear gap penalty applied during Smith-Waterman local domain alignment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>More negative values penalize gap insertions. Uses EMAP-SSN&apos;s standard local score shift of 2.0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Optional minimum percentage (0 to 100) of the reference domain length spanned by the local alignment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sequences below this threshold are excluded from the cropped embeddings and FASTA. Leave blank to keep all sequences with a positive local alignment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Number of parallel CPU workers allocated for domain-template alignment dynamic programming.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running with more workers speeds up alignment across multi-core systems.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hardware used for domain-template reference embedding and local alignment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto benchmarks CPU and available accelerators on a sample of targets to pick the fastest device and plan; small sets stay on CPU. A device you choose is still tuned for its fastest plan.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Numeric format the accelerator uses for the score matrices.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Considers IEEE FP32 and validated TF32 only (TF32 is considered for at least 4,096 targets).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low precision; explicit and never automatic.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>BF16 prints a low-precision warning and an informational FP32 comparison report on up to 2,048 representative targets; finite numerical differences never block execution.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Toggle to save text and Viewer-compatible Excel cropping reports (.txt and .xlsx).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reports are written to the `Cropping_Report` subfolder inside the embeddings directory.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -8404,10 +8488,6 @@ covered by these commands, install the package that provides it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Numeric format the accelerator uses for the score matrices.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Tests IEEE FP32 and TF32 only, validates alignment lengths and scores, and requires at least a 10% best-plan TF32 speedup.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8417,10 +8497,6 @@ covered by these commands, install the package that provides it.</source>
     </message>
     <message>
         <source>NVIDIA only.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Low precision; explicit and never automatic.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9160,14 +9236,6 @@ covered by these commands, install the package that provides it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Considers IEEE FP32 and validated TF32 only (TF32 is considered for at least 4,096 targets).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>BF16 prints a low-precision warning and an informational FP32 comparison report on up to 2,048 representative targets; finite numerical differences never block execution.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Sequence Sanitization Settings:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9234,7 +9302,53 @@ covered by these commands, install the package that provides it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Cropped FASTA (Exact Substring)</source>
+        <comment>cropping mode</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reference Domain Template (Alignment)</source>
+        <comment>cropping mode</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cropping Mode:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Cropped Sequence Set (.fasta):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Domain Template Alignment:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reference Domain Sequence:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Output Name:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min Ref Coverage (%):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Local Align Gap Penalty:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generate Report:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>CPU Workers:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Precision:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9290,10 +9404,6 @@ covered by these commands, install the package that provides it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Local Align Gap Penalty:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Global Align Gap Penalty:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9302,15 +9412,7 @@ covered by these commands, install the package that provides it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>CPU Workers:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Batch Size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Precision:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -9544,10 +9646,6 @@ covered by these commands, install the package that provides it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Generate Report:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Input Files:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9565,10 +9663,6 @@ covered by these commands, install the package that provides it.</source>
     </message>
     <message>
         <source>Query Sequence (Optional):</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Output Name:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

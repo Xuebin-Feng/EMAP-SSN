@@ -103,18 +103,81 @@
         "default": null,
         "description": "Full Embedding Set (.h5): Pre-computed HDF5 database containing embeddings of full-length sequences.\nContextual residue embeddings for cropped segments are sliced directly from these full-context tensors."
       },
+      "CROP_MODE": {
+        "type": "string",
+        "default": "cropped_fasta",
+        "description": "Cropping Mode: Selects how domain bounds are determined.\ncropped_fasta slices exact contiguous substrings supplied by CROPPED_FASTA (no language model required); domain_template embeds DOMAIN_REFERENCE_SEQ with the source database's model, aligns it locally against every full-length embedding, and slices the aligned domain span.",
+        "enum": [
+          "cropped_fasta",
+          "domain_template"
+        ]
+      },
       "CROPPED_FASTA": {
         "type": [
           "string",
           "null"
         ],
         "default": null,
-        "description": "Cropped Sequence Set (.fasta): FASTA file containing partial/cropped sequence segments.\nHeaders and sequences must match exact contiguous substrings within the full embedding database."
+        "description": "Cropped Sequence Set (.fasta): FASTA file containing partial/cropped sequence segments.\nUsed only when CROP_MODE is cropped_fasta; headers and sequences must match exact contiguous substrings within the full embedding database."
+      },
+      "DOMAIN_REFERENCE_SEQ": {
+        "type": "string",
+        "default": "",
+        "description": "Reference Domain Sequence: Raw amino acid sequence (or single-record FASTA text) of the reference domain template.\nUsed only when CROP_MODE is domain_template; sanitized and embedded with the source database's model to locate the matching domain in every target sequence."
+      },
+      "OUTPUT_NAME": {
+        "type": "string",
+        "pattern": "^(?!\\s*\\.{1,2}\\s*$)[^/\\\\<>:\"|?*\\u0000-\\u001f]*$",
+        "default": "",
+        "description": "Output Name: Optional base name for the cropped embeddings, cropped FASTA, and optional reports in domain_template mode.\nIf left blank, defaults to <source_set>_cropped."
+      },
+      "LOCAL_GAP_P": {
+        "type": "number",
+        "default": -2.0,
+        "description": "Local Align Gap Penalty: Linear gap penalty applied during Smith-Waterman local alignment in domain_template mode (local score shift is fixed at 2.0).\nMore negative values penalize gap insertions.",
+        "maximum": 0
+      },
+      "MIN_REF_COVERAGE": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null,
+        "description": "Min Ref Coverage (%): Optional minimum percentage (0-100) of the reference domain length that must be spanned by the local alignment to keep a sequence.\nSequences below this threshold are excluded from the cropped embeddings and cropped FASTA. Use JSON null to keep all sequences with a positive local alignment.",
+        "minimum": 0,
+        "maximum": 100
+      },
+      "WORKERS": {
+        "type": "integer",
+        "default": 8,
+        "description": "CPU Workers: Number of parallel CPU workers allocated for domain-template alignment dynamic programming.\nUsed only when CROP_MODE is domain_template.",
+        "minimum": 1
+      },
+      "DEVICE_SELECTION": {
+        "type": "string",
+        "default": "auto",
+        "description": "Device: Hardware used for domain-template reference embedding and local alignment.\nAuto benchmarks CPU and available accelerators on a sample of targets to pick the fastest plan; used only when CROP_MODE is domain_template.",
+        "pattern": "^(auto|cpu|mps|(cuda|xpu):[0-9]+)$"
+      },
+      "ACCELERATOR_PRECISION": {
+        "type": "string",
+        "default": "automatic_32bit",
+        "description": "Accelerator Precision: Precision for domain-template alignment matrix multiplication (pLM reference embedding always computes in FP32).\nAutomatic 32-bit considers IEEE FP32 and validated TF32 (for at least 4,096 targets); BF16 (Low Precision) is explicit and reports FP32 drift on up to 2,048 targets.",
+        "enum": [
+          "automatic_32bit",
+          "float32",
+          "tf32",
+          "bf16"
+        ]
+      },
+      "GENERATE_REPORT": {
+        "type": "boolean",
+        "default": false,
+        "description": "Generate Report: Toggle to save text and Viewer-compatible Excel cropping reports (.txt and .xlsx) to the Cropping_Report subfolder inside EMBED_DIR.\nUsed only when CROP_MODE is domain_template."
       }
     },
     "required": [
-      "INPUT_EMBED",
-      "CROPPED_FASTA"
+      "INPUT_EMBED"
     ]
   },
   "Embedding_Import.py": {

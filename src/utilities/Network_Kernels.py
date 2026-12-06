@@ -1310,6 +1310,371 @@ def search_pair_scores(mode, matrix, gap_penalty, query_codes, target_codes, sim
 
 
 # ---------------------------------------------------------------------------
+# Domain-cropping kernels: local score, path length, reference & target spans
+# ---------------------------------------------------------------------------
+
+# Packed metadata layout for O(M)-space float32 local span DP:
+# bits 42-63: path_len (22 bits, up to 4,194,303)
+# bits 21-41: 0-based ref_start (21 bits, up to 2,097,151)
+# bits  0-20: 0-based tgt_start (21 bits, up to 2,097,151)
+_CROP_LEN_SHIFT = 42
+_CROP_REF_SHIFT = 21
+_CROP_COORD_MASK = (1 << 21) - 1
+CROP_PACKED_MAX_COORD = _CROP_COORD_MASK
+CROP_PACKED_MAX_PATH = (1 << (64 - _CROP_LEN_SHIFT)) - 1
+
+
+@njit(nogil=True, fastmath=True, cache=True)
+def local_crop_span(score_matrix, gap_penalty, score_shift=2.0):
+    """
+    Return shifted linear-gap local score, path length, and 0-based half-open
+    aligned spans ``(max_score, path_len, ref_start, ref_end, tgt_start, tgt_end)``.
+
+    Uses O(M) memory by propagating the origin coordinates ``(start_i, start_j)``
+    of each positive local path. With ``gap_penalty <= 0`` and strict ``>``
+    tie-breaking, positive paths always begin and end on diagonal match steps,
+    so the returned spans match full Smith-Waterman traceback identically.
+    When no positive alignment exists, all returned values are zero.
+    """
+    num_rows, num_cols = score_matrix.shape
+    previous_scores = np.zeros(num_cols + 1, dtype=np.float32)
+    current_scores = np.zeros(num_cols + 1, dtype=np.float32)
+    previous_lengths = np.zeros(num_cols + 1, dtype=np.uint32)
+    current_lengths = np.zeros(num_cols + 1, dtype=np.uint32)
+    previous_ref_starts = np.zeros(num_cols + 1, dtype=np.uint32)
+    current_ref_starts = np.zeros(num_cols + 1, dtype=np.uint32)
+    previous_tgt_starts = np.zeros(num_cols + 1, dtype=np.uint32)
+    current_tgt_starts = np.zeros(num_cols + 1, dtype=np.uint32)
+
+    max_score = 0.0
+    max_length = np.uint32(0)
+    best_ref_start = np.uint32(0)
+    best_ref_end = np.uint32(0)
+    best_tgt_start = np.uint32(0)
+    best_tgt_end = np.uint32(0)
+
+    for row in range(1, num_rows + 1):
+        current_scores[0] = 0.0
+        current_lengths[0] = 0
+        current_ref_starts[0] = 0
+        current_tgt_starts[0] = 0
+
+        for col in range(1, num_cols + 1):
+            shifted_score = np.float32(
+                score_matrix[row - 1, col - 1] - score_shift
+            )
+            match = previous_scores[col - 1] + shifted_score
+            delete = previous_scores[col] + gap_penalty
+            insert = current_scores[col - 1] + gap_penalty
+
+            best_score = 0.0
+            best_length = np.uint32(0)
+            best_rs = np.uint32(0)
+            best_ts = np.uint32(0)
+            if match > best_score:
+                best_score = match
+                prev_len = previous_lengths[col - 1]
+                if prev_len == 0:
+                    best_length = np.uint32(1)
+                    best_rs = np.uint32(row - 1)
+                    best_ts = np.uint32(col - 1)
+                else:
+                    best_length = prev_len + np.uint32(1)
+                    best_rs = previous_ref_starts[col - 1]
+                    best_ts = previous_tgt_starts[col - 1]
+            if delete > best_score:
+                best_score = delete
+                best_length = previous_lengths[col] + np.uint32(1)
+                best_rs = previous_ref_starts[col]
+                best_ts = previous_tgt_starts[col]
+            if insert > best_score:
+                best_score = insert
+                best_length = current_lengths[col - 1] + np.uint32(1)
+                best_rs = current_ref_starts[col - 1]
+                best_ts = current_tgt_starts[col - 1]
+
+            current_scores[col] = best_score
+            current_lengths[col] = best_length
+            current_ref_starts[col] = best_rs
+            current_tgt_starts[col] = best_ts
+
+            if best_score > max_score:
+                max_score = best_score
+                max_length = best_length
+                best_ref_start = best_rs
+                best_ref_end = np.uint32(row)
+                best_tgt_start = best_ts
+                best_tgt_end = np.uint32(col)
+
+        previous_scores, current_scores = current_scores, previous_scores
+        previous_lengths, current_lengths = current_lengths, previous_lengths
+        previous_ref_starts, current_ref_starts = (
+            current_ref_starts,
+            previous_ref_starts,
+        )
+        previous_tgt_starts, current_tgt_starts = (
+            current_tgt_starts,
+            previous_tgt_starts,
+        )
+
+    return (
+        max_score,
+        max_length,
+        best_ref_start,
+        best_ref_end,
+        best_tgt_start,
+        best_tgt_end,
+    )
+
+
+@njit(nogil=True, fastmath={"nnan", "ninf"}, cache=True)
+def _float32_local_crop_span(
+    score_matrix,
+    gap,
+    score_shift,
+    previous_scores,
+    current_scores,
+    previous_meta,
+    current_meta,
+):
+    """
+    Float32 ``local_crop_span`` for gaps accepted by ``float32_exact_local_bound``.
+
+    Metadata ``(path_len << 42) | (ref_start << 21) | tgt_start`` travels in one
+    uint64 per cell; ``max_end`` packs ``(ref_end << 32) | tgt_end``.
+    """
+    num_rows, num_cols = score_matrix.shape
+    zero = np.float32(0.0)
+    zero_meta = np.uint64(0)
+    len_step = np.uint64(1) << np.uint64(_CROP_LEN_SHIFT)
+    ref_shift = np.uint64(_CROP_REF_SHIFT)
+    for col in range(num_cols + 1):
+        previous_scores[col] = zero
+        previous_meta[col] = zero_meta
+
+    max_score = zero
+    max_meta = zero_meta
+    max_end = zero_meta
+    for row in range(1, num_rows + 1):
+        left_score = zero
+        left_meta = zero_meta
+        current_scores[0] = zero
+        current_meta[0] = zero_meta
+        diagonal_score = previous_scores[0]
+        diagonal_meta = previous_meta[0]
+        row_start_bits = len_step | (np.uint64(row - 1) << ref_shift)
+        row_end_bits = np.uint64(row) << np.uint64(32)
+
+        for col in range(1, num_cols + 1):
+            cell = score_matrix[row - 1, col - 1]
+            up_score = previous_scores[col]
+            up_meta = previous_meta[col]
+
+            match = diagonal_score + (cell - score_shift)
+            delete = up_score + gap
+            insert = left_score + gap
+            take = match > zero
+            best_score = match if take else zero
+            diag_next = (
+                row_start_bits | np.uint64(col - 1)
+                if diagonal_meta == zero_meta
+                else diagonal_meta + len_step
+            )
+            best_meta = diag_next if take else zero_meta
+
+            take = delete > best_score
+            best_score = delete if take else best_score
+            best_meta = up_meta + len_step if take else best_meta
+
+            take = insert > best_score
+            best_score = insert if take else best_score
+            best_meta = left_meta + len_step if take else best_meta
+
+            current_scores[col] = best_score
+            current_meta[col] = best_meta
+
+            take = best_score > max_score
+            max_score = best_score if take else max_score
+            max_meta = best_meta if take else max_meta
+            max_end = (row_end_bits | np.uint64(col)) if take else max_end
+
+            diagonal_score = up_score
+            diagonal_meta = up_meta
+            left_score = best_score
+            left_meta = best_meta
+
+        previous_scores, current_scores = current_scores, previous_scores
+        previous_meta, current_meta = current_meta, previous_meta
+
+    return max_score, max_meta, max_end
+
+
+@njit(nogil=True, cache=True)
+def _float32_local_crop_span_batch(
+    matrices,
+    column_lengths,
+    gap,
+    bound,
+    reference_gap,
+    max_coord,
+    max_path,
+    scores,
+    lengths,
+    ref_starts,
+    ref_ends,
+    tgt_starts,
+    tgt_ends,
+):
+    batch = matrices.shape[0]
+    rows = matrices.shape[1]
+    max_columns = matrices.shape[2]
+    previous_scores = np.empty(max_columns + 1, dtype=np.float32)
+    current_scores = np.empty(max_columns + 1, dtype=np.float32)
+    previous_meta = np.empty(max_columns + 1, dtype=np.uint64)
+    current_meta = np.empty(max_columns + 1, dtype=np.uint64)
+    len_shift = np.uint64(_CROP_LEN_SHIFT)
+    ref_shift = np.uint64(_CROP_REF_SHIFT)
+    coord_mask = np.uint64(_CROP_COORD_MASK)
+    end_mask = np.uint64(0xFFFFFFFF)
+    score_shift = np.float32(2.0)
+    for index in range(batch):
+        columns = column_lengths[index]
+        matrix = matrices[index, :, :columns]
+        score = np.float32(0.0)
+        meta = np.uint64(0)
+        end_pos = np.uint64(0)
+        beyond = (
+            rows > max_coord
+            or columns > max_coord
+            or (rows + columns) > max_path
+        )
+        if not beyond:
+            score, meta, end_pos = _float32_local_crop_span(
+                matrix,
+                gap,
+                score_shift,
+                previous_scores,
+                current_scores,
+                previous_meta,
+                current_meta,
+            )
+        if beyond or score >= bound:
+            ref_score, length, rs, re, ts, te = local_crop_span(
+                matrix, reference_gap
+            )
+            scores[index] = ref_score
+            lengths[index] = length
+            ref_starts[index] = rs
+            ref_ends[index] = re
+            tgt_starts[index] = ts
+            tgt_ends[index] = te
+        else:
+            scores[index] = score
+            lengths[index] = meta >> len_shift
+            ref_starts[index] = (meta >> ref_shift) & coord_mask
+            tgt_starts[index] = meta & coord_mask
+            ref_ends[index] = end_pos >> np.uint64(32)
+            tgt_ends[index] = end_pos & end_mask
+
+
+@njit(nogil=True, cache=True)
+def _reference_local_crop_span_batch(
+    matrices,
+    column_lengths,
+    gap,
+    scores,
+    lengths,
+    ref_starts,
+    ref_ends,
+    tgt_starts,
+    tgt_ends,
+):
+    for index in range(matrices.shape[0]):
+        columns = column_lengths[index]
+        score, length, rs, re, ts, te = local_crop_span(
+            matrices[index, :, :columns],
+            gap,
+        )
+        scores[index] = score
+        lengths[index] = length
+        ref_starts[index] = rs
+        ref_ends[index] = re
+        tgt_starts[index] = ts
+        tgt_ends[index] = te
+
+
+def crop_batch_spans(matrices, column_lengths, gap_penalty):
+    """
+    Return ``(scores, lengths, ref_starts, ref_ends, tgt_starts, tgt_ends)`` for
+    one padded batch of local domain-cropping alignments.
+
+    ``gap_penalty`` must be non-positive (<= 0.0). Spans are 0-based half-open
+    ``[start, end)`` and are all zero when no positive local alignment exists.
+    """
+    gap = float(gap_penalty)
+    if not np.isfinite(gap) or gap > 0.0:
+        raise ValueError(
+            f"LOCAL_GAP_P must be a finite number <= 0, not {gap_penalty!r}."
+        )
+    column_lengths = np.asarray(column_lengths, dtype=np.int64)
+    batch = len(column_lengths)
+    scores = np.empty(batch, dtype=np.float64)
+    lengths = np.empty(batch, dtype=np.uint32)
+    ref_starts = np.empty(batch, dtype=np.uint32)
+    ref_ends = np.empty(batch, dtype=np.uint32)
+    tgt_starts = np.empty(batch, dtype=np.uint32)
+    tgt_ends = np.empty(batch, dtype=np.uint32)
+    float32_scores = np.asarray(matrices).dtype == np.float32
+    bound = float32_exact_local_bound(0.0, gap) if float32_scores else None
+    if bound is None:
+        _reference_local_crop_span_batch(
+            matrices,
+            column_lengths,
+            gap,
+            scores,
+            lengths,
+            ref_starts,
+            ref_ends,
+            tgt_starts,
+            tgt_ends,
+        )
+    else:
+        _float32_local_crop_span_batch(
+            matrices,
+            column_lengths,
+            np.float32(gap),
+            np.float32(bound),
+            gap,
+            CROP_PACKED_MAX_COORD,
+            CROP_PACKED_MAX_PATH,
+            scores,
+            lengths,
+            ref_starts,
+            ref_ends,
+            tgt_starts,
+            tgt_ends,
+        )
+    return scores, lengths, ref_starts, ref_ends, tgt_starts, tgt_ends
+
+
+def crop_pair_span(matrix, gap_penalty):
+    """``crop_batch_spans`` for one matrix, as Python numbers."""
+    scores, lengths, ref_starts, ref_ends, tgt_starts, tgt_ends = crop_batch_spans(
+        matrix[np.newaxis],
+        [matrix.shape[1]],
+        gap_penalty,
+    )
+    return (
+        scores.tolist()[0],
+        lengths.tolist()[0],
+        ref_starts.tolist()[0],
+        ref_ends.tolist()[0],
+        tgt_starts.tolist()[0],
+        tgt_ends.tolist()[0],
+    )
+
+
+# ---------------------------------------------------------------------------
 # Network Topology Filtering and Community Detection (Clustering)
 # ---------------------------------------------------------------------------
 
@@ -2332,6 +2697,11 @@ __all__ = [
     "float32_exact_global_gap",
     "search_batch_scores",
     "search_pair_scores",
+    "CROP_PACKED_MAX_COORD",
+    "CROP_PACKED_MAX_PATH",
+    "local_crop_span",
+    "crop_batch_spans",
+    "crop_pair_span",
     "leiden_partition",
     "sorted_neighbour_csr",
     "jaccard_partition",

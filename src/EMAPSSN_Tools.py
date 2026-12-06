@@ -186,6 +186,10 @@ COMPACT_ROW_GROUPS = {
     "Generate_Embeddings.py": [
         ("MODEL_NAME", "SAVING_MODE", "DEVICE_SELECTION"),
     ],
+    "Embedding_Cropping.py": [
+        ("OUTPUT_NAME", "MIN_REF_COVERAGE"),
+        ("DEVICE_SELECTION", "ACCELERATOR_PRECISION"),
+    ],
     "Align_Similarity_Matrix.py": [
         ("LOCAL_GAP_P", "GLOBAL_GAP_P"),
         ("BATCH_SIZE", "WORKERS"),
@@ -261,6 +265,9 @@ INLINE_FIELD_GROUPS = {
         ("INPUT_FASTA", "ID_MAP_FILE"),
         ("MODEL_LABEL", "SAVING_MODE"),
     ],
+    "Embedding_Cropping.py": [
+        ("LOCAL_GAP_P", "GENERATE_REPORT"),
+    ],
 }
 # Rows whose second column starts where another row's does, so their second labels start at one x
 # (the fields need not): (the row that decides, the row that follows it).
@@ -333,6 +340,7 @@ INLINE_TRAILING_CONTROL_GROUPS = {
     ("ALIGNMENT_MODE", "SIMILARITY_MATRIX", "GENERATE_REPORT"),
     ("QUERY_HEADER", "MANUAL_QUERY_SEQ"),
     ("PREDICTION_MODEL", "MAX_SEQUENCES", "BATCH_INPUT"),
+    ("LOCAL_GAP_P", "GENERATE_REPORT"),
 }
 MATCHED_TRAILING_LABEL_VARS = {
     "SHOW_REGRESSION_PLOT",
@@ -1796,6 +1804,8 @@ def _missing_saved_file(window, script_path):
     inputs = getattr(window, "script_data", {}).get(script_path, {}).get("inputs", {})
     for entry in inputs.values():
         if entry["type"] == "dropdown_from_folder":
+            if not entry["widget"].isEnabled():
+                continue
             combo = entry["widget"].combo
             missing = combo.missing_file()
             if missing:
@@ -1891,9 +1901,58 @@ class ToolsGUI(QMainWindow):
                     translate("Tools", "Pre-computed HDF5 database containing embeddings of full-length sequences."),
                     details=(translate("Tools", "Contextual residue embeddings for cropped segments are sliced directly from these full-context tensors."),),
                 ),
+                "CROP_MODE": Tip(
+                    translate("Tools", "Selects how cropped domain bounds are determined."),
+                    options=(
+                        TipOption("cropped_fasta", translate("Tools", "Slices exact contiguous substrings supplied by a cropped FASTA file (no language model run).")),
+                        TipOption("domain_template", translate("Tools", "Embeds a reference domain sequence with the database model, aligns it locally against every target, and slices the matched domain span.")),
+                    ),
+                ),
                 "CROPPED_FASTA": Tip(
                     translate("Tools", "FASTA file containing partial/cropped sequence segments."),
-                    details=(translate("Tools", "Headers and sequences must match exact contiguous substrings within the full embedding database."),),
+                    details=(translate("Tools", "Used only in Cropped FASTA mode. Headers and sequences must match exact contiguous substrings within the full embedding database."),),
+                ),
+                "DOMAIN_REFERENCE_SEQ": Tip(
+                    translate("Tools", "Amino acid sequence (or single-record FASTA text) of the reference domain template."),
+                    details=(translate("Tools", "Used only in Reference Domain Template mode. Sanitized and embedded on the fly using the source database's model, then aligned locally against every full-length sequence."),),
+                ),
+                "OUTPUT_NAME": Tip(
+                    translate("Tools", "Optional base name for the cropped embedding database, cropped FASTA, and optional cropping report."),
+                    details=(translate("Tools", "Used only in Reference Domain Template mode. If left blank, defaults to `<source_set>_cropped`."),),
+                ),
+                "LOCAL_GAP_P": Tip(
+                    translate("Tools", "Linear gap penalty applied during Smith-Waterman local domain alignment."),
+                    details=(translate("Tools", "More negative values penalize gap insertions. Uses EMAP-SSN's standard local score shift of 2.0."),),
+                ),
+                "MIN_REF_COVERAGE": Tip(
+                    translate("Tools", "Optional minimum percentage (0 to 100) of the reference domain length spanned by the local alignment."),
+                    details=(translate("Tools", "Sequences below this threshold are excluded from the cropped embeddings and FASTA. Leave blank to keep all sequences with a positive local alignment."),),
+                ),
+                "WORKERS": Tip(
+                    translate("Tools", "Number of parallel CPU workers allocated for domain-template alignment dynamic programming."),
+                    details=(translate("Tools", "Running with more workers speeds up alignment across multi-core systems."),),
+                    live=_logical_cpu_note,
+                ),
+                "DEVICE_SELECTION": Tip(
+                    translate("Tools", "Hardware used for domain-template reference embedding and local alignment."),
+                    notes=(
+                        TipNote("info", translate("Tools", "Auto benchmarks CPU and available accelerators on a sample of targets to pick the fastest device and plan; small sets stay on CPU. A device you choose is still tuned for its fastest plan.")),
+                    ),
+                    live=_detected_devices_note,
+                ),
+                "ACCELERATOR_PRECISION": Tip(
+                    translate("Tools", "Numeric format the accelerator uses for the score matrices."),
+                    options=(
+                        TipOption("automatic_32bit", translate("Tools", "Considers IEEE FP32 and validated TF32 only (TF32 is considered for at least 4,096 targets).")),
+                        TipOption("bf16", translate("Tools", "Low precision; explicit and never automatic.")),
+                    ),
+                    notes=(
+                        TipNote("warning", translate("Tools", "BF16 prints a low-precision warning and an informational FP32 comparison report on up to 2,048 representative targets; finite numerical differences never block execution.")),
+                    ),
+                ),
+                "GENERATE_REPORT": Tip(
+                    translate("Tools", "Toggle to save text and Viewer-compatible Excel cropping reports (.txt and .xlsx)."),
+                    details=(translate("Tools", "Reports are written to the `Cropping_Report` subfolder inside the embeddings directory."),),
                 ),
             },
             "Embedding_Import.py": {
@@ -2572,6 +2631,16 @@ class ToolsGUI(QMainWindow):
                             "display": translate("Tools", "Full Embedding Set (.h5):")
                         },
                         {
+                            "var_name": "CROP_MODE",
+                            "type": "dropdown",
+                            "options": [
+                                translate("Tools", "Cropped FASTA (Exact Substring)", "cropping mode"),
+                                translate("Tools", "Reference Domain Template (Alignment)", "cropping mode"),
+                            ],
+                            "option_values": ["cropped_fasta", "domain_template"],
+                            "display": translate("Tools", "Cropping Mode:")
+                        },
+                        {
                             "var_name": "CROPPED_FASTA",
                             "type": "dropdown_from_folder",
                             "folder": os.path.join("Input_Files", "Sequence_Sets"),
@@ -2579,6 +2648,62 @@ class ToolsGUI(QMainWindow):
                             "include_ext": True,
                             "dir_key": "FASTA_DIR",
                             "display": translate("Tools", "Cropped Sequence Set (.fasta):")
+                        },
+                        {
+                            "var_name": "title_crop_template",
+                            "type": "title",
+                            "display": translate("Tools", "Domain Template Alignment:")
+                        },
+                        {
+                            "var_name": "DOMAIN_REFERENCE_SEQ",
+                            "type": "text",
+                            "display": translate("Tools", "Reference Domain Sequence:")
+                        },
+                        {
+                            "var_name": "OUTPUT_NAME",
+                            "type": "text",
+                            "display": translate("Tools", "Output Name:")
+                        },
+                        {
+                            "var_name": "MIN_REF_COVERAGE",
+                            "type": "text",
+                            "display": translate("Tools", "Min Ref Coverage (%):")
+                        },
+                        {
+                            "var_name": "LOCAL_GAP_P",
+                            "type": "negative_number",
+                            "display": translate("Tools", "Local Align Gap Penalty:")
+                        },
+                        {
+                            "var_name": "GENERATE_REPORT",
+                            "type": "switch",
+                            "display": translate("Tools", "Generate Report:")
+                        },
+                        {
+                            "var_name": "WORKERS",
+                            "type": "slider",
+                            "min": 1,
+                            "max": MAX_CORES,
+                            "display": translate("Tools", "CPU Workers:")
+                        },
+                        {
+                            "var_name": "DEVICE_SELECTION",
+                            "type": "device_dropdown",
+                            "display": translate("Tools", "Device:")
+                        },
+                        {
+                            "var_name": "ACCELERATOR_PRECISION",
+                            "type": "dropdown",
+                            "options": [
+                                translate("Tools", AUTOMATIC_32BIT_PRECISION_LABEL),
+                                translate("Tools", FP32_PRECISION_LABEL),
+                                translate("Tools", TF32_PRECISION_LABEL),
+                                translate("Tools", BF16_PRECISION_LABEL),
+                            ],
+                            "option_values": [
+                                "automatic_32bit", "float32", "tf32", "bf16"
+                            ],
+                            "display": translate("Tools", "Precision:")
                         }
                     ],
                     "Embedding_Import.py": [
@@ -4364,6 +4489,7 @@ class ToolsGUI(QMainWindow):
         if script_name in {
             "Align_Similarity_Matrix.py",
             "Embedding_SSEARCH.py",
+            "Embedding_Cropping.py",
         }:
             device_input = inputs.get("DEVICE_SELECTION")
             precision_input = inputs.get("ACCELERATOR_PRECISION")
@@ -4875,6 +5001,40 @@ class ToolsGUI(QMainWindow):
 
                 batch_switch.toggled.connect(sync_batch_input_controls)
                 sync_batch_input_controls(batch_switch.isChecked())
+
+        if script_name == "Embedding_Cropping.py":
+            mode_input = inputs.get("CROP_MODE")
+            if mode_input:
+                mode_combo = mode_input["widget"]
+                template_fields = (
+                    "DOMAIN_REFERENCE_SEQ",
+                    "OUTPUT_NAME",
+                    "MIN_REF_COVERAGE",
+                    "LOCAL_GAP_P",
+                    "GENERATE_REPORT",
+                    "WORKERS",
+                    "DEVICE_SELECTION",
+                    "ACCELERATOR_PRECISION",
+                )
+
+                def sync_crop_mode_controls(index=None):
+                    is_template = combo_value(mode_combo) == "domain_template"
+                    fasta_entry = inputs.get("CROPPED_FASTA")
+                    if fasta_entry:
+                        fasta_entry["widget"].setEnabled(not is_template)
+                        fasta_label = row_widgets.get("CROPPED_FASTA", (None, None))[0]
+                        if fasta_label is not None:
+                            fasta_label.setEnabled(not is_template)
+                    for name in template_fields:
+                        entry = inputs.get(name)
+                        if entry:
+                            entry["widget"].setEnabled(is_template)
+                            label = row_widgets.get(name, (None, None))[0]
+                            if label is not None:
+                                label.setEnabled(is_template)
+
+                mode_combo.currentIndexChanged.connect(sync_crop_mode_controls)
+                sync_crop_mode_controls()
 
         if script_name == "Embedding_SSEARCH.py":
             score_input = inputs.get("ALIGNMENT_MODE")
@@ -5722,7 +5882,10 @@ class ToolsGUI(QMainWindow):
             "Network_Injection.py",
             "Embedding_SSEARCH.py",
             "Embedding_MSA.py",
-        }:
+        } or (
+            script_name == "Embedding_Cropping.py"
+            and new_settings.get("CROP_MODE", "cropped_fasta") == "domain_template"
+        ):
             available_devices = Hardware_Utils.get_available_devices()
             try:
                 Hardware_Utils.resolve_device_selection(
@@ -5733,7 +5896,9 @@ class ToolsGUI(QMainWindow):
                 QMessageBox.critical(self, translate("Tools", "Invalid Hardware Selection"), display_text(error))
                 return
             if script_name in {
-                "Align_Similarity_Matrix.py", "Embedding_SSEARCH.py"
+                "Align_Similarity_Matrix.py",
+                "Embedding_SSEARCH.py",
+                "Embedding_Cropping.py",
             }:
                 try:
                     precision = normalize_precision_setting(

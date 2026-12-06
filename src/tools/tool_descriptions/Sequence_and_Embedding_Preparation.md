@@ -117,54 +117,72 @@ This script extracts sequence embeddings from pre-trained protein language model
 
 # Embedding Cropping (`Embedding_Cropping.py`)
 
-This script produces embeddings for cropped/partial sequences by slicing them directly out of an existing full-sequence embedding database, instead of embedding the cropped fragment in isolation. Protein language models compute every residue's representation using full self-attention context, so directly embedding a short fragment yields a different (context-impoverished) vector than the same residues would get inside their native full-length sequence. This script never re-runs the language model — it only reads a full-sequence HDF5 database (produced by `Generate_Embeddings.py`) and slices out the requested residue range for each cropped sequence, preserving the full-context representation.
+This script produces full-context embeddings for domains or partial sequence segments by slicing them directly out of an existing full-length embedding database, instead of embedding cropped fragments in isolation. Protein language models compute every residue's representation using full self-attention context, so directly embedding a short fragment yields a different (context-impoverished) vector than the same residues receive inside their native full-length sequence.
+
+For multi-domain protein sets, generate full-length embeddings once with `Generate_Embeddings.py`, then run `Embedding_Cropping.py` once per target domain to compare sequences domain-to-domain without re-running full-length pLM inference.
+
+Two cropping modes are supported:
+
+*   **Cropped FASTA (`cropped_fasta`, default)**: Slices exact contiguous substrings given in a user-supplied cropped FASTA (for example, from Pfam, InterPro, HMMER, or structure-based segmentation). No language model is run.
+*   **Reference Domain Template (`domain_template`)**: Embeds a single user-supplied reference domain sequence with the source database's pLM, runs hardware-benchmarked one-vs-all local Smith–Waterman embedding alignment against every full-length sequence in `INPUT_EMBED`, optionally filters by minimum reference coverage, and slices the aligned target region out of each full-context embedding.
 
 ### Input
 
 #### Full Embedding Database `INPUT_EMBED`
 *   **Format**: HDF5 embedding database (`.h5`).
-*   **Created By**: `Generate_Embeddings.py` (Embedding Generation utility). The required full sanitized sequences are stored in `/sequences`; a separate full-length FASTA is not needed.
+*   **Created By**: `Generate_Embeddings.py` (or `Embedding_Import.py` for `cropped_fasta` mode). The required full sanitized sequences are stored in `/sequences`; a separate full-length FASTA is not needed.
 
-#### Cropped Sequence Set `CROPPED_FASTA`
+#### Cropped Sequence Set `CROPPED_FASTA` (`cropped_fasta` mode)
 *   **Format**: Standard FASTA (`.fasta`).
 *   **Description**: Partial sequences to produce contextual embeddings for. Records are sanitized identically to embedding generation. Each sanitized header must appear in `INPUT_EMBED`, and each sanitized sequence must be an exact contiguous substring of the stored full sequence.
 
 ### Parameters
 
-This script does not require additional configuration parameters — behavior is fully determined by the source embedding database and cropped FASTA.
+| Parameter | Description |
+| :--- | :--- |
+| Cropping Mode **`CROP_MODE`** | `cropped_fasta` (exact contiguous substring lookup from `CROPPED_FASTA`, no pLM run) or `domain_template` (local embedding alignment against `DOMAIN_REFERENCE_SEQ`). |
+| Reference Domain Sequence **`DOMAIN_REFERENCE_SEQ`** | Raw amino acid sequence (or single-record FASTA text) of the reference domain template (`domain_template` mode only). Embedded on the fly with `INPUT_EMBED`'s model before alignment. |
+| Output Name **`OUTPUT_NAME`** | Optional plain base name for the cropped HDF5, cropped FASTA, and optional reports (`domain_template` mode only). Leave blank to default to `<source_set>_cropped`. |
+| Local Align Gap Penalty **`LOCAL_GAP_P`** | Linear gap penalty ($\le 0$, default `-2.0`) applied in Smith–Waterman local domain alignment (`domain_template` mode only; uses EMAP-SSN's standard local score shift of `2.0`). |
+| Min Ref Coverage (%) **`MIN_REF_COVERAGE`** | Optional minimum percentage (`0`–`100`, default blank/`None`) of the reference domain length spanned by the local alignment (`(Ref_End - Ref_Start + 1) / Ref_Len * 100`). Sequences below this cutoff, or with no positive local hit, are excluded from the cropped embeddings and FASTA. |
+| CPU Workers **`WORKERS`** | Number of parallel CPU worker processes/threads used for domain-template alignment dynamic programming (default `8`). |
+| Compute Device **`DEVICE_SELECTION`** | Hardware used for reference domain embedding and local alignment (`domain_template` mode only). `auto` benchmarks CPU and available local accelerators (including fused GPU CUDA/ROCm kernels, tiled/scalar GPU, and CPU pool) on a sample of targets and picks the fastest plan. |
+| Accelerator Precision **`ACCELERATOR_PRECISION`** | Matrix multiplication precision for local alignment scoring (`automatic_32bit`, `float32`, `tf32`, `bf16`; reference domain pLM inference always computes in FP32). |
+| Generate Report **`GENERATE_REPORT`** | Toggle (`domain_template` mode only, default OFF) to write human-readable `.txt` and Viewer-compatible `.xlsx` cropping reports into the `Cropping_Report` subfolder inside `EMBED_DIR`. |
 
 ### Output
 
 #### HDF5 Embedding Database
-*   **Format**: HDF5 (`.h5`), named `{CROPPED_FASTA}_[{model_name}]_embeddings.h5` — identical in structure to what `Generate_Embeddings.py` would produce if run directly on `CROPPED_FASTA`, so it is a drop-in input for downstream tools (`Embedding_PWA.py`, `Embedding_SSEARCH.py`, `Embedding_MSA.py`, etc.).
+*   **Format**: HDF5 (`.h5`), named `{CROPPED_FASTA}_[{model_name}]_embeddings.h5` in `cropped_fasta` mode or `{OUTPUT_NAME or source_set_cropped}_[{model_name}]_embeddings.h5` in `domain_template` mode — a drop-in input for downstream tools (`Align_Similarity_Matrix.py`, `Embedding_MSA.py`, `Embedding_PWA.py`, `Embedding_SSEARCH.py`, etc.).
 *   **Structure**:
     - `/embeddings/{sanitized_header}`: Dataset of shape $L_{\text{crop}} \times D$, sliced from the full-length embedding.
-    - `/headers`: Array of resolved cropped-sequence headers.
-    - `/sequences`: One-to-one array of resolved sanitized cropped sequences.
-    - Attributes `model_name`, `saving_mode`, `num_sequences`, and `generation_complete`.
+    - `/headers`: Array of retained cropped-sequence headers.
+    - `/sequences`: One-to-one array of retained sanitized cropped sequences.
+    - Attributes `model_name`, `saving_mode`, `num_sequences`, and `generation_complete` (plus `crop_*` provenance attributes in `domain_template` mode).
+
+#### Cropped Sequence FASTA (`domain_template` mode)
+*   **Format**: Standard FASTA (`.fasta`), written to `FASTA_DIR/{OUTPUT_NAME or source_set_cropped}.fasta` containing the retained cropped sequences.
+
+#### Cropping Report (`domain_template` mode, optional)
+*   **Location**: `EMBED_DIR/Cropping_Report/Cropping_Report_{output_stem}_[{model_name}].txt` and `.xlsx` (written when `GENERATE_REPORT` is ON).
+*   **Description**: Lists every source sequence with its status (`kept`, `below_coverage`, `no_alignment`), full length, raw and reference-length-normalized local scores, alignment length, 1-based reference/target cut coordinates, and reference coverage (%). The `.xlsx` results sheet uses EMAP-SSN's two-header-row metadata schema so it can be imported directly into the Viewer.
 
 <details markdown="1">
 <summary><b>Algorithm Details</b></summary>
 
-1. **Header Correspondence**:
-     For each sanitized cropped sequence $s_{\text{crop}}$ with header $h$, locates the stored full sequence $s_{\text{full}}$ and embedding matrix $E_{\text{full}} \in \mathbb{R}^{L_{\text{full}} \times D}$ sharing that header in `INPUT_EMBED`. Missing headers are reported and skipped.
-
-2. **Consistency Check**:
-     Verifies that the full embedding's row count matches the full sequence's length:
-     $$L_{\text{full}} \overset{?}{=} \text{Length}(s_{\text{full}})$$
-     A mismatch makes the source embedding database invalid and cropping stops rather than slicing stale data.
-
-3. **Offset Resolution**:
-     Finds the position of the cropped sequence within its full parent via exact substring search:
+1. **Cropped FASTA Mode (`cropped_fasta`)**:
+     For each sanitized cropped sequence $s_{\text{crop}}$ with header $h$, locates the stored full sequence $s_{\text{full}}$ and embedding matrix $E_{\text{full}} \in \mathbb{R}^{L_{\text{full}} \times D}$ in `INPUT_EMBED`, verifies $L_{\text{full}} = \text{Length}(s_{\text{full}})$, finds the first exact substring offset:
      $$\text{offset} = \arg\min \{ i : s_{\text{full}}[i : i+L_{\text{crop}}] = s_{\text{crop}} \}$$
-     If the crop occurs more than once, the first occurrence is used and a warning is logged. If it is not found at all, the header is skipped and reported.
+     and slices $E_{\text{crop}} = E_{\text{full}}[\text{offset} : \text{offset} + L_{\text{crop}}]$. Missing headers and unfound substrings are reported and skipped.
 
-4. **Context-Preserving Slice**:
-     Because the residue embeddings in $E_{\text{full}}$ already account for full sequence context, slicing is a simple index range with no recomputation:
-     $$E_{\text{crop}} = E_{\text{full}}[\text{offset} : \text{offset} + L_{\text{crop}}]$$
+2. **Reference Domain Template Mode (`domain_template`)**:
+     - **Reference Embedding**: Sanitizes `DOMAIN_REFERENCE_SEQ` and embeds it once using `INPUT_EMBED`'s `model_name` and `saving_mode`, then immediately frees the language model and accelerator cache.
+     - **Score Matrix & Local Alignment**: For each target embedding $E_{\text{tgt}}$, computes the L2-normalized cosine exponential similarity matrix $S = \exp(-(1 - C))$, averages row and column population Z-scores, subtracts the standard local shift `2.0`, and runs Smith–Waterman local alignment with linear gap penalty `LOCAL_GAP_P` in $O(M)$ space (propagating path origin coordinates so the returned span `[cut_start, cut_end)` matches full traceback identically).
+     - **Hardware Benchmarking**: Benchmarks serial CPU, CPU pool, scalar GPU, and tiled CUDA/ROCm plans (using fused GPU kernels when eligible) via the same adaptive `SearchSelector` used by `Embedding_SSEARCH.py`, reusing benchmark-evaluated targets.
+     - **Coverage Filtering & Context-Preserving Slicing**: Computes reference coverage $100 \times (\text{ref\_end} - \text{ref\_start}) / L_{\text{ref}}$, excludes targets with no positive alignment or below `MIN_REF_COVERAGE`, and slices $E_{\text{crop}} = E_{\text{full}}[\text{cut\_start} : \text{cut\_end}]$ directly from `INPUT_EMBED`.
 
-5. **HDF5 Database Compilation**:
-     Writes and flushes the resolved sanitized headers and sequences first, streams each crop under its header key, and marks the output complete only after validation.
+3. **HDF5 Database Compilation**:
+     Writes and flushes the retained sanitized headers and sequences first, streams each validated slice under its header key, and marks the output complete only after full validation.
 
 </details>
 

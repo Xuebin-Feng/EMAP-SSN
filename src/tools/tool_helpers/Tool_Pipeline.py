@@ -365,7 +365,7 @@ _TOOL_IDS = {
 _TOOL_OUTPUT_DIRECTORIES = {
     "Align_Similarity_Matrix.py": ("NETWORK_DIR",),
     "Align_Substitution_Matrix.py": ("NETWORK_DIR",),
-    "Embedding_Cropping.py": ("EMBED_DIR",),
+    "Embedding_Cropping.py": ("EMBED_DIR", "FASTA_DIR"),
     "Embedding_Import.py": ("EMBED_DIR",),
     "Embedding_Extraction.py": ("EMBED_DIR",),
     "Embedding_Injection.py": ("EMBED_DIR",),

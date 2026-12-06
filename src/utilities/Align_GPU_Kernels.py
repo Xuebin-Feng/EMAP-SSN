@@ -41,11 +41,14 @@ import torch
 
 from utilities import Layout_GPU_Kernels as _gpu_rt
 from utilities.Network_Kernels import (
+    CROP_PACKED_MAX_COORD,
+    CROP_PACKED_MAX_PATH,
     PACKED_MAX_PAIRS,
     PACKED_MAX_PATH,
     float32_exact_local_bound,
     global_local_scores,
     global_score_length_identity,
+    local_crop_span,
     local_score_length_identity,
 )
 
@@ -1077,6 +1080,223 @@ extern "C" __global__ void search_dp_k4(
         }
     }
 }
+
+/* Kernel 5: Fixed-query local domain-cropping DP tracking packed
+   (path_len:22 | ref_start:21 | tgt_start:21) in uint64 and best end (r<<32|c),
+   matching utilities.Network_Kernels.crop_batch_spans identically for gap <= 0. */
+extern "C" __global__ void crop_dp_k4(
+    const float* __restrict__ mat,
+    int mat_stride,
+    const int* __restrict__ pair_col_off,
+    const int* __restrict__ pair_col_len,
+    const int* __restrict__ pair_rstat_off,
+    const int* __restrict__ pair_cstat_off,
+    const float* __restrict__ row_mean,
+    const float* __restrict__ row_his,
+    const float* __restrict__ col_mean,
+    const float* __restrict__ col_his,
+    float* __restrict__ scratch_s,
+    unsigned long long* __restrict__ scratch_m,
+    int scratch_stride,
+    float* __restrict__ out_score,
+    unsigned long long* __restrict__ out_meta,
+    unsigned long long* __restrict__ out_end_pos,
+    int R,
+    int num_pairs,
+    double gap_d,
+    double shift_d)
+{
+    const int warp_id = threadIdx.x >> 5;
+    const int lane = threadIdx.x & 31;
+    const int p = blockIdx.x * DP_WARPS_PER_BLK + warp_id;
+
+#ifdef SSN_ALIGN_HIP_PATH
+    __shared__ float s_s[DP_WARPS_PER_BLK][32];
+    __shared__ unsigned long long s_m[DP_WARPS_PER_BLK][32];
+    __shared__ unsigned long long s_pos[DP_WARPS_PER_BLK][32];
+    __shared__ int s_blk_c[DP_WARPS_PER_BLK];
+    const bool active_pair = (p < num_pairs);
+#else
+    if (p >= num_pairs) return;
+    const bool active_pair = true;
+#endif
+
+    const float gap = (float)gap_d;
+    const float shift = (float)shift_d;
+    const unsigned long long STEP_LEN = 1ull << 42;
+
+    const int c0 = active_pair ? pair_col_off[p] : 0;
+    const int C  = active_pair ? pair_col_len[p] : 0;
+    const float* rm_ptr   = active_pair ? (row_mean + pair_rstat_off[p]) : row_mean;
+    const float* rhis_ptr = active_pair ? (row_his  + pair_rstat_off[p]) : row_his;
+    const float* cm_ptr   = active_pair ? (col_mean + pair_cstat_off[p]) : col_mean;
+    const float* chis_ptr = active_pair ? (col_his  + pair_cstat_off[p]) : col_his;
+
+    float* v_s = scratch_s + (long long)(active_pair ? p : 0) * scratch_stride;
+    unsigned long long* v_m = scratch_m + (long long)(active_pair ? p : 0) * scratch_stride;
+
+    float best_s = 0.0f;
+    unsigned long long best_m = 0ull;
+    unsigned long long best_pos = 0xFFFFFFFFFFFFFFFFull;
+
+    const int swath_w = 128;
+    const int total_steps = R + 31;
+#ifdef SSN_ALIGN_HIP_PATH
+    if (lane == 0) {
+        s_blk_c[warp_id] = C;
+    }
+    __syncthreads();
+    int blk_C = s_blk_c[0];
+    for (int w = 1; w < DP_WARPS_PER_BLK; ++w) {
+        if (s_blk_c[w] > blk_C) blk_C = s_blk_c[w];
+    }
+    const int loop_C = blk_C;
+#else
+    const int loop_C = C;
+#endif
+
+    for (int col_base = 0; col_base < loop_C; col_base += swath_w) {
+        const int c_start = col_base + lane * 4;
+        float cm[4], chis[4], cur_s[4];
+        unsigned long long cur_m[4];
+
+        #pragma unroll
+        for (int k = 0; k < 4; ++k) {
+            int c = c_start + k;
+            bool valid = (c < C);
+            cm[k] = valid ? cm_ptr[c] : 0.0f;
+            chis[k] = valid ? chis_ptr[c] : 0.0f;
+            cur_s[k] = 0.0f;
+            cur_m[k] = 0ull;
+        }
+        float diag0_s = 0.0f;
+        unsigned long long diag0_m = 0ull;
+        float send_s = 0.0f;
+        unsigned long long send_m = 0ull;
+
+        for (int t = 0; t < total_steps; ++t) {
+#ifdef SSN_ALIGN_HIP_PATH
+            s_s[warp_id][lane] = send_s;
+            s_m[warp_id][lane] = send_m;
+            __syncthreads();
+            float ls = (lane > 0) ? s_s[warp_id][lane - 1] : 0.0f;
+            unsigned long long lm_val = (lane > 0) ? s_m[warp_id][lane - 1] : 0ull;
+            __syncthreads();
+#else
+            float ls = __shfl_up_sync(0xFFFFFFFFu, send_s, 1);
+            unsigned long long lm_val = __shfl_up_sync(0xFFFFFFFFu, send_m, 1);
+#endif
+            const int r = t - lane;
+            if (r >= 0 && r < R && c_start < C) {
+                if (lane == 0) {
+                    if (col_base == 0) {
+                        ls = 0.0f;
+                        lm_val = 0ull;
+                    } else {
+                        ls = v_s[r];
+                        lm_val = v_m[r];
+                    }
+                }
+                const float rm = rm_ptr[r];
+                const float rhis = rhis_ptr[r];
+                const float* row_ptr = mat + (long long)r * mat_stride + (c0 + c_start);
+                const unsigned long long row_start_bits =
+                    STEP_LEN | ((unsigned long long)(unsigned int)r << 21);
+
+                float ds = diag0_s;
+                unsigned long long dm = diag0_m;
+                diag0_s = ls;
+                diag0_m = lm_val;
+
+                #pragma unroll
+                for (int k = 0; k < 4; ++k) {
+                    const int c = c_start + k;
+                    if (c < C) {
+                        const float sim = row_ptr[k];
+                        const float cell = (sim - rm) * rhis + (sim - cm[k]) * chis[k];
+                        const float us = cur_s[k];
+                        const unsigned long long um = cur_m[k];
+
+                        float ms = ds + (cell - shift);
+                        float bs = 0.0f;
+                        unsigned long long bm = 0ull;
+                        if (ms > 0.0f) {
+                            bs = ms;
+                            bm = (dm == 0ull)
+                                ? (row_start_bits | (unsigned long long)(unsigned int)c)
+                                : (dm + STEP_LEN);
+                        }
+                        float del_s = us + gap;
+                        if (del_s > bs) { bs = del_s; bm = um + STEP_LEN; }
+                        float ins_s = ls + gap;
+                        if (ins_s > bs) { bs = ins_s; bm = lm_val + STEP_LEN; }
+
+                        if (bs > best_s) {
+                            best_s = bs;
+                            best_m = bm;
+                            best_pos = ((unsigned long long)(unsigned int)r << 32) | (unsigned int)c;
+                        } else if (bs == best_s && bs > 0.0f) {
+                            unsigned long long pos = ((unsigned long long)(unsigned int)r << 32) | (unsigned int)c;
+                            if (pos < best_pos) {
+                                best_m = bm;
+                                best_pos = pos;
+                            }
+                        }
+
+                        ds = us; dm = um;
+                        cur_s[k] = bs; cur_m[k] = bm;
+                        ls = bs; lm_val = bm;
+                    }
+                }
+                send_s = cur_s[3];
+                send_m = cur_m[3];
+                if (lane == 31 && col_base + swath_w < C) {
+                    v_s[r] = send_s;
+                    v_m[r] = send_m;
+                }
+            }
+        }
+    }
+
+#ifdef SSN_ALIGN_HIP_PATH
+    s_s[warp_id][lane] = best_s;
+    s_m[warp_id][lane] = best_m;
+    s_pos[warp_id][lane] = best_pos;
+    __syncthreads();
+    for (int offset = 16; offset > 0; offset >>= 1) {
+        if (lane < offset) {
+            float os = s_s[warp_id][lane + offset];
+            unsigned long long om = s_m[warp_id][lane + offset];
+            unsigned long long opos = s_pos[warp_id][lane + offset];
+            if (os > s_s[warp_id][lane] || (os == s_s[warp_id][lane] && opos < s_pos[warp_id][lane])) {
+                s_s[warp_id][lane] = os;
+                s_m[warp_id][lane] = om;
+                s_pos[warp_id][lane] = opos;
+            }
+        }
+        __syncthreads();
+    }
+    best_s = s_s[warp_id][0];
+    best_m = s_m[warp_id][0];
+    best_pos = s_pos[warp_id][0];
+#else
+    for (int offset = 16; offset > 0; offset >>= 1) {
+        float os = __shfl_down_sync(0xFFFFFFFFu, best_s, offset);
+        unsigned long long om = __shfl_down_sync(0xFFFFFFFFu, best_m, offset);
+        unsigned long long opos = __shfl_down_sync(0xFFFFFFFFu, best_pos, offset);
+        if (os > best_s || (os == best_s && opos < best_pos)) {
+            best_s = os;
+            best_m = om;
+            best_pos = opos;
+        }
+    }
+#endif
+    if (active_pair && lane == 0) {
+        out_score[p] = best_s;
+        out_meta[p] = best_m;
+        out_end_pos[p] = (best_m != 0ull) ? best_pos : 0ull;
+    }
+}
 """
 
 KERNEL_NAMES = (
@@ -1084,6 +1304,7 @@ KERNEL_NAMES = (
     "align_dp_f32_k4",
     "align_dp_f64gap_k4",
     "search_dp_k4",
+    "crop_dp_k4",
 )
 
 
@@ -1514,6 +1735,65 @@ class AlignKernels:
                         )
                     if abs(float(got_s[k_i]) - float(rs_val)) / max(1, int(rlen)) > _SELF_CHECK_PER_RESIDUE_TOL:
                         raise RuntimeError(f"search self-check score drift (local={is_local})")
+
+            # Test fixed-query local domain-cropping kernel (span extraction)
+            for crop_gap in (-2.0, 0.0):
+                cmat = torch.mm(q_t, t_cat.T)
+                tot_r = int(s_r_len.sum())
+                tot_c = int(s_c_len.sum())
+                d_rm = torch.empty(tot_r, dtype=torch.float32, device=self.device)
+                d_rs = torch.empty(tot_r, dtype=torch.float32, device=self.device)
+                d_cm = torch.empty(tot_c, dtype=torch.float32, device=self.device)
+                d_cs = torch.empty(tot_c, dtype=torch.float32, device=self.device)
+                d_nf = torch.zeros(1, dtype=torch.int32, device=self.device)
+                sc_s = torch.empty((len(t_indices), q_len), dtype=torch.float32, device=self.device)
+                sc_m = torch.empty((len(t_indices), q_len), dtype=torch.int64, device=self.device)
+                o_s = torch.empty(len(t_indices), dtype=torch.float32, device=self.device)
+                o_m = torch.empty(len(t_indices), dtype=torch.int64, device=self.device)
+                o_e = torch.empty(len(t_indices), dtype=torch.int64, device=self.device)
+                self.launch(
+                    "align_exp_stats", (len(t_indices), 1, 1), (128, 1, 1),
+                    [cmat, int(cmat.stride(0)), d_r_off, d_r_len, d_c_off, d_c_len,
+                     d_rs_off, d_cs_off, d_rm, d_rs, d_cm, d_cs, d_nf, len(t_indices)],
+                )
+                self.launch(
+                    "crop_dp_k4", ((len(t_indices) + 3) // 4, 1, 1), (128, 1, 1),
+                    [cmat, int(cmat.stride(0)), d_c_off, d_c_len, d_rs_off, d_cs_off,
+                     d_rm, d_rs, d_cm, d_cs, sc_s, sc_m, q_len,
+                     o_s, o_m, o_e, q_len, len(t_indices), float(crop_gap), 2.0],
+                )
+                torch.cuda.synchronize(self.device)
+                got_s = o_s.cpu().numpy()
+                got_m = o_m.cpu().numpy().view(np.uint64)
+                got_e = o_e.cpu().numpy().view(np.uint64)
+                for k_i, t_idx in enumerate(t_indices):
+                    ti = q_t.cpu().double()
+                    tj = norm_t[t_idx].cpu().double()
+                    cos = torch.mm(ti, tj.T).clamp(-1.0, 1.0)
+                    sim = torch.exp(-(1.0 - cos))
+                    rm = sim.mean(dim=1, keepdim=True)
+                    rs = sim.std(dim=1, keepdim=True, correction=0)
+                    cm = sim.mean(dim=0, keepdim=True)
+                    cs = sim.std(dim=0, keepdim=True, correction=0)
+                    ref_m = ((((sim - rm) / (rs + 1e-8)) + ((sim - cm) / (cs + 1e-8))) / 2.0).float().numpy()
+                    rs_val, rlen, rrs, rre, rts, rte = local_crop_span(ref_m, crop_gap)
+                    packed_m = int(got_m[k_i])
+                    if packed_m == 0:
+                        glen = grs = gre = gts = gte = 0
+                    else:
+                        packed_e = int(got_e[k_i])
+                        glen = packed_m >> 42
+                        grs = (packed_m >> 21) & 0x1FFFFF
+                        gts = packed_m & 0x1FFFFF
+                        gre = (packed_e >> 32) + 1
+                        gte = (packed_e & 0xFFFFFFFF) + 1
+                    if (glen, grs, gre, gts, gte) != (int(rlen), int(rrs), int(rre), int(rts), int(rte)):
+                        raise RuntimeError(
+                            f"crop self-check span mismatch (gap={crop_gap}): "
+                            f"got {(glen, grs, gre, gts, gte)} vs {(int(rlen), int(rrs), int(rre), int(rts), int(rte))}"
+                        )
+                    if abs(float(got_s[k_i]) - float(rs_val)) / max(1, int(rlen)) > _SELF_CHECK_PER_RESIDUE_TOL:
+                        raise RuntimeError(f"crop self-check score drift (gap={crop_gap})")
 
 
 def align_kernels(device):
@@ -2863,15 +3143,432 @@ def run_fused_fixed_query_gpu_pipeline(
     return results
 
 
+def can_use_fused_crop(tasks, query_length, lengths, crop_config, task_index):
+    """Return whether all fixed-query domain-cropping tasks fit the fused GPU crop kernel."""
+    if not tasks or crop_config is None:
+        return False
+    gap = float(crop_config["gap"])
+    if float32_exact_local_bound(0.0, gap) is None:
+        return False
+    q_len = int(query_length)
+    if q_len <= 0 or q_len > CROP_PACKED_MAX_COORD:
+        return False
+    max_t = max(int(lengths[task_index(t)]) for t in tasks)
+    if max_t <= 0 or max_t > CROP_PACKED_MAX_COORD or (q_len + max_t) > CROP_PACKED_MAX_PATH:
+        return False
+    return True
+
+
+def run_fused_fixed_query_crop_gpu_pipeline(
+    tasks,
+    *,
+    query_embedding,
+    store,
+    lengths,
+    device,
+    lanes,
+    crop_config,
+    precision="float32",
+    progress=None,
+    matrix_budget_override=None,
+    task_index,
+    timing=None,
+    cuda_matmul_precision_ctx,
+    precision_compute_dtype_fn,
+    precision_element_bytes_fn,
+    accelerator_memory_plan_fn,
+    fixed_query_block_ids_fn,
+    plan_upload_chunks_fn,
+    chunk_reader_cls,
+    to_normalized_accelerator_fn,
+    torch_source_dtypes,
+    fixed_query_chunk_bytes,
+    fixed_query_min_chunk_bytes,
+    fixed_query_chunks_per_run,
+    fixed_query_ring_bytes,
+    pins_host_memory_fn,
+    clear_failed_frames_fn=None,
+):
+    """Execute 1-vs-N local domain-cropping end-to-end on GPU with zero score D2H."""
+    kernels = align_kernels(device)
+    if kernels is None:
+        raise RuntimeError(f"Fused GPU cropping kernels unavailable on '{device}'.")
+    tasks = list(tasks)
+    if not tasks:
+        return []
+
+    element_bytes = precision_element_bytes_fn(precision)
+    compute_dtype = precision_compute_dtype_fn(precision)
+    plan = accelerator_memory_plan_fn(device, lanes=lanes, compute_element_bytes=element_bytes)
+    n_streams = max(1, min(2, int(lanes)))
+    query_array = np.asarray(query_embedding)
+    query_length = int(query_array.shape[0])
+    feature_dimension = int(store.feature_dimension)
+
+    gap = float(crop_config["gap"])
+    make_row_fn = crop_config["make_row_fn"]
+
+    exact_bound = float32_exact_local_bound(0.0, gap)
+    bound_val = float(exact_bound) if exact_bound is not None else float("inf")
+
+    block_ids = fixed_query_block_ids_fn(store, query_array, plan, element_bytes)
+    grouped = OrderedDict()
+    for task in tasks:
+        idx = task_index(task)
+        grouped.setdefault(int(block_ids[idx]), []).append(task)
+
+    nbytes = store.source_bytes
+    chunk_bytes = min(
+        fixed_query_chunk_bytes,
+        max(
+            fixed_query_min_chunk_bytes,
+            sum(int(nbytes[idx]) for idx in {task_index(task) for task in tasks})
+            // fixed_query_chunks_per_run,
+        ),
+    )
+    block_layouts = []
+    chunks = []
+    for block_tasks in grouped.values():
+        indices = sorted({task_index(task) for task in block_tasks})
+        starts, rows = {}, 0
+        for idx in indices:
+            starts[idx] = rows
+            rows += int(lengths[idx])
+        planned = plan_upload_chunks_fn(indices, nbytes, chunk_bytes)
+        block_layouts.append((starts, rows, len(planned)))
+        chunks.extend(planned)
+
+    pad_row = max(rows for _starts, rows, _count in block_layouts)
+    capacity = max(used for _entries, used in chunks)
+    ring_depth = max(2, min(8, fixed_query_ring_bytes // max(1, capacity)))
+    buffers = None
+    if pins_host_memory_fn(device):
+        try:
+            buffers = [
+                torch.empty(capacity, dtype=torch.uint8, pin_memory=True)
+                for _ in range(ring_depth)
+            ]
+        except RuntimeError:
+            buffers = None
+    if buffers is None:
+        buffers = [torch.empty(capacity, dtype=torch.uint8) for _ in range(ring_depth)]
+    reader = chunk_reader_cls(store, chunks, [buf.numpy() for buf in buffers])
+
+    slab_bytes = 64 * 1024 * 1024
+    if matrix_budget_override is not None and int(matrix_budget_override) > 0:
+        slab_bytes = min(slab_bytes, max(4 * 1024 * 1024, int(matrix_budget_override)))
+    max_slab_cols = max(1, slab_bytes // max(1, query_length * 4))
+
+    results = []
+    with torch.cuda.device(device):
+        streams = [torch.cuda.Stream(device=device) for _ in range(n_streams)]
+        upload_stream = torch.cuda.Stream(device=device)
+        pending_release = deque()
+        inflight = []
+        ws_list = [{} for _ in range(n_streams)]
+        tiny = torch.finfo(torch.float32).tiny
+        packed = raw_device = query_tensor = d_nf = None
+
+        def release_completed():
+            while pending_release and pending_release[0][0].query():
+                reader.release(pending_release.popleft()[1])
+
+        def drain_one():
+            ev, sid, slab_tasks, slab_lens = inflight.pop(0)
+            ev.synchronize()
+            ws = ws_list[sid]
+            n_t = len(slab_tasks)
+            scores = ws["h_s"][:n_t].numpy()
+            metas = ws["h_m"][:n_t].numpy().view(np.uint64)
+            end_positions = ws["h_e"][:n_t].numpy().view(np.uint64)
+            overflow_mask = bool(np.any(scores >= bound_val))
+            batch_rows = []
+            for task, t_len, sc_val, m_val, e_val in zip(
+                slab_tasks, slab_lens, scores.tolist(), metas.tolist(), end_positions.tolist()
+            ):
+                if overflow_mask and sc_val >= bound_val:
+                    t_idx = task_index(task)
+                    t_emb = store.get(t_idx)
+                    ti = torch.nn.functional.normalize(
+                        torch.as_tensor(query_array, dtype=torch.float32), p=2, dim=-1
+                    )
+                    tj = torch.nn.functional.normalize(
+                        torch.as_tensor(t_emb, dtype=torch.float32), p=2, dim=-1
+                    )
+                    cos = torch.mm(ti, tj.T).clamp_(-1.0, 1.0)
+                    sim = torch.exp(-(1.0 - cos))
+                    rm = sim.mean(dim=1, keepdim=True)
+                    rs = sim.std(dim=1, keepdim=True, correction=0)
+                    cm = sim.mean(dim=0, keepdim=True)
+                    cs = sim.std(dim=0, keepdim=True, correction=0)
+                    ref_m = ((((sim - rm) / (rs + 1e-8)) + ((sim - cm) / (cs + 1e-8))) / 2.0).numpy()
+                    raw_s, p_len, ref_s, ref_e, tgt_s, tgt_e = local_crop_span(ref_m, gap)
+                    batch_rows.append(
+                        make_row_fn(
+                            task[0], task[1], query_length, t_len,
+                            float(raw_s), int(p_len), int(ref_s), int(ref_e), int(tgt_s), int(tgt_e),
+                        )
+                    )
+                elif m_val == 0:
+                    batch_rows.append(
+                        make_row_fn(task[0], task[1], query_length, t_len, 0.0, 0, 0, 0, 0, 0)
+                    )
+                else:
+                    p_len = int(m_val >> 42)
+                    ref_s = int((m_val >> 21) & 0x1FFFFF)
+                    tgt_s = int(m_val & 0x1FFFFF)
+                    ref_e = int(e_val >> 32) + 1
+                    tgt_e = int(e_val & 0xFFFFFFFF) + 1
+                    batch_rows.append(
+                        make_row_fn(
+                            task[0], task[1], query_length, t_len,
+                            float(sc_val), p_len, ref_s, ref_e, tgt_s, tgt_e,
+                        )
+                    )
+            results.extend(batch_rows)
+            if progress is not None:
+                progress.update(len(batch_rows))
+
+        def idle():
+            if inflight and inflight[0][0].query():
+                drain_one()
+            release_completed()
+
+        def ensure_ws(ws, n_cols, n_t):
+            need_mat = query_length * n_cols
+            if "mat" not in ws or ws["mat"].numel() < need_mat:
+                ws.pop("mat", None)
+                ws["mat"] = torch.empty(need_mat, dtype=torch.float32, device=device)
+            need_r = n_t * query_length
+            if "rm" not in ws or ws["rm"].shape[0] < need_r:
+                for key in ("rm", "rs", "sc_s", "sc_m"):
+                    ws.pop(key, None)
+                sz = max(need_r, 4096)
+                ws["rm"] = torch.empty(sz, dtype=torch.float32, device=device)
+                ws["rs"] = torch.empty(sz, dtype=torch.float32, device=device)
+                ws["sc_s"] = torch.empty(sz, dtype=torch.float32, device=device)
+                ws["sc_m"] = torch.empty(sz, dtype=torch.int64, device=device)
+            if "cm" not in ws or ws["cm"].shape[0] < n_cols:
+                ws.pop("cm", None)
+                ws.pop("cs", None)
+                sz = max(n_cols, 4096)
+                ws["cm"] = torch.empty(sz, dtype=torch.float32, device=device)
+                ws["cs"] = torch.empty(sz, dtype=torch.float32, device=device)
+            if "os" not in ws or ws["os"].shape[0] < n_t:
+                for key in ("os", "om", "oe", "h_s", "h_m", "h_e"):
+                    ws.pop(key, None)
+                sz = max(n_t, 512)
+                ws["os"] = torch.empty(sz, dtype=torch.float32, device=device)
+                ws["om"] = torch.empty(sz, dtype=torch.int64, device=device)
+                ws["oe"] = torch.empty(sz, dtype=torch.int64, device=device)
+                ws["h_s"] = torch.empty(sz, dtype=torch.float32, pin_memory=True)
+                ws["h_m"] = torch.empty(sz, dtype=torch.int64, pin_memory=True)
+                ws["h_e"] = torch.empty(sz, dtype=torch.int64, pin_memory=True)
+
+        def upload_block(layout, after):
+            starts, _rows, chunk_count = layout
+            with torch.cuda.stream(upload_stream):
+                waited = False
+                for _ in range(chunk_count):
+                    _number, entries, used, slot = reader.next_chunk(idle)
+                    raw_device[:used].copy_(buffers[slot][:used], non_blocking=True)
+                    copied = torch.cuda.Event()
+                    copied.record(upload_stream)
+                    pending_release.append((copied, slot))
+                    if not waited:
+                        for ev in after:
+                            upload_stream.wait_event(ev)
+                        waited = True
+                    for index, offset, size in entries:
+                        length = int(lengths[index])
+                        source = raw_device[offset:offset + size].view(
+                            torch_source_dtypes[store.dtypes[index]]
+                        ).view(length, feature_dimension)
+                        values = source.to(torch.float32)
+                        norms = torch.linalg.vector_norm(values, ord=2, dim=-1, keepdim=True)
+                        norms.clamp_min_(tiny)
+                        target = packed[starts[index]:starts[index] + length]
+                        if compute_dtype == torch.float32:
+                            torch.div(values, norms, out=target)
+                        else:
+                            target.copy_(torch.div(values, norms))
+                    release_completed()
+                uploaded = torch.cuda.Event()
+                uploaded.record(upload_stream)
+            return uploaded
+
+        try:
+            with cuda_matmul_precision_ctx(precision), torch.inference_mode():
+                with torch.cuda.stream(streams[0]):
+                    d_nf = torch.zeros(1, dtype=torch.int32, device=device)
+                    query_tensor = to_normalized_accelerator_fn(query_array, device, precision)
+                    q_ev = torch.cuda.Event()
+                    q_ev.record(streams[0])
+                q_ev.synchronize()
+                with torch.cuda.stream(upload_stream):
+                    packed = torch.empty((max(1, pad_row), feature_dimension), dtype=compute_dtype, device=device)
+                    raw_device = torch.empty(capacity, dtype=torch.uint8, device=device)
+
+                if timing is not None:
+                    timing.start()
+                reader.start()
+
+                previous_lanes = []
+                stream_cursor = 0
+                for layout, block_tasks in zip(block_layouts, grouped.values()):
+                    starts = layout[0]
+                    uploaded = upload_block(layout, previous_lanes)
+                    for st in streams:
+                        st.wait_event(uploaded)
+
+                    ordered_tasks = sorted(block_tasks, key=lambda t: starts[task_index(t)])
+                    cursor = 0
+                    n_bt = len(ordered_tasks)
+                    while cursor < n_bt:
+                        slab_tasks = []
+                        slab_lens = []
+                        slab_cols = 0
+                        contiguous = True
+                        first_start = starts[task_index(ordered_tasks[cursor])]
+                        expected_next = first_start
+                        while cursor < n_bt:
+                            t = ordered_tasks[cursor]
+                            t_idx = task_index(t)
+                            t_len = int(lengths[t_idx])
+                            if slab_tasks and slab_cols + t_len > max_slab_cols:
+                                break
+                            if starts[t_idx] != expected_next:
+                                contiguous = False
+                            expected_next = starts[t_idx] + t_len
+                            slab_tasks.append(t)
+                            slab_lens.append(t_len)
+                            slab_cols += t_len
+                            cursor += 1
+
+                        sid = stream_cursor % n_streams
+                        stream_cursor += 1
+                        while len(inflight) >= n_streams:
+                            drain_one()
+                        st = streams[sid]
+                        ws = ws_list[sid]
+                        n_t = len(slab_tasks)
+                        cl_np = np.array(slab_lens, dtype=np.int32)
+                        co_np = np.zeros(n_t, dtype=np.int32)
+                        if n_t > 1:
+                            co_np[1:] = np.cumsum(cl_np[:-1], dtype=np.int32)
+                        ro_np = np.zeros(n_t, dtype=np.int32)
+                        rl_np = np.full(n_t, query_length, dtype=np.int32)
+                        rs_np = np.arange(n_t, dtype=np.int32) * query_length
+                        meta_h = torch.from_numpy(np.stack([ro_np, rl_np, co_np, cl_np, rs_np, co_np], axis=0))
+                        try:
+                            meta_h = meta_h.pin_memory()
+                            non_block = True
+                        except RuntimeError:
+                            non_block = False
+
+                        with torch.cuda.stream(st):
+                            ensure_ws(ws, slab_cols, n_t)
+                            ws["meta_h"] = meta_h
+                            ws.pop("meta_d", None)
+                            ws.pop("B_ten", None)
+                            meta_d = meta_h.to(device=device, non_blocking=non_block)
+                            ws["meta_d"] = meta_d
+                            if contiguous:
+                                B_ten = packed[first_start:first_start + slab_cols]
+                            else:
+                                B_ten = torch.cat(
+                                    [
+                                        packed[starts[task_index(t)]:starts[task_index(t)] + L]
+                                        for t, L in zip(slab_tasks, slab_lens)
+                                    ],
+                                    dim=0,
+                                )
+                            ws["B_ten"] = B_ten
+                            mat = ws["mat"][:query_length * slab_cols].view(query_length, slab_cols)
+                            if compute_dtype == torch.float32:
+                                torch.mm(query_tensor, B_ten.T, out=mat)
+                            else:
+                                mat.copy_(torch.mm(query_tensor, B_ten.T).to(torch.float32))
+                            kernels.launch(
+                                "align_exp_stats",
+                                (n_t, 1, 1),
+                                (128, 1, 1),
+                                [
+                                    mat, slab_cols, meta_d[0], meta_d[1], meta_d[2], meta_d[3],
+                                    meta_d[4], meta_d[5], ws["rm"], ws["rs"], ws["cm"], ws["cs"],
+                                    d_nf, n_t,
+                                ],
+                                st.cuda_stream,
+                            )
+                            kernels.launch(
+                                "crop_dp_k4",
+                                ((n_t + 3) // 4, 1, 1),
+                                (128, 1, 1),
+                                [
+                                    mat, slab_cols, meta_d[2], meta_d[3], meta_d[4], meta_d[5],
+                                    ws["rm"], ws["rs"], ws["cm"], ws["cs"],
+                                    ws["sc_s"], ws["sc_m"], query_length,
+                                    ws["os"], ws["om"], ws["oe"], query_length, n_t, gap, 2.0,
+                                ],
+                                st.cuda_stream,
+                            )
+                            ws["h_s"][:n_t].copy_(ws["os"][:n_t], non_blocking=True)
+                            ws["h_m"][:n_t].copy_(ws["om"][:n_t], non_blocking=True)
+                            ws["h_e"][:n_t].copy_(ws["oe"][:n_t], non_blocking=True)
+                            ev = torch.cuda.Event()
+                            ev.record(st)
+                        inflight.append((ev, sid, slab_tasks, slab_lens))
+                        if inflight and inflight[0][0].query():
+                            drain_one()
+                        release_completed()
+
+                    previous_lanes = []
+                    for st in streams:
+                        reached = torch.cuda.Event()
+                        reached.record(st)
+                        previous_lanes.append(reached)
+
+                while inflight:
+                    drain_one()
+                if int(d_nf.item()) != 0:
+                    raise FloatingPointError(
+                        "Fixed-query accelerator scoring produced non-finite values."
+                    )
+                if timing is not None:
+                    timing.stop()
+        except BaseException as error:
+            if clear_failed_frames_fn is not None:
+                clear_failed_frames_fn(error)
+            raise
+        finally:
+            reader.close()
+            inflight.clear()
+            pending_release.clear()
+            try:
+                torch.cuda.synchronize(device)
+            except RuntimeError:
+                pass
+            for ws in ws_list:
+                ws.clear()
+            packed = raw_device = query_tensor = d_nf = None
+            torch.cuda.empty_cache()
+
+    if timing is not None:
+        timing.finish()
+    return results
+
+
 __all__ = [
     "AlignKernels",
     "DISABLE_ENVIRONMENT_VARIABLE",
     "KERNEL_NAMES",
     "KERNEL_SOURCE",
     "align_kernels",
+    "can_use_fused_crop",
     "can_use_fused_search",
     "fallback_reason",
     "kernels_disabled",
+    "run_fused_fixed_query_crop_gpu_pipeline",
     "run_fused_fixed_query_gpu_pipeline",
     "run_fused_gpu_alignment_pipeline",
 ]

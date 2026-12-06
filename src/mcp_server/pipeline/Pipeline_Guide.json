@@ -109,18 +109,24 @@
     },
     "embedding_cropping": {
       "stage": "derive embeddings",
-      "purpose": "Make embeddings for domains or fragments by slicing full-length embeddings, keeping full-sequence context instead of embedding fragments alone.",
+      "purpose": "Make full-context embeddings for domains or fragments by slicing full-length embeddings, either by matching exact substrings from a cropped FASTA (CROP_MODE cropped_fasta) or by locally aligning a reference domain sequence against every full-length embedding (CROP_MODE domain_template).",
       "inputs": {
-        "INPUT_EMBED": {"directory": "EMBED_DIR", "content": "full-length embedding database"},
-        "CROPPED_FASTA": {"directory": "FASTA_DIR", "content": "fragments; each header must exist in INPUT_EMBED and each sequence must be an exact substring of that stored sequence"}
+        "INPUT_EMBED": {"directory": "EMBED_DIR", "content": "complete full-length embedding database"},
+        "CROPPED_FASTA": {"directory": "FASTA_DIR", "content": "fragments used when CROP_MODE is cropped_fasta; each header must exist in INPUT_EMBED and each sequence must be an exact substring of that stored sequence"}
       },
       "outputs": [
-        {"directory": "EMBED_DIR", "name": "<CROPPED_FASTA stem>_[<model of INPUT_EMBED>]_embeddings.h5", "existing": "replaced; INPUT_EMBED itself is never modified"}
+        {"directory": "EMBED_DIR", "name": "<CROPPED_FASTA stem>_[<model of INPUT_EMBED>]_embeddings.h5", "when": "CROP_MODE is cropped_fasta (the default)", "existing": "replaced; INPUT_EMBED itself is never modified"},
+        {"directory": "EMBED_DIR", "name": "<OUTPUT_NAME or source_set_cropped>_[<model of INPUT_EMBED>]_embeddings.h5", "when": "CROP_MODE is domain_template", "existing": "replaced; INPUT_EMBED itself is never modified"},
+        {"directory": "FASTA_DIR", "name": "<OUTPUT_NAME or source_set_cropped>.fasta", "when": "CROP_MODE is domain_template", "existing": "replaced"},
+        {"directory": "EMBED_DIR", "subfolder": "Cropping_Report", "name": "Cropping_Report_<OUTPUT_NAME or source_set_cropped>_[<model of INPUT_EMBED>].txt and .xlsx", "when": "CROP_MODE is domain_template and GENERATE_REPORT is true", "existing": "replaced"}
       ],
       "next": ["align_similarity_matrix", "embedding_msa", "Viewer settings embedding.EMBED_FILE (optional per-sequence input)"],
-      "requirements": "CPU only; no model is run.",
+      "requirements": "CROP_MODE cropped_fasta is CPU only and runs no model. CROP_MODE domain_template embeds the single DOMAIN_REFERENCE_SEQ with INPUT_EMBED's model (requires an available plugin; remote esmc_6b uses stored Biohub credentials; Ankh/Ankh3 require an earlier license acknowledgement), frees the model, and runs hardware-benchmarked local Smith-Waterman alignment (CUDA/ROCm fused GPU kernels, tiled/scalar GPU, or CPU workers).",
       "notes": [
-        "When the user wants embeddings for only part of a protein (such as a single domain out of a larger protein) and full-length sequences are available, generate full-length embeddings with generate_embeddings first and slice to the needed region with embedding_cropping instead of embedding the isolated domain directly, because full-length embeddings capture full-protein information rather than only domain-specific information."
+        "When the user wants embeddings for only part of a protein (such as a single domain out of a larger protein) and full-length sequences are available, generate full-length embeddings with generate_embeddings first and slice to the needed region with embedding_cropping instead of embedding the isolated domain directly, because full-length embeddings capture full-protein information rather than only domain-specific information.",
+        "For multi-domain sequence sets, generate full-length embeddings once with generate_embeddings, then run embedding_cropping in domain_template mode once per target domain (giving each domain its own OUTPUT_NAME) without recomputing full-length embeddings.",
+        "MIN_REF_COVERAGE (0-100, default null) filters out sequences whose local alignment spans less than that percentage of the reference domain length; sequences with no positive local hit are always excluded.",
+        "When GENERATE_REPORT is true in domain_template mode, the Excel report in EMBED_DIR/Cropping_Report uses the Viewer's two-header-row metadata schema so it can be loaded directly as node metadata."
       ]
     },
     "embedding_import": {
@@ -343,9 +349,9 @@
       "goal": "Domain or fragment network that keeps full-length context",
       "steps": [
         "If starting from a raw full-length FASTA, run sanitize_sequences first, read its stdout log with read_log, and report the sanitization result immediately before continuing",
-        "generate_embeddings on the full-length sequences (prefer this over embedding isolated domains directly, because full-length embeddings capture full-protein information rather than only domain-specific information)",
-        "embedding_cropping with a FASTA of the fragments (same headers, exact substrings) to slice the full-length embeddings to the needed region",
-        "align_similarity_matrix on the cropped embeddings, then a layout with the fragment FASTA"
+        "generate_embeddings once on the full-length sequences (prefer this over embedding isolated domains directly, because full-length embeddings capture full-protein information rather than only domain-specific information)",
+        "embedding_cropping on the full-length embeddings: either CROP_MODE domain_template with DOMAIN_REFERENCE_SEQ (plus optional OUTPUT_NAME, LOCAL_GAP_P, MIN_REF_COVERAGE, and GENERATE_REPORT) to extract each target domain directly via local embedding alignment, or CROP_MODE cropped_fasta with an externally cropped FASTA (same headers, exact substrings)",
+        "align_similarity_matrix on the cropped embeddings, then a layout with the matching FASTA (or the full-length FASTA to preserve distinct multi-domain headers whose cropped domains are identical)"
       ]
     },
     {

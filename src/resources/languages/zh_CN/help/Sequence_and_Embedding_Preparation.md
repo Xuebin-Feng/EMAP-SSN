@@ -1,4 +1,4 @@
-<!-- Translation of Sequence_and_Embedding_Preparation.md, sha256 d8b409ca18ddc54d1dbc52e437820e71a88eec7db884dd02387cb0ae411b4565 -->
+<!-- Translation of Sequence_and_Embedding_Preparation.md, sha256 3471b92a25ecaa2c35b602324af1c194f02f25f40c7a343fb19dfc3ac31eaf4f -->
 # 清理序列 (`Sanitize_Sequences.py`)
 
 该脚本清理（sanitize）原始 FASTA 序列数据库，为语言模型生成 embedding 做好准备。它会过滤掉长度超出目标范围的序列，排除序列标题（FASTA header）中含有特定关键词（例如片段或不完整序列）的序列，替换不安全的非标准字符，并报告序列长度分布。
@@ -118,54 +118,72 @@
 
 # Embedding 裁剪 (`Embedding_Cropping.py`)
 
-该脚本为裁剪（cropping）过的或不完整的序列生成 embedding：它直接从已有的全长序列 embedding 数据库中切出所需部分，而不是单独为裁剪出的片段生成 embedding。蛋白质语言模型用完整的自注意力上下文计算每个残基的表示，因此直接为短片段生成 embedding，得到的向量会与这些残基在其原生全长序列中得到的向量不同（缺少上下文）。该脚本从不重新运行语言模型——它只读取全长序列的 HDF5 数据库（由 `Generate_Embeddings.py` 生成），为每条裁剪序列切出所需的残基范围，从而保留完整上下文的表示。
+该脚本通过直接从已有的全长序列 embedding 数据库中切出对应区间，为结构域（domain）或部分序列片段生成保留完整上下文的 embedding，而不是单独为裁剪出的片段生成 embedding。蛋白质语言模型用完整的自注意力上下文计算每个残基的表示，因此直接为短片段生成 embedding，得到的向量会与这些残基在其原生全长序列中得到的向量不同（缺少上下文）。
+
+对于多结构域蛋白质数据集，只需使用 `Generate_Embeddings.py` 生成一次全长序列的 embedding，然后针对每个目标结构域各运行一次 `Embedding_Cropping.py`，即可实现结构域到结构域（domain-to-domain）的比较，而无需重复运行全长序列的 pLM 推理。
+
+支持两种裁剪模式：
+
+*   **裁剪 FASTA（`cropped_fasta`，默认）**：按用户提供的裁剪 FASTA 文件（例如来自 Pfam、InterPro、HMMER 或基于结构的切分）中的精确连续子串进行切片。不运行语言模型。
+*   **参考结构域模板（`domain_template`）**：使用源数据库对应的 pLM 为用户提供的单条参考结构域序列生成 embedding，在经硬件基准测试选定的设备上与 `INPUT_EMBED` 中的每条全长序列执行一对多局部 Smith–Waterman embedding 比对，按可选的最小参考覆盖率进行过滤，并从每条全长上下文 embedding 中切出匹配的目标区间。
 
 ### 输入
 
 #### 全长 embedding 数据库 `INPUT_EMBED`
 *   **格式**：HDF5 embedding 数据库（`.h5`）。
-*   **创建者**：`Generate_Embeddings.py`（embedding 生成工具）。所需的已清理全长序列存放在 `/sequences` 中，无需另外提供全长 FASTA。
+*   **创建者**：`Generate_Embeddings.py`（在 `cropped_fasta` 模式下也支持 `Embedding_Import.py`）。所需的已清理全长序列存放在 `/sequences` 中，无需另外提供全长 FASTA。
 
-#### 裁剪序列集 `CROPPED_FASTA`
+#### 裁剪序列集 `CROPPED_FASTA`（`cropped_fasta` 模式）
 *   **格式**：标准 FASTA（`.fasta`）。
 *   **说明**：需要生成上下文 embedding 的部分序列。记录的清理方式与生成 embedding 时相同。每个已清理的序列标题都必须出现在 `INPUT_EMBED` 中，每条已清理的序列都必须是所存全长序列的一个精确的连续子串。
 
 ### 参数
 
-此脚本不需要额外的配置参数——其行为完全由源 embedding 数据库和裁剪后的 FASTA 文件决定。
+| 参数 | 说明 |
+| :--- | :--- |
+| 裁剪模式 **`CROP_MODE`** | `cropped_fasta`（根据 `CROPPED_FASTA` 查找精确连续子串，不运行 pLM）或 `domain_template`（与 `DOMAIN_REFERENCE_SEQ` 执行局部 embedding 比对）。 |
+| 参考结构域序列 **`DOMAIN_REFERENCE_SEQ`** | 参考结构域模板的原始氨基酸序列（或单条 FASTA 记录文本，仅 `domain_template` 模式）。在比对前会使用 `INPUT_EMBED` 对应的模型实时生成 embedding。 |
+| 输出名称 **`OUTPUT_NAME`** | 裁剪后的 HDF5、裁剪 FASTA 以及可选报告的基础文件名（仅 `domain_template` 模式）。留空则默认为 `<source_set>_cropped`。 |
+| 局部比对空位罚分 **`LOCAL_GAP_P`** | Smith–Waterman 局部结构域比对使用的线性空位罚分（$\le 0$，默认 `-2.0`，仅 `domain_template` 模式；使用 EMAP-SSN 标准的局部得分偏移量 `2.0`）。 |
+| 最小参考覆盖率（%） **`MIN_REF_COVERAGE`** | 局部比对跨越参考结构域长度的可选最小百分比（`0`–`100`，默认留空/`None`，计算公式为 `(Ref_End - Ref_Start + 1) / Ref_Len * 100`）。低于此阈值或没有正局部比对命中的序列会从裁剪后的 embedding 和 FASTA 中排除。 |
+| CPU 工作进程数 **`WORKERS`** | 分配给结构域模板比对动态规划的并行 CPU 工作进程/线程数（默认 `8`）。 |
+| 计算设备 **`DEVICE_SELECTION`** | 用于参考结构域 embedding 生成和局部比对的硬件（仅 `domain_template` 模式）。`auto` 会在部分目标样本上对 CPU 和可用本地加速器（包括融合 GPU CUDA/ROCm 内核、分块/标量 GPU 和 CPU 进程池）进行基准测试，并选用最快的执行方案。 |
+| 加速器精度 **`ACCELERATOR_PRECISION`** | 局部比对矩阵乘法的计算精度（`automatic_32bit`、`float32`、`tf32`、`bf16`；参考结构域的 pLM 推理始终以 FP32 计算）。 |
+| 生成报告 **`GENERATE_REPORT`** | 开关（仅 `domain_template` 模式，默认关闭），用于将可读文本 `.txt` 和兼容 Viewer 的 `.xlsx` 裁剪报告写入 `EMBED_DIR` 下的 `Cropping_Report` 子文件夹。 |
 
 ### 输出
 
 #### HDF5 embedding 数据库
-*   **格式**：HDF5（`.h5`），命名为 `{CROPPED_FASTA}_[{model_name}]_embeddings.h5`——其结构与直接对 `CROPPED_FASTA` 运行 `Generate_Embeddings.py` 得到的文件完全相同，因此可直接用作下游工具（`Embedding_PWA.py`、`Embedding_SSEARCH.py`、`Embedding_MSA.py` 等）的输入。
+*   **格式**：HDF5（`.h5`），在 `cropped_fasta` 模式下命名为 `{CROPPED_FASTA}_[{model_name}]_embeddings.h5`，在 `domain_template` 模式下命名为 `{OUTPUT_NAME or source_set_cropped}_[{model_name}]_embeddings.h5`——可直接作为下游工具（`Align_Similarity_Matrix.py`、`Embedding_MSA.py`、`Embedding_PWA.py`、`Embedding_SSEARCH.py` 等）的输入。
 *   **结构**：
     - `/embeddings/{sanitized_header}`：形状为 $L_{\text{crop}} \times D$ 的数据集，从全长 embedding 中切出。
-    - `/headers`：已解析的裁剪序列标题数组。
-    - `/sequences`：与之一一对应的已解析、已清理的裁剪序列数组。
-    - 属性 `model_name`、`saving_mode`、`num_sequences` 和 `generation_complete`。
+    - `/headers`：保留的裁剪序列标题数组。
+    - `/sequences`：与之一一对应的保留的已清理裁剪序列数组。
+    - 属性 `model_name`、`saving_mode`、`num_sequences` 和 `generation_complete`（在 `domain_template` 模式下还包含 `crop_*` 来源属性）。
+
+#### 裁剪序列 FASTA（`domain_template` 模式）
+*   **格式**：标准 FASTA（`.fasta`），写入 `FASTA_DIR/{OUTPUT_NAME or source_set_cropped}.fasta`，包含保留的裁剪序列。
+
+#### 裁剪报告（`domain_template` 模式，可选）
+*   **位置**：`EMBED_DIR/Cropping_Report/Cropping_Report_{output_stem}_[{model_name}].txt` 和 `.xlsx`（在开启 `GENERATE_REPORT` 时写出）。
+*   **说明**：列出每条源序列的状态（`kept`、`below_coverage`、`no_alignment`）、全长、原始及按参考长度归一化的局部得分、比对长度、1-based 参考/目标切取坐标以及参考覆盖率（%）。`.xlsx` 结果工作表遵循 EMAP-SSN 的双表头元数据格式，可直接导入 Viewer。
 
 <details markdown="1">
 <summary><b>算法详情</b></summary>
 
-1. **序列标题对应**：
-     对每条序列标题为 $h$ 的已清理裁剪序列 $s_{\text{crop}}$，在 `INPUT_EMBED` 中找到具有相同序列标题的已存全长序列 $s_{\text{full}}$ 和 embedding 矩阵 $E_{\text{full}} \in \mathbb{R}^{L_{\text{full}} \times D}$。缺失的序列标题会被报告并跳过。
-
-2. **一致性检查**：
-     校验全长 embedding 的行数与全长序列的长度一致：
-     $$L_{\text{full}} \overset{?}{=} \text{Length}(s_{\text{full}})$$
-     不一致说明源 embedding 数据库无效，裁剪会停止，而不会切取过时的数据。
-
-3. **偏移量解析**：
-     通过精确子串搜索，找到裁剪序列在其全长父序列中的位置：
+1. **裁剪 FASTA 模式（`cropped_fasta`）**：
+     对每条序列标题为 $h$ 的已清理裁剪序列 $s_{\text{crop}}$，在 `INPUT_EMBED` 中定位对应的全长序列 $s_{\text{full}}$ 和 embedding 矩阵 $E_{\text{full}} \in \mathbb{R}^{L_{\text{full}} \times D}$，校验 $L_{\text{full}} = \text{Length}(s_{\text{full}})$，找到首次精确子串偏移量：
      $$\text{offset} = \arg\min \{ i : s_{\text{full}}[i : i+L_{\text{crop}}] = s_{\text{crop}} \}$$
-     若裁剪序列出现多次，使用第一次出现的位置并记录警告；若完全找不到，则跳过该序列标题并报告。
+     并切出 $E_{\text{crop}} = E_{\text{full}}[\text{offset} : \text{offset} + L_{\text{crop}}]$。缺失的序列标题和找不到的子串会被报告并跳过。
 
-4. **保留上下文的切片**：
-     由于 $E_{\text{full}}$ 中的残基 embedding 已包含完整序列的上下文，切片只是一个简单的索引范围，无需重新计算：
-     $$E_{\text{crop}} = E_{\text{full}}[\text{offset} : \text{offset} + L_{\text{crop}}]$$
+2. **参考结构域模板模式（`domain_template`）**：
+     - **参考序列 Embedding**：清理 `DOMAIN_REFERENCE_SEQ` 并使用 `INPUT_EMBED` 的 `model_name` 与 `saving_mode` 生成一次 embedding，随后立即释放语言模型和加速器缓存。
+     - **打分矩阵与局部比对**：对每条目标 embedding $E_{\text{tgt}}$，计算 L2 归一化的余弦指数相似度矩阵 $S = \exp(-(1 - C))$，取行、列总体 Z-score 均值并减去标准局部偏移量 `2.0`，随后使用线性空位罚分 `LOCAL_GAP_P` 在 $O(M)$ 空间内执行 Smith–Waterman 局部比对（前向传递路径起始坐标，使返回的区间 `[cut_start, cut_end)` 与完整回溯结果完全一致）。
+     - **硬件基准测试**：使用与 `Embedding_SSEARCH.py` 相同的自适应 `SearchSelector`，对串行 CPU、CPU 进程池、标量 GPU 和分块 CUDA/ROCm 方案（在满足条件时使用融合 GPU 内核）进行基准测试，并复用基准测试期间已评估的目标结果。
+     - **覆盖率过滤与保留上下文的切片**：计算参考覆盖率 $100 \times (\text{ref\_end} - \text{ref\_start}) / L_{\text{ref}}$，排除无正比对或低于 `MIN_REF_COVERAGE` 的目标，并直接从 `INPUT_EMBED` 切出 $E_{\text{crop}} = E_{\text{full}}[\text{cut\_start} : \text{cut\_end}]$。
 
-5. **HDF5 数据库编制**：
-     先写入并刷新已解析、已清理的序列标题和序列，再把每个裁剪结果流式写入其序列标题键下，只有通过校验后才把输出标记为完成。
+3. **HDF5 数据库编制**：
+     先写入并刷新保留的已清理序列标题和序列，再把每个校验通过的切片流式写入其序列标题键下，只有通过全部校验后才把输出标记为完成。
 
 </details>
 
