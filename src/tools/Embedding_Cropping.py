@@ -36,7 +36,7 @@ import re
 import sys
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import nullcontext
 from dataclasses import dataclass
@@ -101,8 +101,12 @@ from utilities.HDF5_Storage import (
 from utilities.Network_Kernels import crop_batch_spans, crop_pair_span
 from utilities.Output_Names import validate_output_basename
 from utilities.Sequence_Utils import (
+    RESIDUE_BOUNDARY_PATTERN,
+    allocate_unique_headers,
     load_sanitized_fasta,
+    sanitize_header,
     sanitize_sequence,
+    select_preferred_header,
     write_fasta_atomic,
 )
 
@@ -1814,6 +1818,243 @@ CROPPING_REPORT_TYPES = [
 ]
 
 
+def sanitize_cropped_records(kept_records):
+    """Apply EMAP-SSN canonical FASTA sanitization and deduplication to crops.
+
+    Input ``kept_records`` is a sequence of
+    ``(source_header, raw_cropped_sequence, cut_start, cut_end)`` tuples that
+    passed local alignment and ``MIN_REF_COVERAGE`` filtering.
+
+    Returns ``(sanitized_records, stats)`` where each sanitized record is
+    ``(output_header, cleaned_sequence, source_header, cut_start, cut_end)``
+    and ``stats`` holds full sanitization diagnostics matching
+    ``Sequence_Utils.sanitize_fasta_records`` plus merged-group details.
+    """
+    headers_modified = 0
+    sequences_modified = 0
+    empty_sequences_removed = 0
+    exact_duplicates_removed = 0
+    different_headers_merged = 0
+    headers_renamed = 0
+    stripped_counter = Counter()
+    converted_counter = Counter()
+    empty_source_headers = []
+    seq_to_entries = {}
+
+    for source_header, raw_seq, cut_start, cut_end in kept_records:
+        safe_header, header_was_modified = sanitize_header(source_header)
+        cleaned_seq, stripped, converted = sanitize_sequence(raw_seq)
+
+        if header_was_modified:
+            headers_modified += 1
+        if cleaned_seq != raw_seq:
+            sequences_modified += 1
+        if stripped:
+            stripped_counter.update(stripped)
+        if converted:
+            converted_counter.update(converted)
+
+        if not cleaned_seq:
+            empty_sequences_removed += 1
+            empty_source_headers.append(source_header)
+            continue
+
+        adj_start = int(cut_start)
+        adj_end = int(cut_end)
+        if len(cleaned_seq) != (adj_end - adj_start):
+            boundary = RESIDUE_BOUNDARY_PATTERN.search(raw_seq.upper())
+            if boundary is not None and (boundary.end() - boundary.start()) == len(cleaned_seq):
+                adj_start = int(cut_start) + boundary.start()
+                adj_end = int(cut_start) + boundary.end()
+            else:
+                adj_end = adj_start + len(cleaned_seq)
+
+        seq_to_entries.setdefault(cleaned_seq, []).append(
+            (safe_header, source_header, adj_start, adj_end)
+        )
+
+    header_to_items = {}
+    raw_merged_groups = []
+    merged_sources_by_seq = {}
+    for cleaned_seq, entries in seq_to_entries.items():
+        current_headers = [entry[0] for entry in entries]
+        (
+            best_header,
+            discarded_headers,
+            _duplicate_headers,
+            duplicates_count,
+        ) = select_preferred_header(current_headers)
+
+        exact_duplicates_removed += duplicates_count
+        different_headers_merged += len(discarded_headers)
+
+        winner_index = next(
+            idx for idx, entry in enumerate(entries) if entry[0] == best_header
+        )
+        winner_entry = entries[winner_index]
+        dropped_sources = [
+            entry[1] for idx, entry in enumerate(entries) if idx != winner_index
+        ]
+        if dropped_sources:
+            merged_sources_by_seq[cleaned_seq] = dropped_sources
+        if discarded_headers:
+            raw_merged_groups.append((best_header, cleaned_seq, list(discarded_headers)))
+
+        header_to_items.setdefault(best_header, []).append(
+            (cleaned_seq, winner_entry[1], winner_entry[2], winner_entry[3])
+        )
+
+    header_to_seqs = {
+        base_header: [item[0] for item in items]
+        for base_header, items in header_to_items.items()
+    }
+    assigned_headers_by_base = allocate_unique_headers(header_to_seqs)
+
+    sanitized_records = []
+    kept_source_to_output = {}
+    output_header_by_seq = {}
+    renamed_headers = []
+    for base_header, items in header_to_items.items():
+        assigned_headers = assigned_headers_by_base[base_header]
+        if len(items) > 1:
+            headers_renamed += len(items)
+        for output_header, (cleaned_seq, source_header, cut_start, cut_end) in zip(
+            assigned_headers, items
+        ):
+            sanitized_records.append(
+                (output_header, cleaned_seq, source_header, cut_start, cut_end)
+            )
+            kept_source_to_output[source_header] = output_header
+            output_header_by_seq[cleaned_seq] = output_header
+            if output_header != source_header:
+                renamed_headers.append((source_header, output_header))
+
+    merged_into_by_source = {}
+    for cleaned_seq, dropped_sources in merged_sources_by_seq.items():
+        kept_out = output_header_by_seq[cleaned_seq]
+        for dropped_source in dropped_sources:
+            merged_into_by_source[dropped_source] = kept_out
+
+    merged_groups = [
+        {
+            "kept_header": output_header_by_seq[cleaned_seq],
+            "discarded_headers": discarded,
+            "sequence_length": len(cleaned_seq),
+        }
+        for _best_header, cleaned_seq, discarded in raw_merged_groups
+    ]
+
+    clean_lengths = [len(rec[1]) for rec in sanitized_records]
+    if clean_lengths:
+        arr = np.asarray(clean_lengths, dtype=np.float64)
+        length_stats = {
+            "count": len(clean_lengths),
+            "min": int(arr.min()),
+            "median": float(np.median(arr)),
+            "mean": float(arr.mean()),
+            "std": float(arr.std(ddof=0)),
+            "max": int(arr.max()),
+        }
+    else:
+        length_stats = None
+
+    original_records = len(kept_records)
+    final_records = len(sanitized_records)
+    changed = (
+        any(
+            (
+                headers_modified,
+                sequences_modified,
+                empty_sequences_removed,
+                exact_duplicates_removed,
+                different_headers_merged,
+                headers_renamed,
+            )
+        )
+        or final_records != original_records
+    )
+
+    stats = {
+        "original_records": original_records,
+        "final_records": final_records,
+        "headers_modified": headers_modified,
+        "sequences_modified": sequences_modified,
+        "empty_sequences_removed": empty_sequences_removed,
+        "exact_duplicates_removed": exact_duplicates_removed,
+        "different_headers_merged": different_headers_merged,
+        "headers_renamed": headers_renamed,
+        "changed": changed,
+        "merged_groups": merged_groups,
+        "renamed_headers": renamed_headers,
+        "stripped_chars": dict(stripped_counter),
+        "converted_chars": dict(converted_counter),
+        "merged_into_by_source": merged_into_by_source,
+        "empty_source_headers": empty_source_headers,
+        "kept_source_to_output": kept_source_to_output,
+        "length_stats": length_stats,
+    }
+    return sanitized_records, stats
+
+
+def format_sanitization_report_lines(sanitization_stats, *, max_groups=15):
+    """Format canonical output sanitization diagnostics for terminal or .txt reports."""
+    stats = sanitization_stats or {}
+    lines = [
+        f" Pre-sanitization cropped : {stats.get('original_records', 0)}",
+        f" Final sanitized output   : {stats.get('final_records', 0)}",
+        f" Headers modified (chars) : {stats.get('headers_modified', 0)}",
+        f" Sequences modified       : {stats.get('sequences_modified', 0)}",
+        f" Empty sequences removed  : {stats.get('empty_sequences_removed', 0)}",
+        f" Exact duplicates removed : {stats.get('exact_duplicates_removed', 0)}",
+        f" Different headers merged : {stats.get('different_headers_merged', 0)}",
+        f" Headers renamed (_N)     : {stats.get('headers_renamed', 0)}",
+    ]
+    length_stats = stats.get("length_stats")
+    if length_stats:
+        lines.append(
+            " Cropped length (AA)      : "
+            f"min={length_stats['min']}, median={length_stats['median']:.1f}, "
+            f"mean={length_stats['mean']:.1f}, sd={length_stats['std']:.1f}, "
+            f"max={length_stats['max']}"
+        )
+    if not stats.get("changed", False):
+        lines.append(" Status                   : No duplicates or character modifications found.")
+
+    merged_groups = stats.get("merged_groups") or []
+    if merged_groups:
+        lines.append(" [Different Headers Merged (Kept Preferred/Longest)]")
+        shown = merged_groups if max_groups is None else merged_groups[:max_groups]
+        for group in shown:
+            discarded_text = ", ".join(group["discarded_headers"])
+            lines.append(
+                f"   - Kept: '{group['kept_header']}' "
+                f"(len={group['sequence_length']}; discarded: {discarded_text})"
+            )
+        if max_groups is not None and len(merged_groups) > max_groups:
+            lines.append(f"   ... and {len(merged_groups) - max_groups} more merged group(s).")
+
+    renamed_headers = stats.get("renamed_headers") or []
+    if renamed_headers:
+        lines.append(" [Headers Modified / Renamed]")
+        shown = renamed_headers if max_groups is None else renamed_headers[:max_groups]
+        for old_h, new_h in shown:
+            lines.append(f"   - '{old_h}' -> '{new_h}'")
+        if max_groups is not None and len(renamed_headers) > max_groups:
+            lines.append(f"   ... and {len(renamed_headers) - max_groups} more.")
+
+    return lines
+
+
+def print_cropping_sanitization_report(sanitization_stats):
+    """Print the output sanitization report to the terminal."""
+    print("\n" + "-" * 60)
+    print("OUTPUT SANITIZATION REPORT (Cropped FASTA & Embeddings)")
+    print("-" * 60)
+    for line in format_sanitization_report_lines(sanitization_stats, max_groups=15):
+        print(line)
+    print("-" * 60)
+
+
 def build_cropping_report_dataframe(rows):
     """Return cropping results in the Viewer metadata two-header-row schema."""
     data_rows = [CROPPING_REPORT_TYPES]
@@ -1861,7 +2102,7 @@ def _format_cropping_results_sheet(worksheet):
     worksheet.sheet_view.showGridLines = True
 
     widths = {
-        "A": 60, "B": 16, "C": 14, "D": 14, "E": 14, "F": 18,
+        "A": 60, "B": 20, "C": 14, "D": 14, "E": 14, "F": 18,
         "G": 12, "H": 12, "I": 18, "J": 12, "K": 12, "L": 14,
     }
     for column, width in widths.items():
@@ -1946,6 +2187,136 @@ def _format_cropping_parameters_sheet(worksheet):
             cell.alignment = Alignment(horizontal="left", vertical="center")
 
 
+def _write_sanitization_report_sheet(workbook, sanitization_stats):
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+    worksheet = workbook.create_sheet(title="Sanitization Report")
+    header_fill = PatternFill("solid", fgColor="2C3E50")
+    section_fill = PatternFill("solid", fgColor="D5D8DC")
+    alternate_fill = PatternFill("solid", fgColor="F7F8F9")
+    white_fill = PatternFill("solid", fgColor="FFFFFF")
+    border_side = Side(style="thin", color="E2E2E2")
+    cell_border = Border(
+        left=border_side, right=border_side, top=border_side, bottom=border_side
+    )
+    header_font = Font(name="Segoe UI", size=11, bold=True, color="FFFFFF")
+    section_font = Font(name="Segoe UI", size=10, bold=True, color="1F2328")
+    data_font = Font(name="Segoe UI", size=10, color="000000")
+
+    stats = sanitization_stats or {}
+    length_stats = stats.get("length_stats")
+
+    worksheet.column_dimensions["A"].width = 38
+    worksheet.column_dimensions["B"].width = 64
+    worksheet.column_dimensions["C"].width = 16
+    worksheet.column_dimensions["D"].width = 24
+    worksheet.freeze_panes = "A2"
+    worksheet.sheet_view.showGridLines = True
+
+    summary_headers = ["Sanitization Metric", "Value"]
+    worksheet.append(summary_headers)
+    worksheet.row_dimensions[1].height = 28.05
+    for col_idx in range(1, 3):
+        cell = worksheet.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.border = cell_border
+        cell.alignment = Alignment(horizontal="left", vertical="center")
+
+    metric_rows = [
+        ("Pre-Sanitization Cropped Records", int(stats.get("original_records", 0))),
+        ("Final Sanitized Records (FASTA & HDF5)", int(stats.get("final_records", 0))),
+        ("Sanitization Changed Records", "Yes" if stats.get("changed", False) else "No"),
+        ("Headers Modified (Unsafe Characters)", int(stats.get("headers_modified", 0))),
+        ("Sequences Modified", int(stats.get("sequences_modified", 0))),
+        ("Empty Sequences Removed", int(stats.get("empty_sequences_removed", 0))),
+        ("Exact Duplicates Removed", int(stats.get("exact_duplicates_removed", 0))),
+        ("Different Headers Merged (Identical Cropped Seq)", int(stats.get("different_headers_merged", 0))),
+        ("Headers Renamed (_N Suffix)", int(stats.get("headers_renamed", 0))),
+    ]
+    if length_stats:
+        metric_rows.extend(
+            [
+                ("Cropped Sequence Length Min (AA)", length_stats["min"]),
+                ("Cropped Sequence Length Median (AA)", round(length_stats["median"], 1)),
+                ("Cropped Sequence Length Mean (AA)", round(length_stats["mean"], 1)),
+                ("Cropped Sequence Length SD (AA)", round(length_stats["std"], 1)),
+                ("Cropped Sequence Length Max (AA)", length_stats["max"]),
+            ]
+        )
+
+    for offset, (label, value) in enumerate(metric_rows, start=2):
+        worksheet.append([label, value])
+        worksheet.row_dimensions[offset].height = 20
+        row_fill = alternate_fill if offset % 2 == 0 else white_fill
+        for col_idx in range(1, 3):
+            cell = worksheet.cell(row=offset, column=col_idx)
+            cell.fill = row_fill
+            cell.font = data_font
+            cell.border = cell_border
+            cell.alignment = Alignment(horizontal="left", vertical="center")
+
+    # Blank spacer row + Merged duplicate groups table.
+    merged_groups = stats.get("merged_groups") or []
+    section_row = len(metric_rows) + 3
+    worksheet.cell(row=section_row, column=1, value="Merged Duplicate Cropped Sequences (Kept Preferred/Longest Header)")
+    worksheet.row_dimensions[section_row].height = 22.05
+    for col_idx in range(1, 5):
+        cell = worksheet.cell(row=section_row, column=col_idx)
+        cell.fill = section_fill
+        cell.font = section_font
+        cell.border = cell_border
+        cell.alignment = Alignment(horizontal="left", vertical="center")
+
+    table_header_row = section_row + 1
+    for col_idx, title in enumerate(
+        (
+            "Kept Preferred Header",
+            "Discarded Duplicate Headers",
+            "Discarded Count",
+            "Cropped Sequence Length",
+        ),
+        start=1,
+    ):
+        cell = worksheet.cell(row=table_header_row, column=col_idx, value=title)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.border = cell_border
+        cell.alignment = Alignment(
+            horizontal="left" if col_idx <= 2 else "center", vertical="center"
+        )
+    worksheet.row_dimensions[table_header_row].height = 26
+
+    if not merged_groups:
+        empty_row = table_header_row + 1
+        worksheet.cell(row=empty_row, column=1, value="None (all cropped sequences were unique)")
+        worksheet.row_dimensions[empty_row].height = 20
+        for col_idx in range(1, 5):
+            cell = worksheet.cell(row=empty_row, column=col_idx)
+            cell.fill = white_fill
+            cell.font = data_font
+            cell.border = cell_border
+            cell.alignment = Alignment(horizontal="left", vertical="center")
+    else:
+        for idx, group in enumerate(merged_groups, start=table_header_row + 1):
+            worksheet.cell(row=idx, column=1, value=group["kept_header"])
+            worksheet.cell(
+                row=idx, column=2, value=", ".join(group["discarded_headers"])
+            )
+            worksheet.cell(row=idx, column=3, value=len(group["discarded_headers"]))
+            worksheet.cell(row=idx, column=4, value=int(group["sequence_length"]))
+            worksheet.row_dimensions[idx].height = 20
+            row_fill = alternate_fill if idx % 2 == 0 else white_fill
+            for col_idx in range(1, 5):
+                cell = worksheet.cell(row=idx, column=col_idx)
+                cell.fill = row_fill
+                cell.font = data_font
+                cell.border = cell_border
+                cell.alignment = Alignment(
+                    horizontal="left" if col_idx <= 2 else "right", vertical="center"
+                )
+
+
 def save_cropping_reports(
     rows,
     *,
@@ -1962,6 +2333,8 @@ def save_cropping_reports(
     kept_count,
     below_coverage_count,
     no_alignment_count,
+    duplicate_removed_count=0,
+    sanitization_stats=None,
 ):
     """Write text and Viewer-compatible Excel cropping reports."""
     os.makedirs(report_dir, exist_ok=True)
@@ -1979,9 +2352,9 @@ def save_cropping_reports(
         )
 
     lines = [
-        "=" * 92,
-        f"{'EMBEDDING DOMAIN CROPPING REPORT':^92}",
-        "=" * 92,
+        "=" * 96,
+        f"{'EMBEDDING DOMAIN CROPPING REPORT':^96}",
+        "=" * 96,
         f" Source Embeddings : {source_embed_name} ({len(rows)} sequences)",
         f" Model / Precision : {model_name} ({saving_mode})",
         f" Reference Length  : {len(ref_sequence)} residues",
@@ -1990,15 +2363,18 @@ def save_cropping_reports(
         f" Hardware          : {hardware_line}",
         f" Output Embeddings : {os.path.basename(output_hdf5)}",
         f" Output FASTA      : {os.path.basename(output_fasta)}",
-        "-" * 92,
-        f" Summary           : Kept={kept_count} | Below Coverage={below_coverage_count} | No Alignment={no_alignment_count}",
-        "-" * 92,
+        "-" * 96,
         (
-            f" {'STATUS':<15} | {'COV%':>6} | {'NORM':>7} | {'RAW':>8} | "
+            f" Summary           : Kept={kept_count} | Duplicate Removed={duplicate_removed_count} | "
+            f"Below Coverage={below_coverage_count} | No Alignment={no_alignment_count}"
+        ),
+        "-" * 96,
+        (
+            f" {'STATUS':<17} | {'COV%':>6} | {'NORM':>7} | {'RAW':>8} | "
             f"{'FULL':>6} | {'ALN':>5} | {'CUT-RANGE':<13} | {'CUT-LEN':>7} | HEADER"
         ),
         (
-            f"{'-' * 16}-+-{'-' * 6}-+-{'-' * 7}-+-{'-' * 8}-+-"
+            f"{'-' * 18}-+-{'-' * 6}-+-{'-' * 7}-+-{'-' * 8}-+-"
             f"{'-' * 6}-+-{'-' * 5}-+-{'-' * 13}-+-{'-' * 7}-+-{'-' * 30}"
         ),
     ]
@@ -2009,16 +2385,31 @@ def save_cropping_reports(
         )
         cut_len_val = row["cut_len"] if row["status"] == "kept" else 0
         lines.append(
-            f" {row['status']:<15} | {row['ref_coverage']:>6.1f} | "
+            f" {row['status']:<17} | {row['ref_coverage']:>6.1f} | "
             f"{row['norm_score']:>7.3f} | {row['raw_score']:>8.1f} | "
             f"{row['full_len']:>6d} | {row['aln_len']:>5d} | "
             f"{cut_range:<13} | {cut_len_val:>7d} | {row['header']}"
+        )
+
+    if sanitization_stats is not None:
+        lines.extend(
+            [
+                "",
+                "=" * 96,
+                f"{'OUTPUT SANITIZATION REPORT':^96}",
+                "=" * 96,
+                *format_sanitization_report_lines(
+                    sanitization_stats, max_groups=None
+                ),
+                "=" * 96,
+            ]
         )
 
     with open(txt_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")
 
     results_df = build_cropping_report_dataframe(rows)
+    san = sanitization_stats or {}
     meta_rows = [
         {"Parameter": "Source Embeddings", "Value": source_embed_name},
         {"Parameter": "Source Sequences", "Value": len(rows)},
@@ -2036,9 +2427,12 @@ def save_cropping_reports(
                 else "None"
             ),
         },
-        {"Parameter": "Kept Sequences", "Value": int(kept_count)},
+        {"Parameter": "Kept Sequences (Sanitized Output)", "Value": int(kept_count)},
+        {"Parameter": "Pre-Sanitization Cropped Sequences", "Value": int(san.get("original_records", kept_count))},
+        {"Parameter": "Removed (Duplicate Cropped Sequence)", "Value": int(duplicate_removed_count)},
         {"Parameter": "Filtered (Below Coverage)", "Value": int(below_coverage_count)},
         {"Parameter": "Filtered (No Alignment)", "Value": int(no_alignment_count)},
+        {"Parameter": "Output Sanitization Changed Records", "Value": "Yes" if san.get("changed", False) else "No"},
         {"Parameter": "Output Embeddings", "Value": os.path.basename(output_hdf5)},
         {"Parameter": "Output FASTA", "Value": os.path.basename(output_fasta)},
         {"Parameter": "Compute Device", "Value": active_crop_hardware["device"]},
@@ -2075,6 +2469,7 @@ def save_cropping_reports(
             params_df.to_excel(writer, sheet_name="Cropping Parameters", index=False)
             _format_cropping_results_sheet(writer.sheets["Cropping Results"])
             _format_cropping_parameters_sheet(writer.sheets["Cropping Parameters"])
+            _write_sanitization_report_sheet(writer.book, sanitization_stats)
         written_xlsx = xlsx_path
     except Exception as error:
         print(f"[Warning] Failed to save Excel cropping report: {error}")
@@ -2180,10 +2575,10 @@ def crop_embeddings_by_domain_template(
     )
 
     seq_by_header = source_manifest.sequence_by_header
-    kept_records = []
+    raw_kept_records = []
     below_coverage_headers = []
     no_alignment_headers = []
-    report_rows = []
+    preliminary_rows = []
     for row in aligned_rows:
         header = row["header"]
         full_seq = seq_by_header[header]
@@ -2198,20 +2593,33 @@ def crop_embeddings_by_domain_template(
             cut_start = row["cut_start"]
             cut_end = row["cut_end"]
             cropped_seq = full_seq[cut_start:cut_end]
-            kept_records.append((header, cropped_seq, cut_start, cut_end))
-        report_rows.append({**row, "status": status})
+            raw_kept_records.append((header, cropped_seq, cut_start, cut_end))
+        preliminary_rows.append({**row, "status": status})
 
-    kept_headers = [record[0] for record in kept_records]
-    kept_sequences = [record[1] for record in kept_records]
+    sanitized_records, sanitization_stats = sanitize_cropped_records(raw_kept_records)
+    merged_into_by_source = sanitization_stats["merged_into_by_source"]
+    empty_source_set = set(sanitization_stats["empty_source_headers"])
+    kept_source_to_output = sanitization_stats["kept_source_to_output"]
 
-    # Track whether distinct full-length proteins yielded identical cropped sequences.
-    seen_cropped_seqs = {}
-    duplicate_cropped_groups = 0
-    for header, seq in zip(kept_headers, kept_sequences):
-        seen_cropped_seqs.setdefault(seq, []).append(header)
-    duplicate_cropped_groups = sum(
-        1 for headers in seen_cropped_seqs.values() if len(headers) > 1
-    )
+    duplicate_removed_headers = []
+    report_rows = []
+    for row in preliminary_rows:
+        header = row["header"]
+        status = row["status"]
+        extra = {}
+        if status == "kept":
+            if header in merged_into_by_source:
+                status = "duplicate_removed"
+                duplicate_removed_headers.append(header)
+                extra["merged_into"] = merged_into_by_source[header]
+            elif header in empty_source_set:
+                status = "sanitized_empty"
+            else:
+                extra["output_header"] = kept_source_to_output.get(header, header)
+        report_rows.append({**row, "status": status, **extra})
+
+    kept_headers = [record[0] for record in sanitized_records]
+    kept_sequences = [record[1] for record in sanitized_records]
 
     output_directory = os.path.dirname(output_hdf5)
     if output_directory:
@@ -2230,21 +2638,26 @@ def crop_embeddings_by_domain_template(
         hf_out.attrs["crop_local_gap_p"] = float(gap_p)
         hf_out.attrs["crop_reference_length"] = int(len(ref_seq))
         hf_out.attrs["crop_source_embeddings"] = os.path.basename(input_hdf5)
+        hf_out.attrs["crop_sanitized"] = True
+        hf_out.attrs["crop_pre_sanitization_count"] = int(
+            sanitization_stats["original_records"]
+        )
+        hf_out.attrs["crop_duplicates_removed"] = int(len(duplicate_removed_headers))
         if min_cov is not None:
             hf_out.attrs["crop_min_ref_coverage"] = float(min_cov)
 
-        for header, cropped_seq, cut_start, cut_end in tqdm(
-            kept_records, desc="Slicing"
+        for output_header, cropped_seq, source_header, cut_start, cut_end in tqdm(
+            sanitized_records, desc="Slicing"
         ):
-            cropped_embedding = hf_in["embeddings"][header][cut_start:cut_end]
+            cropped_embedding = hf_in["embeddings"][source_header][cut_start:cut_end]
             feature_dimension = validate_embedding_array(
                 cropped_embedding,
                 cropped_seq,
                 source_manifest.saving_mode,
                 feature_dimension=feature_dimension,
-                header=header,
+                header=output_header,
             )
-            emb_group_out.create_dataset(header, data=cropped_embedding)
+            emb_group_out.create_dataset(output_header, data=cropped_embedding)
             hf_out.flush()
         mark_generation_complete(hf_out)
 
@@ -2268,6 +2681,8 @@ def crop_embeddings_by_domain_template(
             kept_count=len(kept_headers),
             below_coverage_count=len(below_coverage_headers),
             no_alignment_count=len(no_alignment_headers),
+            duplicate_removed_count=len(duplicate_removed_headers),
+            sanitization_stats=sanitization_stats,
         )
 
     return {
@@ -2276,9 +2691,11 @@ def crop_embeddings_by_domain_template(
         "report_txt": report_txt,
         "report_xlsx": report_xlsx,
         "resolved_headers": kept_headers,
+        "duplicate_removed": duplicate_removed_headers,
         "below_coverage": below_coverage_headers,
         "no_alignment": no_alignment_headers,
-        "duplicate_cropped_groups": duplicate_cropped_groups,
+        "duplicate_cropped_groups": len(sanitization_stats["merged_groups"]),
+        "sanitization_stats": sanitization_stats,
         "rows": report_rows,
     }
 
@@ -2347,20 +2764,12 @@ def main(argv=None):
     )
     print(f"\n✅ Done! Cropped embeddings saved to {result['output_hdf5']}")
     print(f"  > Cropped FASTA saved to {result['output_fasta']}")
-    print(f"  > Kept: {len(result['resolved_headers'])}")
+    print(f"  > Kept (sanitized): {len(result['resolved_headers'])}")
     if result["report_txt"]:
         print(f"  > Text report saved to {result['report_txt']}")
     if result["report_xlsx"]:
         print(f"  > Excel report saved to {result['report_xlsx']}")
-    if result["duplicate_cropped_groups"]:
-        print(
-            f"\nℹ️  {result['duplicate_cropped_groups']} cropped sequence(s) "
-            "appeared identically across multiple distinct full-length proteins. "
-            "All distinct headers and full-context embeddings were kept in the "
-            "cropped HDF5; if you build a layout and want to preserve all of "
-            "them without sequence-based deduplication, use the full-length "
-            "FASTA as the layout node FASTA."
-        )
+    print_cropping_sanitization_report(result["sanitization_stats"])
     _report("below minimum reference coverage", result["below_coverage"])
     _report("no positive local alignment to reference domain", result["no_alignment"])
     return 0

@@ -51,7 +51,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import Command_Engine  # noqa: E402
 from mcp_server.pipeline import Pipeline_Guide, Pipeline_Settings  # noqa: E402
 from tools import Embedding_Cropping, Embedding_PWA  # noqa: E402
-from utilities import Align_GPU_Kernels, HDF5_Storage  # noqa: E402
+from utilities import Align_GPU_Kernels, HDF5_Storage, Sequence_Utils  # noqa: E402
 from utilities.Network_Kernels import (  # noqa: E402
     CROP_PACKED_MAX_COORD,
     CROP_PACKED_MAX_PATH,
@@ -100,6 +100,12 @@ def _build_synthetic_multidomain_db(
     rng = np.random.default_rng(seed)
     ref_seq = "ACDEFGHIKLMNPQRSTVWYACDE"  # 24 AA
     ref_len = len(ref_seq)
+    # Give Prot_Mid and Prot_C distinct point-variant cropped sequences so they
+    # stay unique after output sanitization, while Prot_N and Prot_Dup_Long
+    # intentionally share the exact same cropped sequence (ref_seq) to test
+    # deduplication keeping the preferred longer header ("Prot_Dup_Long").
+    mid_dom_seq = ref_seq[:5] + "A" + ref_seq[6:]
+    c_dom_seq = ref_seq[:10] + "V" + ref_seq[11:]
     # Build orthonormal-ish residue vectors in the first dim-1 coordinates, plus
     # a small alternating +/-0.2 component in the last coordinate so an unrelated
     # protein alternating +/-1 in the last coordinate yields a well-conditioned
@@ -141,12 +147,12 @@ def _build_synthetic_multidomain_db(
         ("Prot_N", ref_seq + flank_n, np.vstack([perturbed_domain(), flank_emb(len(flank_n))]).astype(dtype)),
         (
             "Prot_Mid",
-            flank_m1 + ref_seq + flank_m2,
+            flank_m1 + mid_dom_seq + flank_m2,
             np.vstack([flank_emb(len(flank_m1)), perturbed_domain(), flank_emb(len(flank_m2))]).astype(dtype),
         ),
-        ("Prot_C", flank_c + ref_seq, np.vstack([flank_emb(len(flank_c)), perturbed_domain()]).astype(dtype)),
+        ("Prot_C", flank_c + c_dom_seq, np.vstack([flank_emb(len(flank_c)), perturbed_domain()]).astype(dtype)),
         (
-            "Prot_Dup",
+            "Prot_Dup_Long",
             flank_d1 + ref_seq + flank_d2,
             np.vstack([flank_emb(len(flank_d1)), perturbed_domain(), flank_emb(len(flank_d2))]).astype(dtype),
         ),
@@ -164,7 +170,7 @@ def _build_synthetic_multidomain_db(
         "Prot_N": (0, ref_len, 0, ref_len),
         "Prot_Mid": (0, ref_len, len(flank_m1), len(flank_m1) + ref_len),
         "Prot_C": (0, ref_len, len(flank_c), len(flank_c) + ref_len),
-        "Prot_Dup": (0, ref_len, len(flank_d1), len(flank_d1) + ref_len),
+        "Prot_Dup_Long": (0, ref_len, len(flank_d1), len(flank_d1) + ref_len),
         "Prot_Partial": (0, 10, len(flank_p1), len(flank_p1) + 10),
         "Prot_Unrelated": (0, 0, 0, 0),
     }
@@ -452,6 +458,46 @@ class DomainTemplateValidationAndHelpersTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "OUTPUT_NAME"):
             Embedding_Cropping.resolve_domain_output_stem("a.h5", "../escape")
 
+    def test_sanitize_cropped_records_matches_canonical_sanitization(self):
+        # 1. All-unique records: changed=False, clean formatting.
+        unique_in = [("SeqA", "ACDE", 0, 4), ("SeqB", "FGHI", 2, 6)]
+        unique_out, unique_stats = Embedding_Cropping.sanitize_cropped_records(unique_in)
+        self.assertFalse(unique_stats["changed"])
+        self.assertEqual([r[0] for r in unique_out], ["SeqA", "SeqB"])
+        lines = Embedding_Cropping.format_sanitization_report_lines(unique_stats)
+        self.assertTrue(any("No duplicates or character modifications found." in ln for ln in lines))
+
+        # 2. Duplicate cropped sequences + unsafe header chars + empty sequence:
+        # must match Sequence_Utils.sanitize_fasta_records exactly.
+        raw_records = [
+            ("Short", "ACDEFG", 10, 16),
+            ("Longer_Header", "ACDEFG", 20, 26),
+            ("Header With Space", "IKLMNP", 5, 11),
+            ("Header_With_Space", "QRSTVW", 3, 9),
+        ]
+        san_out, san_stats = Embedding_Cropping.sanitize_cropped_records(raw_records)
+        ref_h, ref_s, ref_stats = Sequence_Utils.sanitize_fasta_records(
+            [r[0] for r in raw_records],
+            [r[1] for r in raw_records],
+        )
+        self.assertEqual([r[0] for r in san_out], ref_h)
+        self.assertEqual([r[1] for r in san_out], ref_s)
+        self.assertEqual(san_stats["original_records"], ref_stats["original_records"])
+        self.assertEqual(san_stats["final_records"], ref_stats["final_records"])
+        self.assertEqual(san_stats["headers_modified"], ref_stats["headers_modified"])
+        self.assertEqual(san_stats["different_headers_merged"], ref_stats["different_headers_merged"])
+        self.assertEqual(san_stats["headers_renamed"], ref_stats["headers_renamed"])
+        # Winner for "ACDEFG" must point back to Longer_Header's slice [20:26].
+        winner = next(r for r in san_out if r[1] == "ACDEFG")
+        self.assertEqual(winner, ("Longer_Header", "ACDEFG", "Longer_Header", 20, 26))
+        self.assertEqual(san_stats["merged_into_by_source"], {"Short": "Longer_Header"})
+
+        # 3. Empty list returns empty clean stats without error.
+        empty_out, empty_stats = Embedding_Cropping.sanitize_cropped_records([])
+        self.assertEqual(empty_out, [])
+        self.assertEqual(empty_stats["final_records"], 0)
+        self.assertIsNone(empty_stats["length_stats"])
+
 
 class DomainTemplateCroppingEndToEndTests(unittest.TestCase):
     def test_full_context_slicing_coverage_filter_fasta_and_no_report_by_default(self):
@@ -494,49 +540,54 @@ class DomainTemplateCroppingEndToEndTests(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(embed_dir, "Cropping_Report")))
             self.assertEqual(
                 res_all["resolved_headers"],
-                ["Prot_N", "Prot_Mid", "Prot_C", "Prot_Dup", "Prot_Partial"],
+                ["Prot_Dup_Long", "Prot_Mid", "Prot_C", "Prot_Partial"],
             )
+            self.assertEqual(res_all["duplicate_removed"], ["Prot_N"])
             self.assertEqual(res_all["below_coverage"], [])
             self.assertEqual(res_all["no_alignment"], ["Prot_Unrelated"])
             self.assertEqual(res_all["duplicate_cropped_groups"], 1)
+            san_all = res_all["sanitization_stats"]
+            self.assertEqual(san_all["original_records"], 5)
+            self.assertEqual(san_all["final_records"], 4)
+            self.assertEqual(san_all["different_headers_merged"], 1)
+            self.assertTrue(san_all["changed"])
+            self.assertEqual(
+                san_all["merged_groups"],
+                [{"kept_header": "Prot_Dup_Long", "discarded_headers": ["Prot_N"], "sequence_length": len(ref_seq)}],
+            )
 
             # Verify bit-exact slicing from full-length HDF5 and provenance attrs.
             with h5py.File(source_h5, "r") as hf_in, h5py.File(res_all["output_hdf5"], "r") as hf_out:
                 manifest = HDF5_Storage.read_embedding_manifest(hf_out, require_complete=True)
                 self.assertEqual(manifest.headers, res_all["resolved_headers"])
+                self.assertNotIn("Prot_N", hf_out["embeddings"])
                 self.assertEqual(hf_out.attrs["crop_mode"], "domain_template")
                 self.assertAlmostEqual(float(hf_out.attrs["crop_local_gap_p"]), -2.0)
                 self.assertEqual(int(hf_out.attrs["crop_reference_length"]), len(ref_seq))
                 self.assertEqual(hf_out.attrs["crop_source_embeddings"], os.path.basename(source_h5))
+                self.assertTrue(bool(hf_out.attrs["crop_sanitized"]))
+                self.assertEqual(int(hf_out.attrs["crop_pre_sanitization_count"]), 5)
+                self.assertEqual(int(hf_out.attrs["crop_duplicates_removed"]), 1)
                 self.assertNotIn("crop_min_ref_coverage", hf_out.attrs)
                 for header in manifest.headers:
                     _, _, exp_cs, exp_ce = expected_spans[header]
                     full_arr = hf_in["embeddings"][header][:]
                     crop_arr = hf_out["embeddings"][header][:]
                     np.testing.assert_array_equal(crop_arr, full_arr[exp_cs:exp_ce])
-                # Prot_N and Prot_Dup share cropped sequence ref_seq, yet preserve
-                # distinct full-length contextual embeddings.
-                self.assertFalse(
-                    np.array_equal(hf_out["embeddings"]["Prot_N"][:], hf_out["embeddings"]["Prot_Dup"][:])
-                )
 
-            # Verify cropped FASTA matches retained headers and sequences.
-            fasta_lines = pathlib.Path(res_all["output_fasta"]).read_text(encoding="utf-8").splitlines()
-            parsed = {}
-            cur_h = None
-            for line in fasta_lines:
-                if line.startswith(">"):
-                    cur_h = line[1:].strip()
-                    parsed[cur_h] = []
-                elif cur_h is not None:
-                    parsed[cur_h].append(line.strip())
-            parsed = {k: "".join(v) for k, v in parsed.items()}
-            self.assertEqual(list(parsed.keys()), res_all["resolved_headers"])
-            self.assertEqual(parsed["Prot_N"], ref_seq)
+            # Verify cropped FASTA matches retained sanitized headers/sequences
+            # and is already idempotent under canonical load_sanitized_fasta.
+            re_headers, re_seqs, re_stats = Sequence_Utils.load_sanitized_fasta(
+                res_all["output_fasta"], report=False
+            )
+            self.assertFalse(re_stats["changed"])
+            self.assertEqual(re_headers, res_all["resolved_headers"])
+            parsed = dict(zip(re_headers, re_seqs))
+            self.assertEqual(parsed["Prot_Dup_Long"], ref_seq)
             self.assertEqual(parsed["Prot_Partial"], ref_seq[:10])
 
             # 2. With MIN_REF_COVERAGE=70.0 and GENERATE_REPORT=True:
-            # Prot_Partial (~41.7%) is excluded as below_coverage; report written to Cropping_Report.
+            # Prot_Partial (~41.7%) is excluded as below_coverage; Prot_N is merged into Prot_Dup_Long.
             with (
                 mock.patch.object(Embedding_Cropping, "EMBED_DIR", embed_dir),
                 mock.patch.object(Embedding_Cropping, "FASTA_DIR", fasta_dir),
@@ -558,12 +609,15 @@ class DomainTemplateCroppingEndToEndTests(unittest.TestCase):
                 os.path.basename(res_filt["output_hdf5"]),
                 "multi_cropped_[fake_plm_model]_embeddings.h5",
             )
-            self.assertEqual(res_filt["resolved_headers"], ["Prot_N", "Prot_Mid", "Prot_C", "Prot_Dup"])
+            self.assertEqual(res_filt["resolved_headers"], ["Prot_Dup_Long", "Prot_Mid", "Prot_C"])
+            self.assertEqual(res_filt["duplicate_removed"], ["Prot_N"])
             self.assertEqual(res_filt["below_coverage"], ["Prot_Partial"])
             self.assertEqual(res_filt["no_alignment"], ["Prot_Unrelated"])
 
             with h5py.File(res_filt["output_hdf5"], "r") as hf_out:
                 self.assertAlmostEqual(float(hf_out.attrs["crop_min_ref_coverage"]), 70.0)
+                self.assertEqual(int(hf_out.attrs["crop_pre_sanitization_count"]), 4)
+                self.assertEqual(int(hf_out.attrs["crop_duplicates_removed"]), 1)
 
             report_dir = os.path.join(embed_dir, "Cropping_Report")
             expected_txt = os.path.join(report_dir, "Cropping_Report_multi_cropped_[fake_plm_model].txt")
@@ -575,25 +629,44 @@ class DomainTemplateCroppingEndToEndTests(unittest.TestCase):
 
             txt_content = pathlib.Path(expected_txt).read_text(encoding="utf-8")
             self.assertIn("EMBEDDING DOMAIN CROPPING REPORT", txt_content)
-            self.assertIn("Kept=4 | Below Coverage=1 | No Alignment=1", txt_content)
+            self.assertIn(
+                "Kept=3 | Duplicate Removed=1 | Below Coverage=1 | No Alignment=1",
+                txt_content,
+            )
+            self.assertIn("duplicate_removed", txt_content)
             self.assertIn("Prot_Partial", txt_content)
             self.assertIn("Prot_Unrelated", txt_content)
             self.assertIn("16-39", txt_content)  # Prot_Mid 1-based inclusive cut range
+            self.assertIn("OUTPUT SANITIZATION REPORT", txt_content)
+            self.assertIn("Different headers merged : 1", txt_content)
+            self.assertIn("Kept: 'Prot_Dup_Long' (len=24; discarded: Prot_N)", txt_content)
 
-            # Validate Excel two-header-row schema and Viewer metadata import.
+            # Validate Excel 3-sheet workbook, Sanitization Report sheet, and Viewer import.
             wb = load_workbook(expected_xlsx, read_only=False)
-            self.assertEqual(wb.sheetnames, ["Cropping Results", "Cropping Parameters"])
+            self.assertEqual(
+                wb.sheetnames,
+                ["Cropping Results", "Cropping Parameters", "Sanitization Report"],
+            )
             ws = wb["Cropping Results"]
             self.assertEqual(ws.freeze_panes, "A3")
             self.assertEqual(ws["A1"].fill.fgColor.rgb, "002C3E50")
             self.assertEqual(ws["A2"].fill.fgColor.rgb, "00D5D8DC")
+            san_ws = wb["Sanitization Report"]
+            san_values = [
+                tuple(row) for row in san_ws.iter_rows(values_only=True) if any(cell is not None for cell in row)
+            ]
+            san_metrics = {row[0]: row[1] for row in san_values if row[0] is not None}
+            self.assertEqual(san_metrics["Pre-Sanitization Cropped Records"], 4)
+            self.assertEqual(san_metrics["Final Sanitized Records (FASTA & HDF5)"], 3)
+            self.assertEqual(san_metrics["Different Headers Merged (Identical Cropped Seq)"], 1)
+            self.assertIn(("Prot_Dup_Long", "Prot_N", 1, len(ref_seq)), san_values)
             wb.close()
 
             raw_df = pd.read_excel(expected_xlsx, sheet_name="Cropping Results", header=None)
             self.assertEqual(raw_df.iloc[0].tolist(), Embedding_Cropping.CROPPING_REPORT_COLUMNS)
             self.assertEqual(raw_df.iloc[1].tolist(), Embedding_Cropping.CROPPING_REPORT_TYPES)
 
-            all_headers = ["Prot_N", "Prot_Mid", "Prot_C", "Prot_Dup", "Prot_Partial", "Prot_Unrelated"]
+            all_headers = ["Prot_N", "Prot_Mid", "Prot_C", "Prot_Dup_Long", "Prot_Partial", "Prot_Unrelated"]
             viewer = SimpleNamespace(
                 full_headers=all_headers,
                 n_nodes=len(all_headers),
@@ -610,7 +683,7 @@ class DomainTemplateCroppingEndToEndTests(unittest.TestCase):
             self.assertEqual(viewer.metadata["Status"]["type"], "text")
             self.assertEqual(
                 viewer.metadata["Status"]["values"].tolist(),
-                ["kept", "kept", "kept", "kept", "below_coverage", "no_alignment"],
+                ["duplicate_removed", "kept", "kept", "kept", "below_coverage", "no_alignment"],
             )
             self.assertEqual(viewer.metadata["Ref_Coverage_Pct"]["type"], "number")
             self.assertAlmostEqual(viewer.metadata["Ref_Coverage_Pct"]["values"][0], 100.0, places=3)
@@ -676,7 +749,7 @@ class DomainTemplateCroppingEndToEndTests(unittest.TestCase):
                     plugin_loader=lambda _: remote,
                 )
             self.assertEqual(remote.devices_seen, [None, None])
-            self.assertEqual(len(res_remote["resolved_headers"]), 5)
+            self.assertEqual(len(res_remote["resolved_headers"]), 4)
 
             # Local GPU embedding OOM in auto mode falls back cleanly to CPU.
             oom_plugin = _FakeLocalPlugin(ref_emb, model_name="imported_custom", fail_non_cpu=True)
@@ -749,7 +822,7 @@ class DomainTemplateCroppingEndToEndTests(unittest.TestCase):
 
             # Mode 1: cropped_fasta
             cropped_fa = os.path.join(fasta_dir, "manual_sub.fasta")
-            pathlib.Path(cropped_fa).write_text(f">Prot_Mid\n{ref_seq}\n", encoding="utf-8")
+            pathlib.Path(cropped_fa).write_text(f">Prot_N\n{ref_seq}\n", encoding="utf-8")
             settings_mode1 = os.path.join(tmpdir, "mode1.json")
             pathlib.Path(settings_mode1).write_text(
                 json.dumps(
@@ -794,16 +867,23 @@ class DomainTemplateCroppingEndToEndTests(unittest.TestCase):
                 encoding="utf-8",
             )
             plugin = _FakeLocalPlugin(ref_emb)
+            cli_stdout = io.StringIO()
             with (
                 mock.patch.object(
                     Embedding_Cropping,
                     "find_model_plugin",
                     side_effect=lambda name: plugin if name == "fake_plm_model" else None,
                 ),
-                redirect_stdout(io.StringIO()),
+                redirect_stdout(cli_stdout),
             ):
                 rc2 = Embedding_Cropping.main([settings_mode2])
             self.assertEqual(rc2, 0)
+            stdout_text = cli_stdout.getvalue()
+            self.assertIn("OUTPUT SANITIZATION REPORT", stdout_text)
+            self.assertIn("Pre-sanitization cropped : 4", stdout_text)
+            self.assertIn("Final sanitized output   : 3", stdout_text)
+            self.assertIn("Different headers merged : 1", stdout_text)
+            self.assertIn("Kept: 'Prot_Dup_Long' (len=24; discarded: Prot_N)", stdout_text)
             self.assertTrue(
                 os.path.isfile(os.path.join(embed_dir, "cli_domA_[fake_plm_model]_embeddings.h5"))
             )

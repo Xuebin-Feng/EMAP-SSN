@@ -1,4 +1,4 @@
-<!-- Translation of Sequence_and_Embedding_Preparation.md, sha256 3471b92a25ecaa2c35b602324af1c194f02f25f40c7a343fb19dfc3ac31eaf4f -->
+<!-- Translation of Sequence_and_Embedding_Preparation.md, sha256 aea91695d722f555fad20cbe53c248b9b538b2ca4f2c3fb2a6182977e5812f1f -->
 # 清理序列 (`Sanitize_Sequences.py`)
 
 该脚本清理（sanitize）原始 FASTA 序列数据库，为语言模型生成 embedding 做好准备。它会过滤掉长度超出目标范围的序列，排除序列标题（FASTA header）中含有特定关键词（例如片段或不完整序列）的序列，替换不安全的非标准字符，并报告序列长度分布。
@@ -162,11 +162,11 @@
     - 属性 `model_name`、`saving_mode`、`num_sequences` 和 `generation_complete`（在 `domain_template` 模式下还包含 `crop_*` 来源属性）。
 
 #### 裁剪序列 FASTA（`domain_template` 模式）
-*   **格式**：标准 FASTA（`.fasta`），写入 `FASTA_DIR/{OUTPUT_NAME or source_set_cropped}.fasta`，包含保留的裁剪序列。
+*   **格式**：标准 FASTA（`.fasta`），写入 `FASTA_DIR/{OUTPUT_NAME or source_set_cropped}.fasta`。保存之前，裁剪 FASTA 和裁剪 HDF5 数据库都会按裁剪序列进行清理和去重（对相同的裁剪序列保留首选的最长序列标题），并在终端打印清理报告。
 
 #### 裁剪报告（`domain_template` 模式，可选）
 *   **位置**：`EMBED_DIR/Cropping_Report/Cropping_Report_{output_stem}_[{model_name}].txt` 和 `.xlsx`（在开启 `GENERATE_REPORT` 时写出）。
-*   **说明**：列出每条源序列的状态（`kept`、`below_coverage`、`no_alignment`）、全长、原始及按参考长度归一化的局部得分、比对长度、1-based 参考/目标切取坐标以及参考覆盖率（%）。`.xlsx` 结果工作表遵循 EMAP-SSN 的双表头元数据格式，可直接导入 Viewer。
+*   **说明**：列出每条源序列的状态（`kept`、`duplicate_removed`、`below_coverage`、`no_alignment`）、全长、原始及按参考长度归一化的局部得分、比对长度、1-based 参考/目标切取坐标以及参考覆盖率（%），并附带完整的输出清理报告（含合并的重复组）。`.xlsx` 结果工作表遵循 EMAP-SSN 的双表头元数据格式，可直接导入 Viewer，同时附带 `Cropping Parameters` 和 `Sanitization Report` 工作表。
 
 <details markdown="1">
 <summary><b>算法详情</b></summary>
@@ -180,7 +180,7 @@
      - **参考序列 Embedding**：清理 `DOMAIN_REFERENCE_SEQ` 并使用 `INPUT_EMBED` 的 `model_name` 与 `saving_mode` 生成一次 embedding，随后立即释放语言模型和加速器缓存。
      - **打分矩阵与局部比对**：对每条目标 embedding $E_{\text{tgt}}$，计算 L2 归一化的余弦指数相似度矩阵 $S = \exp(-(1 - C))$，取行、列总体 Z-score 均值并减去标准局部偏移量 `2.0`，随后使用线性空位罚分 `LOCAL_GAP_P` 在 $O(M)$ 空间内执行 Smith–Waterman 局部比对（前向传递路径起始坐标，使返回的区间 `[cut_start, cut_end)` 与完整回溯结果完全一致）。
      - **硬件基准测试**：使用与 `Embedding_SSEARCH.py` 相同的自适应 `SearchSelector`，对串行 CPU、CPU 进程池、标量 GPU 和分块 CUDA/ROCm 方案（在满足条件时使用融合 GPU 内核）进行基准测试，并复用基准测试期间已评估的目标结果。
-     - **覆盖率过滤与保留上下文的切片**：计算参考覆盖率 $100 \times (\text{ref\_end} - \text{ref\_start}) / L_{\text{ref}}$，排除无正比对或低于 `MIN_REF_COVERAGE` 的目标，并直接从 `INPUT_EMBED` 切出 $E_{\text{crop}} = E_{\text{full}}[\text{cut\_start} : \text{cut\_end}]$。
+     - **覆盖率过滤、输出清理与保留上下文的切片**：计算参考覆盖率 $100 \times (\text{ref\_end} - \text{ref\_start}) / L_{\text{ref}}$，排除无正比对或低于 `MIN_REF_COVERAGE` 的目标，对剩余裁剪序列执行规范清理与去重（对每条唯一的裁剪序列保留首选的最长序列标题），并为每条保留记录直接从 `INPUT_EMBED` 切出 $E_{\text{crop}} = E_{\text{full}}[\text{cut\_start} : \text{cut\_end}]$。
 
 3. **HDF5 数据库编制**：
      先写入并刷新保留的已清理序列标题和序列，再把每个校验通过的切片流式写入其序列标题键下，只有通过全部校验后才把输出标记为完成。

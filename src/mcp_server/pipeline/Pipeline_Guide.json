@@ -126,7 +126,8 @@
         "When the user wants embeddings for only part of a protein (such as a single domain out of a larger protein) and full-length sequences are available, generate full-length embeddings with generate_embeddings first and slice to the needed region with embedding_cropping instead of embedding the isolated domain directly, because full-length embeddings capture full-protein information rather than only domain-specific information.",
         "For multi-domain sequence sets, generate full-length embeddings once with generate_embeddings, then run embedding_cropping in domain_template mode once per target domain (giving each domain its own OUTPUT_NAME) without recomputing full-length embeddings.",
         "MIN_REF_COVERAGE (0-100, default null) filters out sequences whose local alignment spans less than that percentage of the reference domain length; sequences with no positive local hit are always excluded.",
-        "When GENERATE_REPORT is true in domain_template mode, the Excel report in EMBED_DIR/Cropping_Report uses the Viewer's two-header-row metadata schema so it can be loaded directly as node metadata."
+        "In domain_template mode, cropped sequences are canonically sanitized and deduplicated (keeping the preferred longest header per unique cropped sequence) before writing both the cropped FASTA and cropped HDF5 embeddings; sanitization diagnostics are printed to the terminal and included in the optional .txt and .xlsx reports.",
+        "When GENERATE_REPORT is true in domain_template mode, the Excel report in EMBED_DIR/Cropping_Report uses the Viewer's two-header-row metadata schema on its Cropping Results sheet (alongside Cropping Parameters and Sanitization Report sheets) so it can be loaded directly as node metadata."
       ]
     },
     "embedding_import": {

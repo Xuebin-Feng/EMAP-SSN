@@ -161,11 +161,11 @@ Two cropping modes are supported:
     - Attributes `model_name`, `saving_mode`, `num_sequences`, and `generation_complete` (plus `crop_*` provenance attributes in `domain_template` mode).
 
 #### Cropped Sequence FASTA (`domain_template` mode)
-*   **Format**: Standard FASTA (`.fasta`), written to `FASTA_DIR/{OUTPUT_NAME or source_set_cropped}.fasta` containing the retained cropped sequences.
+*   **Format**: Standard FASTA (`.fasta`), written to `FASTA_DIR/{OUTPUT_NAME or source_set_cropped}.fasta`. Both the cropped FASTA and the cropped HDF5 database are sanitized and deduplicated by cropped sequence (keeping the preferred longest header per identical cropped sequence) before saving, and a sanitization report is printed in the terminal.
 
 #### Cropping Report (`domain_template` mode, optional)
 *   **Location**: `EMBED_DIR/Cropping_Report/Cropping_Report_{output_stem}_[{model_name}].txt` and `.xlsx` (written when `GENERATE_REPORT` is ON).
-*   **Description**: Lists every source sequence with its status (`kept`, `below_coverage`, `no_alignment`), full length, raw and reference-length-normalized local scores, alignment length, 1-based reference/target cut coordinates, and reference coverage (%). The `.xlsx` results sheet uses EMAP-SSN's two-header-row metadata schema so it can be imported directly into the Viewer.
+*   **Description**: Lists every source sequence with its status (`kept`, `duplicate_removed`, `below_coverage`, `no_alignment`), full length, raw and reference-length-normalized local scores, alignment length, 1-based reference/target cut coordinates, and reference coverage (%), together with the full output sanitization report (including merged duplicate groups). The `.xlsx` results sheet uses EMAP-SSN's two-header-row metadata schema so it can be imported directly into the Viewer, accompanied by `Cropping Parameters` and `Sanitization Report` sheets.
 
 <details markdown="1">
 <summary><b>Algorithm Details</b></summary>
@@ -179,7 +179,7 @@ Two cropping modes are supported:
      - **Reference Embedding**: Sanitizes `DOMAIN_REFERENCE_SEQ` and embeds it once using `INPUT_EMBED`'s `model_name` and `saving_mode`, then immediately frees the language model and accelerator cache.
      - **Score Matrix & Local Alignment**: For each target embedding $E_{\text{tgt}}$, computes the L2-normalized cosine exponential similarity matrix $S = \exp(-(1 - C))$, averages row and column population Z-scores, subtracts the standard local shift `2.0`, and runs Smith–Waterman local alignment with linear gap penalty `LOCAL_GAP_P` in $O(M)$ space (propagating path origin coordinates so the returned span `[cut_start, cut_end)` matches full traceback identically).
      - **Hardware Benchmarking**: Benchmarks serial CPU, CPU pool, scalar GPU, and tiled CUDA/ROCm plans (using fused GPU kernels when eligible) via the same adaptive `SearchSelector` used by `Embedding_SSEARCH.py`, reusing benchmark-evaluated targets.
-     - **Coverage Filtering & Context-Preserving Slicing**: Computes reference coverage $100 \times (\text{ref\_end} - \text{ref\_start}) / L_{\text{ref}}$, excludes targets with no positive alignment or below `MIN_REF_COVERAGE`, and slices $E_{\text{crop}} = E_{\text{full}}[\text{cut\_start} : \text{cut\_end}]$ directly from `INPUT_EMBED`.
+     - **Coverage Filtering, Output Sanitization & Context-Preserving Slicing**: Computes reference coverage $100 \times (\text{ref\_end} - \text{ref\_start}) / L_{\text{ref}}$, excludes targets with no positive alignment or below `MIN_REF_COVERAGE`, canonically sanitizes and deduplicates the remaining cropped sequences (selecting the preferred longest header per unique cropped sequence), and slices $E_{\text{crop}} = E_{\text{full}}[\text{cut\_start} : \text{cut\_end}]$ directly from `INPUT_EMBED` for each retained record.
 
 3. **HDF5 Database Compilation**:
      Writes and flushes the retained sanitized headers and sequences first, streams each validated slice under its header key, and marks the output complete only after full validation.
