@@ -663,9 +663,6 @@ class LiveSimController(QtCore.QObject):
         if hasattr(viewer, "_end_wheel_turn"):
             viewer._end_wheel_turn()
 
-        self._pre_play_state = viewer._get_current_state(
-            share_with=viewer._latest_full_history_state()
-        )
         self._start_pos_ref = viewer.pos.copy()
         self._display_buf = np.array(viewer.pos[:, :2], dtype=np.float32, copy=True)
         self._started_at = time.monotonic()
@@ -835,13 +832,17 @@ class LiveSimController(QtCore.QObject):
             buttons.show_simulating(False)
 
         # Commit a single undo entry covering the whole Play..Stop session if nodes moved.
-        pre_state, self._pre_play_state = self._pre_play_state, None
+        # Build from the current state with only 'pos' set to the pre-Play positions so any
+        # concurrent metadata edits made during playback are preserved when undoing.
         start_ref, self._start_pos_ref = self._start_pos_ref, None
-        if (
-            pre_state is not None
-            and start_ref is not None
-            and not np.array_equal(viewer.pos, start_ref)
-        ):
+        self._pre_play_state = None
+        if start_ref is not None and not np.array_equal(viewer.pos, start_ref):
+            pre_state = viewer._get_current_state(
+                share_with=viewer._latest_full_history_state()
+            )
+            pos_snapshot = start_ref.copy()
+            pos_snapshot.flags.writeable = False
+            pre_state["pos"] = pos_snapshot
             viewer._append_history_entry(pre_state, refresh=False)
 
         if hasattr(viewer, "_refresh_history_buttons"):

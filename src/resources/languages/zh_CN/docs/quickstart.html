@@ -508,7 +508,7 @@
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="2ffa7bbe277602ef49809fb881e92de6bedc1fee7c5444ec4b059d194054f581">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="7d20c62c741fd42968999effb5d07a58162bef46e05eb1e67b2beea2eaa9fbef">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -611,6 +611,11 @@
                                 <td><strong>复制序列</strong></td>
                                 <td>在节点上 <span class="kbd">Shift</span> + <span class="kbd">左键单击</span> 两次（双击）</td>
                                 <td>改为将节点的序列复制到剪贴板，不复制序列标题，因此剪贴板只增加一条记录。在第二次单击松开按键时复制，且指针自按下起移动不足 5 像素。</td>
+                            </tr>
+                            <tr>
+                                <td><strong>实时 SSN 模拟</strong></td>
+                                <td>画布右上角的<strong>播放 / 停止</strong>按钮（仅 SSN 模式，位于撤销与重做按钮左侧）</td>
+                                <td>从当前绘制的坐标出发，在缓存加载的全部边上实时运行 SSN 力导向求解器，保持独立连通分量隔离，忽略收敛上限与退火设置（时间步长稳定性保护仍保持开启）。模拟期间右上角按钮下方显示移动平均 RMSD；点击<strong>停止</strong>后会在控制台打印最终移动平均 RMSD，并将整次运行记录为一步撤销。模拟期间右键拖动选中节点会将其固定在指针处，同时未固定邻居实时响应弹簧与同分量斥力（按 <span class="kbd">Esc</span> 可将拖动节点复位并继续模拟）。缺少物理参数的旧版 SSN 缓存仍可正常加载，但播放按钮会置灰禁用；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
                             </tr>
                             <tr>
                                 <td><strong>撤销与重做</strong></td>

@@ -779,6 +779,30 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
         quietly(viewer._do_redo)
         np.testing.assert_allclose(viewer.pos, post_pos, atol=1e-6)
 
+    def test_undoing_live_sim_preserves_concurrent_metadata_edits(self):
+        viewer = self._build_viewer()
+        viewer.metadata = {"Note": {"type": "text", "values": np.array(["a", "b", "c", "d", "e"], dtype=object)}}
+        pre_pos = viewer.pos.copy()
+        sim = viewer.live_sim
+
+        self.assertTrue(sim.start())
+        self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 3, timeout=5.0))
+        # Simulate a metadata cell edit arriving from Meta Data Explorer while simulating.
+        viewer.metadata["Note"]["values"][0] = "edited"
+        viewer._save_metadata_cell_history("Note", 0, "a", "edited")
+
+        with redirect_stdout(io.StringIO()):
+            sim.stop()
+
+        # First undo reverts Play..Stop positions while keeping the concurrent metadata edit.
+        quietly(viewer._do_undo)
+        np.testing.assert_allclose(viewer.pos, pre_pos, atol=1e-6)
+        self.assertEqual(viewer.metadata["Note"]["values"][0], "edited")
+
+        # Second undo reverts the metadata cell edit itself.
+        quietly(viewer._do_undo)
+        self.assertEqual(viewer.metadata["Note"]["values"][0], "a")
+
     def test_live_pin_drag_and_esc_cancel_during_simulation(self):
         viewer = self._build_viewer()
         sim = viewer.live_sim

@@ -4,6 +4,35 @@ All notable changes to EMAP-SSN are documented in this file. The project uses
 [Semantic Versioning](https://semver.org/); interfaces and persisted formats may
 still change before version 1.0.0.
 
+## [Unreleased]
+
+### Added
+
+- **Real-time SSN simulation in the Viewer (Play / Stop with live pin-and-drag).** When the
+  Viewer is in SSN mode, a **Play** button sits beside **Undo** and **Redo** in the top-right
+  row (`[Legend] [Play/Stop] [Undo] [Redo]`, omitted in UMAP and PaCMAP modes). Pressing Play
+  runs the force-directed SSN physics solver live from the currently plotted coordinates across
+  all loaded cache edges, preserving strict independent-component isolation while ignoring
+  convergence limits and progressive annealing and keeping the spring-stability timestep guard
+  (`AUTO_DT` and the DT stability cap, logging to the Console when capped).
+  - **Live RMSD and Console report:** A fixed-width moving-average RMSD readout appears below
+    the top-right buttons only while simulating. Pressing Stop (or `Ctrl+Z` when no drag is
+    open) ends the run, prints the step count and final moving-average RMSD to the Console,
+    and records the entire Play-to-Stop session as a single undo step (Undo and Redo stay
+    dimmed while simulating, and concurrent metadata edits are preserved on undo).
+  - **Interactive pin-and-drag and 60 FPS rendering:** Pan, zoom, selection, hover, right-drag
+    node moving, and rotation all work live during simulation; dragged nodes stay pinned to the
+    cursor while exerting spring and same-component repulsion forces on unpinned neighbors,
+    with dynamic component box expansion and `Esc` drag cancellation. The background physics
+    worker releases Python's GIL on CPU (`nogil=True`) and uses triple-buffered CUDA/CPU
+    handoff, in-place marker VBO updates, KDTree-free live picking, and direct edge rendering
+    (`EdgeImageCache` bypassed during motion while strictly following
+    `FEWER_EDGES_WHILE_MOVING`).
+  - **Physics parameter provenance and legacy fallback:** Generated SSN layout caches and
+    `save` snapshots guarantee all required physics parameters in `layout_compatibility_json`.
+    Older SSN caches missing those parameters still open normally, with the Play button greyed
+    out and disabled (with an explanatory tooltip).
+
 ## [0.6.0] - 2026-11-30
 
 ### Highlights

@@ -221,7 +221,9 @@ The GUI also features a **Compute Network Statistics** utility that analyzes net
 ### 🔍 EMAP-SSN Viewer GUI
 
 The main visualization window, `EMAPSSN_Viewer.py`, provides a 2D network canvas
-with mouse and keyboard controls for panning, zooming, selection, and formatting.
+with mouse and keyboard controls for panning, zooming, selection, and formatting,
+plus a top-right **Play / Stop** button in SSN mode for real-time force-directed
+simulation with live moving-average RMSD and interactive pin-and-drag.
 Its in-line command console (HUD) runs analytical operations, highlights residues,
 selects clusters, and exports figures. The `meta`, `esmfold`, `agent`, and `tree` commands
 open session-specific utilities in the system browser: a metadata table, a Mol*

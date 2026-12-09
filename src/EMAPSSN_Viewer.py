@@ -841,6 +841,21 @@ class _GroupLabelsSnapshot:
         return labels
 
 
+def _viewer_live_sim_running(viewer):
+    """Whether ``viewer`` has an active real-time SSN physics simulation (safe on stand-in viewers)."""
+    sim = getattr(viewer, 'live_sim', None)
+    return bool(sim is not None and getattr(sim, 'running', False))
+
+
+def _stop_viewer_live_sim(viewer):
+    """Stop any active real-time SSN simulation on ``viewer`` (safe on stand-in viewers)."""
+    sim = getattr(viewer, 'live_sim', None)
+    if sim is not None and getattr(sim, 'running', False):
+        sim.stop()
+        return True
+    return False
+
+
 # Fix High-DPI scaling
 class HUDDisplay:
     def __init__(self, viewer, name, pos_fn, anchor_x='right', anchor_y='bottom'):
@@ -2469,7 +2484,7 @@ class MainViewer:
         the step nor refreshes the metadata HUD and the web pages: the command
         calls _refresh_after_history once the steps are done.
         """
-        self._stop_live_sim_if_running()
+        _stop_viewer_live_sim(self)
         if len(self.position_history) > 0:
             state = self.position_history.pop()
             if state.get("_history_kind"):
@@ -2511,7 +2526,7 @@ class MainViewer:
 
     def _do_redo(self, announce=True):
         """Redo one step; return whether there was one. announce is as for _do_undo."""
-        self._stop_live_sim_if_running()
+        _stop_viewer_live_sim(self)
         if len(self.redo_stack) > 0:
             state = self.redo_stack.pop()
             if state.get("_history_kind"):
@@ -3383,7 +3398,7 @@ class MainViewer:
             self.drag_start_screen = event.pos
             
             if is_node_clicked:
-                live_sim_running = self._live_sim_running()
+                live_sim_running = _viewer_live_sim_running(self)
                 if not live_sim_running:
                     # The snapshot is taken before the press changes the selection; Esc takes it
                     # back with the history around it if the drag is cancelled (_cancel_drag), and
@@ -4003,8 +4018,7 @@ class MainViewer:
 
     def _live_sim_running(self):
         """Whether real-time SSN physics simulation is currently running."""
-        sim = getattr(self, 'live_sim', None)
-        return bool(sim is not None and sim.running)
+        return _viewer_live_sim_running(self)
 
     def _toggle_live_sim(self):
         """Play/Stop button handler for real-time SSN simulation."""
@@ -4021,11 +4035,7 @@ class MainViewer:
 
     def _stop_live_sim_if_running(self):
         """Stop live SSN simulation cleanly if active; return whether it was running."""
-        sim = getattr(self, 'live_sim', None)
-        if sim is not None and sim.running:
-            sim.stop()
-            return True
-        return False
+        return _stop_viewer_live_sim(self)
 
     def _shutdown_live_sim(self):
         """Cleanly terminate any running live simulation when the Viewer closes."""
@@ -4221,7 +4231,7 @@ class MainViewer:
         if (getattr(self, 'is_multi_dragging', False) or getattr(self, 'is_box_selecting', False)
                 or gesture_is_open(self)):
             return self._cancel_drag()
-        if self._stop_live_sim_if_running():
+        if _stop_viewer_live_sim(self):
             return True
         queue = getattr(self, 'command_queue', None)
         if queue is not None and queue.pending():
@@ -4240,7 +4250,7 @@ class MainViewer:
         if (getattr(self, 'is_multi_dragging', False) or getattr(self, 'is_box_selecting', False)
                 or gesture_is_open(self)):
             return False
-        if self._live_sim_running():
+        if _viewer_live_sim_running(self):
             return False
         queue = getattr(self, 'command_queue', None)
         if queue is not None and queue.pending():
@@ -4616,14 +4626,14 @@ class MainViewer:
         if turn is None:
             pivot = self.canvas.scene.node_transform(self.view.scene).map(event.pos)[:2]
             indices = np.array(self.selected_indices, dtype=np.intp)
-            if not self._live_sim_running():
+            if not _viewer_live_sim_running(self):
                 # The snapshot is taken as a node press takes it, and Esc takes it back as it does.
                 history = getattr(self, 'position_history', [])
                 kept = (list(history), list(getattr(self, 'redo_stack', [])))
                 self._save_state()
                 self._press_history = (kept, history[-1] if history else None)
             self._wheel_turn = turn = _Turn(indices, self.pos[indices, :2].copy(), pivot)
-            if self._live_sim_running():
+            if _viewer_live_sim_running(self):
                 self.live_sim.begin_pin(indices, turn.start)
         self._show_turn(turn, turn.degrees + notches * ROTATE_DEGREES_PER_NOTCH)
         self._restart_timer('_wheel_turn_timer', WHEEL_TURN_IDLE_SECONDS, self._end_wheel_turn)
@@ -4651,7 +4661,7 @@ class MainViewer:
 
     def _redraw_moved_nodes(self):
         """The nodes of a drag or a turn have moved: show them, as a drag does, without telling the web pages."""
-        if self._live_sim_running():
+        if _viewer_live_sim_running(self):
             wheel_turn = getattr(self, '_wheel_turn', None)
             drag_turn = getattr(self, '_drag_turn', None)
             if wheel_turn is not None:
@@ -4682,7 +4692,7 @@ class MainViewer:
         timer = getattr(self, '_wheel_turn_timer', None)
         if timer is not None:
             timer.stop()
-        if self._live_sim_running():
+        if _viewer_live_sim_running(self):
             self.live_sim.end_pin(turn.indices, self.pos[turn.indices, :2])
             if redraw:
                 self._apply_live_positions_fast()
@@ -4850,7 +4860,7 @@ class MainViewer:
             self.pos[turn.indices, :2] = turn.start
             self._take_back_press_history()
             self._end_wheel_turn(redraw=False)
-            if self._live_sim_running():
+            if _viewer_live_sim_running(self):
                 self._apply_live_positions_fast()
             else:
                 self.update_selection_visual(broadcast=False)
@@ -4870,7 +4880,7 @@ class MainViewer:
             turn = self._clear_drag_gesture()
             if turn is not None:
                 self._clear_turn_status(turn)
-            if self._live_sim_running():
+            if _viewer_live_sim_running(self):
                 if press is not None:
                     self.live_sim.end_pin(press[0], press[1])
                 else:
@@ -4985,7 +4995,7 @@ class MainViewer:
         markers = getattr(self, 'markers', None)
         if picker is None or markers is None or not markers.visible:
             return None
-        if self._live_sim_running():
+        if _viewer_live_sim_running(self):
             return picker.pick_live(markers.transforms, cursor, self.canvas.pixel_scale, self.pos)
         return picker.pick(markers.transforms, cursor, self.canvas.pixel_scale)
 
@@ -5004,7 +5014,7 @@ class MainViewer:
             self.canvas.update()
             self._update_hud_elements()
             return
-        if self._live_sim_running():
+        if _viewer_live_sim_running(self):
             order = getattr(self, '_submitted_marker_node_order', None)
             ring_mask = getattr(self, '_submitted_marker_ring_mask', None)
             if order is not None and ring_mask is not None:
@@ -5050,7 +5060,7 @@ class MainViewer:
             press = getattr(self, '_node_drag_press', None)
             self._node_drag_press = self._press_history = None  # no cancelling now
             self._clear_drag_gesture()
-            if self._live_sim_running():
+            if _viewer_live_sim_running(self):
                 drag_indices = press[0] if press is not None else np.asarray(self.selected_indices, dtype=np.intp)
                 if len(drag_indices):
                     self.live_sim.end_pin(drag_indices, self.pos[drag_indices, :2])
