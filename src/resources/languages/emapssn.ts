@@ -12533,4 +12533,31 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished"></translation>
     </message>
 </context>
+<context>
+    <name>ViewerLiveSim</name>
+    <message>
+        <source>Play real-time SSN simulation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop real-time SSN simulation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>RMSD: Starting...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>RMSD: {value}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play unavailable: this layout cache does not contain SSN physics parameters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play unavailable: this network has no edges to simulate.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
 </TS>

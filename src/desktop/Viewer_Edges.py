@@ -525,10 +525,11 @@ def _draw_edges(visual, draw):
             motion.time_draw(lambda: _draw_with_limit(visual, limit, draw), k, segments)
 
     try:
-        # A motion frame draws its thinned edges itself: the cache keeps
-        # full-detail pictures only, and the frame after the motion settles
-        # draws a new one.
-        if k == 1 and cache is not None and cache.serves(canvas):
+        # A motion frame or continuous live-simulation frame draws directly:
+        # the cache keeps full-detail static pictures only, avoiding a wasted
+        # FBO render + glGetError sync stall on every animated frame.
+        bypass_cache = bool(getattr(visual, 'live_motion', False))
+        if k == 1 and not bypass_cache and cache is not None and cache.serves(canvas):
             try:
                 key = _picture_key(visual, canvas)
             except Exception as error:
@@ -836,6 +837,7 @@ class EdgeSegmentsVisual(Visual):
         self._index_buffer = None
         self._width = float(width)
         self._texture = None
+        self._texel_buf = None
         self._bounds = None
         self._buffers = {}
         self._buffer_sizes = {}
@@ -852,6 +854,8 @@ class EdgeSegmentsVisual(Visual):
         # (desktop.Viewer_Motion); set before each draw.
         self.detail = 1
         self.motion_detail = None
+        # True during continuous animation (live simulation) to bypass EdgeImageCache.
+        self.live_motion = False
         # The EdgeStencilLimit it draws with; None draws every fragment.
         self.stencil_limit = None
         # The EdgeImageCache it draws through; None draws directly.
@@ -886,14 +890,23 @@ class EdgeSegmentsVisual(Visual):
     def draw(self):
         _draw_edges(self, lambda: Visual.draw(self))
 
+    def _fill_texels(self, positions):
+        xy = np.asarray(positions, dtype=np.float32)[:, :2]
+        count = len(xy)
+        rows = 1 << max(0, -(-count // TEXTURE_WIDTH) - 1).bit_length()
+        buf = self._texel_buf
+        if buf is None or buf.shape != (rows, TEXTURE_WIDTH, 4):
+            buf = np.zeros((rows, TEXTURE_WIDTH, 4), dtype=np.float32)
+            self._texel_buf = buf
+        buf.reshape(-1, 4)[:count, :2] = xy
+        return xy, buf, rows
+
     def set_node_positions(self, positions):
         """Upload node ``i``'s (x, y) to texel ``i``; positions must be finite."""
-        positions = np.asarray(positions, dtype=np.float32)[:, :2]
-        count = len(positions)
-        texels = position_texels(positions)
-        rows = len(texels)
+        xy, texels, rows = self._fill_texels(positions)
+        count = len(xy)
         if self._texture is not None and self._texture.shape[:2] == (rows, TEXTURE_WIDTH):
-            self._texture.set_data(texels)
+            self._texture.set_data(texels, copy=False)
         else:
             self._texture = gloo.Texture2D(
                 texels, internalformat='rgba32f',
@@ -903,11 +916,28 @@ class EdgeSegmentsVisual(Visual):
             self.shared_program['u_texture_width'] = float(TEXTURE_WIDTH)
             self.shared_program['u_texel_size'] = (1.0 / TEXTURE_WIDTH, 1.0 / rows)
         if count:
-            low = positions.min(axis=0)
-            high = positions.max(axis=0)
+            low = xy.min(axis=0)
+            high = xy.max(axis=0)
             self._bounds = [(float(low[d]), float(high[d])) for d in range(2)]
         else:
             self._bounds = None
+        self.generation += 1
+        self.update()
+
+    def set_node_positions_fast(self, positions):
+        """Hot-path texture upload for continuous animation: reuses ``_texel_buf``
+        and skips per-frame min/max bounds recomputation."""
+        _xy, texels, rows = self._fill_texels(positions)
+        if self._texture is not None and self._texture.shape[:2] == (rows, TEXTURE_WIDTH):
+            self._texture.set_data(texels, copy=False)
+        else:
+            self._texture = gloo.Texture2D(
+                texels, internalformat='rgba32f',
+                interpolation='nearest', wrapping='clamp_to_edge',
+            )
+            self.shared_program['u_node_xy'] = self._texture
+            self.shared_program['u_texture_width'] = float(TEXTURE_WIDTH)
+            self.shared_program['u_texel_size'] = (1.0 / TEXTURE_WIDTH, 1.0 / rows)
         self.generation += 1
         self.update()
 
@@ -1095,6 +1125,7 @@ class LimitedLine(scene.visuals.Line):
         self.stencil_limit = stencil_limit
         self.image_cache = image_cache
         self.motion_detail = motion_detail
+        self.live_motion = False
         self.generation = 0
         super().__init__(*args, **kwargs)
 
@@ -1193,6 +1224,32 @@ class ViewerEdges:
     def note_motion(self):
         """A pan, zoom or node-drag input: draw fewer edges until the view settles."""
         self.motion.note()
+
+    def set_live_motion(self, active):
+        """Bypass EdgeImageCache during live animation and engage MotionDetail
+        when Config's FEWER_EDGES_WHILE_MOVING is enabled."""
+        active = bool(active)
+        self.visual.live_motion = active
+        self.motion.set_continuous(active)
+        if not active:
+            self.visual.update()
+
+    def update_positions_fast(self, positions):
+        """Hot-path position update for continuous animation: avoids full-array
+        equality checks, copies, visibility checks and threshold searches."""
+        self._positions = None
+        if self.uses_position_texture:
+            self.visual.set_node_positions_fast(positions)
+            self.position_upload_count += 1
+            return
+        if self._explicit is not None:
+            edges = self._explicit
+        elif self._visible_edges is not None:
+            edges = self._visible_edges[:self.drawn_edge_count]
+        else:
+            return
+        if len(edges):
+            self._upload_line(positions, edges)
 
     def set_opacity_by_score(self, enabled):
         """Draw the edges of show_threshold with an alpha that follows their

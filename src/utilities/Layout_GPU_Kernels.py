@@ -291,6 +291,7 @@ extern "C" __global__ void ssn_springs_integrate(
     float* __restrict__ vel, const float* __restrict__ rep_buf,
     const long long* __restrict__ row_ptr, const int* __restrict__ col,
     const unsigned char* __restrict__ active_mask,
+    const unsigned char* __restrict__ pinned_mask,
     const float* __restrict__ box_limits, double* __restrict__ block_rmsd_sq,
     int n_nodes, int j_split, int has_springs,
     double max_total_d, double k_spr_d, double damping_d, double dt_d)
@@ -303,7 +304,7 @@ extern "C" __global__ void ssn_springs_integrate(
     if (i < n_nodes) {
         float mine[DIM];
         for (int d = 0; d < DIM; ++d) mine[d] = pos_in[i * DIM + d];
-        if (!active_mask[i]) {
+        if (!active_mask[i] || pinned_mask[i]) {
             for (int d = 0; d < DIM; ++d) {
                 pos_out[i * DIM + d] = mine[d];
                 vel[i * DIM + d] = 0.0f;
@@ -992,9 +993,10 @@ class LayoutKernels:
     def spring_plan(self, edges, active, node_count):
         return KernelSprings(self, edges, active, node_count)
 
-    def step_plan(self, repulsion, springs, active_mask, box_limits, node_count, active_count):
+    def step_plan(self, repulsion, springs, active_mask, box_limits, node_count, active_count, *, pinned_mask=None):
         return KernelStepper(
-            self, repulsion, springs, active_mask, box_limits, node_count, active_count
+            self, repulsion, springs, active_mask, box_limits, node_count, active_count,
+            pinned_mask=pinned_mask,
         )
 
     def self_check(self):
@@ -1102,6 +1104,51 @@ class LayoutKernels:
                     torch.tensor(rmsd_ref, dtype=torch.float64),
                     f"fused stepper rmsd (split={j_split}, cap={max_total})",
                 )
+
+        # Verify pinned nodes stay stationary while still exerting spring & repulsion forces on neighbors.
+        pinned_np = np.zeros(count, dtype=bool)
+        active_indices = np.flatnonzero(active_np)
+        pinned_np[active_indices[::7]] = True
+        pinned_cpu = torch.tensor(pinned_np, dtype=torch.bool, device=cpu)
+        movable_cpu = active_cpu & ~pinned_cpu
+        movable_rows64 = movable_cpu.unsqueeze(1)
+        movable_count = int(movable_cpu.sum().item())
+        params = dict(problem["params"], MAX_TOTAL_REPULSION_FORCE=0.0, DAMPING=0.9, DT=0.005)
+        pos_ref = pos64_init.clone()
+        vel_ref = torch.zeros_like(pos_ref)
+        rmsd_ref = []
+        for _ in range(2):
+            acc = torch_repulsion(pos_ref, comp_cpu, active_cpu, params)
+            springs_cpu.add(pos_ref, acc, params["SPRING_K"])
+            acc = torch.where(movable_rows64, acc - params["DAMPING"] * vel_ref, 0.0)
+            vel_ref = torch.where(movable_rows64, vel_ref + acc * params["DT"], 0.0)
+            old = pos_ref
+            moved = torch.where(movable_rows64, old + vel_ref * params["DT"], old)
+            oob = (moved.abs() > limits64) & movable_rows64
+            vel_ref = torch.where(oob, vel_ref * -0.5, vel_ref)
+            pos_ref = torch.where(
+                movable_rows64,
+                torch.maximum(torch.minimum(moved, limits64), -limits64),
+                moved,
+            )
+            diff_sq = torch.where(movable_cpu, (pos_ref - old).pow(2).sum(dim=1), 0.0)
+            rmsd_ref.append(float((diff_sq.sum() / movable_count).sqrt()) if movable_count else 0.0)
+        rep = self.repulsion_plan(problem["comp"], active_np, count, use_skip=False, j_split=1)
+        pinned_gpu = torch.tensor(pinned_np, dtype=torch.bool, device=self.device)
+        stepper = self.step_plan(
+            rep, springs_gpu, active_gpu, limits_gpu, count, active_count, pinned_mask=pinned_gpu
+        )
+        stepper.set_movable_count(movable_count)
+        pos_g = torch.tensor(problem["pos"], dtype=torch.float32, device=self.device)
+        vel_g = torch.zeros_like(pos_g)
+        pos_g, rmsd_got = stepper.step_batch(pos_g, vel_g, params, 2)
+        _assert_close(pos_g.double().cpu(), pos_ref, "fused stepper pinned pos")
+        _assert_close(vel_g.double().cpu(), vel_ref, "fused stepper pinned vel")
+        _assert_close(
+            torch.tensor(rmsd_got, dtype=torch.float64),
+            torch.tensor(rmsd_ref, dtype=torch.float64),
+            "fused stepper pinned rmsd",
+        )
 
 
 def _assert_close(got, expected, what):
@@ -1326,7 +1373,7 @@ class KernelStepper:
     small D2H copy.
     """
 
-    def __init__(self, kernels, repulsion, springs, active_mask, box_limits, node_count, active_count):
+    def __init__(self, kernels, repulsion, springs, active_mask, box_limits, node_count, active_count, *, pinned_mask=None):
         self.kernels = kernels
         self.compiler = kernels.compiler
         self.device = kernels.device
@@ -1334,9 +1381,14 @@ class KernelStepper:
         self.repulsion = repulsion
         self.springs = springs
         self.active_mask = active_mask.contiguous()
+        self.pinned_mask = (
+            torch.zeros(int(node_count), dtype=torch.bool, device=self.device)
+            if pinned_mask is None else pinned_mask.contiguous()
+        )
         self.box_limits = box_limits.contiguous()
         self.node_count = int(node_count)
         self.active_count = int(active_count)
+        self.movable_count = int(active_count)
         self.n_blocks = max(1, (self.node_count + SPRING_BLOCK - 1) // SPRING_BLOCK)
         self.pos_alt = torch.empty((self.node_count, self.dims), dtype=torch.float32, device=self.device)
         self.block_rmsd_sq = torch.empty(self.n_blocks, dtype=torch.float64, device=self.device)
@@ -1362,13 +1414,18 @@ class KernelStepper:
         ])
         self._int_h, self._int_p = self.compiler.prepare_args([
             self.pos_alt, self.pos_alt, self.pos_alt, rep_buf,
-            springs.row_ptr, springs.col_buf, self.active_mask, self.box_limits,
+            springs.row_ptr, springs.col_buf, self.active_mask, self.pinned_mask, self.box_limits,
             self.block_rmsd_sq, self.node_count, repulsion.j_split, has_springs,
             0.0, 0.0, 0.0, 0.0,
         ])
         self._rmsd_h, self._rmsd_p = self.compiler.prepare_args([
-            self.block_rmsd_sq, self.rmsd_batch, self.n_blocks, self.active_count, 0,
+            self.block_rmsd_sq, self.rmsd_batch, self.n_blocks, self.movable_count, 0,
         ])
+
+    def set_movable_count(self, count):
+        """Update the unpinned active-node denominator used by ssn_finish_rmsd."""
+        self.movable_count = max(0, int(count))
+        self._rmsd_h[3].value = self.movable_count
 
     def step_batch(self, pos, vel, params, count):
         """Queue `count` full steps (1..STEP_BATCH_LIMIT) with one final RMSD sync.
@@ -1379,7 +1436,7 @@ class KernelStepper:
         count = int(count)
         if count <= 0:
             return pos, []
-        if not self.node_count or not self.active_count:
+        if not self.node_count or not self.active_count or self.movable_count <= 0:
             if self.node_count:
                 vel.zero_()
             return pos, [0.0] * count
@@ -1406,10 +1463,10 @@ class KernelStepper:
         self._rep_h[14].value = cutoff
 
         self._int_h[2].value = vel.data_ptr()
-        self._int_h[12].value = max_total
-        self._int_h[13].value = k_spr
-        self._int_h[14].value = damping
-        self._int_h[15].value = dt
+        self._int_h[13].value = max_total
+        self._int_h[14].value = k_spr
+        self._int_h[15].value = damping
+        self._int_h[16].value = dt
 
         pos_in = pos
         pos_out = self.pos_alt

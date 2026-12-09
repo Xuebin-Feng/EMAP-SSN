@@ -226,8 +226,10 @@ from desktop.Viewer_History import HISTORY_BUTTON_SIZE, HistoryButtons, history_
 from desktop.Viewer_Legend import LegendCard
 from desktop.Viewer_Selection_Gesture import cancel_selection_gesture, gesture_is_open
 from desktop.Viewer_Jobs import BADGE_GAP, BADGE_HEIGHT, JobsBadge, ViewerJobs, job_lines
+from desktop.Viewer_Live_Sim import LiveSimController, LiveSimOverlay, RMSD_GAP, RMSD_HEIGHT
 from desktop.Viewer_Markers import (HoverMarkers, MarkerPicker, clamp_marker_sizes, read_point_size_limit,
-                                  symbol_codes_of, uniform_symbol)
+                                  recolor_hovered_markers, symbol_codes_of, uniform_symbol,
+                                  update_marker_positions)
 from web_ui.Browser_Page import open_browser_page
 
 
@@ -1236,6 +1238,7 @@ class MainViewer:
         self._build_history_buttons()
         self._build_fps_overlay()
         self._build_jobs_badge()
+        self._build_live_sim()
         self._build_legend()
         self._build_command_caret()
         
@@ -2466,6 +2469,7 @@ class MainViewer:
         the step nor refreshes the metadata HUD and the web pages: the command
         calls _refresh_after_history once the steps are done.
         """
+        self._stop_live_sim_if_running()
         if len(self.position_history) > 0:
             state = self.position_history.pop()
             if state.get("_history_kind"):
@@ -2507,6 +2511,7 @@ class MainViewer:
 
     def _do_redo(self, announce=True):
         """Redo one step; return whether there was one. announce is as for _do_undo."""
+        self._stop_live_sim_if_running()
         if len(self.redo_stack) > 0:
             state = self.redo_stack.pop()
             if state.get("_history_kind"):
@@ -3378,16 +3383,18 @@ class MainViewer:
             self.drag_start_screen = event.pos
             
             if is_node_clicked:
-                # The snapshot is taken before the press changes the selection; Esc takes it
-                # back with the history around it if the drag is cancelled (_cancel_drag), and
-                # so does the release if the press moved nothing (_settle_press_history).
-                history = getattr(self, 'position_history', [])
-                kept = (list(history), list(getattr(self, 'redo_stack', [])))
-                # The buttons are not told: the snapshot is no step until the nodes move
-                # (_press_step_began), or the release keeps it (_settle_press_history).
-                self._save_state(refresh=False)
-                self._press_history = (kept, history[-1] if history else None)
-                self._press_unmoved = True
+                live_sim_running = self._live_sim_running()
+                if not live_sim_running:
+                    # The snapshot is taken before the press changes the selection; Esc takes it
+                    # back with the history around it if the drag is cancelled (_cancel_drag), and
+                    # so does the release if the press moved nothing (_settle_press_history).
+                    history = getattr(self, 'position_history', [])
+                    kept = (list(history), list(getattr(self, 'redo_stack', [])))
+                    # The buttons are not told: the snapshot is no step until the nodes move
+                    # (_press_step_began), or the release keeps it (_settle_press_history).
+                    self._save_state(refresh=False)
+                    self._press_history = (kept, history[-1] if history else None)
+                    self._press_unmoved = True
 
                 # Modifier logic for individual node clicking. A node not selected yet is added with
                 # Shift and is the whole selection without it; a selected one is left as it is: a
@@ -3421,6 +3428,8 @@ class MainViewer:
                     self._node_drag_press = (
                         np.array(self.selected_indices, dtype=np.intp), self.drag_start_nodes_pos.copy())
                     self._drag_translation = np.zeros(2)
+                    if live_sim_running:
+                        self.live_sim.begin_pin(self.selected_indices, self.drag_start_nodes_pos)
                     if was_selected and ctrl:
                         # A turn about the press point, the exact place under the pointer, which
                         # stays the pivot for the whole drag. The pointer is at the pivot, so it
@@ -3869,7 +3878,8 @@ class MainViewer:
         self._update_hud_elements()
 
     def reposition_expand_btn(self):
-        """Place the top-right overlays: the Legend, Undo and Redo buttons, the frame rate, the jobs badge, and the legend card.
+        """Place the top-right overlays: the Legend, Play/Stop (SSN mode), Undo and Redo buttons,
+        the frame rate, the live simulation RMSD readout, the jobs badge, and the legend card.
 
         The top-right row sits 10 px inside the canvas's right edge, with the
         frame rate (if shown) FPS_GAP left of the buttons: the rate alone where
@@ -3887,10 +3897,17 @@ class MainViewer:
                 full_right = self._fps_overlay_right(left) - overlay.widest_width(rate_only=False) - FPS_GAP
                 overlay.show_rate_only(full_right - command_left < COMMAND_LINE_MIN_WIDTH)
                 overlay.place(self._fps_overlay_right(left), 25)
+            sim_overlay = getattr(self, 'live_sim_overlay', None)
+            sim_visible = sim_overlay is not None and not sim_overlay.isHidden()
+            if sim_overlay is not None:
+                sim_overlay.place(self._top_row_right(left), 25 + FPS_HEIGHT / 2 + RMSD_GAP)
             badge = getattr(self, 'jobs_badge', None)
             if badge is not None:
-                # Under the top-right row, right-aligned with it.
-                badge.place(self._top_row_right(left), 25 + FPS_HEIGHT / 2 + BADGE_GAP)
+                # Under the top-right row (and below the RMSD line while simulating), right-aligned with it.
+                badge_top = 25 + FPS_HEIGHT / 2 + BADGE_GAP
+                if sim_visible:
+                    badge_top += RMSD_HEIGHT + BADGE_GAP
+                badge.place(self._top_row_right(left), badge_top)
             self._place_legend()
 
     def _top_row_right(self, left):
@@ -3906,11 +3923,13 @@ class MainViewer:
         return right if buttons is None else right - buttons.width() - FPS_GAP
 
     def _build_history_buttons(self):
-        """The Undo and Redo buttons (desktop.Viewer_History) at the canvas's top right, in every window mode as the
-        other overlays are; nothing shows in a window that is not on screen. A click is Ctrl+Z or Ctrl+Y."""
+        """The Undo and Redo buttons (desktop.Viewer_History) at the canvas's top right, with Legend and
+        (in SSN mode) Play/Stop, in every window mode as the other overlays are; nothing shows in a window
+        that is not on screen. A click is Ctrl+Z or Ctrl+Y."""
+        simulate = None if knn_topology_layout(cfg) else self._toggle_live_sim
         self.history_buttons = HistoryButtons(
             self.canvas, lambda: self._click_history(self.undo_by_hand), lambda: self._click_history(self.redo_by_hand),
-            legend=self._toggle_legend)
+            legend=self._toggle_legend, simulate=simulate)
         queue = getattr(self, 'command_queue', None)
         if queue is not None:
             queue.changed.connect(self._refresh_history_buttons)
@@ -3950,6 +3969,98 @@ class MainViewer:
         """The jobs badge (desktop.Viewer_Jobs): shown while a background job waits or runs."""
         self.jobs_badge = JobsBadge(self.canvas)
         self.reposition_expand_btn()
+
+    def _build_live_sim(self):
+        """Real-time SSN physics simulation (desktop.Viewer_Live_Sim): SSN mode only."""
+        self.live_sim_overlay = None
+        self.live_sim = None
+        if knn_topology_layout(cfg):
+            return
+        self.live_sim_overlay = LiveSimOverlay(self.canvas)
+        self.live_sim = LiveSimController(self, self.live_sim_overlay)
+        self._sync_simulate_button_availability()
+        events = getattr(self.canvas, 'events', None)
+        if events is not None and hasattr(events, 'close'):
+            events.close.connect(lambda _event: self._shutdown_live_sim())
+        qapp = QtWidgets.QApplication.instance()
+        if qapp is not None:
+            qapp.aboutToQuit.connect(self._shutdown_live_sim)
+        self.reposition_expand_btn()
+
+    def _sync_simulate_button_availability(self):
+        """Enable or grey out the top-right Play button according to cache physics parameters and edges."""
+        buttons = getattr(self, 'history_buttons', None)
+        sim = getattr(self, 'live_sim', None)
+        if buttons is None or buttons.simulate is None or sim is None:
+            return
+        if sim.available:
+            buttons.show_simulate_enabled(
+                True,
+                tooltip=QtCore.QCoreApplication.translate("ViewerLiveSim", "Play real-time SSN simulation"),
+            )
+        else:
+            buttons.show_simulate_enabled(False, tooltip=sim.unavailable_reason)
+
+    def _live_sim_running(self):
+        """Whether real-time SSN physics simulation is currently running."""
+        sim = getattr(self, 'live_sim', None)
+        return bool(sim is not None and sim.running)
+
+    def _toggle_live_sim(self):
+        """Play/Stop button handler for real-time SSN simulation."""
+        sim = getattr(self, 'live_sim', None)
+        buttons = getattr(self, 'history_buttons', None)
+        if sim is None or not sim.available:
+            if buttons is not None and buttons.simulate is not None:
+                buttons.simulate.show_checked(False)
+            return False
+        started = sim.toggle()
+        if not sim.running and buttons is not None and buttons.simulate is not None:
+            buttons.simulate.show_checked(False)
+        return started
+
+    def _stop_live_sim_if_running(self):
+        """Stop live SSN simulation cleanly if active; return whether it was running."""
+        sim = getattr(self, 'live_sim', None)
+        if sim is not None and sim.running:
+            sim.stop()
+            return True
+        return False
+
+    def _shutdown_live_sim(self):
+        """Cleanly terminate any running live simulation when the Viewer closes."""
+        sim = getattr(self, 'live_sim', None)
+        if sim is not None:
+            sim.shutdown()
+
+    def _apply_live_positions_fast(self):
+        """Hot-path per-frame position push during real-time SSN simulation.
+
+        Updates marker ``a_position`` in place and the edge position texture
+        without rebuilding ``cKDTree``, ``HoverMarkers``, or full marker arrays.
+        """
+        markers = getattr(self, 'markers', None)
+        order = getattr(self, '_submitted_marker_node_order', None)
+        if markers is not None and getattr(markers, 'visible', False) and order is not None and len(order):
+            if not update_marker_positions(markers, order, self.pos):
+                data = getattr(self, '_submitted_marker_data', None)
+                if data is not None:
+                    markers.set_data(pos=self.pos[order], **data)
+                else:
+                    self.update_nodes()
+        edge_layer = getattr(self, 'edge_layer', None)
+        if edge_layer is not None and edge_layer.visible:
+            edge_layer.update_positions_fast(self.pos)
+        if (
+            getattr(self, 'selected_node_idx', None) is not None
+            and getattr(self, 'tooltip', None) is not None
+            and self.tooltip.text != ""
+        ):
+            tr = self.canvas.scene.node_transform(self.view.scene)
+            screen_pos = tr.inverse.map(self.pos[self.selected_node_idx])
+            self.tooltip.pos = screen_pos[:2] + [15, -15]
+        if hasattr(self, 'canvas'):
+            self.canvas.update()
 
     def _build_legend(self):
         """The legend card (desktop.Viewer_Legend) at the canvas's top right, under the top-right row; the row's
@@ -4004,8 +4115,11 @@ class MainViewer:
         return card if card is not None and card.is_open() else None
 
     def _legend_top(self):
-        """The legend card's top, in canvas px: under the top-right row, or under the jobs badge while that shows."""
+        """The legend card's top, in canvas px: under the top-right row, below any visible RMSD line and jobs badge."""
         top = 25 + HISTORY_BUTTON_SIZE / 2 + BADGE_GAP
+        sim_overlay = getattr(self, 'live_sim_overlay', None)
+        if sim_overlay is not None and not sim_overlay.isHidden():
+            top += RMSD_HEIGHT + BADGE_GAP
         badge = getattr(self, 'jobs_badge', None)
         if badge is not None and not badge.isHidden():
             top += BADGE_HEIGHT + BADGE_GAP
@@ -4107,6 +4221,8 @@ class MainViewer:
         if (getattr(self, 'is_multi_dragging', False) or getattr(self, 'is_box_selecting', False)
                 or gesture_is_open(self)):
             return self._cancel_drag()
+        if self._stop_live_sim_if_running():
+            return True
         queue = getattr(self, 'command_queue', None)
         if queue is not None and queue.pending():
             _cancelled, message = queue.take_back(1)
@@ -4123,6 +4239,8 @@ class MainViewer:
         self._end_wheel_turn()  # a turn still open ends first, as for undo_by_hand
         if (getattr(self, 'is_multi_dragging', False) or getattr(self, 'is_box_selecting', False)
                 or gesture_is_open(self)):
+            return False
+        if self._live_sim_running():
             return False
         queue = getattr(self, 'command_queue', None)
         if queue is not None and queue.pending():
@@ -4498,12 +4616,15 @@ class MainViewer:
         if turn is None:
             pivot = self.canvas.scene.node_transform(self.view.scene).map(event.pos)[:2]
             indices = np.array(self.selected_indices, dtype=np.intp)
-            # The snapshot is taken as a node press takes it, and Esc takes it back as it does.
-            history = getattr(self, 'position_history', [])
-            kept = (list(history), list(getattr(self, 'redo_stack', [])))
-            self._save_state()
-            self._press_history = (kept, history[-1] if history else None)
+            if not self._live_sim_running():
+                # The snapshot is taken as a node press takes it, and Esc takes it back as it does.
+                history = getattr(self, 'position_history', [])
+                kept = (list(history), list(getattr(self, 'redo_stack', [])))
+                self._save_state()
+                self._press_history = (kept, history[-1] if history else None)
             self._wheel_turn = turn = _Turn(indices, self.pos[indices, :2].copy(), pivot)
+            if self._live_sim_running():
+                self.live_sim.begin_pin(indices, turn.start)
         self._show_turn(turn, turn.degrees + notches * ROTATE_DEGREES_PER_NOTCH)
         self._restart_timer('_wheel_turn_timer', WHEEL_TURN_IDLE_SECONDS, self._end_wheel_turn)
 
@@ -4530,6 +4651,18 @@ class MainViewer:
 
     def _redraw_moved_nodes(self):
         """The nodes of a drag or a turn have moved: show them, as a drag does, without telling the web pages."""
+        if self._live_sim_running():
+            wheel_turn = getattr(self, '_wheel_turn', None)
+            drag_turn = getattr(self, '_drag_turn', None)
+            if wheel_turn is not None:
+                indices = wheel_turn.indices
+            elif drag_turn is not None:
+                indices = drag_turn.indices
+            else:
+                indices = self.selected_indices
+            self.live_sim.update_pin(indices, self.pos[indices, :2])
+            self._apply_live_positions_fast()
+            return
         self._press_step_began()
         if low_resource_drawing(cfg):
             self._move_dragged_nodes()
@@ -4546,11 +4679,17 @@ class MainViewer:
         turn, self._wheel_turn = getattr(self, '_wheel_turn', None), None
         if turn is None:
             return
-        self._settle_press_history()  # the turn's step stays unless the nodes are where they were
-        self._press_history = None  # no cancelling now
         timer = getattr(self, '_wheel_turn_timer', None)
         if timer is not None:
             timer.stop()
+        if self._live_sim_running():
+            self.live_sim.end_pin(turn.indices, self.pos[turn.indices, :2])
+            if redraw:
+                self._apply_live_positions_fast()
+            self._resume_command_queue()
+            return
+        self._settle_press_history()  # the turn's step stays unless the nodes are where they were
+        self._press_history = None  # no cancelling now
         if low_resource_drawing(cfg) if redraw is None else redraw:
             self.update_selection_visual(broadcast=False)
         self._resume_command_queue()
@@ -4711,7 +4850,10 @@ class MainViewer:
             self.pos[turn.indices, :2] = turn.start
             self._take_back_press_history()
             self._end_wheel_turn(redraw=False)
-            self.update_selection_visual(broadcast=False)
+            if self._live_sim_running():
+                self._apply_live_positions_fast()
+            else:
+                self.update_selection_visual(broadcast=False)
             self._clear_turn_status(turn)
             self.canvas.update()
             return True
@@ -4728,10 +4870,20 @@ class MainViewer:
             turn = self._clear_drag_gesture()
             if turn is not None:
                 self._clear_turn_status(turn)
-            # As a release does: the colours, the edges and the picks for the nodes' places, and
-            # the web pages told of the selection if the press held it back.
-            self.update_selection_visual(broadcast=getattr(self, '_drag_selection_unsent', True))
-            self._drag_selection_unsent = False
+            if self._live_sim_running():
+                if press is not None:
+                    self.live_sim.end_pin(press[0], press[1])
+                else:
+                    self.live_sim.end_pin()
+                if getattr(self, '_drag_selection_unsent', False):
+                    self.broadcast_event({"type": "selection_changed", "indices": self.selected_indices})
+                self._drag_selection_unsent = False
+                self._apply_live_positions_fast()
+            else:
+                # As a release does: the colours, the edges and the picks for the nodes' places, and
+                # the web pages told of the selection if the press held it back.
+                self.update_selection_visual(broadcast=getattr(self, '_drag_selection_unsent', True))
+                self._drag_selection_unsent = False
         elif getattr(self, 'is_box_selecting', False):
             self.is_box_selecting = False
             self.selection_box.visible = False
@@ -4833,6 +4985,8 @@ class MainViewer:
         markers = getattr(self, 'markers', None)
         if picker is None or markers is None or not markers.visible:
             return None
+        if self._live_sim_running():
+            return picker.pick_live(markers.transforms, cursor, self.canvas.pixel_scale, self.pos)
         return picker.pick(markers.transforms, cursor, self.canvas.pixel_scale)
 
     def _show_hover_change(self, previous):
@@ -4850,6 +5004,19 @@ class MainViewer:
             self.canvas.update()
             self._update_hud_elements()
             return
+        if self._live_sim_running():
+            order = getattr(self, '_submitted_marker_node_order', None)
+            ring_mask = getattr(self, '_submitted_marker_ring_mask', None)
+            if order is not None and ring_mask is not None:
+                import matplotlib.colors as mcolors
+                if recolor_hovered_markers(
+                    self.markers, order, ring_mask,
+                    self.current_colors, mcolors.to_rgba(cfg.HOVER_COLOR),
+                    previous, self.hovered_node_idx,
+                ):
+                    self._submitted_marker_data = None
+                    self.canvas.update()
+                    return
         hover = getattr(self, '_hover_markers', None)
         if hover is not None and hover.apply(self, previous, self.hovered_node_idx):
             # The markers now differ from what update_nodes sent.
@@ -4880,11 +5047,27 @@ class MainViewer:
             self._settle_press_history()  # no cancelling now: the press's step stays, or goes
         if getattr(self, 'is_multi_dragging', False):
             self.is_multi_dragging = False
+            press = getattr(self, '_node_drag_press', None)
             self._node_drag_press = self._press_history = None  # no cancelling now
             self._clear_drag_gesture()
-            # A node removed from the selection is news for the web pages, held back or not.
-            self.update_selection_visual(broadcast=removed or getattr(self, '_drag_selection_unsent', True))
-            self._drag_selection_unsent = False
+            if self._live_sim_running():
+                drag_indices = press[0] if press is not None else np.asarray(self.selected_indices, dtype=np.intp)
+                if len(drag_indices):
+                    self.live_sim.end_pin(drag_indices, self.pos[drag_indices, :2])
+                else:
+                    self.live_sim.end_pin()
+                unsent = getattr(self, '_drag_selection_unsent', False)
+                self._drag_selection_unsent = False
+                if removed:
+                    self.update_selection_visual(broadcast=True)
+                else:
+                    if unsent:
+                        self.broadcast_event({"type": "selection_changed", "indices": self.selected_indices})
+                    self._apply_live_positions_fast()
+            else:
+                # A node removed from the selection is news for the web pages, held back or not.
+                self.update_selection_visual(broadcast=removed or getattr(self, '_drag_selection_unsent', True))
+                self._drag_selection_unsent = False
             self._resume_command_queue()
             event.handled = True
             return

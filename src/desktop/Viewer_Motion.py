@@ -192,6 +192,7 @@ class MotionDetail:
             self.enabled = bool(enabled)
             self.off_by = None if self.enabled else "environment"
         self.active = False
+        self._continuous = False
         self.level = None                 # k for the motion now, chosen at its first frame
         self.final_level = 1              # k the last motion ended with
         self._report = print if report is None else report
@@ -218,12 +219,38 @@ class MotionDetail:
             self._last_frame = None
             self._intervals.clear()
             self._slow_frames = 0
+        if self._continuous:
+            return
         if self._timer is None:
             self._timer = self._timer_factory(self.settle)
         self._timer.start()
 
+    def set_continuous(self, active):
+        """Hold motion detail active continuously (e.g. during live simulation),
+        strictly respecting ``self.enabled`` (FEWER_EDGES_WHILE_MOVING)."""
+        active = bool(active)
+        if not self.enabled:
+            self._continuous = False
+            return
+        if active == self._continuous:
+            return
+        self._continuous = active
+        if active:
+            if self._timer is not None:
+                self._timer.stop()
+            if not self.active:
+                self.active = True
+                self.level = None
+                self._last_frame = None
+                self._intervals.clear()
+                self._slow_frames = 0
+        else:
+            self.settle()
+
     def settle(self):
         """The view has stopped: every edge again, from the next frame."""
+        if self._continuous:
+            return
         if not self.active:
             return
         self.active = False

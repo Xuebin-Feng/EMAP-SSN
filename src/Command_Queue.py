@@ -301,6 +301,13 @@ def gesture_open(viewer):
                 or (outside is not None and outside.is_open))
 
 
+def _stop_live_sim(viewer):
+    """Stop any active real-time SSN simulation before an ordered command reads or mutates the network."""
+    stopper = getattr(viewer, '_stop_live_sim_if_running', None)
+    if stopper is not None:
+        stopper()
+
+
 class CommandQueue(QtCore.QObject):
     """The Viewer's command queue (see the module docstring). Lives on the GUI thread."""
 
@@ -363,6 +370,7 @@ class CommandQueue(QtCore.QObject):
         cooperative = plan is not LEGACY and bool(getattr(plan, 'cooperative', False))
         if not self.jobs and not heavy and not cooperative and not self._busy(viewer, from_dispatch=True):
             # Nothing waits and no drag, box or turn is under way: it runs now, as it always did.
+            _stop_live_sim(viewer)
             if plan is LEGACY:
                 Command_Engine._run_module(viewer, module, name, list(args), silent)
             else:
@@ -467,6 +475,7 @@ class CommandQueue(QtCore.QObject):
         return value
 
     def _start(self, job, viewer):
+        _stop_live_sim(viewer)
         job.status = 'running'
         job.started = True
         job.started_at = time.monotonic()
@@ -598,6 +607,7 @@ class CommandQueue(QtCore.QObject):
         self._apply(job, viewer, result)
 
     def _apply(self, job, viewer, result):
+        _stop_live_sim(viewer)
         def apply():
             try:
                 job.module.apply(viewer, job.plan, result)

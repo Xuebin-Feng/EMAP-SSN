@@ -7677,12 +7677,12 @@ The whole output is in {log}.</source>
         <translation type="unfinished">{key} 的颜色值无效：{value}</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+1655"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+1658"/>
         <source>Cmd: {command}</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
     <message>
-        <location line="+824"/>
+        <location line="+825"/>
         <source>Undo successful.</source>
         <translation type="unfinished">已撤销。</translation>
     </message>
@@ -7693,7 +7693,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可撤销的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+36"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+37"/>
         <source>Redo successful.</source>
         <translation type="unfinished">已重做。</translation>
     </message>
@@ -7709,7 +7709,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
     <message>
-        <location line="+346"/>
+        <location line="+350"/>
         <source>Copied: {node}</source>
         <translation type="unfinished">已复制：{node}</translation>
     </message>
@@ -7759,7 +7759,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">智能体界面</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+608"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+717"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
@@ -7769,24 +7769,24 @@ The whole output is in {log}.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用：{error}</translation>
     </message>
     <message>
-        <location line="+165"/>
+        <location line="+168"/>
         <source>Rotate {angle}°</source>
         <translation type="unfinished">旋转 {angle}°</translation>
     </message>
     <message numerus="yes">
-        <location line="-431"/>
+        <location line="-438"/>
         <source>Selected %n node(s).</source>
         <translation type="unfinished">
             <numerusform>已选择 %n 个节点。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="-463"/>
+        <location line="-568"/>
         <source>Clicked: {node}</source>
         <translation type="unfinished">已点击：{node}</translation>
     </message>
     <message>
-        <location line="+465"/>
+        <location line="+570"/>
         <source>Selection cleared.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
@@ -9543,7 +9543,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message numerus="yes">
         <location line="+24"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+35"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+39"/>
         <source>Nothing to redo: the undone steps were followed by %n waiting command(s).</source>
         <translation type="unfinished">
             <numerusform>没有可重做的操作：撤销的步骤之后还有 %n 条等待中的命令。</numerusform>
@@ -9879,7 +9879,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">此结构的逐残基数据中没有可用的属性。</translation>
     </message>
     <message>
-        <location filename="../../../Command_Queue.py" line="+354"/>
+        <location filename="../../../Command_Queue.py" line="+361"/>
         <source>The command queue is shutting down.</source>
         <translation type="unfinished">命令队列正在关闭。</translation>
     </message>
@@ -9898,12 +9898,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         </translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+32"/>
         <source>{command}: waiting for {ahead_command}.</source>
         <translation type="unfinished">{command}：正在等待 {ahead_command}。</translation>
     </message>
     <message>
-        <location line="+281"/>
+        <location line="+283"/>
         <source>Cancelled: {command}, given before it, failed.</source>
         <translation type="unfinished">已取消：在它之前提交的 {command} 失败了。</translation>
     </message>
@@ -17715,7 +17715,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-2661"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-2776"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -17771,7 +17771,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2156"/>
+        <location line="+2162"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -18181,7 +18181,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
 <context>
     <name>ViewerHistory</name>
     <message>
-        <location filename="../../../desktop/Viewer_History.py" line="+136"/>
+        <location filename="../../../desktop/Viewer_History.py" line="+152"/>
         <source>Undo (Ctrl+Z)</source>
         <translation type="unfinished">撤销（Ctrl+Z）</translation>
     </message>
@@ -18194,7 +18194,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
 <context>
     <name>ViewerLegend</name>
     <message>
-        <location line="-7"/>
+        <location line="-18"/>
         <location filename="../../../desktop/Viewer_Legend.py" line="+490"/>
         <source>Legend</source>
         <translation type="unfinished">图例</translation>
@@ -18246,6 +18246,42 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <location line="+28"/>
         <source>{low} to {high}</source>
         <translation type="unfinished">{low} 至 {high}</translation>
+    </message>
+</context>
+<context>
+    <name>ViewerLiveSim</name>
+    <message>
+        <location filename="../../../desktop/Viewer_History.py" line="+11"/>
+        <location line="+52"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+302"/>
+        <source>Play real-time SSN simulation</source>
+        <translation type="unfinished">运行实时 SSN 模拟</translation>
+    </message>
+    <message>
+        <location line="-2"/>
+        <source>Stop real-time SSN simulation</source>
+        <translation type="unfinished">停止实时 SSN 模拟</translation>
+    </message>
+    <message>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+77"/>
+        <source>RMSD: Starting...</source>
+        <translation type="unfinished">RMSD：正在启动...</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+148"/>
+        <source>RMSD: {value}</source>
+        <translation type="unfinished">RMSD：{value}</translation>
+    </message>
+    <message>
+        <location line="+413"/>
+        <source>Play unavailable: this layout cache does not contain SSN physics parameters.</source>
+        <translation type="unfinished">无法播放：此布局缓存不包含 SSN 物理参数。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Play unavailable: this network has no edges to simulate.</source>
+        <translation type="unfinished">无法播放：此网络没有可供模拟的边。</translation>
     </message>
 </context>
 </TS>

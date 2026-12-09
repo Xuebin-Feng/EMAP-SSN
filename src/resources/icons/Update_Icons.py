@@ -65,6 +65,9 @@ ICONS = (
     # Viewer web page tree.html (Tree View)
     "list-tree",
     "library",
+    # Viewer real-time SSN simulation (Play / Stop)
+    "play",
+    "square",
 )
 
 ALLOWED_ELEMENTS = {"svg", "path", "circle", "rect", "line", "polyline", "polygon", "ellipse"}

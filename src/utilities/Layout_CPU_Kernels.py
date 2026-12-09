@@ -43,11 +43,11 @@ def _compile_cached(func=None, *, parallel=False, fastmath=True):
     def decorator(fn):
         if NUMBA_AVAILABLE:
             try:
-                return jit(nopython=True, fastmath=fastmath, parallel=parallel, cache=True)(fn)
+                return jit(nopython=True, nogil=True, fastmath=fastmath, parallel=parallel, cache=True)(fn)
             except RuntimeError as exc:
                 if "cannot cache" not in str(exc).lower():
                     raise
-                return jit(nopython=True, fastmath=fastmath, parallel=parallel, cache=False)(fn)
+                return jit(nopython=True, nogil=True, fastmath=fastmath, parallel=parallel, cache=False)(fn)
         return fn
     return decorator(func) if func is not None else decorator
 
@@ -426,6 +426,61 @@ def run_physics_kernel_precomputed_2d(
     if n_active == 0:
         return 0.0
     return math.sqrt(rmsd / n_active)
+
+
+@_compile_cached
+def run_physics_kernel_precomputed_pinned_2d(
+    pos, vel, springs, active_mask, pinned_mask, active_nodes, box_limits,
+    members, run_starts, run_ends, acc, repulsion, run_pos, n_threads,
+    dt, damping, k_spr, k_coul, max_f, max_total_repulsion, cutoff_dist,
+):
+    n_balls = pos.shape[0]
+    for i in range(n_balls):
+        acc[i, 0] = 0.0
+        acc[i, 1] = 0.0
+        repulsion[i, 0] = 0.0
+        repulsion[i, 1] = 0.0
+
+    for i in range(springs.shape[0]):
+        idx_a, idx_b = springs[i, 0], springs[i, 1]
+        if not active_mask[idx_a] or not active_mask[idx_b]:
+            continue
+        dx, dy = pos[idx_a, 0] - pos[idx_b, 0], pos[idx_a, 1] - pos[idx_b, 1]
+        dist = math.sqrt(dx * dx + dy * dy) + 1e-9
+        f = -k_spr * dist
+        acc[idx_a, 0] += f * (dx / dist); acc[idx_a, 1] += f * (dy / dist)
+        acc[idx_b, 0] -= f * (dx / dist); acc[idx_b, 1] -= f * (dy / dist)
+
+    accumulate_repulsion_grouped_2d(
+        pos, acc, repulsion, run_pos, members, run_starts, run_ends, n_threads,
+        k_coul, max_f, max_total_repulsion, cutoff_dist,
+    )
+
+    rmsd = 0.0
+    n_movable = 0
+    for i in range(n_balls):
+        if not active_mask[i]:
+            continue
+        if pinned_mask[i]:
+            vel[i, 0] = 0.0
+            vel[i, 1] = 0.0
+            continue
+        n_movable += 1
+        box_limit = box_limits[i]
+        old_x, old_y = pos[i, 0], pos[i, 1]
+        euler_update_2d(pos, vel, acc, i, dt, damping)
+
+        if pos[i, 0] > box_limit: pos[i, 0] = box_limit; vel[i, 0] *= -0.5
+        elif pos[i, 0] < -box_limit: pos[i, 0] = -box_limit; vel[i, 0] *= -0.5
+        if pos[i, 1] > box_limit: pos[i, 1] = box_limit; vel[i, 1] *= -0.5
+        elif pos[i, 1] < -box_limit: pos[i, 1] = -box_limit; vel[i, 1] *= -0.5
+
+        diff_x, diff_y = pos[i, 0] - old_x, pos[i, 1] - old_y
+        rmsd += diff_x ** 2 + diff_y ** 2
+
+    if n_movable == 0:
+        return 0.0
+    return math.sqrt(rmsd / n_movable)
 
 
 # ---------------------------------------------------------------------------
@@ -811,3 +866,65 @@ def run_physics_kernel_precomputed_3d(
     if n_active == 0:
         return 0.0
     return math.sqrt(rmsd / n_active)
+
+
+@_compile_cached
+def run_physics_kernel_precomputed_pinned_3d(
+    pos, vel, springs, active_mask, pinned_mask, active_nodes, box_limits,
+    members, run_starts, run_ends, acc, repulsion, run_pos, n_threads,
+    dt, damping, k_spr, k_coul, max_f, max_total_repulsion, cutoff_dist,
+):
+    n_balls = pos.shape[0]
+    for i in range(n_balls):
+        acc[i, 0] = 0.0
+        acc[i, 1] = 0.0
+        acc[i, 2] = 0.0
+        repulsion[i, 0] = 0.0
+        repulsion[i, 1] = 0.0
+        repulsion[i, 2] = 0.0
+
+    for i in range(springs.shape[0]):
+        idx_a, idx_b = springs[i, 0], springs[i, 1]
+        if not active_mask[idx_a] or not active_mask[idx_b]:
+            continue
+        dx = pos[idx_a, 0] - pos[idx_b, 0]
+        dy = pos[idx_a, 1] - pos[idx_b, 1]
+        dz = pos[idx_a, 2] - pos[idx_b, 2]
+        dist = math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-9
+        f = -k_spr * dist
+        acc[idx_a, 0] += f * (dx / dist); acc[idx_a, 1] += f * (dy / dist); acc[idx_a, 2] += f * (dz / dist)
+        acc[idx_b, 0] -= f * (dx / dist); acc[idx_b, 1] -= f * (dy / dist); acc[idx_b, 2] -= f * (dz / dist)
+
+    accumulate_repulsion_grouped_3d(
+        pos, acc, repulsion, run_pos, members, run_starts, run_ends, n_threads,
+        k_coul, max_f, max_total_repulsion, cutoff_dist,
+    )
+
+    rmsd = 0.0
+    n_movable = 0
+    for i in range(n_balls):
+        if not active_mask[i]:
+            continue
+        if pinned_mask[i]:
+            vel[i, 0] = 0.0
+            vel[i, 1] = 0.0
+            vel[i, 2] = 0.0
+            continue
+        n_movable += 1
+        box_limit = box_limits[i]
+        old_x, old_y, old_z = pos[i, 0], pos[i, 1], pos[i, 2]
+        euler_update_3d(pos, vel, acc, i, dt, damping)
+
+        if pos[i, 0] > box_limit: pos[i, 0] = box_limit; vel[i, 0] *= -0.5
+        elif pos[i, 0] < -box_limit: pos[i, 0] = -box_limit; vel[i, 0] *= -0.5
+        if pos[i, 1] > box_limit: pos[i, 1] = box_limit; vel[i, 1] *= -0.5
+        elif pos[i, 1] < -box_limit: pos[i, 1] = -box_limit; vel[i, 1] *= -0.5
+        if pos[i, 2] > box_limit: pos[i, 2] = box_limit; vel[i, 2] *= -0.5
+        elif pos[i, 2] < -box_limit: pos[i, 2] = -box_limit; vel[i, 2] *= -0.5
+
+        diff_x, diff_y, diff_z = pos[i, 0] - old_x, pos[i, 1] - old_y, pos[i, 2] - old_z
+        rmsd += diff_x ** 2 + diff_y ** 2 + diff_z ** 2
+
+    if n_movable == 0:
+        return 0.0
+    return math.sqrt(rmsd / n_movable)

@@ -62,6 +62,10 @@ _PRECOMPUTED_PHYSICS_KERNELS = {
     2: _cpu_kernels.run_physics_kernel_precomputed_2d,
     3: _cpu_kernels.run_physics_kernel_precomputed_3d,
 }
+_PRECOMPUTED_PINNED_PHYSICS_KERNELS = {
+    2: _cpu_kernels.run_physics_kernel_precomputed_pinned_2d,
+    3: _cpu_kernels.run_physics_kernel_precomputed_pinned_3d,
+}
 
 
 def _normalize_active_mask(active_mask, n_nodes):
@@ -106,6 +110,9 @@ class SSNSimulationCPU:
                 f"Unsupported layout dimensionality {self.dimensions!r}; expected 2 or 3."
             )
         self._precomputed_kernel = precomputed_kernel
+        self._precomputed_pinned_kernel = _PRECOMPUTED_PINNED_PHYSICS_KERNELS[self.dimensions]
+        self.pinned_mask = np.zeros(len(self.pos), dtype=np.bool_)
+        self._has_pinned = False
         self._members, self._run_starts, self._run_ends = _group_active_nodes(
             self.comp_labels, self.active_nodes
         )
@@ -114,12 +121,42 @@ class SSNSimulationCPU:
         self._run_pos = np.empty((self._members.shape[0], self.dimensions), dtype=self.pos.dtype)
         self.threads = Numba_Threads.default_thread_count()
 
-    def step(self, current_step):
-        with Numba_Threads.limited_threads(self.threads):
-            n_threads = numba.config.NUMBA_NUM_THREADS if NUMBA_AVAILABLE else 1
-            return self._precomputed_kernel(
+    def set_pinned(self, indices, positions=None):
+        """Pin `indices` so they keep their position while still exerting forces on neighbors."""
+        self.pinned_mask.fill(False)
+        idx = np.asarray(indices, dtype=np.int64).reshape(-1)
+        if idx.size:
+            self.pinned_mask[idx] = True
+            self.vel[idx] = 0.0
+            if positions is not None:
+                self.pos[idx] = np.asarray(positions, dtype=np.float32)
+            self._has_pinned = True
+        else:
+            self._has_pinned = False
+
+    def clear_pinned(self, indices=None, positions=None):
+        """Release all pinned nodes, optionally syncing final dropped coordinates."""
+        if indices is not None:
+            idx = np.asarray(indices, dtype=np.int64).reshape(-1)
+            if idx.size:
+                self.vel[idx] = 0.0
+                if positions is not None:
+                    self.pos[idx] = np.asarray(positions, dtype=np.float32)
+        self.pinned_mask.fill(False)
+        self._has_pinned = False
+
+    def update_box_limits(self, indices, new_limit):
+        """Ensure nodes in `indices` have box limits of at least `new_limit`."""
+        idx = np.asarray(indices, dtype=np.int64).reshape(-1)
+        if idx.size:
+            limit = np.float32(new_limit)
+            self.box_limits[idx] = np.maximum(self.box_limits[idx], limit)
+
+    def _run_one_step(self, n_threads):
+        if self._has_pinned:
+            return self._precomputed_pinned_kernel(
                 self.pos, self.vel, self.springs,
-                self.active_mask, self.active_nodes, self.box_limits,
+                self.active_mask, self.pinned_mask, self.active_nodes, self.box_limits,
                 self._members, self._run_starts, self._run_ends,
                 self._acc, self._repulsion, self._run_pos, n_threads,
                 self.params.get('DT', 0.1),
@@ -130,7 +167,33 @@ class SSNSimulationCPU:
                 self.params.get('MAX_TOTAL_REPULSION_FORCE', 0.0),
                 self.cutoff,
             )
-        
+        return self._precomputed_kernel(
+            self.pos, self.vel, self.springs,
+            self.active_mask, self.active_nodes, self.box_limits,
+            self._members, self._run_starts, self._run_ends,
+            self._acc, self._repulsion, self._run_pos, n_threads,
+            self.params.get('DT', 0.1),
+            self.params.get('DAMPING', 0.5),
+            self.params.get('SPRING_K', 0.1),
+            self.params.get('COULOMB_K', 50.0),
+            self.params.get('MAX_FORCE_LIMIT', 20.0),
+            self.params.get('MAX_TOTAL_REPULSION_FORCE', 0.0),
+            self.cutoff,
+        )
+
+    def step(self, current_step):
+        with Numba_Threads.limited_threads(self.threads):
+            n_threads = numba.config.NUMBA_NUM_THREADS if NUMBA_AVAILABLE else 1
+            return self._run_one_step(n_threads)
+
+    def step_batch(self, start_step, count):
+        count = int(count)
+        if count <= 0:
+            return []
+        with Numba_Threads.limited_threads(self.threads):
+            n_threads = numba.config.NUMBA_NUM_THREADS if NUMBA_AVAILABLE else 1
+            return [self._run_one_step(n_threads) for _ in range(count)]
+
     def get_pos(self): return self.pos
 
 if HAS_TORCH:
@@ -154,7 +217,9 @@ if HAS_TORCH:
             labels = np.asarray(comp_labels, dtype=np.int64).reshape(-1)
             active = _normalize_active_mask(active_mask, node_count)
             self.comp_labels = torch.tensor(labels, dtype=torch.long, device=self.device)
+            self._active_mask_cpu = active.copy()
             self.active_mask = torch.tensor(active, dtype=torch.bool, device=self.device)
+            self.pinned_mask = torch.zeros(node_count, dtype=torch.bool, device=self.device)
             self.box_limits = torch.tensor(
                 _normalize_box_limits(box_limit, node_count),
                 dtype=torch.float32,
@@ -163,6 +228,8 @@ if HAS_TORCH:
             self.params = params
             self.cutoff = float(self.params.get('COULOMB_CUTOFF', 15.0))
             self._active_count = int(active.sum())
+            self._movable_count = self._active_count
+            self._has_pinned = False
             self._active_rows = self.active_mask.unsqueeze(1)
             self._limits = self.box_limits.unsqueeze(1)
             kernels = Layout_GPU_Kernels.layout_kernels(self.device, dimensions)
@@ -172,6 +239,7 @@ if HAS_TORCH:
                 self._stepper = kernels.step_plan(
                     self._repulsion, self._springs,
                     self.active_mask, self.box_limits, node_count, self._active_count,
+                    pinned_mask=self.pinned_mask,
                 )
             else:
                 self._repulsion = Layout_GPU_Kernels.TorchRepulsion(
@@ -182,43 +250,109 @@ if HAS_TORCH:
             self.uses_kernels = kernels is not None
 
         @torch.inference_mode()
+        def set_pinned(self, indices, positions=None):
+            """Pin `indices` in-place while keeping them in springs and repulsion."""
+            self.pinned_mask.zero_()
+            idx = np.asarray(indices, dtype=np.int64).reshape(-1)
+            if idx.size:
+                idx_t = torch.as_tensor(idx, dtype=torch.long, device=self.device)
+                self.pinned_mask[idx_t] = True
+                self.vel[idx_t] = 0.0
+                if positions is not None:
+                    pos_t = torch.as_tensor(
+                        np.asarray(positions, dtype=np.float32),
+                        dtype=torch.float32,
+                        device=self.device,
+                    )
+                    self.pos[idx_t] = pos_t
+                # Count unique active pinned nodes on CPU to avoid a device sync.
+                pinned_active = int(np.count_nonzero(self._active_mask_cpu[np.unique(idx)]))
+                self._movable_count = max(0, self._active_count - pinned_active)
+                self._has_pinned = True
+            else:
+                self._movable_count = self._active_count
+                self._has_pinned = False
+            if self._stepper is not None:
+                self._stepper.set_movable_count(self._movable_count)
+
+        @torch.inference_mode()
+        def clear_pinned(self, indices=None, positions=None):
+            """Release all pinned nodes, optionally syncing final dropped coordinates."""
+            if indices is not None:
+                idx = np.asarray(indices, dtype=np.int64).reshape(-1)
+                if idx.size:
+                    idx_t = torch.as_tensor(idx, dtype=torch.long, device=self.device)
+                    self.vel[idx_t] = 0.0
+                    if positions is not None:
+                        pos_t = torch.as_tensor(
+                            np.asarray(positions, dtype=np.float32),
+                            dtype=torch.float32,
+                            device=self.device,
+                        )
+                        self.pos[idx_t] = pos_t
+            self.pinned_mask.zero_()
+            self._movable_count = self._active_count
+            self._has_pinned = False
+            if self._stepper is not None:
+                self._stepper.set_movable_count(self._movable_count)
+
+        @torch.inference_mode()
+        def update_box_limits(self, indices, new_limit):
+            """Expand `box_limits` in-place for nodes in `indices`."""
+            idx = np.asarray(indices, dtype=np.int64).reshape(-1)
+            if idx.size:
+                idx_t = torch.as_tensor(idx, dtype=torch.long, device=self.device)
+                self.box_limits[idx_t] = torch.clamp(self.box_limits[idx_t], min=float(new_limit))
+
+        @torch.inference_mode()
+        def copy_pos_into(self, host_tensor):
+            """Copy coordinates into a preallocated host tensor (e.g. pinned memory)."""
+            host_tensor.copy_(self.pos)
+
+        @torch.inference_mode()
         def step(self, current_step):
             if self._stepper is not None:
                 self.pos, rmsds = self._stepper.step_batch(
                     self.pos, self.vel, self.params, 1
                 )
                 return rmsds[0]
+            if self._movable_count <= 0:
+                self.vel.zero_()
+                return 0.0
             acc = self._repulsion.compute(self.pos, self.params)
             self._springs.add(self.pos, acc, float(self.params.get('SPRING_K', 0.1)))
 
             damping = self.params.get('DAMPING', 0.5)
             dt = self.params.get('DT', 0.1)
             # Masks instead of boolean indexing: each indexed update would wait
-            # for the device. Inactive nodes get no acceleration or velocity.
-            active = self._active_rows
+            # for the device. Inactive and pinned nodes get no acceleration or velocity.
+            if self._has_pinned:
+                movable_mask = self.active_mask & ~self.pinned_mask
+                movable = movable_mask.unsqueeze(1)
+            else:
+                movable_mask = self.active_mask
+                movable = self._active_rows
             acc -= damping * self.vel
-            acc = torch.where(active, acc, 0.0)
-            self.vel = torch.where(active, self.vel + acc * dt, 0.0)
+            acc = torch.where(movable, acc, 0.0)
+            self.vel = torch.where(movable, self.vel + acc * dt, 0.0)
             old = self.pos
-            moved = torch.where(active, old + self.vel * dt, old)
+            moved = torch.where(movable, old + self.vel * dt, old)
 
             # --- Boundary Collisions (Match CPU Bouncing) ---
             # Reverse and dampen the velocity on every axis that left the box,
             # then clamp the position back onto the wall.
-            out_of_bounds = (moved.abs() > self._limits) & active
+            out_of_bounds = (moved.abs() > self._limits) & movable
             self.vel = torch.where(out_of_bounds, self.vel * -0.5, self.vel)
             self.pos = torch.where(
-                active,
+                movable,
                 torch.maximum(torch.minimum(moved, self._limits), -self._limits),
                 moved,
             )
 
-            if not self._active_count:
-                return 0.0
             step_sq = torch.where(
-                self.active_mask, (self.pos - old).norm(dim=1).pow(2), 0.0
+                movable_mask, (self.pos - old).norm(dim=1).pow(2), 0.0
             )
-            return (step_sq.sum() / self._active_count).sqrt().item()
+            return (step_sq.sum() / self._movable_count).sqrt().item()
 
         @torch.inference_mode()
         def step_batch(self, start_step, count):

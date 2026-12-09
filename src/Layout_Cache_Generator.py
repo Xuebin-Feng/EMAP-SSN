@@ -463,6 +463,19 @@ def _layout_compatibility_metadata(
         )
         for key, val in raw_params.items()
     }
+    if not settings.UMAP_MODE:
+        from desktop.Viewer_State import (
+            SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS,
+            extract_ssn_physics_params,
+        )
+        missing = [k for k in SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS if k not in cleaned_params]
+        if missing:
+            raise LayoutGenerationError(
+                "SSN layout cache is missing physics parameter(s): " + ", ".join(missing)
+            )
+        parsed, problem = extract_ssn_physics_params(cleaned_params)
+        if parsed is None:
+            raise LayoutGenerationError(problem)
     canonical = json.dumps(
         cleaned_params,
         sort_keys=True,

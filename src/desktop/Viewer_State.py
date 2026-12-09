@@ -434,6 +434,94 @@ def get_viewer_settings_schema():
     }
 
 
+SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS = (
+    "SPRING_K",
+    "COULOMB_K",
+    "COULOMB_CUTOFF",
+    "DAMPING",
+    "DT",
+    "MAX_FORCE_LIMIT",
+    "MAX_TOTAL_REPULSION_FORCE",
+    "RMSD_WINDOW",
+    "BOX_SCALE",
+)
+# Keys guaranteed to be written by Layout_Cache_Generator for every SSN cache.
+# Older caches generated before AUTO_DT existed used a fixed DT and decode AUTO_DT as False.
+SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS = SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS + ("AUTO_DT",)
+
+
+def extract_ssn_physics_params(provenance):
+    """Extract and validate SSN physics parameters from cache provenance.
+
+    ``provenance`` may be the Viewer's ``_cache_provenance`` mapping (holding
+    ``layout_compatibility_json``) or an already-decoded parameters dict.
+    Returns ``(params, None)`` when complete and valid, or ``(None, reason)``
+    when required physics parameters are missing or malformed. Missing keys
+    never block loading the cache; the Viewer simply disables live simulation.
+    """
+    if not isinstance(provenance, dict):
+        return None, "This layout cache has no recorded physics parameters."
+    if "layout_compatibility_json" in provenance:
+        raw_json = provenance.get("layout_compatibility_json")
+        if not isinstance(raw_json, str):
+            return None, "Cache physics metadata is unreadable."
+        try:
+            raw = json.loads(raw_json)
+        except (TypeError, ValueError):
+            return None, "Cache physics metadata is not valid JSON."
+    else:
+        raw = provenance
+    if not isinstance(raw, dict):
+        return None, "Cache physics metadata is not an object."
+
+    missing = [key for key in SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS if key not in raw or raw[key] is None]
+    if missing:
+        return None, "Cache is missing physics parameter(s): " + ", ".join(missing) + "."
+
+    params = {}
+    positive_floats = ("DT", "BOX_SCALE")
+    non_negative_floats = (
+        "SPRING_K",
+        "COULOMB_K",
+        "COULOMB_CUTOFF",
+        "DAMPING",
+        "MAX_FORCE_LIMIT",
+        "MAX_TOTAL_REPULSION_FORCE",
+    )
+    for key in non_negative_floats + positive_floats:
+        val = raw[key]
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            return None, f"Cache physics parameter {key} is not a number."
+        num = float(val)
+        if not math.isfinite(num):
+            return None, f"Cache physics parameter {key} is not finite."
+        if key in positive_floats and num <= 0.0:
+            return None, f"Cache physics parameter {key} must be positive."
+        if key in non_negative_floats and num < 0.0:
+            return None, f"Cache physics parameter {key} cannot be negative."
+        params[key] = num
+
+    window = raw["RMSD_WINDOW"]
+    if isinstance(window, bool) or not isinstance(window, int) or window < 1:
+        return None, "Cache physics parameter RMSD_WINDOW must be a positive integer."
+    params["RMSD_WINDOW"] = int(window)
+
+    auto_dt = raw.get("AUTO_DT", False)
+    if auto_dt is None:
+        auto_dt = False
+    if not isinstance(auto_dt, bool):
+        return None, "Cache physics parameter AUTO_DT must be a boolean."
+    params["AUTO_DT"] = auto_dt
+
+    device_sel = raw.get("LAYOUT_DEVICE_SELECTION", "auto")
+    if isinstance(device_sel, str) and device_sel.strip():
+        params["LAYOUT_DEVICE_SELECTION"] = device_sel.strip()
+    else:
+        params["LAYOUT_DEVICE_SELECTION"] = "auto"
+
+    return params, None
+
+
 def resolve_cache_settings(path, *, allow_3d=False):
     """Return the analysis settings the cache at ``path`` was generated with.
 
@@ -1140,6 +1228,9 @@ __all__ = [
     "FILES",
     "OPTIONAL_FILES",
     "get_viewer_settings_schema",
+    "SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS",
+    "SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS",
+    "extract_ssn_physics_params",
     "resolve_cache_settings",
     "resolve_viewer_document",
     "validate_viewer_document",

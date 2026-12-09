@@ -53,10 +53,14 @@ def history_availability(viewer, history=None, redo=None):
 
     Undo takes back the newest command that waits or runs, else the newest history
     step; Redo has nothing to redo while a command waits, since it comes after the
-    undone steps (MainViewer.undo_by_hand, redo_by_hand). ``history`` and ``redo``
-    are the steps to count in place of the Viewer's own: the Viewer gives them while
-    a press on a node holds a snapshot that is no step yet.
+    undone steps (MainViewer.undo_by_hand, redo_by_hand). While real-time SSN
+    simulation is running, both are disabled until simulation stops. ``history`` and
+    ``redo`` are the steps to count in place of the Viewer's own: the Viewer gives
+    them while a press on a node holds a snapshot that is no step yet.
     """
+    live_sim = getattr(viewer, 'live_sim', None)
+    if live_sim is not None and getattr(live_sim, 'running', False):
+        return False, False
     queue = getattr(viewer, 'command_queue', None)
     waiting = queue is not None and bool(queue.pending())
     if history is None:
@@ -119,18 +123,30 @@ class HistoryButton(QPushButton):
 
 
 class HistoryButtons:
-    """The Undo and Redo buttons, and the legend's, on the VisPy canvas ``canvas``'s window.
+    """The Undo and Redo buttons, and optionally Legend and Play/Stop, on ``canvas``'s window.
 
-    undo() and redo() are what a click calls; legend(), when given, is what a click on the legend button calls.
+    Left-to-right order: Legend (when given), Play/Stop (when ``simulate`` is given, SSN mode only),
+    Undo, Redo.
     """
 
-    def __init__(self, canvas, undo, redo, legend=None, platform=None):
+    def __init__(self, canvas, undo, redo, legend=None, simulate=None, platform=None):
         self.legend = None
         if legend is not None:
             self.legend = HistoryButton(
                 canvas.native, "viewerLegendButton", "palette",
                 QtCore.QCoreApplication.translate("ViewerLegend", "Legend"), legend)
             self.legend.setCheckable(True)
+        self.simulate = None
+        self._play_icon = None
+        self._stop_icon = None
+        self._simulating = False
+        if simulate is not None:
+            self._play_icon = studio_icon("play", TOKENS["text_muted"])
+            self._stop_icon = studio_icon("square", TOKENS["accent"])
+            self.simulate = HistoryButton(
+                canvas.native, "viewerSimulateButton", "play",
+                QtCore.QCoreApplication.translate("ViewerLiveSim", "Play real-time SSN simulation"), simulate)
+            self.simulate.setCheckable(True)
         self.undo = HistoryButton(
             canvas.native, "viewerUndoButton", "undo-2",
             platform_key_text(QtCore.QCoreApplication.translate("ViewerHistory", "Undo (Ctrl+Z)"), platform), undo)
@@ -142,8 +158,10 @@ class HistoryButtons:
             button.show()
 
     def buttons(self):
-        """The buttons, left to right: the legend's when there is one, Undo, Redo."""
-        return ((self.legend,) if self.legend is not None else ()) + (self.undo, self.redo)
+        """The buttons, left to right: Legend, Play/Stop (SSN mode), Undo, Redo."""
+        left = (self.legend,) if self.legend is not None else ()
+        sim = (self.simulate,) if self.simulate is not None else ()
+        return left + sim + (self.undo, self.redo)
 
     def width(self):
         """The buttons' width together, in px: the room they take in the row."""
@@ -166,6 +184,33 @@ class HistoryButtons:
         """Show the legend button checked while its card is open."""
         if self.legend is not None:
             self.legend.show_checked(is_open)
+
+    def show_simulating(self, running):
+        """Toggle the Play/Stop button's icon, checked look and tooltip without moving or resizing it."""
+        if self.simulate is None:
+            return
+        running = bool(running)
+        if running == self._simulating:
+            return
+        self._simulating = running
+        self.simulate.setIcon(self._stop_icon if running else self._play_icon)
+        text = (
+            QtCore.QCoreApplication.translate("ViewerLiveSim", "Stop real-time SSN simulation")
+            if running else
+            QtCore.QCoreApplication.translate("ViewerLiveSim", "Play real-time SSN simulation")
+        )
+        self.simulate.setToolTip(text)
+        self.simulate.setAccessibleName(text)
+        self.simulate.show_checked(running)
+
+    def show_simulate_enabled(self, enabled, tooltip=None):
+        """Enable or disable the Play button without moving or resizing it."""
+        if self.simulate is None:
+            return
+        self.simulate.show_enabled(enabled)
+        if tooltip is not None:
+            self.simulate.setToolTip(tooltip)
+            self.simulate.setAccessibleName(tooltip)
 
     def show_state(self, can_undo, can_redo):
         """Enable each button as its action can be done; neither moves."""

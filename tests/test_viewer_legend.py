@@ -462,13 +462,22 @@ class ButtonTests(LegendCase):
             with self.subTest(size=size):
                 viewer = self.build_legend(size, opened=False, fps=True)
                 buttons = viewer.history_buttons
+                row = buttons.buttons()
+                expected = (
+                    (buttons.legend, buttons.simulate, buttons.undo, buttons.redo)
+                    if buttons.simulate is not None else
+                    (buttons.legend, buttons.undo, buttons.redo)
+                )
+                self.assertEqual(row, expected)
+                geoms = [button.geometry() for button in row]
                 legend, undo, redo = buttons.legend.geometry(), buttons.undo.geometry(), buttons.redo.geometry()
-                self.assertEqual(buttons.buttons(), (buttons.legend, buttons.undo, buttons.redo))
                 self.assertEqual(legend.size(), undo.size())
                 self.assertEqual((legend.width(), legend.height()), (HISTORY_BUTTON_SIZE, HISTORY_BUTTON_SIZE))
                 self.assertEqual(legend.top(), undo.top())
-                self.assertEqual(undo.left() - legend.right() - 1, HISTORY_BUTTON_GAP)
-                self.assertEqual(buttons.width(), 3 * HISTORY_BUTTON_SIZE + 2 * HISTORY_BUTTON_GAP)
+                for left_rect, right_rect in zip(geoms, geoms[1:]):
+                    self.assertEqual(right_rect.left() - left_rect.right() - 1, HISTORY_BUTTON_GAP)
+                count = len(row)
+                self.assertEqual(buttons.width(), count * HISTORY_BUTTON_SIZE + (count - 1) * HISTORY_BUTTON_GAP)
                 self.assertEqual(redo.right() - legend.left() + 1, buttons.width())
                 # The frame rate sits FPS_GAP left of the whole row, and the command line left of that.
                 overlay = viewer.fps_overlay

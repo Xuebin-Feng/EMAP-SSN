@@ -146,23 +146,25 @@ class PlacementTests(ViewerCase):
 
     def check(self, viewer, *, fps):
         width, height = viewer.canvas.size
-        first, redo = self.row(viewer)
-        legend, undo = first, viewer.history_buttons.undo.geometry()
-        # The pair keeps the row's right end, 10 px inside the canvas corner.
+        buttons = viewer.history_buttons
+        row_buttons = buttons.buttons()
+        geoms = [button.geometry() for button in row_buttons]
+        first, redo = geoms[0], buttons.redo.geometry()
+        legend, undo = buttons.legend.geometry(), buttons.undo.geometry()
+        # The row keeps the right end, 10 px inside the canvas corner, with 4 px gaps between buttons.
         row_right = width - 10
         self.assertEqual(redo.x() + redo.width(), row_right)
-        self.assertEqual(redo.x() - (undo.x() + undo.width()), 4)       # a small gap between the buttons
-        self.assertEqual(undo.x() - (legend.x() + legend.width()), 4)
-        for rectangle in (legend, undo, redo):
+        for left_rect, right_rect in zip(geoms, geoms[1:]):
+            self.assertEqual(right_rect.x() - (left_rect.x() + left_rect.width()), 4)
+        for rectangle in geoms:
             self.assertEqual((rectangle.width(), rectangle.height()), (30, 30))
-        # In the top-right row with the frame rate: the same top, the same height, the same middle.
-        self.assertEqual((legend.y(), undo.y(), redo.y()), (10, 10, 10))
+            self.assertEqual(rectangle.y(), 10)
         self.assertEqual(undo.y() * 2 + undo.height(), 50)
-        occupied = {"legend": legend, "undo": undo, "redo": redo}
-        card_left = legend.x()
+        occupied = {button.objectName(): geom for button, geom in zip(row_buttons, geoms)}
+        card_left = first.x()
         if fps:
             card = viewer.fps_overlay.geometry()
-            self.assertEqual(card.x() + card.width() + FPS_GAP, legend.x())
+            self.assertEqual(card.x() + card.width() + FPS_GAP, first.x())
             self.assertEqual(2 * card.y() + card.height(), 2 * undo.y() + undo.height())
             occupied["card"] = card
             card_left = card.x()
@@ -268,6 +270,21 @@ class PlacementTests(ViewerCase):
         card = viewer.fps_overlay.geometry()
         self.assertEqual(card.x() + card.width(), viewer.canvas.size[0] - 10)
         self.assertEqual(viewer._command_line_right(), card.x() + card.width() - viewer.fps_overlay.widest_width() - FPS_GAP)
+
+    def test_play_button_is_shown_only_in_ssn_mode(self):
+        with mock.patch.object(cfg, "UMAP_MODE", False):
+            ssn_viewer = self.build(fps=True)
+            buttons = ssn_viewer.history_buttons
+            self.assertIsNotNone(buttons.simulate)
+            self.assertEqual(buttons.buttons(), (buttons.legend, buttons.simulate, buttons.undo, buttons.redo))
+            self.check(ssn_viewer, fps=True)
+        for method in ("umap", "pacmap"):
+            with mock.patch.object(cfg, "UMAP_MODE", True), mock.patch.object(cfg, "LAYOUT_METHOD", method):
+                knn_viewer = self.build(fps=True)
+                buttons = knn_viewer.history_buttons
+                self.assertIsNone(buttons.simulate)
+                self.assertEqual(buttons.buttons(), (buttons.legend, buttons.undo, buttons.redo))
+                self.check(knn_viewer, fps=True)
 
 
 class EnabledStateTests(ViewerCase):
@@ -605,6 +622,11 @@ class NeverMovesTests(ViewerCase):
         for undo, redo in ((True, False), (True, True), (False, True), (False, False), (True, True), (True, True)):
             viewer.history_buttons.show_state(undo, redo)
             self.assertEqual(self.state(viewer), (undo, redo))
+        if viewer.history_buttons.simulate is not None:
+            for running in (True, False, True, False):
+                viewer.history_buttons.show_simulating(running)
+            for enabled in (False, True, False, True):
+                viewer.history_buttons.show_simulate_enabled(enabled)
         for method in guards:
             method.assert_not_called()
         viewer.canvas.update_mock.assert_not_called()
