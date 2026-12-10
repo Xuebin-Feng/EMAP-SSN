@@ -628,6 +628,11 @@ runtime tensor check; otherwise the environment falls back to CPU. See Apple's
 
      Where the C# compiler that ships with Windows (the .NET Framework's `csc.exe`) is present, the installer also builds `EMAP-SSN.exe`, a small launcher that opens no console window, and the shortcuts start it. If the build fails, the shortcuts run the batch files in a console window, as before. `src\bin\Build_Launcher.bat` does the build, and the VR installer, `opt_vr\install_vr.bat`, runs it too.
 
+     > [!IMPORTANT]
+     > **Disable Smart App Control on Windows 11.** Windows 11 **Smart App Control** blocks unsigned executables and native Python extensions (including the locally built `EMAP-SSN.exe` launcher and unsigned `.pyd`/`.dll` packages installed inside `.venv`), preventing EMAP-SSN from opening — and it does not support per-folder exclusions.
+     >
+     > To allow EMAP-SSN to open, open **Windows Security → App & browser control → Smart App Control settings** and set it to **Off**. *(Note: on Windows 11 builds earlier than 25H2, turning Smart App Control off cannot be re-enabled without resetting Windows; Windows 11 25H2 and newer allow toggling it back on without a reset.)*
+
      > [!TIP]
      > It is highly recommended to enable **Developer Mode** in your Windows Settings (Search for "Developer settings" in Windows). This allows symbolic links to be created without elevation, which is required by the Hugging Face `transformers` cache model download system to avoid duplicating file storage.
 
