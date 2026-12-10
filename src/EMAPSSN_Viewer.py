@@ -335,7 +335,7 @@ CLICK_STATUS_SEPARATOR = "  ·  "
 # empty space clears the selection, a Shift right-click on a node toggles it in the selection,
 # a Shift left-click copies the node's header, and a plain right-click on a node opens its
 # context menu without altering the selection.
-CLICK_DISTANCE_PIXELS = 10.0
+CLICK_DISTANCE_PIXELS = 5.0
 # The turn of a wheel notch, in degrees: with the right button down on nodes, or with Ctrl held.
 ROTATE_DEGREES_PER_NOTCH = 5.0
 # Shift holds a Ctrl + right-drag turn to a multiple of this, in degrees.
@@ -1200,7 +1200,7 @@ class MainViewer:
         self._drag_translation = np.zeros(2)
         self._drag_cancelled = False
         # A right press stays in a pending click state until the pointer leaves
-        # CLICK_DISTANCE_PIXELS (10 px dead zone): neither nodes nor the selection box
+        # CLICK_DISTANCE_PIXELS (5 px dead zone): neither nodes nor the selection box
         # move or draw meanwhile. Shift clicks add/remove on release; plain clicks on
         # a node open the node context menu without changing selection.
         self._drag_in_click = False
@@ -4010,7 +4010,7 @@ class MainViewer:
                     self._node_drag_press = (
                         np.array(self.selected_indices, dtype=np.intp), self.drag_start_nodes_pos.copy())
                     self._drag_translation = np.zeros(2)
-                    # Hold all right-drags inside the 10 px dead zone until pointer movement commits
+                    # Hold all right-drags inside the 5 px dead zone until pointer movement commits
                     # to a drag (prevents sensitive-mouse micro-jitter and defers live-sim pinning).
                     self._drag_in_click = True
                     if ctrl:
@@ -4021,7 +4021,7 @@ class MainViewer:
                     self._remove_on_click = nearest_idx  # nothing can be dragged, but a Shift click still removes
             else:
                 # Blank space or unselected node (Option B): do not alter selection on press.
-                # Keep selection_box hidden until the pointer leaves the 10 px dead zone.
+                # Keep selection_box hidden until the pointer leaves the 5 px dead zone.
                 self._pre_drag_selection = set(self.selected_indices)
                 self._box_press = (list(self.selected_indices), getattr(self, 'selection_epoch', 0))
                 self._box_selection_unsent = False
@@ -5449,7 +5449,7 @@ class MainViewer:
         if getattr(self, 'is_multi_dragging', False):
             self._note_view_motion()
             event.handled = True
-            # Hold nodes still until pointer travel leaves the 10 px click dead zone.
+            # Hold nodes still until pointer travel leaves the 5 px click dead zone.
             if getattr(self, '_drag_in_click', False):
                 moved = np.asarray(event.pos[:2], dtype=float) - np.asarray(self.drag_start_screen[:2], dtype=float)
                 if np.hypot(*moved) < CLICK_DISTANCE_PIXELS:
@@ -5643,7 +5643,7 @@ class MainViewer:
             self.open_context_menu(*pending)
 
     def _ensure_live_sim_drag_pin(self):
-        """Engage live-simulation node pinning once a drag leaves the 10 px dead zone (or scrolls)."""
+        """Engage live-simulation node pinning once a drag leaves the 5 px dead zone (or scrolls)."""
         if getattr(self, '_live_sim_pinned', False) or not _viewer_live_sim_running(self):
             return
         indices = np.asarray(self.selected_indices, dtype=np.intp)

@@ -83,14 +83,14 @@ class RightClickOpensTheMenuTests(GestureTestCase):
     def test_a_right_click_on_an_unselected_node_keeps_selection_and_opens_the_menu_about_it_at_the_release(self):
         viewer = self.make_viewer(selected=[3])
         self.press(viewer, *NODE[2])
-        self.release(viewer, NODE[2][0] + 6, NODE[2][1] + 4)  # ~7.2 px, inside the 10 px dead zone
+        self.release(viewer, NODE[2][0] + 2, NODE[2][1] + 1)  # ~2.2 px, inside the 5 px dead zone
         # The menu waits for the event loop: the release has finished all it does first.
         viewer.open_context_menu.assert_not_called()
         self.assertEqual(viewer.selected_indices, [3])        # Option B: right-click on a node never alters selection
         self.assertTrue(self.fire_menu_timer(viewer))
         viewer.open_context_menu.assert_called_once()
         position, node = viewer.open_context_menu.call_args.args
-        np.testing.assert_array_equal(position, [NODE[2][0] + 6, NODE[2][1] + 4])
+        np.testing.assert_array_equal(position, [NODE[2][0] + 2, NODE[2][1] + 1])
         self.assertEqual(node, 2)
 
     def test_a_right_click_on_a_selected_node_keeps_the_selection_and_opens_the_menu(self):
@@ -258,7 +258,7 @@ class RightClickOpensTheMenuTests(GestureTestCase):
         self.assertEqual([call.args[1] for call in viewer.open_context_menu.call_args_list], [1, 3])
 
     def test_a_right_click_on_a_node_during_live_sim_does_not_pin_and_opens_the_menu(self):
-        # Because live-sim pinning waits until the pointer crosses the 10 px dead zone, a plain right-click
+        # Because live-sim pinning waits until the pointer crosses the 5 px dead zone, a plain right-click
         # on either a selected or unselected node never perturbs the running physics simulation.
         for clicked, expected_sel_key in ((2, "add_to_selection"), (3, "deselect_node")):
             with self.subTest(clicked=clicked):
@@ -279,7 +279,7 @@ class RightClickOpensTheMenuTests(GestureTestCase):
                 viewer.live_sim.begin_pin.assert_not_called()
                 self.assertEqual(viewer.selected_indices, [3])
 
-                self.release(viewer, NODE[clicked][0] + 4, NODE[clicked][1] + 3)
+                self.release(viewer, NODE[clicked][0] + 2, NODE[clicked][1] + 1)
                 self.assertFalse(viewer.is_multi_dragging)
                 viewer.live_sim.begin_pin.assert_not_called()
                 viewer.live_sim.end_pin.assert_not_called()
@@ -293,7 +293,7 @@ class RightClickOpensTheMenuTests(GestureTestCase):
                 self.assertIn(expected_sel_key, items)
 
     def test_a_drag_or_ctrl_z_during_live_sim_releases_pin_and_opens_no_menu(self):
-        # Dragging a selected node past 10 px pins it, releases the pin on release, and opens no menu.
+        # Dragging a selected node past 5 px pins it, releases the pin on release, and opens no menu.
         viewer = self.make_viewer(selected=[1])
         viewer._apply_live_positions_fast = mock.Mock()
         viewer.live_sim = SimpleNamespace(
@@ -308,7 +308,7 @@ class RightClickOpensTheMenuTests(GestureTestCase):
         viewer.live_sim.end_pin.assert_called_once()
         self.assert_no_menu(viewer)
 
-        # Ctrl+Z after moving past 10 px cancels the drag, releases the pin, keeps sim running, opens no menu.
+        # Ctrl+Z after moving past 5 px cancels the drag, releases the pin, keeps sim running, opens no menu.
         moved_pos = tuple(float(v) for v in viewer.pos[1])
         viewer.live_sim.begin_pin.reset_mock()
         viewer.live_sim.end_pin.reset_mock()
@@ -322,7 +322,7 @@ class RightClickOpensTheMenuTests(GestureTestCase):
         self.release(viewer, moved_pos[0] + 30, moved_pos[1])
         self.assert_no_menu(viewer)
 
-        # Ctrl+Z inside the 10 px dead zone cancels without pinning or stopping the simulation.
+        # Ctrl+Z inside the 5 px dead zone cancels without pinning or stopping the simulation.
         viewer.live_sim.begin_pin.reset_mock()
         viewer.live_sim.end_pin.reset_mock()
         self.press(viewer, *moved_pos)

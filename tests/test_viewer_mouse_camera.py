@@ -458,11 +458,11 @@ class TurnByDragTests(GestureTestCase):
 
     def test_the_nodes_wait_for_the_click_radius(self):
         self.press_turn()
-        self.move(self.viewer, self.PRESS[0], self.PRESS[1] + 9.9)
+        self.move(self.viewer, self.PRESS[0], self.PRESS[1] + 4.9)
         np.testing.assert_array_equal(self.places(self.viewer, [1, 3]), self.start)
         self.assertEqual(self.status(self.viewer), [])
         self.assertTrue(self.viewer._drag_in_click)           # still a click
-        self.move(self.viewer, self.PRESS[0], self.PRESS[1] + 10.0)       # 10 px: a drag, though no turn yet
+        self.move(self.viewer, self.PRESS[0], self.PRESS[1] + 5.0)       # 5 px: a drag, though no turn yet
         self.assertFalse(self.viewer._drag_in_click)
         np.testing.assert_array_equal(self.places(self.viewer, [1, 3]), self.start)      # the dead zone holds it
         self.assertEqual(self.status(self.viewer), [])

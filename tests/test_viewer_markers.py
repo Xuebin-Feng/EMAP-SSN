@@ -418,7 +418,7 @@ class ClickPickTests(unittest.TestCase):
             clipboard.setText.assert_not_called()
             clipboard, _ = self.press(viewer, 120, 1, [modifier], release=True, double_click=True)
             clipboard.setText.assert_not_called()
-        # A right press starts a pending box (hidden inside the 10 px dead zone); let go where it started, it clears the selection.
+        # A right press starts a pending box (hidden inside the 5 px dead zone); let go where it started, it clears the selection.
         viewer.selected_indices = [self.C]
         _, event = self.press(viewer, 120, 2)
         self.assertTrue(viewer.is_box_selecting)

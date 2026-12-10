@@ -764,7 +764,7 @@ class CanvasMenuKeys(QObject):
     """An event filter for the canvas's widget that suppresses Qt's native ContextMenu events
     and clears hover highlights whenever the pointer leaves the canvas widget.
 
-    The Viewer opens its node context menu itself on right-button release (once the 10 px click dead zone
+    The Viewer opens its node context menu itself on right-button release (once the 5 px click dead zone
     confirms a plain right-click on a node), so Qt's native ``QEvent.Type.ContextMenu`` is accepted and
     dropped here to prevent duplicate or platform-native menus. When the pointer leaves the canvas (for
     example into a popup menu, a floating HUD overlay, or outside the window), ``on_leave`` runs so any

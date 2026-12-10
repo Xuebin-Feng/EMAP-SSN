@@ -390,10 +390,10 @@ class ShiftSelectionTests(GestureTestCase):
         self.assertFalse(viewer.is_multi_dragging)
         self.assertTrue(viewer.is_box_selecting)
         self.assertFalse(viewer.selection_box.visible)
-        self.move(viewer, NODE[3][0] + 6, 4, modifiers=SHIFT)   # inside the 10 px click dead zone
+        self.move(viewer, NODE[3][0] + 3, 2, modifiers=SHIFT)   # inside the 5 px click dead zone
         self.assertFalse(viewer.selection_box.visible)
         np.testing.assert_array_equal(viewer.pos, start)
-        self.release(viewer, NODE[3][0] + 6, 4, modifiers=SHIFT)
+        self.release(viewer, NODE[3][0] + 3, 2, modifiers=SHIFT)
         self.assertEqual(viewer.selected_indices, [1, 2, 3])
         self.assertEqual(viewer.selection_epoch, 1)
         np.testing.assert_array_equal(viewer.pos, start)
@@ -407,9 +407,9 @@ class ShiftSelectionTests(GestureTestCase):
         self.assertEqual(viewer.selected_indices, [1, 2])       # the press removes nothing
         self.assertEqual(viewer.selection_epoch, 0)
         viewer.broadcast_event.reset_mock()
-        self.move(viewer, NODE[2][0] + 6, 4, modifiers=SHIFT)   # a slip, inside the 10 px click radius
+        self.move(viewer, NODE[2][0] + 3, 2, modifiers=SHIFT)   # a slip, inside the 5 px click radius
         np.testing.assert_array_equal(viewer.pos, start)        # moves nothing
-        ev = self.release(viewer, NODE[2][0] + 6, 4, modifiers=SHIFT)
+        ev = self.release(viewer, NODE[2][0] + 3, 2, modifiers=SHIFT)
         self.assertTrue(ev.handled)
         self.assertEqual(viewer.selected_indices, [1])
         self.assertEqual(viewer.selection_epoch, 1)             # a selection by hand
@@ -422,15 +422,15 @@ class ShiftSelectionTests(GestureTestCase):
         self.move(viewer, *NODE[4], buttons=())
         self.assertEqual(viewer.hovered_node_idx, 4)
 
-    def test_ten_pixels_make_it_a_move_and_the_nodes_wait_for_them(self):
-        self.assertEqual(CLICK_DISTANCE_PIXELS, 10.0)
+    def test_five_pixels_make_it_a_move_and_the_nodes_wait_for_them(self):
+        self.assertEqual(CLICK_DISTANCE_PIXELS, 5.0)
         viewer = self.make_viewer(selected=[1, 2])
         start = viewer.pos.copy()
         self.press(viewer, *NODE[2], modifiers=SHIFT)
-        self.move(viewer, NODE[2][0] + 9.9, 0, modifiers=SHIFT)
+        self.move(viewer, NODE[2][0] + 4.9, 0, modifiers=SHIFT)
         np.testing.assert_array_equal(viewer.pos, start)        # still a click: nothing moves
-        self.move(viewer, NODE[2][0] + 10.0, 0, modifiers=SHIFT)
-        self.assert_places(viewer, [1, 2], [(50, 0), (90, 0)])  # a move, from the press
+        self.move(viewer, NODE[2][0] + 5.0, 0, modifiers=SHIFT)
+        self.assert_places(viewer, [1, 2], [(45, 0), (85, 0)])  # a move, from the press
         self.move(viewer, NODE[2][0] + 30, 5, modifiers=SHIFT)  # along a line, as a Shift move is
         self.assert_places(viewer, [1, 2], [(70, 0), (110, 0)])
         self.release(viewer, NODE[2][0] + 30, 5)
@@ -1127,21 +1127,21 @@ class CopyOnClickTests(GestureTestCase):
     def test_a_slipped_double_click_copies_nothing_at_all(self):
         self.shift_click()
         self.double_click(self.viewer, *NODE[1], modifiers=SHIFT)
-        self.release(self.viewer, NODE[1][0] + 11, NODE[1][1], button=1)
+        self.release(self.viewer, NODE[1][0] + 6, NODE[1][1], button=1)
         self.assertEqual(self.copied(), [])
         self.assertEqual(self.status(self.viewer), [])
         self.assertFalse(self.timer().running)
 
     def test_a_slipped_click_starts_no_wait_and_copies_nothing(self):
-        for dx, dy in ((10.0, 0.0), (0.0, -10.0), (6.0, 8.0), (30.0, 0.0), (7.1, 7.1)):
+        for dx, dy in ((5.0, 0.0), (0.0, -5.0), (3.0, 4.0), (30.0, 0.0), (3.6, 3.6)):
             with self.subTest(moved=(dx, dy)):
                 self.shift_click(dx=dx, dy=dy)
                 self.assertTrue(self.timer() is None or not self.timer().running)
         self.assertEqual(self.copied(), [])
         self.assertEqual(self.status(self.viewer), [])
 
-    def test_a_release_within_ten_pixels_is_a_click(self):
-        for shift in (9.9, 6.0, 0.0):
+    def test_a_release_within_five_pixels_is_a_click(self):
+        for shift in (4.9, 3.0, 0.0):
             with self.subTest(moved=shift):
                 self.shift_click(dx=shift)
                 self.assertTrue(self.timer().running)
@@ -1314,33 +1314,33 @@ class CopyOnClickTests(GestureTestCase):
 
 
 class RightButtonDeadZoneAndOptionBTests(GestureTestCase):
-    """The 10 px right-button dead zone and strict select-before-move (Option B)."""
+    """The 5 px right-button dead zone and strict select-before-move (Option B)."""
 
-    def test_plain_right_drag_waits_for_ten_pixel_dead_zone(self):
+    def test_plain_right_drag_waits_for_five_pixel_dead_zone(self):
         viewer = self.make_viewer(selected=[1, 2])
         start = viewer.pos.copy()
         self.press(viewer, *NODE[1])
-        self.move(viewer, NODE[1][0] + 9.9, NODE[1][1])
+        self.move(viewer, NODE[1][0] + 4.9, NODE[1][1])
         np.testing.assert_array_equal(viewer.pos, start)
         self.assertTrue(viewer._press_unmoved)
-        self.release(viewer, NODE[1][0] + 9.9, NODE[1][1])
+        self.release(viewer, NODE[1][0] + 4.9, NODE[1][1])
         np.testing.assert_array_equal(viewer.pos, start)
         self.assertEqual(viewer.position_history, [])
         self.assertEqual(viewer.selected_indices, [1, 2])
 
-        # Crossing 10 px commits the drag and records an undo step.
+        # Crossing 5 px commits the drag and records an undo step.
         self.press(viewer, *NODE[1])
-        self.move(viewer, NODE[1][0] + 10.0, NODE[1][1])
-        self.assert_places(viewer, [1, 2], [(50, 0), (90, 0)])
+        self.move(viewer, NODE[1][0] + 5.0, NODE[1][1])
+        self.assert_places(viewer, [1, 2], [(45, 0), (85, 0)])
         self.assertFalse(viewer._press_unmoved)
-        self.release(viewer, NODE[1][0] + 10.0, NODE[1][1])
+        self.release(viewer, NODE[1][0] + 5.0, NODE[1][1])
         self.assertEqual(len(viewer.position_history), 1)
 
-    def test_box_select_waits_for_ten_pixel_dead_zone(self):
+    def test_box_select_waits_for_five_pixel_dead_zone(self):
         viewer = self.make_viewer(selected=[4, 5])
         self.press(viewer, 30, -10)
         self.assertFalse(viewer.selection_box.visible)
-        self.move(viewer, 39.9, -10)
+        self.move(viewer, 34.9, -10)
         self.assertFalse(viewer.selection_box.visible)
         self.assertEqual(viewer.selected_indices, [4, 5])
         self.move(viewer, 40.0, 10)
@@ -1357,7 +1357,7 @@ class RightButtonDeadZoneAndOptionBTests(GestureTestCase):
         self.assertTrue(viewer.is_box_selecting)
         self.assertFalse(viewer.is_multi_dragging)
         self.assertFalse(viewer.selection_box.visible)
-        self.move(viewer, NODE[3][0] + 9.0, 0)
+        self.move(viewer, NODE[3][0] + 4.5, 0)
         self.assertFalse(viewer.selection_box.visible)
         self.assertEqual(viewer.selected_indices, [1])
         self.move(viewer, 170, 20)
@@ -1416,12 +1416,13 @@ class RightButtonDeadZoneAndOptionBTests(GestureTestCase):
         self.release(viewer, 200, 100)
         self.assertIsNone(viewer.hovered_node_idx)
 
-        # 4. Shift + right-click that slips off the node within the 10 px dead zone clears hover on release.
+        # 4. Shift + right-click that slips off the node within the 5 px dead zone clears hover on release.
         viewer = self.make_viewer(selected=[1])
-        self.move(viewer, *NODE[3], buttons=())
+        edge = (NODE[3][0] + 4.5, NODE[3][1])
+        self.move(viewer, *edge, buttons=())
         self.assertEqual(viewer.hovered_node_idx, 3)
-        self.press(viewer, *NODE[3], modifiers=SHIFT)
-        self.release(viewer, NODE[3][0] + 8, NODE[3][1] + 4, modifiers=SHIFT)  # ~8.9 px (< 10 px), outside 5 px radius
+        self.press(viewer, *edge, modifiers=SHIFT)
+        self.release(viewer, edge[0] + 4.0, edge[1], modifiers=SHIFT)  # 4.0 px (< 5 px), outside node disc
         self.assertEqual(viewer.selected_indices, [1, 3])
         self.assertIsNone(viewer.hovered_node_idx)
 

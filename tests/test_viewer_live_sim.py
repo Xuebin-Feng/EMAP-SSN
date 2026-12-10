@@ -815,7 +815,7 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
         self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 2, timeout=5.0))
         viewer.update_nodes.reset_mock()
 
-        # Option B: select node 0 first, then right-press enters pending drag (not pinned inside 10 px dead zone).
+        # Option B: select node 0 first, then right-press enters pending drag (not pinned inside 5 px dead zone).
         viewer.selected_indices = [0]
         press_pos = viewer.pos[0].copy()
         press_evt = SimpleNamespace(button=2, buttons=[2], pos=(press_pos[0], press_pos[1]), modifiers=(), handled=False)
@@ -826,15 +826,15 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
         self.assertEqual(len(viewer.position_history), 0)
         self.assertIsNone(sim._active_pin_indices)
 
-        # Micro-jitter inside the 10 px dead zone does not pin or disturb the running simulation.
+        # Micro-jitter inside the 5 px dead zone does not pin or disturb the running simulation.
         jitter_evt = SimpleNamespace(
-            buttons=[2], pos=(press_pos[0] + 5.0, press_pos[1]), modifiers=(), handled=False
+            buttons=[2], pos=(press_pos[0] + 3.0, press_pos[1]), modifiers=(), handled=False
         )
         viewer.on_mouse_move(jitter_evt)
         self.assertTrue(viewer._drag_in_click)
         self.assertIsNone(sim._active_pin_indices)
 
-        # Move node 0 by (+20, 0) past 10 px: pinning engages cleanly; update_nodes is NOT rebuilt on drag move.
+        # Move node 0 by (+20, 0) past 5 px: pinning engages cleanly; update_nodes is NOT rebuilt on drag move.
         viewer.update_nodes.reset_mock()
         viewer.update_selection_visual.reset_mock()
         start_after_deadzone = viewer.pos[0].copy()

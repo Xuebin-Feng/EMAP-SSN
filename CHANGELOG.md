@@ -61,15 +61,15 @@ still change before version 1.0.0.
   - **Tighter default simulation stopping RMSD:** Changed the default `RMSD_THRESHOLD` for normal
     SSN layout generation in the Config GUI and headless cache generator from `0.005` to `0.0001`.
 
-- **Node-only right-click context menu & 10 px right-drag dead zone on the desktop 2D Viewer canvas.**
-  - **10 px right-button dead zone (`CLICK_DISTANCE_PIXELS = 10.0`):** Every right-button press (on
+- **Node-only right-click context menu & 5 px right-drag dead zone on the desktop 2D Viewer canvas.**
+  - **5 px right-button dead zone (`CLICK_DISTANCE_PIXELS = 5.0`):** Every right-button press (on
     a selected node, an unselected node, or blank space) stays in a pending click state until cursor
-    travel reaches `10 px` — preventing sensitive or high-DPI mice from nudging nodes, flashing a
+    travel reaches `5 px` — preventing sensitive or high-DPI mice from nudging nodes, flashing a
     selection box, pinning live-simulation nodes, or pushing bogus undo steps on micro-jitter.
   - **Strict select-before-move & non-destructive node right-click:** Plain right-clicking a node
-    (`< 10 px`) now opens the compact node context menu **without altering `selected_indices`**;
-    dragging `≥ 10 px` from an unselected node starts a box selection instead of moving it, while
-    `Shift + Right-Click` toggles individual nodes in/out of selection and dragging `≥ 10 px` from
+    (`< 5 px`) now opens the compact node context menu **without altering `selected_indices`**;
+    dragging `≥ 5 px` from an unselected node starts a box selection instead of moving it, while
+    `Shift + Right-Click` toggles individual nodes in/out of selection and dragging `≥ 5 px` from
     an already-selected node moves the selection.
   - **Two-mode node-only Studio-Theme context menu:** Removed blank-space context menus, removed
     redundant global controls that already have dedicated on-screen buttons, and removed the unused
