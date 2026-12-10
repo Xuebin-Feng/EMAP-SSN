@@ -12203,7 +12203,11 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Console</source>
+        <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Node Menu/Clear | [RightClick + Shift] Select/Deselect Node | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Esc] Cancel Drag | Nodes keep their layout positions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Node Menu/Clear | [RightClick + Shift] Select/Deselect Node | [RightClick + Drag] GroupSelect/MoveNodes | [RightClick + Drag + Shift] Move Straight (45° Steps) | [RightClick + Drag + Scroll] Rotate Around Grab Point | [RightClick + Drag + Ctrl] Rotate Nodes (Shift: 15° Steps) | [Scroll] Zoom | [Scroll + Ctrl] Rotate Around Cursor | [Esc] Cancel Drag</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -12211,15 +12215,11 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear + Menu | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Shift + F10] Menu | [Esc] Cancel Drag | Nodes keep their layout positions</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear + Menu | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect/MoveNodes | [RightClick + Drag + Shift] Move Straight (45° Steps) | [RightClick + Drag + Scroll] Rotate Around Grab Point | [RightClick + Drag + Ctrl] Rotate Nodes (Shift: 15° Steps) | [Scroll] Zoom | [Scroll + Ctrl] Rotate Around Cursor | [Shift + F10] Menu | [Esc] Cancel Drag</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Mouse and keyboard controls</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Console</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -12334,27 +12334,19 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Undo</source>
+        <source>Remove from selection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Redo</source>
+        <source>Select only this node</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Stop live simulation</source>
+        <source>Add to selection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Play live simulation</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Repack layout</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Command line</source>
+        <source>Select node</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -10,9 +10,8 @@ still change before version 1.0.0.
 
 - **One-Click Animated SSN Re-Packing Button in the desktop 2D Viewer.**
   - **Top-right Repack button (`[Legend] [Play/Stop] [Repack] [Undo] [Redo]`):** In SSN mode
-    (omitted in UMAP and PaCMAP, and also accessible via **Repack layout** in the canvas context
-    menu), a **Repack** button (`layout-grid.svg`) sits between **Play/Stop** and **Undo/Redo**
-    (widening the RMSD readout below the row to match all 5 buttons).
+    (omitted in UMAP and PaCMAP), a **Repack** button (`layout-grid.svg`) sits between **Play/Stop**
+    and **Undo/Redo** (widening the RMSD readout below the row to match all 5 buttons).
   - **Saved layout packing settings & cutoff awareness:** Reads `PACKING_GEOMETRY`
     (`Square`/`Circle`), `PACKING_GRID_SIZE`, and `PACKING_PADDING` from the layout cache's
     `layout_compatibility_json` (greying out gracefully if missing on legacy caches). Respects the
@@ -62,23 +61,23 @@ still change before version 1.0.0.
   - **Tighter default simulation stopping RMSD:** Changed the default `RMSD_THRESHOLD` for normal
     SSN layout generation in the Config GUI and headless cache generator from `0.005` to `0.0001`.
 
-- **Right-click context menu on the desktop 2D Viewer canvas.**
-  - Releasing a plain right-click (no modifier key held, moved less than 5 px from the press,
-    not scrolled or cancelled by `Esc` / `Ctrl+Z`) opens a Studio-Theme popup menu at the
-    pointer once selection, drag pinning, and undo history have settled. Pressing `Shift+F10`
-    or the `Menu` key opens the same menu from the keyboard about the hovered node (using live
-    picking while simulation is running) without altering the current selection, or at the
-    canvas centre when the pointer is away from the canvas; Qt's duplicate native context-menu
-    events are suppressed.
-  - Menu items expose built-in Viewer actions without hard-coding commands: **Copy header**
-    and **Copy sequence** when opened over a node; **Undo** and **Redo** (with platform
-    shortcut labels, dimmed when unavailable or while live simulation runs); **Play live
-    simulation** / **Stop live simulation** in SSN mode (dimmed when the cache lacks physics
-    parameters or edges, and omitted in UMAP/PaCMAP layouts); **Command line** (`Enter`,
-    focusing the canvas and disabled while already open); **Console**; and checkable toggles
-    for **Session and controls** and **Legend**.
-  - Updated the Viewer controls card (`[RightClick] Select/Clear + Menu`, `[Shift + F10] Menu`),
-    Quick Start documentation, and Simplified Chinese (`zh_CN`) translations.
+- **Node-only right-click context menu & 10 px right-drag dead zone on the desktop 2D Viewer canvas.**
+  - **10 px right-button dead zone (`CLICK_DISTANCE_PIXELS = 10.0`):** Every right-button press (on
+    a selected node, an unselected node, or blank space) stays in a pending click state until cursor
+    travel reaches `10 px` — preventing sensitive or high-DPI mice from nudging nodes, flashing a
+    selection box, pinning live-simulation nodes, or pushing bogus undo steps on micro-jitter.
+  - **Strict select-before-move & non-destructive node right-click:** Plain right-clicking a node
+    (`< 10 px`) now opens the compact node context menu **without altering `selected_indices`**;
+    dragging `≥ 10 px` from an unselected node starts a box selection instead of moving it, while
+    `Shift + Right-Click` toggles individual nodes in/out of selection and dragging `≥ 10 px` from
+    an already-selected node moves the selection.
+  - **Trimmed node-only Studio-Theme menu:** Removed blank-space context menus, removed redundant
+    global controls that already have dedicated on-screen buttons, and removed the unused
+    `Shift+F10` / `Menu` keyboard trigger. Right-clicking a node opens a Studio-Theme rounded card
+    offering **Copy header**, **Copy sequence**, and context-aware single-node selection actions
+    (**Select node** / **Add to selection** / **Select only this node** / **Remove from selection**).
+  - Updated the Viewer controls card, Quick Start documentation, and Simplified Chinese (`zh_CN`)
+    translations.
 
 - **Top-% Edge Slider Mode and live counterpart drag readout in the desktop 2D Viewer.**
   - When an SSN layout was created with `TOP_EDGE_PERCENT`, the bottom Edge Visibility Slide Bar

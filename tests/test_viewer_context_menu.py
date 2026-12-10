@@ -2,10 +2,10 @@
 # Author affiliation: University of Toronto
 # SPDX-License-Identifier: Apache-2.0
 
-"""The Viewer's context menu (desktop/Viewer_Context_Menu.py, and in EMAPSSN_Viewer.py on_mouse_press, on_mouse_move,
-on_mouse_wheel, on_mouse_release, _take_menu_click, open_context_menu, open_context_menu_from_keyboard,
-open_command_line): which right-clicks open it and which gestures do not, what it holds over a node and over empty
-space, what each item does, its look, and the Menu key and Shift+F10."""
+"""The Viewer's node context menu (desktop/Viewer_Context_Menu.py, and in EMAPSSN_Viewer.py on_mouse_press,
+on_mouse_move, on_mouse_wheel, on_mouse_release, _take_menu_click, open_context_menu, open_command_line):
+which right-clicks open it and which gestures do not, its node-only items, what each item does, its Studio
+Theme rendering, and suppression of Qt's native context-menu events."""
 import os
 from pathlib import Path
 import sys
@@ -58,7 +58,7 @@ def flush():
 # =====================================================================
 
 class RightClickOpensTheMenuTests(GestureTestCase):
-    """A right-click with no key held opens the menu once its release is done; every other gesture opens none."""
+    """A plain right-click on a node opens the menu once its release is done; blank space and every other gesture open none."""
 
     EMPTY = (100.0, 60.0)  # no node within reach
 
@@ -80,17 +80,17 @@ class RightClickOpensTheMenuTests(GestureTestCase):
         self.assertFalse(self.fire_menu_timer(viewer))
         viewer.open_context_menu.assert_not_called()
 
-    def test_a_right_click_on_a_node_selects_it_then_opens_the_menu_about_it_at_the_release(self):
+    def test_a_right_click_on_an_unselected_node_keeps_selection_and_opens_the_menu_about_it_at_the_release(self):
         viewer = self.make_viewer(selected=[3])
         self.press(viewer, *NODE[2])
-        self.release(viewer, NODE[2][0] + 2, NODE[2][1] + 1)
+        self.release(viewer, NODE[2][0] + 6, NODE[2][1] + 4)  # ~7.2 px, inside the 10 px dead zone
         # The menu waits for the event loop: the release has finished all it does first.
         viewer.open_context_menu.assert_not_called()
-        self.assertEqual(viewer.selected_indices, [2])
+        self.assertEqual(viewer.selected_indices, [3])        # Option B: right-click on a node never alters selection
         self.assertTrue(self.fire_menu_timer(viewer))
         viewer.open_context_menu.assert_called_once()
         position, node = viewer.open_context_menu.call_args.args
-        np.testing.assert_array_equal(position, [NODE[2][0] + 2, NODE[2][1] + 1])
+        np.testing.assert_array_equal(position, [NODE[2][0] + 6, NODE[2][1] + 4])
         self.assertEqual(node, 2)
 
     def test_a_right_click_on_a_selected_node_keeps_the_selection_and_opens_the_menu(self):
@@ -101,33 +101,37 @@ class RightClickOpensTheMenuTests(GestureTestCase):
         self.assertTrue(self.fire_menu_timer(viewer))
         self.assertEqual(viewer.open_context_menu.call_args.args[1], 2)
 
-    def test_a_right_click_on_empty_space_clears_the_selection_then_opens_the_menu_about_no_node(self):
+    def test_a_right_click_on_empty_space_clears_the_selection_and_opens_no_menu(self):
         viewer = self.make_viewer(selected=[1, 2])
         self.press(viewer, *self.EMPTY)
         self.release(viewer, *self.EMPTY)
         self.assertEqual(viewer.selected_indices, [])
-        self.assertTrue(self.fire_menu_timer(viewer))
-        self.assertIsNone(viewer.open_context_menu.call_args.args[1])
+        self.assert_no_menu(viewer)
 
-    def test_the_menu_sees_the_history_the_release_left(self):
-        # A click that moved nothing leaves no undo step: the press's snapshot is gone once the menu opens.
-        viewer = self.make_viewer()
+    def test_the_menu_sees_the_settled_state_after_release(self):
+        # A click on a selected node that moved nothing leaves no undo step and shows the node's selection actions.
+        viewer = self.make_viewer(selected=[1])
         seen = []
         viewer.open_context_menu.side_effect = lambda *args: seen.append(
-            [item.enabled for item in viewer_menu_items(viewer, args[1]) if item is not SEPARATOR and item.key == "history_undo"])
+            [None if item is SEPARATOR else item.key for item in viewer_menu_items(viewer, args[1])])
         self.press(viewer, *NODE[1])
         self.release(viewer, *NODE[1])
         self.fire_menu_timer(viewer)
         self.assertEqual(viewer.position_history, [])
-        self.assertEqual(seen, [[False]])
+        self.assertEqual(seen, [["copy_header", "copy_sequence", None, "deselect_node"]])
 
     def test_a_press_a_little_short_of_the_click_distance_is_still_a_click(self):
-        viewer = self.make_viewer()
         near = CLICK_DISTANCE_PIXELS - 1.0
-        self.press(viewer, *self.EMPTY)
-        self.move(viewer, self.EMPTY[0] + near, self.EMPTY[1])
-        self.release(viewer, self.EMPTY[0] + near, self.EMPTY[1])
-        self.assertTrue(self.fire_menu_timer(viewer))
+        for selected in ([], [1]):
+            with self.subTest(selected=selected):
+                viewer = self.make_viewer(selected=selected)
+                start = viewer.pos.copy()
+                self.press(viewer, *NODE[1])
+                self.move(viewer, NODE[1][0] + near, NODE[1][1])
+                self.release(viewer, NODE[1][0] + near, NODE[1][1])
+                np.testing.assert_array_equal(viewer.pos, start)
+                self.assertTrue(self.fire_menu_timer(viewer))
+                self.assertEqual(viewer.open_context_menu.call_args.args[1], 1)
 
     def test_a_right_click_with_a_key_held_keeps_its_own_meaning_and_opens_no_menu(self):
         for keys in (SHIFT, CTRL, ["Meta"], ["Alt"]):
@@ -146,8 +150,18 @@ class RightClickOpensTheMenuTests(GestureTestCase):
         self.assertEqual(sorted(viewer.selected_indices), [0, 1, 2])
         self.assert_no_menu(viewer)
 
+    def test_a_drag_from_an_unselected_node_box_selects_and_opens_no_menu(self):
+        viewer = self.make_viewer(selected=[])
+        start = viewer.pos.copy()
+        self.press(viewer, *NODE[1])
+        self.move(viewer, 90, 20)
+        self.release(viewer, 90, 20)
+        self.assertEqual(sorted(viewer.selected_indices), [1, 2])
+        np.testing.assert_array_equal(viewer.pos, start)
+        self.assert_no_menu(viewer)
+
     def test_a_drag_that_comes_back_to_where_it_started_opens_no_menu(self):
-        for place in (NODE[1], self.EMPTY):
+        for place in (NODE[1], NODE[2], self.EMPTY):
             with self.subTest(place=place):
                 viewer = self.make_viewer(selected=[1])
                 self.press(viewer, *place)
@@ -164,7 +178,7 @@ class RightClickOpensTheMenuTests(GestureTestCase):
         self.assert_no_menu(viewer)
 
     def test_a_press_esc_cancelled_opens_no_menu(self):
-        for place in (NODE[1], self.EMPTY):
+        for place in (NODE[1], NODE[2], self.EMPTY):
             with self.subTest(place=place):
                 viewer = self.make_viewer(selected=[1])
                 self.press(viewer, *place)
@@ -173,20 +187,23 @@ class RightClickOpensTheMenuTests(GestureTestCase):
                 self.assert_no_menu(viewer)
 
     def test_a_box_ctrl_z_cancelled_opens_no_menu(self):
-        # Ctrl+Z during a box cancels it as Esc does, without passing through Esc.
-        viewer = self.make_viewer(selected=[1])
-        self.press(viewer, *self.EMPTY)
-        self.assertTrue(viewer.undo_by_hand())
-        self.release(viewer, *self.EMPTY)
-        self.assertEqual(viewer.selected_indices, [1])
-        self.assert_no_menu(viewer)
+        # Ctrl+Z during a pending box (blank space or unselected node) cancels it as Esc does.
+        for place in (self.EMPTY, NODE[2]):
+            with self.subTest(place=place):
+                viewer = self.make_viewer(selected=[1])
+                self.press(viewer, *place)
+                self.assertTrue(viewer.undo_by_hand())
+                self.release(viewer, *place)
+                self.assertEqual(viewer.selected_indices, [1])
+                self.assert_no_menu(viewer)
 
     def test_esc_during_a_press_with_nothing_to_cancel_still_opens_no_menu(self):
-        # In a manifold layout a press on a node drags nothing, so Esc has no drag to cancel.
-        viewer = self.make_viewer()
+        # In a manifold layout a press on an already-selected node drags nothing, so Esc has no drag to cancel.
+        viewer = self.make_viewer(selected=[1, 2])
         with mock.patch.object(EMAPSSN_Viewer, "knn_topology_layout", return_value=True):
             self.press(viewer, *NODE[1])
             self.assertFalse(viewer.is_multi_dragging)
+            self.assertFalse(viewer.is_box_selecting)
             self.esc(viewer)
             self.release(viewer, *NODE[1])
             self.assert_no_menu(viewer)
@@ -200,10 +217,12 @@ class RightClickOpensTheMenuTests(GestureTestCase):
             self.assertTrue(self.fire_menu_timer(viewer))
 
     def test_a_release_the_click_distance_away_opens_no_menu_even_with_no_move_between(self):
-        viewer = self.make_viewer()
-        self.press(viewer, *self.EMPTY)
-        self.release(viewer, self.EMPTY[0], self.EMPTY[1] + CLICK_DISTANCE_PIXELS)
-        self.assert_no_menu(viewer)
+        for selected in ([], [1]):
+            with self.subTest(selected=selected):
+                viewer = self.make_viewer(selected=selected)
+                self.press(viewer, *NODE[1])
+                self.release(viewer, NODE[1][0], NODE[1][1] + CLICK_DISTANCE_PIXELS)
+                self.assert_no_menu(viewer)
 
     def test_left_clicks_open_no_menu(self):
         viewer = self.make_viewer()
@@ -213,19 +232,22 @@ class RightClickOpensTheMenuTests(GestureTestCase):
         self.assert_no_menu(viewer)
 
     def test_a_left_press_after_a_right_press_forgets_it(self):
-        viewer = self.make_viewer()
-        self.press(viewer, *self.EMPTY)
-        self.press(viewer, *self.EMPTY, button=1)
-        self.release(viewer, *self.EMPTY)
+        viewer = self.make_viewer(selected=[1])
+        self.press(viewer, *NODE[1])
+        self.press(viewer, *NODE[1], button=1)
+        self.release(viewer, *NODE[1])
         self.assert_no_menu(viewer)
 
     def test_a_missed_release_the_next_move_finds_opens_no_menu(self):
-        viewer = self.make_viewer()
-        self.press(viewer, *self.EMPTY)
-        self.move(viewer, *self.EMPTY, buttons=())   # the button is up: the move ends the box (on_mouse_release)
-        self.assertFalse(viewer.is_box_selecting)
-        self.release(viewer, *self.EMPTY)
-        self.assert_no_menu(viewer)
+        for selected in ([], [1]):
+            with self.subTest(selected=selected):
+                viewer = self.make_viewer(selected=selected)
+                self.press(viewer, *NODE[1])
+                self.move(viewer, *NODE[1], buttons=())   # button up: failsafe ends the gesture
+                self.assertFalse(viewer.is_box_selecting)
+                self.assertFalse(viewer.is_multi_dragging)
+                self.release(viewer, *NODE[1])
+                self.assert_no_menu(viewer)
 
     def test_a_second_right_click_opens_a_menu_of_its_own(self):
         viewer = self.make_viewer()
@@ -235,49 +257,43 @@ class RightClickOpensTheMenuTests(GestureTestCase):
             self.assertTrue(self.fire_menu_timer(viewer))
         self.assertEqual([call.args[1] for call in viewer.open_context_menu.call_args_list], [1, 3])
 
-    def test_a_right_click_on_a_node_during_live_sim_releases_pin_and_opens_the_menu(self):
-        viewer = self.make_viewer(selected=[3])
-        viewer.position_history = [{}]
-        viewer.redo_stack = [{}]
-        viewer.history_buttons = SimpleNamespace(simulate=object())
-        viewer._toggle_live_sim = mock.Mock()
-        viewer.open_console_window = mock.Mock()
-        viewer._apply_live_positions_fast = mock.Mock()
-        viewer.live_sim = SimpleNamespace(
-            running=True, available=True,
-            begin_pin=mock.Mock(), update_pin=mock.Mock(), end_pin=mock.Mock(), stop=mock.Mock(),
-        )
-        seen = []
-        viewer.open_context_menu.side_effect = lambda pos, node: seen.append((
-            viewer.is_multi_dragging,
-            viewer.live_sim.end_pin.call_count,
-            node,
-            by_key(viewer_menu_items(viewer, node)),
-        ))
+    def test_a_right_click_on_a_node_during_live_sim_does_not_pin_and_opens_the_menu(self):
+        # Because live-sim pinning waits until the pointer crosses the 10 px dead zone, a plain right-click
+        # on either a selected or unselected node never perturbs the running physics simulation.
+        for clicked, expected_sel_key in ((2, "add_to_selection"), (3, "deselect_node")):
+            with self.subTest(clicked=clicked):
+                viewer = self.make_viewer(selected=[3])
+                viewer._apply_live_positions_fast = mock.Mock()
+                viewer.live_sim = SimpleNamespace(
+                    running=True, available=True,
+                    begin_pin=mock.Mock(), update_pin=mock.Mock(), end_pin=mock.Mock(), stop=mock.Mock(),
+                )
+                seen = []
+                viewer.open_context_menu.side_effect = lambda pos, node: seen.append((
+                    viewer.is_multi_dragging,
+                    node,
+                    by_key(viewer_menu_items(viewer, node)),
+                ))
 
-        self.press(viewer, *NODE[2])
-        self.assertTrue(viewer.is_multi_dragging)
-        self.assertEqual(viewer.selected_indices, [2])
-        viewer.live_sim.begin_pin.assert_called_once()
+                self.press(viewer, *NODE[clicked])
+                viewer.live_sim.begin_pin.assert_not_called()
+                self.assertEqual(viewer.selected_indices, [3])
 
-        self.release(viewer, NODE[2][0] + 1, NODE[2][1] + 1)
-        self.assertFalse(viewer.is_multi_dragging)
-        viewer.live_sim.end_pin.assert_called_once()
-        viewer.open_context_menu.assert_not_called()
+                self.release(viewer, NODE[clicked][0] + 4, NODE[clicked][1] + 3)
+                self.assertFalse(viewer.is_multi_dragging)
+                viewer.live_sim.begin_pin.assert_not_called()
+                viewer.live_sim.end_pin.assert_not_called()
+                viewer.open_context_menu.assert_not_called()
 
-        self.assertTrue(self.fire_menu_timer(viewer))
-        self.assertEqual(len(seen), 1)
-        dragging, unpin_calls, node, items = seen[0]
-        self.assertFalse(dragging)
-        self.assertEqual(unpin_calls, 1)
-        self.assertEqual(node, 2)
-        self.assertFalse(items["history_undo"].enabled)
-        self.assertFalse(items["history_redo"].enabled)
-        self.assertEqual(items["live_simulation"].text, "Stop live simulation")
-        self.assertTrue(items["live_simulation"].enabled)
+                self.assertTrue(self.fire_menu_timer(viewer))
+                self.assertEqual(len(seen), 1)
+                dragging, node, items = seen[0]
+                self.assertFalse(dragging)
+                self.assertEqual(node, clicked)
+                self.assertIn(expected_sel_key, items)
 
     def test_a_drag_or_ctrl_z_during_live_sim_releases_pin_and_opens_no_menu(self):
-        # Dragging a pinned node releases the pin and opens no menu.
+        # Dragging a selected node past 10 px pins it, releases the pin on release, and opens no menu.
         viewer = self.make_viewer(selected=[1])
         viewer._apply_live_positions_fast = mock.Mock()
         viewer.live_sim = SimpleNamespace(
@@ -285,19 +301,36 @@ class RightClickOpensTheMenuTests(GestureTestCase):
             begin_pin=mock.Mock(), update_pin=mock.Mock(), end_pin=mock.Mock(), stop=mock.Mock(),
         )
         self.press(viewer, *NODE[1])
+        viewer.live_sim.begin_pin.assert_not_called()
         self.move(viewer, NODE[1][0] + 30, NODE[1][1])
+        viewer.live_sim.begin_pin.assert_called_once()
         self.release(viewer, NODE[1][0] + 30, NODE[1][1])
         viewer.live_sim.end_pin.assert_called_once()
         self.assert_no_menu(viewer)
 
-        # Ctrl+Z during a right-press on a node cancels the drag, releases the pin, keeps sim running, opens no menu.
+        # Ctrl+Z after moving past 10 px cancels the drag, releases the pin, keeps sim running, opens no menu.
+        moved_pos = tuple(float(v) for v in viewer.pos[1])
+        viewer.live_sim.begin_pin.reset_mock()
         viewer.live_sim.end_pin.reset_mock()
         viewer.live_sim.stop.reset_mock()
-        self.press(viewer, *NODE[2])
+        self.press(viewer, *moved_pos)
+        self.move(viewer, moved_pos[0] + 30, moved_pos[1])
+        viewer.live_sim.begin_pin.assert_called_once()
         self.assertTrue(viewer.undo_by_hand())
         viewer.live_sim.end_pin.assert_called_once()
         viewer.live_sim.stop.assert_not_called()
-        self.release(viewer, *NODE[2])
+        self.release(viewer, moved_pos[0] + 30, moved_pos[1])
+        self.assert_no_menu(viewer)
+
+        # Ctrl+Z inside the 10 px dead zone cancels without pinning or stopping the simulation.
+        viewer.live_sim.begin_pin.reset_mock()
+        viewer.live_sim.end_pin.reset_mock()
+        self.press(viewer, *moved_pos)
+        self.assertTrue(viewer.undo_by_hand())
+        viewer.live_sim.begin_pin.assert_not_called()
+        viewer.live_sim.end_pin.assert_not_called()
+        viewer.live_sim.stop.assert_not_called()
+        self.release(viewer, *moved_pos)
         self.assert_no_menu(viewer)
 
 
@@ -309,15 +342,11 @@ def menu_viewer(**overrides):
     """A stand-in for the Viewer with what viewer_menu_items reads: every action a mock."""
     viewer = SimpleNamespace(
         full_headers=["A", "B", "C"],
-        position_history=[], redo_stack=[], command_queue=None, console_mode=False,
-        _copy_node_header=mock.Mock(), _copy_node_sequence=mock.Mock(),
-        undo_by_hand=mock.Mock(), redo_by_hand=mock.Mock(),
-        open_command_line=mock.Mock(), open_console_window=mock.Mock(),
-        controls_button=SimpleNamespace(toggle_card=mock.Mock(), card_is_open=mock.Mock(return_value=False)),
-        legend_card=None, history_buttons=object(), _toggle_legend=mock.Mock(),
-        live_sim=None, _toggle_live_sim=mock.Mock(),
+        selected_indices=[],
+        _copy_node_header=mock.Mock(),
+        _copy_node_sequence=mock.Mock(),
+        select_by_hand=mock.Mock(),
     )
-    viewer._click_history = mock.Mock(side_effect=lambda step: step())
     for name, value in overrides.items():
         setattr(viewer, name, value)
     return viewer
@@ -333,17 +362,59 @@ def run_item(item):
 
 
 class MenuItemsTests(unittest.TestCase):
-    def test_over_a_node_the_menu_starts_with_its_copies(self):
-        items = viewer_menu_items(menu_viewer(), 1)
-        keys = [None if item is SEPARATOR else item.key for item in items]
-        self.assertEqual(keys, ["copy_header", "copy_sequence", None, "history_undo", "history_redo", None,
-                                "command_line", "console_window", "session", "legend"])
-
-    def test_over_no_node_the_menu_has_no_copies(self):
+    def test_over_blank_space_or_invalid_node_the_menu_is_empty(self):
         for node in (None, 3, -1):
             with self.subTest(node=node):
-                keys = [None if item is SEPARATOR else item.key for item in viewer_menu_items(menu_viewer(), node)]
-                self.assertEqual(keys, ["history_undo", "history_redo", None, "command_line", "console_window", "session", "legend"])
+                self.assertEqual(viewer_menu_items(menu_viewer(), node), [])
+        self.assertEqual(viewer_menu_items(menu_viewer(full_headers=None), 0), [])
+
+    def test_unselected_node_with_empty_selection_shows_copy_and_select_node(self):
+        viewer = menu_viewer(selected_indices=[])
+        items = viewer_menu_items(viewer, 1)
+        keys = [None if item is SEPARATOR else item.key for item in items]
+        self.assertEqual(keys, ["copy_header", "copy_sequence", None, "select_node"])
+        run_item(by_key(items)["select_node"])
+        viewer.select_by_hand.assert_called_once_with([1])
+
+    def test_unselected_node_with_existing_selection_offers_add_and_select_only(self):
+        viewer = menu_viewer(selected_indices=[0, 2])
+        items = viewer_menu_items(viewer, 1)
+        keys = [None if item is SEPARATOR else item.key for item in items]
+        self.assertEqual(keys, ["copy_header", "copy_sequence", None, "add_to_selection", "select_only_node"])
+        mapped = by_key(items)
+        run_item(mapped["add_to_selection"])
+        viewer.select_by_hand.assert_called_once_with([0, 2, 1])
+        viewer.select_by_hand.reset_mock()
+        run_item(mapped["select_only_node"])
+        viewer.select_by_hand.assert_called_once_with([1])
+
+    def test_single_selected_node_offers_remove_from_selection_only(self):
+        viewer = menu_viewer(selected_indices=[1])
+        items = viewer_menu_items(viewer, 1)
+        keys = [None if item is SEPARATOR else item.key for item in items]
+        self.assertEqual(keys, ["copy_header", "copy_sequence", None, "deselect_node"])
+        run_item(by_key(items)["deselect_node"])
+        viewer.select_by_hand.assert_called_once_with([])
+
+    def test_multi_selected_node_offers_remove_and_select_only(self):
+        viewer = menu_viewer(selected_indices=[0, 1, 2])
+        items = viewer_menu_items(viewer, 1)
+        keys = [None if item is SEPARATOR else item.key for item in items]
+        self.assertEqual(keys, ["copy_header", "copy_sequence", None, "deselect_node", "select_only_node"])
+        mapped = by_key(items)
+        run_item(mapped["deselect_node"])
+        viewer.select_by_hand.assert_called_once_with([0, 2])
+        viewer.select_by_hand.reset_mock()
+        run_item(mapped["select_only_node"])
+        viewer.select_by_hand.assert_called_once_with([1])
+
+    def test_global_toolbar_controls_are_not_duplicated_in_the_node_menu(self):
+        items = by_key(viewer_menu_items(menu_viewer(selected_indices=[0, 1]), 1))
+        for omitted in (
+            "history_undo", "history_redo", "live_simulation", "repack_layout",
+            "command_line", "console_window", "session", "legend",
+        ):
+            self.assertNotIn(omitted, items)
 
     def test_the_copies_act_on_the_node_the_menu_was_opened_on(self):
         viewer = menu_viewer()
@@ -353,221 +424,60 @@ class MenuItemsTests(unittest.TestCase):
         viewer._copy_node_header.assert_called_once_with(2)
         viewer._copy_node_sequence.assert_called_once_with(2)
 
-    def test_a_copy_of_a_node_the_network_no_longer_has_does_nothing(self):
-        viewer = menu_viewer()
+    def test_actions_on_a_node_the_network_no_longer_has_do_nothing(self):
+        viewer = menu_viewer(selected_indices=[0, 2])
         items = by_key(viewer_menu_items(viewer, 2))
         viewer.full_headers = ["A"]                     # another network was loaded while the menu was open
         run_item(items["copy_header"])
         run_item(items["copy_sequence"])
+        run_item(items["deselect_node"])
+        run_item(items["select_only_node"])
         viewer._copy_node_header.assert_not_called()
         viewer._copy_node_sequence.assert_not_called()
+        viewer.select_by_hand.assert_not_called()
 
-    def test_undo_and_redo_are_greyed_out_when_they_have_nothing_to_do_and_act_as_the_buttons(self):
-        cases = (
-            ({}, (False, False)),
-            ({"position_history": [{}]}, (True, False)),
-            ({"redo_stack": [{}]}, (False, True)),
-            # A command waits: undo takes it back, and redo has nothing to redo before it.
-            ({"redo_stack": [{}], "command_queue": SimpleNamespace(pending=lambda: [object()])}, (True, False)),
-        )
-        for overrides, expected in cases:
-            with self.subTest(overrides=overrides):
-                items = by_key(viewer_menu_items(menu_viewer(**overrides)))
-                self.assertEqual((items["history_undo"].enabled, items["history_redo"].enabled), expected)
-        viewer = menu_viewer(position_history=[{}], redo_stack=[{}])
-        items = by_key(viewer_menu_items(viewer))
-        run_item(items["history_undo"])
-        run_item(items["history_redo"])
-        self.assertEqual([call.args[0] for call in viewer._click_history.call_args_list],
-                         [viewer.undo_by_hand, viewer.redo_by_hand])
-        viewer.undo_by_hand.assert_called_once_with()
-        viewer.redo_by_hand.assert_called_once_with()
-
-    def test_the_shortcuts_are_the_viewers_keys_in_the_platforms_form(self):
-        for platform, undo, redo in (("win32", "Ctrl+Z", "Ctrl+Y"), ("linux", "Ctrl+Z", "Ctrl+Y"),
-                                     ("darwin", "Cmd+Z", "Cmd+Shift+Z")):
-            with self.subTest(platform=platform), mock.patch.object(sys, "platform", platform):
-                items = by_key(viewer_menu_items(menu_viewer()))
-                self.assertEqual((items["history_undo"].shortcut, items["history_redo"].shortcut, items["command_line"].shortcut),
-                                 (undo, redo, "Enter"))
-                self.assertEqual(items["console_window"].shortcut, "")
-
-    def test_the_command_line_item_opens_it_with_the_keyboard_and_is_greyed_out_while_it_is_open(self):
-        viewer = menu_viewer()
-        item = by_key(viewer_menu_items(viewer))["command_line"]
-        self.assertTrue(item.enabled)
-        run_item(item)
-        viewer.open_command_line.assert_called_once_with(take_keyboard=True)
-        self.assertFalse(by_key(viewer_menu_items(menu_viewer(console_mode=True)))["command_line"].enabled)
-
-    def test_the_console_and_the_cards_open_as_their_buttons_do_and_the_cards_show_a_tick_while_open(self):
-        viewer = menu_viewer()
-        items = by_key(viewer_menu_items(viewer))
-        self.assertIsNone(items["console_window"].checked)
-        self.assertEqual((items["session"].checked, items["legend"].checked), (False, False))
-        for key in ("console_window", "session", "legend"):
-            run_item(items[key])
-        viewer.open_console_window.assert_called_once_with()
-        viewer.controls_button.toggle_card.assert_called_once_with()
-        viewer._toggle_legend.assert_called_once_with()
-        viewer.controls_button.card_is_open.return_value = True
-        viewer.legend_card = SimpleNamespace(is_open=lambda: True)
-        items = by_key(viewer_menu_items(viewer))
-        self.assertEqual((items["session"].checked, items["legend"].checked), (True, True))
-
-    def test_a_viewer_without_the_session_button_or_the_legend_button_leaves_their_items_out(self):
-        items = by_key(viewer_menu_items(menu_viewer(controls_button=None, history_buttons=None)))
-        self.assertNotIn("session", items)
-        self.assertNotIn("legend", items)
-        self.assertNotIn("live_simulation", items)
-
-    def test_ssn_viewer_with_available_live_sim_shows_play_live_simulation_and_toggles(self):
-        viewer = menu_viewer(
-            history_buttons=SimpleNamespace(simulate=object()),
-            live_sim=SimpleNamespace(running=False, available=True),
-        )
-        node_keys = [None if item is SEPARATOR else item.key for item in viewer_menu_items(viewer, 1)]
-        self.assertEqual(node_keys, [
-            "copy_header", "copy_sequence", None,
-            "history_undo", "history_redo", None,
-            "live_simulation", None,
-            "command_line", "console_window", "session", "legend",
-        ])
-        empty_keys = [None if item is SEPARATOR else item.key for item in viewer_menu_items(viewer, None)]
-        self.assertEqual(empty_keys, [
-            "history_undo", "history_redo", None,
-            "live_simulation", None,
-            "command_line", "console_window", "session", "legend",
-        ])
-        item = by_key(viewer_menu_items(viewer))["live_simulation"]
-        self.assertEqual(item.text, "Play live simulation")
-        self.assertTrue(item.enabled)
-        self.assertIsNone(item.checked)
-        self.assertEqual(item.shortcut, "")
-        run_item(item)
-        viewer._toggle_live_sim.assert_called_once_with()
-
-    def test_ssn_viewer_while_live_sim_running_shows_stop_and_disables_undo_and_redo(self):
-        viewer = menu_viewer(
-            position_history=[{}], redo_stack=[{}],
-            history_buttons=SimpleNamespace(simulate=object()),
-            live_sim=SimpleNamespace(running=True, available=True),
-        )
-        items = by_key(viewer_menu_items(viewer))
-        self.assertEqual(items["live_simulation"].text, "Stop live simulation")
-        self.assertTrue(items["live_simulation"].enabled)
-        self.assertIsNone(items["live_simulation"].checked)
-        self.assertFalse(items["history_undo"].enabled)
-        self.assertFalse(items["history_redo"].enabled)
-        run_item(items["live_simulation"])
-        viewer._toggle_live_sim.assert_called_once_with()
-
-        # Defensive: if running is True even when available reports False, Stop remains enabled.
-        viewer.live_sim = SimpleNamespace(running=True, available=False)
-        items = by_key(viewer_menu_items(viewer))
-        self.assertEqual(items["live_simulation"].text, "Stop live simulation")
-        self.assertTrue(items["live_simulation"].enabled)
-
-    def test_ssn_viewer_with_unavailable_live_sim_shows_disabled_play_item(self):
-        for sim in (SimpleNamespace(running=False, available=False), None):
-            with self.subTest(sim=sim):
-                viewer = menu_viewer(
-                    history_buttons=SimpleNamespace(simulate=object()),
-                    live_sim=sim,
-                )
-                item = by_key(viewer_menu_items(viewer))["live_simulation"]
-                self.assertEqual(item.text, "Play live simulation")
-                self.assertFalse(item.enabled)
-
-    def test_umap_or_pacmap_viewer_omits_live_simulation_item(self):
-        for buttons, sim in (
-            (SimpleNamespace(simulate=None), None),
-            (SimpleNamespace(simulate=None), SimpleNamespace(running=False, available=True)),
-            (None, None),
-            (None, SimpleNamespace(running=False, available=True)),
-        ):
-            with self.subTest(buttons=buttons, sim=sim):
-                items = viewer_menu_items(menu_viewer(history_buttons=buttons, live_sim=sim))
-                self.assertNotIn("live_simulation", by_key(items))
-                self.assertNotIn("repack_layout", by_key(items))
-
-    def test_ssn_viewer_shows_repack_layout_item_and_triggers(self):
-        repack_cb = mock.Mock()
-        viewer = menu_viewer(
-            history_buttons=SimpleNamespace(simulate=object(), repack=object()),
-            live_sim=SimpleNamespace(running=False, available=True),
-            repack_controller=SimpleNamespace(available=True),
-            _repack_layout=repack_cb,
-        )
-        items = viewer_menu_items(viewer, None)
-        keys = [None if item is SEPARATOR else item.key for item in items]
-        self.assertEqual(keys, [
-            "history_undo", "history_redo", None,
-            "live_simulation", "repack_layout", None,
-            "command_line", "console_window", "session", "legend",
-        ])
-        repack_item = by_key(items)["repack_layout"]
-        self.assertEqual(repack_item.text, "Repack layout")
-        self.assertEqual(repack_item.icon, "layout-grid")
-        self.assertTrue(repack_item.enabled)
-        run_item(repack_item)
-        repack_cb.assert_called_once_with()
-
-        # Unavailable repack controller disables the menu item without removing it.
-        viewer.repack_controller = SimpleNamespace(available=False)
-        self.assertFalse(by_key(viewer_menu_items(viewer, None))["repack_layout"].enabled)
-
-    def test_the_texts_are_translated_in_the_menus_own_context_and_the_shared_labels_in_theirs(self):
+    def test_the_texts_are_translated_in_the_menus_own_context(self):
         def pseudo(context, text, disambiguation=None, n=-1):
             return f"{context}:{text}"
 
         with mock.patch.object(Viewer_Context_Menu, "translate", pseudo):
-            items = by_key(viewer_menu_items(menu_viewer(
-                history_buttons=SimpleNamespace(simulate=object()),
-                live_sim=SimpleNamespace(running=False, available=True),
-            ), 0))
-            running_items = by_key(viewer_menu_items(menu_viewer(
-                history_buttons=SimpleNamespace(simulate=object()),
-                live_sim=SimpleNamespace(running=True, available=True),
-            ), 0))
-        self.assertEqual({key: item.text for key, item in items.items()}, {
-            "copy_header": "ViewerContextMenu:Copy header", "copy_sequence": "ViewerContextMenu:Copy sequence",
-            "history_undo": "ViewerContextMenu:Undo", "history_redo": "ViewerContextMenu:Redo",
-            "live_simulation": "ViewerContextMenu:Play live simulation",
-            "command_line": "ViewerContextMenu:Command line", "console_window": "Viewer:Console",
-            "session": "Viewer:Session and controls", "legend": "ViewerLegend:Legend",
+            empty_sel = by_key(viewer_menu_items(menu_viewer(selected_indices=[]), 0))
+            other_sel = by_key(viewer_menu_items(menu_viewer(selected_indices=[1]), 0))
+            multi_sel = by_key(viewer_menu_items(menu_viewer(selected_indices=[0, 1]), 0))
+
+        self.assertEqual({key: item.text for key, item in empty_sel.items()}, {
+            "copy_header": "ViewerContextMenu:Copy header",
+            "copy_sequence": "ViewerContextMenu:Copy sequence",
+            "select_node": "ViewerContextMenu:Select node",
         })
-        self.assertEqual(running_items["live_simulation"].text, "ViewerContextMenu:Stop live simulation")
+        self.assertEqual({key: item.text for key, item in other_sel.items()}, {
+            "copy_header": "ViewerContextMenu:Copy header",
+            "copy_sequence": "ViewerContextMenu:Copy sequence",
+            "add_to_selection": "ViewerContextMenu:Add to selection",
+            "select_only_node": "ViewerContextMenu:Select only this node",
+        })
+        self.assertEqual({key: item.text for key, item in multi_sel.items()}, {
+            "copy_header": "ViewerContextMenu:Copy header",
+            "copy_sequence": "ViewerContextMenu:Copy sequence",
+            "deselect_node": "ViewerContextMenu:Remove from selection",
+            "select_only_node": "ViewerContextMenu:Select only this node",
+        })
 
     def test_every_viewer_menu_item_assigns_a_bundled_lucide_icon(self):
-        idle_viewer = menu_viewer(
-            history_buttons=SimpleNamespace(simulate=object()),
-            live_sim=SimpleNamespace(running=False, available=True),
-        )
-        idle_items = by_key(viewer_menu_items(idle_viewer, 0))
-        self.assertEqual({key: item.icon for key, item in idle_items.items()}, {
+        icons = {}
+        for selected in ([], [1], [0, 1]):
+            for key, item in by_key(viewer_menu_items(menu_viewer(selected_indices=selected), 0)).items():
+                icons[key] = item.icon
+        self.assertEqual(icons, {
             "copy_header": "copy",
             "copy_sequence": "dna",
-            "history_undo": "undo-2",
-            "history_redo": "redo-2",
-            "live_simulation": "play",
-            "command_line": "chevron-right",
-            "console_window": "square-terminal",
-            "session": "info",
-            "legend": "palette",
+            "select_node": "mouse-pointer",
+            "add_to_selection": "plus",
+            "select_only_node": "mouse-pointer",
+            "deselect_node": "x",
         })
-        self.assertFalse(idle_items["live_simulation"].accent)
-
-        running_viewer = menu_viewer(
-            history_buttons=SimpleNamespace(simulate=object()),
-            live_sim=SimpleNamespace(running=True, available=True),
-        )
-        running_item = by_key(viewer_menu_items(running_viewer, 0))["live_simulation"]
-        self.assertEqual(running_item.icon, "square")
-        self.assertTrue(running_item.accent)
-
         bundled = {path.stem for path in LUCIDE_DIR.glob("*.svg")}
-        for icon_name in (*{item.icon for item in idle_items.values()}, running_item.icon, "check"):
+        for icon_name in (*icons.values(), "check"):
             self.assertIn(icon_name, bundled, icon_name)
 
 
@@ -779,39 +689,46 @@ class BuildMenuTests(unittest.TestCase):
                 self.assertEqual(shortcut_keys(shortcut), expected)
 
     def test_key_caps_right_side_checkmarks_and_zero_label_overlap_across_languages(self):
-        viewer = menu_viewer(
-            position_history=[{}], redo_stack=[],
-            history_buttons=SimpleNamespace(simulate=object()),
-            live_sim=SimpleNamespace(running=False, available=True),
-            controls_button=SimpleNamespace(toggle_card=mock.Mock(), card_is_open=mock.Mock(return_value=True)),
-            legend_card=SimpleNamespace(is_open=lambda: False),
-        )
-        # Menu width stays stable whether toggle cards are checked or unchecked.
-        menu_one_checked = build_menu(viewer_menu_items(viewer, 0), self.host)
+        # Menu width stays stable whether toggle items are checked or unchecked.
+        def sample_items(checked_a, checked_b, *, platform="win32", labels=None):
+            labels = labels or {}
+            undo_key = "Cmd+Z" if platform == "darwin" else "Ctrl+Z"
+            redo_key = "Cmd+Shift+Z" if platform == "darwin" else "Ctrl+Y"
+            return [
+                self.item("copy_header", text=labels.get("Copy header", "Copy header"), icon="copy"),
+                self.item("copy_sequence", text=labels.get("Copy sequence", "Copy sequence"), icon="dna"),
+                SEPARATOR,
+                self.item("undo", text=labels.get("Undo", "Undo"), icon="undo-2", shortcut=undo_key),
+                self.item("redo", text=labels.get("Redo", "Redo"), icon="redo-2", shortcut=redo_key, enabled=False),
+                SEPARATOR,
+                self.item("toggle_a", text=labels.get("Option A", "Option A"), icon="info", checked=checked_a),
+                self.item("toggle_b", text=labels.get("Option B", "Option B"), icon="palette", checked=checked_b),
+            ]
+
+        menu_one_checked = build_menu(sample_items(True, False), self.host)
         self.addCleanup(menu_one_checked.deleteLater)
         menu_one_checked.ensurePolished()
         width_one_checked = menu_one_checked.sizeHint().width()
 
-        viewer.controls_button.card_is_open.return_value = False
-        menu_none_checked = build_menu(viewer_menu_items(viewer, 0), self.host)
+        menu_none_checked = build_menu(sample_items(False, False), self.host)
         self.addCleanup(menu_none_checked.deleteLater)
         menu_none_checked.ensurePolished()
         self.assertEqual(menu_none_checked.sizeHint().width(), width_one_checked)
 
-        # Verify key caps, right-aligned checkmarks, icon alignment, and zero text overlap in English, Chinese, and pseudo-language.
+        # Verify key caps, right-aligned checkmarks, icon alignment, and zero text overlap in English, Chinese, and pseudo-language,
+        # for both StudioContextMenu's full accessory layout and the trimmed Viewer node menu.
         zh_labels = {
             "Copy header": "复制标题",
             "Copy sequence": "复制序列",
+            "Add to selection": "添加到选择",
+            "Select only this node": "仅选择此节点",
+            "Remove from selection": "从选择中移除",
+            "Select node": "选择节点",
             "Undo": "撤销",
             "Redo": "重做",
-            "Play live simulation": "运行实时模拟",
-            "Command line": "命令行",
-            "Console": "控制台",
-            "Session and controls": "会话与操作",
-            "Legend": "图例",
+            "Option A": "会话与操作",
+            "Option B": "图例",
         }
-        viewer.controls_button.card_is_open.return_value = True
-        viewer.legend_card = SimpleNamespace(is_open=lambda: True)
         variants = (
             ("english", "win32", None),
             ("macos", "darwin", None),
@@ -820,26 +737,22 @@ class BuildMenuTests(unittest.TestCase):
         )
         for label, platform, translator in variants:
             with self.subTest(variant=label), mock.patch.object(sys, "platform", platform):
-                if translator is not None:
-                    with mock.patch.object(Viewer_Context_Menu, "translate", translator):
-                        items = viewer_menu_items(viewer, 0)
-                else:
-                    items = viewer_menu_items(viewer, 0)
-                menu = build_menu(items, self.host)
-                self.addCleanup(menu.deleteLater)
-                self.render_menu(menu)
-                fm = QFontMetricsF(menu.font())
+                translated_map = {k: translator("", k) for k in zh_labels} if translator else {}
+                full_menu = build_menu(sample_items(True, True, platform=platform, labels=translated_map), self.host)
+                self.addCleanup(full_menu.deleteLater)
+                self.render_menu(full_menu)
+                fm = QFontMetricsF(full_menu.font())
                 right_edges = []
-                for action in menu.actions():
+                for action in full_menu.actions():
                     if action.isSeparator():
                         continue
-                    layout = menu.item_layout(action)
-                    text, shortcut, icon_name, _accent = menu._action_parts(action)
+                    layout = full_menu.item_layout(action)
+                    text, shortcut, icon_name, _accent = full_menu._action_parts(action)
                     self.assertTrue(icon_name)
                     self.assertIsNotNone(layout.icon_rect)
                     self.assertEqual(
                         (layout.icon_rect.width(), layout.icon_rect.height()),
-                        (float(menu.ICON_SIZE), float(menu.ICON_SIZE)),
+                        (float(full_menu.ICON_SIZE), float(full_menu.ICON_SIZE)),
                     )
                     self.assertLess(layout.icon_rect.right(), layout.text_rect.left())
                     # Full display text fits inside text_rect without truncation or overlap.
@@ -848,7 +761,7 @@ class BuildMenuTests(unittest.TestCase):
                         expected_keys = shortcut_keys(shortcut)
                         self.assertEqual([k for k, _r in layout.key_cap_rects], list(expected_keys))
                         self.assertEqual(len(layout.plus_rects), max(0, len(expected_keys) - 1))
-                        self.assertLessEqual(layout.text_rect.right() + menu.TEXT_RIGHT_GAP, layout.shortcut_rect.left() + 0.5)
+                        self.assertLessEqual(layout.text_rect.right() + full_menu.TEXT_RIGHT_GAP, layout.shortcut_rect.left() + 0.5)
                         for idx in range(1, len(layout.key_cap_rects)):
                             self.assertLess(layout.key_cap_rects[idx - 1][1].right(), layout.key_cap_rects[idx][1].left())
                         right_edges.append(round(layout.shortcut_rect.right()))
@@ -856,14 +769,35 @@ class BuildMenuTests(unittest.TestCase):
                         self.assertIsNotNone(layout.check_rect)
                         self.assertEqual(
                             (layout.check_rect.width(), layout.check_rect.height()),
-                            (float(menu.CHECK_ICON_SIZE), float(menu.CHECK_ICON_SIZE)),
+                            (float(full_menu.CHECK_ICON_SIZE), float(full_menu.CHECK_ICON_SIZE)),
                         )
-                        self.assertLessEqual(layout.text_rect.right() + menu.TEXT_RIGHT_GAP, layout.check_rect.left() + 0.5)
+                        self.assertLessEqual(layout.text_rect.right() + full_menu.TEXT_RIGHT_GAP, layout.check_rect.left() + 0.5)
                         right_edges.append(round(layout.check_rect.right()))
                     else:
                         self.assertIsNone(layout.check_rect)
                 # Right edges of shortcut key caps and right-side check icons line up cleanly.
                 self.assertEqual(len(set(right_edges)), 1, right_edges)
+
+                # Also verify the real trimmed Viewer node context menu renders without text overlap.
+                viewer = menu_viewer(selected_indices=[1])
+                if translator is not None:
+                    with mock.patch.object(Viewer_Context_Menu, "translate", translator):
+                        node_items = viewer_menu_items(viewer, 0)
+                else:
+                    node_items = viewer_menu_items(viewer, 0)
+                node_menu = build_menu(node_items, self.host)
+                self.addCleanup(node_menu.deleteLater)
+                self.render_menu(node_menu)
+                node_fm = QFontMetricsF(node_menu.font())
+                for action in node_menu.actions():
+                    if action.isSeparator():
+                        continue
+                    layout = node_menu.item_layout(action)
+                    text, _shortcut, icon_name, _accent = node_menu._action_parts(action)
+                    self.assertTrue(icon_name)
+                    self.assertIsNotNone(layout.icon_rect)
+                    self.assertLess(layout.icon_rect.right(), layout.text_rect.left())
+                    self.assertGreaterEqual(layout.text_rect.width(), node_fm.horizontalAdvance(text))
 
     def test_keyboard_navigation_and_shadow_margin_click_work_natively(self):
         place = self.host.mapToGlobal(QPoint(40, 40))
@@ -926,7 +860,7 @@ class BuildMenuTests(unittest.TestCase):
 
 
 # =====================================================================
-# The Menu key and Shift+F10
+# Native context-menu suppression on the canvas
 # =====================================================================
 
 class RecordingWidget(QtWidgets.QWidget):
@@ -957,31 +891,16 @@ class MenuKeysTests(unittest.TestCase):
         APP.sendEvent(self.widget, event)
         return event
 
-    def test_the_menu_key_and_shift_f10_open_the_menu_and_the_canvas_never_sees_them(self):
-        for key, modifiers in ((Qt.Key.Key_Menu, Qt.KeyboardModifier.NoModifier),
-                               (Qt.Key.Key_F10, Qt.KeyboardModifier.ShiftModifier),
-                               (Qt.Key.Key_F10, Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.KeypadModifier)):
-            with self.subTest(key=key, modifiers=modifiers):
-                self.opened.reset_mock()
-                self.key(key, modifiers)
-                self.key(key, modifiers, kind=QEvent.Type.KeyRelease)
-                self.opened.assert_called_once_with()
-        self.assertEqual(self.widget.keys, [])
-
-    def test_other_keys_and_other_f10s_go_to_the_canvas(self):
-        for key, modifiers in ((Qt.Key.Key_F10, Qt.KeyboardModifier.NoModifier),
-                               (Qt.Key.Key_F10, Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier),
-                               (Qt.Key.Key_Menu, Qt.KeyboardModifier.ControlModifier),
-                               (Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier)):
+    def test_menu_key_and_shift_f10_pass_through_to_the_canvas_without_opening_a_menu(self):
+        for key, modifiers in (
+            (Qt.Key.Key_Menu, Qt.KeyboardModifier.NoModifier),
+            (Qt.Key.Key_F10, Qt.KeyboardModifier.ShiftModifier),
+            (Qt.Key.Key_F10, Qt.KeyboardModifier.NoModifier),
+            (Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier),
+        ):
             self.key(key, modifiers)
         self.opened.assert_not_called()
-        self.assertEqual(self.widget.keys, [Qt.Key.Key_F10, Qt.Key.Key_F10, Qt.Key.Key_Menu, Qt.Key.Key_Return])
-
-    def test_a_menu_key_held_down_opens_one_menu(self):
-        self.key(Qt.Key.Key_Menu)
-        for _ in range(3):
-            self.key(Qt.Key.Key_Menu, repeat=True)
-        self.opened.assert_called_once_with()
+        self.assertEqual(self.widget.keys, [Qt.Key.Key_Menu, Qt.Key.Key_F10, Qt.Key.Key_F10, Qt.Key.Key_Return])
 
     def test_qts_own_context_menu_events_are_dropped_for_a_click_and_a_key_alike(self):
         for reason in (QContextMenuEvent.Reason.Mouse, QContextMenuEvent.Reason.Keyboard):
@@ -1003,7 +922,11 @@ class ViewerOpensTheMenuTests(unittest.TestCase):
         viewer.canvas.native.resize(400, 300)
         self.addCleanup(viewer.canvas.native.deleteLater)
         viewer.shows_windows = lambda: shows_windows
-        viewer.pick_hovered_node = mock.Mock(return_value=4)
+        viewer.full_headers = ["N0", "N1", "N2", "N3", "N4"]
+        viewer.selected_indices = []
+        viewer._copy_node_header = mock.Mock()
+        viewer._copy_node_sequence = mock.Mock()
+        viewer.select_by_hand = mock.Mock()
         return viewer
 
     def popped(self):
@@ -1025,9 +948,15 @@ class ViewerOpensTheMenuTests(unittest.TestCase):
 
     def test_without_a_place_it_opens_at_the_canvas_centre(self):
         viewer, popup, _items = self.make_viewer(), self.popped(), self.items()
-        viewer.open_context_menu()
+        viewer.open_context_menu(node=2)
         native = viewer.canvas.native
         self.assertEqual(popup.call_args.args[2], native.mapToGlobal(native.rect().center()))
+
+    def test_nothing_opens_over_blank_space(self):
+        viewer, popup = self.make_viewer(), self.popped()
+        self.assertIsNone(viewer.open_context_menu((10, 10), None))
+        self.assertIsNone(viewer.open_context_menu())
+        popup.assert_not_called()
 
     def test_nothing_opens_in_a_viewer_that_shows_no_windows_or_has_no_canvas_widget(self):
         popup = self.popped()
@@ -1037,27 +966,18 @@ class ViewerOpensTheMenuTests(unittest.TestCase):
         self.assertIsNone(bare.open_context_menu((10, 10), 1))
         popup.assert_not_called()
 
-    def test_the_keyboard_opens_it_at_the_pointer_about_the_node_it_hovers_or_at_the_centre_about_none(self):
-        viewer, _popup, _items = self.make_viewer(), self.popped(), self.items()
-        viewer.open_context_menu = mock.Mock()
-        native = viewer.canvas.native
-        with mock.patch.object(QtGui.QCursor, "pos", return_value=native.mapToGlobal(QPoint(50, 60))):
-            viewer.open_context_menu_from_keyboard()
-        viewer.pick_hovered_node.assert_called_once_with((50, 60))
-        viewer.open_context_menu.assert_called_once_with((50, 60), 4)
-        viewer.open_context_menu.reset_mock()
-        with mock.patch.object(QtGui.QCursor, "pos", return_value=native.mapToGlobal(QPoint(-40, 60))):
-            viewer.open_context_menu_from_keyboard()
-        viewer.open_context_menu.assert_called_once_with(None, None)
-
-    def test_the_keys_are_watched_on_the_canvas_widget(self):
+    def test_native_context_menu_events_are_suppressed_on_the_canvas_widget(self):
         viewer = self.make_viewer()
-        viewer.open_context_menu_from_keyboard = mock.Mock()
+        viewer.canvas.native = RecordingWidget()
+        self.addCleanup(viewer.canvas.native.deleteLater)
         viewer._build_context_menu_keys()
         native = viewer.canvas.native
-        APP.sendEvent(native, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Menu, Qt.KeyboardModifier.NoModifier))
-        viewer.open_context_menu_from_keyboard.assert_called_once_with()
         self.assertIs(viewer._context_menu_keys.parent(), native)
+        self.assertFalse(hasattr(viewer, "open_context_menu_from_keyboard"))
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, QPoint(5, 5), native.mapToGlobal(QPoint(5, 5)))
+        APP.sendEvent(native, event)
+        self.assertTrue(event.isAccepted())
+        self.assertEqual(native.context_menus, 0)
 
     def test_the_command_line_item_gives_the_canvas_the_keyboard_and_opens_the_command_line_as_enter_does(self):
         viewer = self.make_viewer()
@@ -1078,25 +998,6 @@ class ViewerOpensTheMenuTests(unittest.TestCase):
         viewer.on_key_press(SimpleNamespace(key="Enter", text="", modifiers=[], handled=False))
         self.assertTrue(viewer.console_mode)
         viewer.canvas.native.setFocus.assert_not_called()
-
-    def test_keyboard_menu_during_live_sim_uses_pick_live(self):
-        viewer = self.make_viewer()
-        viewer.pick_hovered_node = MainViewer.pick_hovered_node.__get__(viewer, MainViewer)
-        viewer.open_context_menu = mock.Mock()
-        viewer.canvas.pixel_scale = 1.0
-        viewer.pos = np.array([[10.0, 20.0], [50.0, 60.0]], dtype=np.float32)
-        viewer.markers = SimpleNamespace(visible=True, transforms=object())
-        viewer._marker_picker = SimpleNamespace(
-            pick=mock.Mock(return_value=0),
-            pick_live=mock.Mock(return_value=1),
-        )
-        viewer.live_sim = SimpleNamespace(running=True)
-        native = viewer.canvas.native
-        with mock.patch.object(QtGui.QCursor, "pos", return_value=native.mapToGlobal(QPoint(50, 60))):
-            viewer.open_context_menu_from_keyboard()
-        viewer._marker_picker.pick_live.assert_called_once_with(viewer.markers.transforms, (50, 60), 1.0, viewer.pos)
-        viewer._marker_picker.pick.assert_not_called()
-        viewer.open_context_menu.assert_called_once_with((50, 60), 1)
 
 
 if __name__ == "__main__":

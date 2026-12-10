@@ -2,30 +2,24 @@
 # Author affiliation: University of Toronto
 # SPDX-License-Identifier: Apache-2.0
 
-"""The Viewer's context menu: the popup menu a right-click on the network opens, as a right-click does on Windows.
+"""The Viewer's node context menu: the popup menu a plain right-click on a node opens.
 
 When it opens:
 
-* A right-click, a press of the right button let go within CLICK_DISTANCE_PIXELS of where it was pressed, with no key
-  held, opens it when the button is let go, at the pointer. The press and the release still do what they always did
-  first (MainViewer.on_mouse_press, on_mouse_release): a click on a node selects it, a click on empty space clears the
-  selection, and then the menu opens. That is Windows' order too: a right-click there selects what it lands on and
-  opens the menu on the button's release.
-* A right-click with Shift, Ctrl, Alt or Cmd held keeps its own meaning and opens nothing; so does every right-drag (a
-  box selection, a move or a turn of nodes), a press the wheel turned nodes in, and a press Esc cancelled.
-* The Menu key and Shift+F10 open it from the keyboard (CanvasMenuKeys): at the pointer over the node it hovers when
-  the pointer is over the network, else at the canvas's centre with no node. The keyboard leaves the selection alone.
+* A plain right-click on a node — a press of the right button let go within CLICK_DISTANCE_PIXELS of where it was
+  pressed, with no modifier key held — opens the menu at the pointer without changing the current selection.
+* A plain right-click on empty space clears the selection and opens no menu.
+* A right-click with Shift, Ctrl, Alt or Cmd held keeps its own meaning and opens nothing; so does every right-drag
+  (a box selection, a move or a turn of nodes), a press the wheel turned nodes in, and a press Esc cancelled.
 
-What it holds (viewer_menu_items): what the Viewer itself does, so that it names no command (the commands are plug-ins:
-Command_Declarations). Over a node, Copy header and Copy sequence, as Shift+click and Shift+double-click copy them;
-then Undo and Redo, as Ctrl+Z, Ctrl+Y and the buttons at the top right do, each greyed out when it has nothing to do;
-in SSN mode, Play live simulation (or Stop live simulation while running), as the Play/Stop button at the top right does,
-greyed out when the cache cannot simulate; then Command line, as Enter opens it, the Console window, and the Session and
-controls and Legend cards, ticked while they are open.
+What it holds (viewer_menu_items): node-focused Viewer actions only, naming no command (the commands are plug-ins:
+Command_Declarations) and avoiding duplicating global buttons already on screen. Over a node it offers Copy header and
+Copy sequence, plus single-node selection actions (Select node / Add to selection / Select only this node / Remove from
+selection) routed through ``MainViewer.select_by_hand``. Over empty space (``node is None``) it returns no items.
 
 Its look (StudioContextMenu) matches the Viewer's Studio-Theme cards (ControlsCard, LegendCard): a frameless,
 translucent rounded card (12 px radius, 1 px hairline border, soft multi-layer drop shadow), Lucide icons on every
-item with no blank left gutter, right-aligned check marks for open cards, and Studio-Theme key caps for keyboard
+item with no blank left gutter, right-aligned check marks when applicable, and Studio-Theme key caps for keyboard
 shortcuts.
 
 An item acts once the menu has closed (popup_menu), so that what it opens or focuses is not taken back by the menu's
@@ -54,8 +48,6 @@ from desktop.Studio_Theme import (
     key_cap_colors,
     studio_icon,
 )
-from desktop.Viewer_History import history_availability
-from utilities.Platform_Keys import platform_key_text
 
 MENU_OBJECT_NAME = "viewerContextMenu"
 
@@ -643,73 +635,48 @@ def popup_menu(items, parent, global_position):
 
 
 def viewer_menu_items(viewer, node=None):
-    """The items of the Viewer's menu, for a right-click on ``node`` (an index of the network's nodes) or on no node.
+    """The items of the Viewer's node context menu for ``node`` (an index of the network's nodes).
 
-    Every item does what a key, a click or a button of the Viewer does already: the menu names no command.
+    Returns an empty list when ``node`` is ``None`` or out of range (blank space opens no context menu).
+    Every item does what a built-in Viewer action does already: the menu names no command and does not
+    duplicate global controls that already have on-screen buttons.
     """
-    items = []
     headers = getattr(viewer, 'full_headers', None)
-    if node is not None and headers is not None and 0 <= node < len(headers):
-        items += [
-            MenuItem("copy_header", translate("ViewerContextMenu", "Copy header"),
-                     lambda: _on_node(viewer, node, viewer._copy_node_header), icon="copy"),
-            MenuItem("copy_sequence", translate("ViewerContextMenu", "Copy sequence"),
-                     lambda: _on_node(viewer, node, viewer._copy_node_sequence), icon="dna"),
-            SEPARATOR,
-        ]
-    can_undo, can_redo = history_availability(viewer)
-    items += [
-        MenuItem("history_undo", translate("ViewerContextMenu", "Undo"), lambda: viewer._click_history(viewer.undo_by_hand),
-                 shortcut=platform_key_text("Ctrl+Z"), enabled=can_undo, icon="undo-2"),
-        MenuItem("history_redo", translate("ViewerContextMenu", "Redo"), lambda: viewer._click_history(viewer.redo_by_hand),
-                 shortcut=platform_key_text("Ctrl+Y"), enabled=can_redo, icon="redo-2"),
+    if node is None or headers is None or not (0 <= node < len(headers)):
+        return []
+    items = [
+        MenuItem("copy_header", translate("ViewerContextMenu", "Copy header"),
+                 lambda: _on_node(viewer, node, viewer._copy_node_header), icon="copy"),
+        MenuItem("copy_sequence", translate("ViewerContextMenu", "Copy sequence"),
+                 lambda: _on_node(viewer, node, viewer._copy_node_sequence), icon="dna"),
         SEPARATOR,
     ]
-    buttons = getattr(viewer, 'history_buttons', None)
-    sim = getattr(viewer, 'live_sim', None)
-    has_simulate = buttons is not None and (
-        buttons.simulate is not None if hasattr(buttons, 'simulate') else sim is not None
-    )
-    repack = getattr(viewer, 'repack_controller', None)
-    has_repack = buttons is not None and (
-        buttons.repack is not None if hasattr(buttons, 'repack') else repack is not None
-    )
-    ssn_items = []
-    if hasattr(viewer, '_toggle_live_sim') and has_simulate:
-        running = bool(sim is not None and getattr(sim, 'running', False))
-        available = bool(sim is not None and getattr(sim, 'available', False))
-        label = (
-            translate("ViewerContextMenu", "Stop live simulation")
-            if running else
-            translate("ViewerContextMenu", "Play live simulation")
+    selected = list(getattr(viewer, 'selected_indices', None) or ())
+    if node in selected:
+        items.append(
+            MenuItem("deselect_node", translate("ViewerContextMenu", "Remove from selection"),
+                     lambda: _select_node(viewer, node, "remove"), icon="x")
         )
-        ssn_items.append(
-            MenuItem("live_simulation", label, viewer._toggle_live_sim, enabled=running or available,
-                     icon="square" if running else "play", accent=running)
-        )
-    if hasattr(viewer, '_repack_layout') and has_repack:
-        repack_available = bool(repack is not None and getattr(repack, 'available', False))
-        ssn_items.append(
-            MenuItem("repack_layout", translate("ViewerContextMenu", "Repack layout"),
-                     viewer._repack_layout, enabled=repack_available, icon="layout-grid")
-        )
-    if ssn_items:
-        items += ssn_items + [SEPARATOR]
-    items += [
-        # The command line open already holds what is being typed: the item would only clear it.
-        MenuItem("command_line", translate("ViewerContextMenu", "Command line"),
-                 lambda: viewer.open_command_line(take_keyboard=True), shortcut="Enter",
-                 enabled=not getattr(viewer, 'console_mode', False), icon="chevron-right"),
-        MenuItem("console_window", translate("Viewer", "Console"), viewer.open_console_window, icon="square-terminal"),
-    ]
-    controls = getattr(viewer, 'controls_button', None)
-    if controls is not None:
-        items.append(MenuItem("session", translate("Viewer", "Session and controls"), controls.toggle_card,
-                              checked=controls.card_is_open(), icon="info"))
-    legend = getattr(viewer, 'legend_card', None)
-    if hasattr(viewer, '_toggle_legend') and buttons is not None:
-        items.append(MenuItem("legend", translate("ViewerLegend", "Legend"), viewer._toggle_legend,
-                              checked=legend is not None and legend.is_open(), icon="palette"))
+        if len(selected) > 1:
+            items.append(
+                MenuItem("select_only_node", translate("ViewerContextMenu", "Select only this node"),
+                         lambda: _select_node(viewer, node, "only"), icon="mouse-pointer")
+            )
+    else:
+        if selected:
+            items.append(
+                MenuItem("add_to_selection", translate("ViewerContextMenu", "Add to selection"),
+                         lambda: _select_node(viewer, node, "add"), icon="plus")
+            )
+            items.append(
+                MenuItem("select_only_node", translate("ViewerContextMenu", "Select only this node"),
+                         lambda: _select_node(viewer, node, "only"), icon="mouse-pointer")
+            )
+        else:
+            items.append(
+                MenuItem("select_node", translate("ViewerContextMenu", "Select node"),
+                         lambda: _select_node(viewer, node, "only"), icon="mouse-pointer")
+            )
     return items
 
 
@@ -720,39 +687,39 @@ def _on_node(viewer, node, action):
         action(node)
 
 
-class CanvasMenuKeys(QObject):
-    """An event filter for the canvas's widget: the Menu key and Shift+F10 open the menu, and Qt's own context-menu events are dropped.
+def _select_node(viewer, node, mode):
+    """Apply a single-node selection change through the Viewer's built-in ``select_by_hand``."""
+    headers = getattr(viewer, 'full_headers', None)
+    if headers is None or not (0 <= node < len(headers)):
+        return
+    current = list(getattr(viewer, 'selected_indices', None) or ())
+    if mode == "only":
+        target = [node]
+    elif mode == "add":
+        target = current if node in current else current + [node]
+    elif mode == "remove":
+        target = [index for index in current if index != node]
+    else:
+        return
+    select = getattr(viewer, 'select_by_hand', None)
+    if callable(select):
+        select(target)
 
-    ``open_menu`` is called with no argument for either key. Qt sends the widget a context-menu event for a
-    right-click (on Windows when the button is let go, elsewhere when it is pressed) and, on some systems, for the
-    Menu key too: the Viewer opens its menu itself, from the mouse release (it alone knows whether the press was a
-    click or the start of a drag) and from the keys here, so the events are dropped, and the menu never opens twice.
-    VisPy has no name for the Menu key, so its key events would reach the Viewer with no key at all.
+
+class CanvasMenuKeys(QObject):
+    """An event filter for the canvas's widget that suppresses Qt's native ContextMenu events.
+
+    The Viewer opens its node context menu itself on right-button release (once the 10 px click dead zone
+    confirms a plain right-click on a node), so Qt's native ``QEvent.Type.ContextMenu`` is accepted and
+    dropped here to prevent duplicate or platform-native menus.
     """
 
-    def __init__(self, open_menu, parent=None):
+    def __init__(self, open_menu=None, parent=None):
         super().__init__(parent)
         self.open_menu = open_menu
 
-    @staticmethod
-    def is_menu_key(event):
-        """Whether the key event ``event`` is the Menu key or Shift+F10, Windows' two keys for a context menu."""
-        modifiers = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
-        if event.key() == Qt.Key.Key_Menu:
-            return modifiers == Qt.KeyboardModifier.NoModifier
-        return event.key() == Qt.Key.Key_F10 and modifiers == Qt.KeyboardModifier.ShiftModifier
-
     def eventFilter(self, watched, event):
-        kind = event.type()
-        if kind == QEvent.Type.ContextMenu:
-            event.accept()
-            return True
-        if kind == QEvent.Type.KeyPress and self.is_menu_key(event):
-            if not event.isAutoRepeat():  # a key held down opens one menu
-                self.open_menu()
-            event.accept()
-            return True
-        if kind == QEvent.Type.KeyRelease and self.is_menu_key(event):
+        if event.type() == QEvent.Type.ContextMenu:
             event.accept()
             return True
         return False

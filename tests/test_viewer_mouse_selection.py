@@ -62,51 +62,52 @@ class CancelNodeDragTests(GestureTestCase):
         self.esc(viewer)
         np.testing.assert_array_equal(viewer.pos[[1, 2], :2], np.array([NODE[1], NODE[2]], dtype=np.float32))
 
-    def test_the_selection_stays_as_the_press_left_it(self):
+    def test_an_unselected_node_drag_starts_a_box_and_esc_restores_selection(self):
         viewer = self.make_viewer(selected=[1, 2])
-        self.press(viewer, *NODE[3])                  # an unselected node: it becomes the selection
-        self.assertEqual(viewer.selected_indices, [3])
-        self.move(viewer, 150, 50)
+        self.press(viewer, *NODE[3])                  # an unselected node: pending box selection (Option B)
+        self.assertEqual(viewer.selected_indices, [1, 2])
+        self.assertTrue(viewer.is_box_selecting)
+        self.assertFalse(viewer.is_multi_dragging)
+        self.move(viewer, 170, 50)
         self.esc(viewer)
-        self.assertEqual(viewer.selected_indices, [3])
+        self.assertEqual(viewer.selected_indices, [1, 2])
         np.testing.assert_array_equal(viewer.pos[3], NODE[3])
 
-    def test_a_cancelled_drag_leaves_no_undo_step_with_or_without_a_selection_change(self):
-        for pressed, selected, changes in ((1, [1, 2], False), (3, [1, 2], True)):
-            with self.subTest(selection_changes=changes):
+    def test_a_cancelled_drag_leaves_no_undo_step(self):
+        for pressed, selected, expects_snapshot in ((1, [1, 2], True), (3, [1, 2], False)):
+            with self.subTest(pressed=pressed, expects_snapshot=expects_snapshot):
                 viewer = self.make_viewer(selected=selected)
                 viewer._save_state()                                  # an earlier step
                 earlier = list(viewer.position_history)
                 undone = {"pos": "a step that was undone"}
                 viewer.redo_stack = [undone]
                 self.press(viewer, *NODE[pressed])
-                self.assertEqual(len(viewer.position_history), 2)    # the press snapshots
-                self.assertEqual(viewer.redo_stack, [])
+                self.assertEqual(len(viewer.position_history), 2 if expects_snapshot else 1)
+                self.assertEqual(viewer.redo_stack, [] if expects_snapshot else [undone])
                 self.move(viewer, 150, 50)
                 self.esc(viewer)
                 self.assertEqual(len(viewer.position_history), 1)
                 self.assertIs(viewer.position_history[0], earlier[0])
                 self.assertEqual(viewer.redo_stack, [undone])         # Ctrl+Y still has its step
 
-    def test_undo_does_not_restore_a_selection_so_the_press_snapshot_is_never_worth_keeping(self):
-        # Why neither Esc nor a release keeps the press's snapshot when the press only changed the
-        # selection: it holds the nodes' places and the colours, sizes and so on, never the
-        # selection, so undoing it would change nothing.
+    def test_undo_does_not_restore_a_selection_so_a_selection_change_never_leaves_a_step(self):
+        # Undo holds node places, colours, sizes and so on, never the selection, so a Shift-click
+        # that only adds a node leaves no undo step, while moving selected nodes keeps its step
+        # without restoring any earlier selection.
         viewer = self.make_viewer(selected=[1, 2])
-        self.press(viewer, *NODE[3])
-        self.release(viewer, *NODE[3])
-        self.assertEqual(viewer.selected_indices, [3])
+        self.press(viewer, *NODE[3], modifiers=SHIFT)
+        self.release(viewer, *NODE[3], modifiers=SHIFT)
+        self.assertEqual(viewer.selected_indices, [1, 2, 3])
         self.assertEqual(viewer.position_history, [])                 # a step with nothing to undo is no step
         self.assertFalse(viewer._do_undo(announce=False))
-        # Moved, the same press keeps its step, which holds no selection and brings none back.
-        viewer = self.make_viewer(selected=[1, 2])
+        # Moved, a drag of selected nodes keeps its step, which holds no selection and brings none back.
         self.press(viewer, *NODE[3])
         self.move(viewer, 150, 50)
         self.release(viewer, 150, 50)
         self.assertEqual(len(viewer.position_history), 1)
         self.assertNotIn("selected_indices", viewer.position_history[0])
         viewer._do_undo(announce=False)
-        self.assertEqual(viewer.selected_indices, [3])
+        self.assertEqual(viewer.selected_indices, [1, 2, 3])
         np.testing.assert_array_equal(viewer.pos[:, 0], [x for x, _ in NODE])
 
     def test_the_oldest_step_the_press_pushed_off_the_cap_is_given_back(self):
@@ -138,17 +139,16 @@ class CancelNodeDragTests(GestureTestCase):
 
     def test_the_picture_and_the_web_pages_follow_the_restored_state(self):
         # Under Update Colors After Mouse Release the markers moved and nothing else did; the pick
-        # and the colours are made again. The web pages hear of a selection the press held back
-        # (Update Web Pages After Mouse Release) once, as a release tells them.
+        # and the colours are made again on Esc. Pressing an already-selected node never changes
+        # the selection, so no redundant selection broadcast is sent.
         for drawing in (False, True):
             for webserver in (False, True):
                 with self.subTest(drawing=drawing, webserver=webserver), \
                         mock.patch.object(cfg, "LOW_RESOURCE_DRAWING", drawing), \
                         mock.patch.object(cfg, "LOW_RESOURCE_WEBSERVER", webserver):
                     viewer = self.make_viewer(selected=[1, 2])
-                    self.press(viewer, *NODE[3])                   # selects node 3
-                    sent_at_press = viewer.broadcast_event.call_count
-                    self.assertEqual(sent_at_press, 0 if webserver else 1)
+                    self.press(viewer, *NODE[1])                   # already selected: drag without selection change
+                    self.assertEqual(viewer.broadcast_event.call_count, 0)
                     outlines = []
                     real_outlines = viewer.node_outlines
                     viewer.node_outlines = lambda *a, **k: outlines.append(1) or real_outlines(*a, **k)
@@ -159,9 +159,7 @@ class CancelNodeDragTests(GestureTestCase):
                     self.esc(viewer)
                     self.assertEqual(len(outlines), 1 if drawing else 3)    # the colours, again
                     self.assert_picture_matches(viewer)
-                    self.assertEqual(viewer.broadcast_event.call_count, 1)
-                    self.assertEqual(viewer.broadcast_event.call_args.args[0],
-                                     {"type": "selection_changed", "indices": [3]})
+                    self.assertEqual(viewer.broadcast_event.call_count, 0)
 
     def test_a_cancel_resumes_the_command_queue_as_a_release_does(self):
         for cancel in (True, False):
@@ -383,16 +381,24 @@ class CancelBoxTests(GestureTestCase):
 # =====================================================================
 
 class ShiftSelectionTests(GestureTestCase):
-    def test_a_shift_press_on_an_unselected_node_adds_it_at_the_press(self):
+    def test_a_shift_click_on_an_unselected_node_adds_it_on_release_not_at_the_press(self):
         viewer = self.make_viewer(selected=[1, 2])
+        start = viewer.pos.copy()
         self.press(viewer, *NODE[3], modifiers=SHIFT)
+        self.assertEqual(viewer.selected_indices, [1, 2])       # the press adds nothing (Option B)
+        self.assertEqual(viewer.selection_epoch, 0)
+        self.assertFalse(viewer.is_multi_dragging)
+        self.assertTrue(viewer.is_box_selecting)
+        self.assertFalse(viewer.selection_box.visible)
+        self.move(viewer, NODE[3][0] + 6, 4, modifiers=SHIFT)   # inside the 10 px click dead zone
+        self.assertFalse(viewer.selection_box.visible)
+        np.testing.assert_array_equal(viewer.pos, start)
+        self.release(viewer, NODE[3][0] + 6, 4, modifiers=SHIFT)
         self.assertEqual(viewer.selected_indices, [1, 2, 3])
         self.assertEqual(viewer.selection_epoch, 1)
-        self.assertTrue(viewer.is_multi_dragging)
-        self.move(viewer, NODE[3][0] + 10, 30)                  # a drag moves the whole selection
-        self.assert_places(viewer, [1, 2, 3], [(x + 10, 30) for x, _ in NODE[1:4]])
-        self.release(viewer, NODE[3][0] + 10, 30)
-        self.assertEqual(viewer.selected_indices, [1, 2, 3])
+        np.testing.assert_array_equal(viewer.pos, start)
+        self.assertEqual(viewer.broadcast_event.call_args.args[0],
+                         {"type": "selection_changed", "indices": [1, 2, 3]})
 
     def test_a_shift_click_on_a_selected_node_removes_it_on_release_not_at_the_press(self):
         viewer = self.make_viewer(selected=[1, 2])
@@ -401,9 +407,9 @@ class ShiftSelectionTests(GestureTestCase):
         self.assertEqual(viewer.selected_indices, [1, 2])       # the press removes nothing
         self.assertEqual(viewer.selection_epoch, 0)
         viewer.broadcast_event.reset_mock()
-        self.move(viewer, NODE[2][0] + 3, 2, modifiers=SHIFT)   # a slip, inside the click's radius
+        self.move(viewer, NODE[2][0] + 6, 4, modifiers=SHIFT)   # a slip, inside the 10 px click radius
         np.testing.assert_array_equal(viewer.pos, start)        # moves nothing
-        ev = self.release(viewer, NODE[2][0] + 3, 2, modifiers=SHIFT)
+        ev = self.release(viewer, NODE[2][0] + 6, 4, modifiers=SHIFT)
         self.assertTrue(ev.handled)
         self.assertEqual(viewer.selected_indices, [1])
         self.assertEqual(viewer.selection_epoch, 1)             # a selection by hand
@@ -416,15 +422,15 @@ class ShiftSelectionTests(GestureTestCase):
         self.move(viewer, *NODE[4], buttons=())
         self.assertEqual(viewer.hovered_node_idx, 4)
 
-    def test_five_pixels_make_it_a_move_and_the_nodes_wait_for_them(self):
-        self.assertEqual(CLICK_DISTANCE_PIXELS, 5.0)
+    def test_ten_pixels_make_it_a_move_and_the_nodes_wait_for_them(self):
+        self.assertEqual(CLICK_DISTANCE_PIXELS, 10.0)
         viewer = self.make_viewer(selected=[1, 2])
         start = viewer.pos.copy()
         self.press(viewer, *NODE[2], modifiers=SHIFT)
-        self.move(viewer, NODE[2][0] + 4.9, 0, modifiers=SHIFT)
+        self.move(viewer, NODE[2][0] + 9.9, 0, modifiers=SHIFT)
         np.testing.assert_array_equal(viewer.pos, start)        # still a click: nothing moves
-        self.move(viewer, NODE[2][0] + 5.0, 0, modifiers=SHIFT)
-        self.assert_places(viewer, [1, 2], [(45, 0), (85, 0)])  # a move, from the press
+        self.move(viewer, NODE[2][0] + 10.0, 0, modifiers=SHIFT)
+        self.assert_places(viewer, [1, 2], [(50, 0), (90, 0)])  # a move, from the press
         self.move(viewer, NODE[2][0] + 30, 5, modifiers=SHIFT)  # along a line, as a Shift move is
         self.assert_places(viewer, [1, 2], [(70, 0), (110, 0)])
         self.release(viewer, NODE[2][0] + 30, 5)
@@ -466,7 +472,7 @@ class ShiftSelectionTests(GestureTestCase):
             self.release(viewer, 150, 50)
         self.assertEqual(viewer.selected_indices, [1, 2])
 
-    def test_the_web_pages_hear_of_the_removal_whether_the_press_held_its_news_back_or_not(self):
+    def test_the_web_pages_hear_of_the_removal_once_on_release(self):
         for webserver in (False, True):
             with self.subTest(webserver=webserver), mock.patch.object(cfg, "LOW_RESOURCE_WEBSERVER", webserver):
                 viewer = self.make_viewer(selected=[1, 2])
@@ -474,7 +480,7 @@ class ShiftSelectionTests(GestureTestCase):
                 viewer.broadcast_event = lambda event, sent=sent: sent.append(list(event["indices"]))
                 self.press(viewer, *NODE[2], modifiers=SHIFT)
                 self.release(viewer, *NODE[2])
-                self.assertEqual(sent, [[1]] if webserver else [[1, 2], [1]])
+                self.assertEqual(sent, [[1]])
 
     def test_esc_in_a_shift_click_removes_nothing(self):
         viewer = self.make_viewer(selected=[1, 2])
@@ -538,11 +544,14 @@ class ShiftSelectionTests(GestureTestCase):
                              self.status(viewer))
         self.assertEqual(results["ctrl"], results["plain"])
         self.assertEqual(results["meta"], results["plain"])
-        # On a node that is not selected, a Ctrl press selects it alone, as any press does.
+        # On a node that is not selected, a Ctrl press does not select it or start a turn (Option B).
         viewer = self.make_viewer(selected=[1, 2])
         self.press(viewer, *NODE[3], modifiers=CTRL)
-        self.assertEqual(viewer.selected_indices, [3])
+        self.assertEqual(viewer.selected_indices, [1, 2])
+        self.assertFalse(viewer.is_multi_dragging)
         self.assertIsNone(viewer._drag_turn)
+        self.release(viewer, *NODE[3], modifiers=CTRL)
+        self.assertEqual(viewer.selected_indices, [1, 2])
 
 
 class NodeClickStatusTests(GestureTestCase):
@@ -556,14 +565,15 @@ class NodeClickStatusTests(GestureTestCase):
         self.assertEqual(self.status(viewer), ["Selected 2 nodes."])
         viewer = self.make_viewer(selected=[1])
         self.press(viewer, *NODE[2], modifiers=SHIFT)
+        self.release(viewer, *NODE[2], modifiers=SHIFT)
         self.assertEqual(self.status(viewer), ["Selected 2 nodes."])
 
-    def test_a_shift_click_that_adds_a_node_says_how_many_are_selected(self):
+    def test_a_shift_click_that_adds_a_node_says_how_many_are_selected_on_release(self):
         viewer = self.make_viewer(selected=[1, 2])
         self.press(viewer, *NODE[3], modifiers=SHIFT)
-        self.assertEqual(self.status(viewer), ["Selected 3 nodes."])
+        self.assertEqual(self.status(viewer), [])                           # the press adds nothing
         self.release(viewer, *NODE[3], modifiers=SHIFT)
-        self.assertEqual(self.status(viewer), ["Selected 3 nodes."])      # the release adds nothing
+        self.assertEqual(self.status(viewer), ["Selected 3 nodes."])
 
     def test_a_shift_click_that_removes_a_node_says_so_when_the_button_is_let_go(self):
         viewer = self.make_viewer(selected=[1, 2, 3])
@@ -588,14 +598,14 @@ class NodeClickStatusTests(GestureTestCase):
             self.release(viewer, *NODE[2], modifiers=SHIFT)
         self.assertEqual(self.status(viewer), ["Selected 2 nodes."])
 
-    def test_a_click_that_selects_a_node_alone_says_so(self):
+    def test_a_plain_or_ctrl_click_on_an_unselected_node_leaves_selection_and_status_unchanged(self):
         for name, modifiers in (("plain", []), ("ctrl", CTRL), ("meta", ["Meta"])):
             with self.subTest(modifiers=name):
                 viewer = self.make_viewer(selected=[1, 2, 4, 5])
                 self.press(viewer, *NODE[3], modifiers=modifiers)
                 self.release(viewer, *NODE[3], modifiers=modifiers)
-                self.assertEqual(viewer.selected_indices, [3])
-                self.assertEqual(self.status(viewer), ["Selected 1 node."])
+                self.assertEqual(viewer.selected_indices, [1, 2, 4, 5])
+                self.assertEqual(self.status(viewer), [])
 
     def test_a_click_that_changes_nothing_says_nothing(self):
         for modifiers in ([], CTRL, ["Meta"]):
@@ -609,20 +619,21 @@ class NodeClickStatusTests(GestureTestCase):
         self.release(viewer, *NODE[3], modifiers=CTRL)
         self.assertEqual(self.status(viewer), [])
 
-    def test_a_drag_from_a_node_that_is_not_selected_names_the_selection_it_made(self):
+    def test_a_drag_from_a_node_that_is_not_selected_names_the_box_selection_it_made(self):
         viewer = self.make_viewer(selected=[1, 2])
         self.press(viewer, *NODE[3])
-        self.move(viewer, 150, 50)
-        self.release(viewer, 150, 50)
-        self.assertEqual(self.status(viewer), ["Selected 1 node."])    # once, at the press
+        self.move(viewer, 170, 20)
+        self.release(viewer, 170, 20)
+        self.assertEqual(sorted(viewer.selected_indices), [3, 4])
+        self.assertEqual(self.status(viewer), ["Selected 2 nodes."])
 
-    def test_esc_leaves_the_message_of_the_selection_the_press_made(self):
+    def test_esc_cancels_a_pending_box_from_an_unselected_node_and_says_nothing(self):
         viewer = self.make_viewer(selected=[1, 2])
         self.press(viewer, *NODE[3])
-        self.esc(viewer)                                                  # the selection stays as the press made it
+        self.esc(viewer)
         self.release(viewer, *NODE[3])
-        self.assertEqual(viewer.selected_indices, [3])
-        self.assertEqual(self.status(viewer), ["Selected 1 node."])
+        self.assertEqual(viewer.selected_indices, [1, 2])
+        self.assertEqual(self.status(viewer), [])
 
     def test_a_left_click_is_left_alone(self):
         viewer = self.make_viewer(selected=[1, 2])
@@ -718,11 +729,11 @@ class RightPressEmptySelectionAndFocusTests(GestureTestCase):
                 self.assertEqual(self.focus_news(viewer), [])
 
     def test_the_press_redraws_the_markers_once_at_most(self):
-        # Over a node update_selection_visual does it; over empty space the press does, for the halo it took off.
+        # Right-press never changes selection on press, so it only calls update_nodes once to clear the halo.
         viewer = self.make_viewer(selected=[], focus=2)
         self.press(viewer, *NODE[3])
-        viewer.update_nodes.assert_not_called()
-        viewer.update_selection_visual.assert_called_once()
+        viewer.update_nodes.assert_called_once_with()
+        viewer.update_selection_visual.assert_not_called()
         viewer = self.make_viewer(selected=[], focus=2)
         self.press(viewer, *self.EMPTY)
         viewer.update_nodes.assert_called_once_with()
@@ -773,12 +784,12 @@ class IdlePressStepTests(GestureTestCase):
         self.assert_history_as_before(viewer)
         self.assertIsNone(viewer._press_history)                      # nothing is left waiting
 
-    def test_a_press_that_only_changes_the_selection_leaves_no_step_either(self):
-        # Undo restores no selection, so the step would undo nothing: a quick Shift + right
-        # double-click, which adds a node and takes it out again, left two of them.
+    def test_a_press_that_only_changes_or_keeps_the_selection_leaves_no_step_either(self):
+        # Undo restores no selection, so a quick Shift + right double-click or plain right-click
+        # on an unselected node leaves history untouched.
         for knn in (False, True):
-            for name, modifiers, selection in (("plain", [], [3]), ("shift add", SHIFT, [1, 2, 3]),
-                                               ("ctrl", CTRL, [3]), ("meta", ["Meta"], [3])):
+            for name, modifiers, selection in (("plain", [], [1, 2]), ("shift add", SHIFT, [1, 2, 3]),
+                                               ("ctrl", CTRL, [1, 2]), ("meta", ["Meta"], [1, 2])):
                 with self.subTest(knn=knn, press=name), \
                         mock.patch.object(EMAPSSN_Viewer, "knn_topology_layout", return_value=knn):
                     self.setUp()
@@ -804,13 +815,14 @@ class IdlePressStepTests(GestureTestCase):
         self.assertEqual(self.viewer.selected_indices, [1, 2])
         self.assert_history_as_before()
 
-    def test_a_press_that_changed_the_selection_and_moved_the_nodes_keeps_its_step(self):
+    def test_a_drag_from_an_unselected_node_box_selects_and_leaves_no_step(self):
+        start = self.viewer.pos.copy()
         self.press(self.viewer, *NODE[3])
-        self.move(self.viewer, 150, 50)
-        self.release(self.viewer, 150, 50)
-        self.assertEqual(self.viewer.selected_indices, [3])
-        self.assertEqual(len(self.viewer.position_history), 2)
-        self.assertEqual(self.viewer.redo_stack, [])
+        self.move(self.viewer, 170, 20)
+        self.release(self.viewer, 170, 20)
+        self.assertEqual(sorted(self.viewer.selected_indices), [3, 4])
+        np.testing.assert_array_equal(self.viewer.pos, start)
+        self.assert_history_as_before()
 
     def test_a_press_that_moved_the_nodes_keeps_its_step(self):
         self.press(self.viewer, *NODE[1])
@@ -911,13 +923,13 @@ class PressStepButtonTests(GestureTestCase):
                 self.assertEqual(set(self.shown), {before})
 
     def test_a_click_that_changes_only_the_selection_never_changes_the_buttons(self):
-        for modifiers in ([], SHIFT):
-            with self.subTest(modifiers=modifiers):
+        for node, modifiers in ((3, []), (3, SHIFT), (2, SHIFT)):
+            with self.subTest(node=node, modifiers=modifiers):
                 self.shown.clear()
                 viewer = self.make_viewer(selected=[1, 2], earlier=0, undone=1)
-                self.press(viewer, *NODE[3], modifiers=modifiers)
-                self.release(viewer, *NODE[3], modifiers=modifiers)
-                self.assertEqual(set(self.shown), {(False, True)})
+                self.press(viewer, *NODE[node], modifiers=modifiers)
+                self.release(viewer, *NODE[node], modifiers=modifiers)
+                self.assertTrue(set(self.shown) <= {(False, True)})
 
     def test_the_buttons_show_the_step_when_the_nodes_move(self):
         viewer = self.make_viewer(selected=[1, 2], earlier=0, undone=1)
@@ -1115,21 +1127,21 @@ class CopyOnClickTests(GestureTestCase):
     def test_a_slipped_double_click_copies_nothing_at_all(self):
         self.shift_click()
         self.double_click(self.viewer, *NODE[1], modifiers=SHIFT)
-        self.release(self.viewer, NODE[1][0] + 6, NODE[1][1], button=1)
+        self.release(self.viewer, NODE[1][0] + 11, NODE[1][1], button=1)
         self.assertEqual(self.copied(), [])
         self.assertEqual(self.status(self.viewer), [])
         self.assertFalse(self.timer().running)
 
     def test_a_slipped_click_starts_no_wait_and_copies_nothing(self):
-        for dx, dy in ((5.0, 0.0), (0.0, -5.0), (3.0, 4.0), (30.0, 0.0), (3.6, 3.6)):
+        for dx, dy in ((10.0, 0.0), (0.0, -10.0), (6.0, 8.0), (30.0, 0.0), (7.1, 7.1)):
             with self.subTest(moved=(dx, dy)):
                 self.shift_click(dx=dx, dy=dy)
                 self.assertTrue(self.timer() is None or not self.timer().running)
         self.assertEqual(self.copied(), [])
         self.assertEqual(self.status(self.viewer), [])
 
-    def test_a_release_within_five_pixels_is_a_click(self):
-        for shift in (4.9, 3.0, 0.0):
+    def test_a_release_within_ten_pixels_is_a_click(self):
+        for shift in (9.9, 6.0, 0.0):
             with self.subTest(moved=shift):
                 self.shift_click(dx=shift)
                 self.assertTrue(self.timer().running)
@@ -1258,7 +1270,7 @@ class CopyOnClickTests(GestureTestCase):
         self.assertEqual(self.copied(), ["N1", "N1"])
 
     def test_any_other_double_click_is_the_press_it_replaces(self):
-        # A plain left click highlights, a Ctrl one does the same, a right one selects: as the press would.
+        # A plain left click highlights, a Ctrl one does the same, a right double-click acts as a right press.
         for button, modifiers in ((1, []), (1, CTRL)):
             self.double_click(self.viewer, *NODE[1], button=button, modifiers=modifiers)
         self.assertEqual(self.viewer.apply_left_click_focus.call_args_list, [mock.call(1), mock.call(1)])
@@ -1266,9 +1278,16 @@ class CopyOnClickTests(GestureTestCase):
         self.assertEqual(self.viewer.selected_indices, [])
         ev = self.double_click(self.viewer, *NODE[2], button=2)
         self.assertTrue(ev.handled)
-        self.assertEqual(self.viewer.selected_indices, [2])
+        self.assertEqual(self.viewer.selected_indices, [])
+        self.assertTrue(self.viewer.is_box_selecting)
+        self.assertFalse(self.viewer.is_multi_dragging)
+        self.release(self.viewer, *NODE[2], button=2)
+        self.viewer.selected_indices = [2]
+        ev = self.double_click(self.viewer, *NODE[2], button=2)
+        self.assertTrue(ev.handled)
         self.assertTrue(self.viewer.is_multi_dragging)
         self.assertEqual(self.copied(), [])
+
 
     def test_a_sequence_that_is_not_there_says_so_on_release(self):
         viewer = self.viewer
@@ -1292,6 +1311,79 @@ class CopyOnClickTests(GestureTestCase):
         source = inspect.getsource(MainViewer.__init__)
         self.assertIn("self.canvas.events.mouse_double_click.connect(self.on_mouse_double_click)", source)
         self.assertIn("self.canvas.events.key_release.connect(self.on_key_release)", source)
+
+
+class RightButtonDeadZoneAndOptionBTests(GestureTestCase):
+    """The 10 px right-button dead zone and strict select-before-move (Option B)."""
+
+    def test_plain_right_drag_waits_for_ten_pixel_dead_zone(self):
+        viewer = self.make_viewer(selected=[1, 2])
+        start = viewer.pos.copy()
+        self.press(viewer, *NODE[1])
+        self.move(viewer, NODE[1][0] + 9.9, NODE[1][1])
+        np.testing.assert_array_equal(viewer.pos, start)
+        self.assertTrue(viewer._press_unmoved)
+        self.release(viewer, NODE[1][0] + 9.9, NODE[1][1])
+        np.testing.assert_array_equal(viewer.pos, start)
+        self.assertEqual(viewer.position_history, [])
+        self.assertEqual(viewer.selected_indices, [1, 2])
+
+        # Crossing 10 px commits the drag and records an undo step.
+        self.press(viewer, *NODE[1])
+        self.move(viewer, NODE[1][0] + 10.0, NODE[1][1])
+        self.assert_places(viewer, [1, 2], [(50, 0), (90, 0)])
+        self.assertFalse(viewer._press_unmoved)
+        self.release(viewer, NODE[1][0] + 10.0, NODE[1][1])
+        self.assertEqual(len(viewer.position_history), 1)
+
+    def test_box_select_waits_for_ten_pixel_dead_zone(self):
+        viewer = self.make_viewer(selected=[4, 5])
+        self.press(viewer, 30, -10)
+        self.assertFalse(viewer.selection_box.visible)
+        self.move(viewer, 39.9, -10)
+        self.assertFalse(viewer.selection_box.visible)
+        self.assertEqual(viewer.selected_indices, [4, 5])
+        self.move(viewer, 40.0, 10)
+        self.assertTrue(viewer.selection_box.visible)
+        self.assertEqual(sorted(viewer.selected_indices), [1])
+        self.release(viewer, 40.0, 10)
+        self.assertFalse(viewer.selection_box.visible)
+        self.assertEqual(sorted(viewer.selected_indices), [1])
+
+    def test_right_drag_from_unselected_node_starts_box_selection_without_moving_node(self):
+        viewer = self.make_viewer(selected=[1])
+        start = viewer.pos.copy()
+        self.press(viewer, *NODE[3])
+        self.assertTrue(viewer.is_box_selecting)
+        self.assertFalse(viewer.is_multi_dragging)
+        self.assertFalse(viewer.selection_box.visible)
+        self.move(viewer, NODE[3][0] + 9.0, 0)
+        self.assertFalse(viewer.selection_box.visible)
+        self.assertEqual(viewer.selected_indices, [1])
+        self.move(viewer, 170, 20)
+        self.assertTrue(viewer.selection_box.visible)
+        self.release(viewer, 170, 20)
+        self.assertEqual(sorted(viewer.selected_indices), [3, 4])
+        np.testing.assert_array_equal(viewer.pos, start)
+        self.assertEqual(viewer.position_history, [])
+
+    def test_shift_right_drag_from_unselected_node_toggles_box_without_moving_node(self):
+        viewer = self.make_viewer(selected=[1, 4])
+        start = viewer.pos.copy()
+        self.press(viewer, *NODE[3], modifiers=SHIFT)
+        self.move(viewer, 170, 20, modifiers=SHIFT)
+        self.release(viewer, 170, 20, modifiers=SHIFT)
+        self.assertEqual(sorted(viewer.selected_indices), [1, 3])
+        np.testing.assert_array_equal(viewer.pos, start)
+        self.assertEqual(viewer.position_history, [])
+
+    def test_release_past_dead_zone_without_intermediate_move_still_applies_box(self):
+        for drawing in (False, True):
+            with self.subTest(drawing=drawing), mock.patch.object(cfg, "LOW_RESOURCE_DRAWING", drawing):
+                viewer = self.make_viewer(selected=[5])
+                self.press(viewer, 30, -10)
+                self.release(viewer, 90, 10)
+                self.assertEqual(sorted(viewer.selected_indices), [1, 2])
 
 
 class QtDoubleClickTests(unittest.TestCase):

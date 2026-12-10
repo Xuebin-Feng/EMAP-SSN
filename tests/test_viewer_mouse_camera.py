@@ -101,10 +101,12 @@ class StraightMoveTests(GestureTestCase):
         np.testing.assert_allclose(self.drag_to(viewer, 71, 21), [[31, 21]] * 2)        # free again
         np.testing.assert_allclose(self.drag_to(viewer, 71, 21, SHIFT), [[26, 26]] * 2, atol=1e-3)
 
-    def test_shift_at_the_press_adds_the_node_and_the_drag_is_held_to_a_line(self):
+    def test_shift_click_adds_the_node_and_then_shift_drag_is_held_to_a_line(self):
         viewer = self.make_viewer(selected=[1, 2])
         self.press(viewer, *NODE[3], modifiers=SHIFT)
+        self.release(viewer, *NODE[3], modifiers=SHIFT)
         self.assertEqual(viewer.selected_indices, [1, 2, 3])
+        self.press(viewer, *NODE[3], modifiers=SHIFT)
         self.assertTrue(viewer.is_multi_dragging)
         self.move(viewer, NODE[3][0] + 5, 50, modifiers=SHIFT)
         np.testing.assert_allclose(viewer.pos[[1, 2, 3], :2] - np.array(NODE[1:4], dtype=np.float32),
@@ -456,11 +458,11 @@ class TurnByDragTests(GestureTestCase):
 
     def test_the_nodes_wait_for_the_click_radius(self):
         self.press_turn()
-        self.move(self.viewer, self.PRESS[0], self.PRESS[1] + 4.9)
+        self.move(self.viewer, self.PRESS[0], self.PRESS[1] + 9.9)
         np.testing.assert_array_equal(self.places(self.viewer, [1, 3]), self.start)
         self.assertEqual(self.status(self.viewer), [])
         self.assertTrue(self.viewer._drag_in_click)           # still a click
-        self.move(self.viewer, self.PRESS[0], self.PRESS[1] + 5.0)        # 5 px: a drag, though no turn yet
+        self.move(self.viewer, self.PRESS[0], self.PRESS[1] + 10.0)       # 10 px: a drag, though no turn yet
         self.assertFalse(self.viewer._drag_in_click)
         np.testing.assert_array_equal(self.places(self.viewer, [1, 3]), self.start)      # the dead zone holds it
         self.assertEqual(self.status(self.viewer), [])
@@ -482,7 +484,7 @@ class TurnByDragTests(GestureTestCase):
         viewer.redo_stack = [undone]
         self.press_turn()
         self.assertEqual(len(viewer.position_history), 2)
-        self.at(33.0, radius=6.0)                                 # past the click radius, inside the dead zone
+        self.at(33.0, radius=12.0)                                # past the 10 px click radius, inside the 15 px dead zone
         self.assertFalse(viewer._drag_in_click)
         self.release(viewer, 0, 0)
         np.testing.assert_array_equal(self.places(viewer, [1, 3]), self.start)
@@ -564,13 +566,16 @@ class TurnByDragTests(GestureTestCase):
         np.testing.assert_array_equal(self.places(self.viewer, [1, 3]), self.start)
         self.assertEqual(self.viewer.selected_indices, [1, 3])
 
-    def test_ctrl_on_an_unselected_node_is_a_plain_press_and_moves_it(self):
+    def test_ctrl_on_an_unselected_node_does_not_select_or_move_it(self):
+        start_pos = self.viewer.pos.copy()
         self.press(self.viewer, *NODE[2], modifiers=CTRL)
-        self.assertEqual(self.viewer.selected_indices, [2])
-        self.assertTrue(self.viewer.is_multi_dragging)
+        self.assertEqual(self.viewer.selected_indices, [1, 3])
+        self.assertFalse(self.viewer.is_multi_dragging)
+        self.assertTrue(self.viewer.is_box_selecting)
         self.assertIsNone(self.viewer._drag_turn)
-        self.move(self.viewer, NODE[2][0] + 20, 30)
-        np.testing.assert_allclose(self.viewer.pos[2, :2], [100, 30])
+        self.release(self.viewer, *NODE[2], modifiers=CTRL)
+        self.assertEqual(self.viewer.selected_indices, [1, 3])
+        np.testing.assert_array_equal(self.viewer.pos, start_pos)
 
     def test_cmd_on_macos_does_what_ctrl_does(self):
         self.start_turn(modifiers=["Meta"])
@@ -646,7 +651,7 @@ class TurnByDragTests(GestureTestCase):
                 order = viewer._submitted_marker_node_order
                 np.testing.assert_allclose(viewer.markers._data["a_position"][:, :2], viewer.pos[order, :2])
                 np.testing.assert_allclose(viewer.edge_layer.positions[:, :2], viewer.pos[:, :2])
-                self.assertEqual(viewer.broadcast_event.call_count, 1)   # the press's, for the selection
+                self.assertEqual(viewer.broadcast_event.call_count, 0)   # selection never changed
                 self.release(viewer, 0, 0)
                 self.assert_picture_matches(viewer)
 
