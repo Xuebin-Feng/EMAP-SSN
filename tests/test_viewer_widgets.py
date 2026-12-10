@@ -101,7 +101,7 @@ class ControlsRowsTests(unittest.TestCase):
             (["LeftClick", "Drag"], "Pan"),
             (["LeftClick", "Shift"], "Copy Node Header"),
             (["LeftDoubleClick", "Shift"], "Copy Node Sequence"),
-            (["RightClick"], "Select/Clear"),
+            (["RightClick"], "Select/Clear + Menu"),
             (["RightClick", "Shift"], "Add/Remove Nodes"),
             (["RightClick", "Drag"], "GroupSelect/MoveNodes"),
             (["RightClick", "Drag", "Shift"], "Move Straight (45° Steps)"),
@@ -109,12 +109,13 @@ class ControlsRowsTests(unittest.TestCase):
             (["RightClick", "Drag", "Ctrl"], "Rotate Nodes (Shift: 15° Steps)"),
             (["Scroll"], "Zoom"),
             (["Scroll", "Ctrl"], "Rotate Around Cursor"),
+            (["Shift", "F10"], "Menu"),
             (["Esc"], "Cancel Drag"),
         ])
 
     def test_the_chinese_actions_read_the_same_way(self):
         rows = controls_rows(chinese_actions(shipped_actions()))
-        self.assertEqual(len(rows), 14)
+        self.assertEqual(len(rows), 15)
         self.assertEqual(rows[0], (["回车"], "命令"))
         self.assertEqual(rows[3][0], ["左键", "Shift"])
         self.assertTrue(all(keys and description for keys, description in rows), rows)
@@ -127,10 +128,11 @@ class ControlsRowsTests(unittest.TestCase):
             (["LeftClick", "Drag"], "Pan"),
             (["LeftClick", "Shift"], "Copy Node Header"),
             (["LeftDoubleClick", "Shift"], "Copy Node Sequence"),
-            (["RightClick"], "Select/Clear"),
+            (["RightClick"], "Select/Clear + Menu"),
             (["RightClick", "Shift"], "Add/Remove Nodes"),
             (["RightClick", "Drag"], "GroupSelect"),
             (["Scroll"], "Zoom"),
+            (["Shift", "F10"], "Menu"),
             (["Esc"], "Cancel Drag"),
             ([], MANIFOLD_NOTE),
         ])
@@ -150,14 +152,14 @@ class ControlsRowsTests(unittest.TestCase):
     def test_the_chinese_manifold_actions_are_the_chinese_physics_rows_with_group_select_alone(self):
         physics = controls_rows(chinese_actions(shipped_actions()))
         rows = controls_rows(chinese_actions(shipped_actions(manifold=True)))
-        self.assertEqual(len(rows), 11)
-        # The physics rows 0 to 6 (to "add or remove nodes"), the box alone, zoom, cancel, and the note.
+        self.assertEqual(len(rows), 12)
+        # The physics rows 0 to 6 (to "add or remove nodes"), the box alone, zoom, the menu, cancel, and the note.
         self.assertEqual(rows[:7], physics[:7])
         self.assertEqual(rows[7], (physics[7][0], "框选"))
-        self.assertEqual(rows[8:10], [physics[11], physics[13]])
-        self.assertEqual(rows[10], ([], "节点保持其布局位置"))
+        self.assertEqual(rows[8:11], [physics[11], physics[13], physics[14]])
+        self.assertEqual(rows[11], ([], "节点保持其布局位置"))
         self.assertTrue(all(description for _keys, description in rows), rows)
-        self.assertTrue(all(keys for keys, _description in rows[:10]), rows)
+        self.assertTrue(all(keys for keys, _description in rows[:11]), rows)
         # No Chinese text of what moves or turns nodes is left.
         for _keys, description in rows:
             for moving in ("移动", "旋转", "直线"):
@@ -368,7 +370,7 @@ class ControlsCardTests(unittest.TestCase):
                           "LeftDoubleClick", "Shift", "RightClick", "RightClick", "Shift",
                           "RightClick", "Drag", "RightClick", "Drag", "Shift",
                           "RightClick", "Drag", "Scroll", "RightClick", "Drag", "Ctrl",
-                          "Scroll", "Scroll", "Ctrl", "Esc"])
+                          "Scroll", "Scroll", "Ctrl", "Shift", "F10", "Esc"])
         # Each description shows whole: no row is cut short.
         for label in card.descriptions:
             self.assertGreaterEqual(label.width(), label.sizeHint().width(), label.text())
@@ -443,7 +445,7 @@ class ControlsCardTests(unittest.TestCase):
         card = button.toggle_card()
         flush(self.app)
         self.assertEqual(card.path_fields, {})
-        self.assertEqual(len(card.descriptions), 14)
+        self.assertEqual(len(card.descriptions), 15)
         # Its one heading, in the header row with the link and the cross, is the controls'.
         self.assertEqual(card.session_heading.text(), "Mouse and keyboard controls")
         self.assertIsNone(card.controls_heading)
@@ -456,12 +458,12 @@ class ControlsCardTests(unittest.TestCase):
         card = button.toggle_card()
         flush(self.app)
         self.assertEqual([label.text() for label in card.descriptions],
-                         ["Command", "Highlight", "Pan", "Copy Node Header", "Copy Node Sequence", "Select/Clear",
-                          "Add/Remove Nodes", "GroupSelect", "Zoom", "Cancel Drag", MANIFOLD_NOTE])
+                         ["Command", "Highlight", "Pan", "Copy Node Header", "Copy Node Sequence", "Select/Clear + Menu",
+                          "Add/Remove Nodes", "GroupSelect", "Zoom", "Menu", "Cancel Drag", MANIFOLD_NOTE])
         self.assertEqual([cap.text() for cap in card.key_caps],
                          ["ENTER", "LeftClick", "LeftClick", "Drag", "LeftClick", "Shift",
                           "LeftDoubleClick", "Shift", "RightClick", "RightClick", "Shift",
-                          "RightClick", "Drag", "Scroll", "Esc"])
+                          "RightClick", "Drag", "Scroll", "Shift", "F10", "Esc"])
         shown = " ".join(label.text() for label in card.descriptions)
         for gone in ("Move Straight", "Rotate Around Grab Point", "Rotate Nodes", "Rotate Around Cursor"):
             self.assertNotIn(gone, shown)
@@ -478,7 +480,7 @@ class ControlsCardTests(unittest.TestCase):
         card = button.toggle_card()
         flush(self.app)
         shown = [label.text() for label in card.descriptions]
-        self.assertEqual(len(shown), 14)
+        self.assertEqual(len(shown), 15)
         self.assertEqual(shown[7:13], ["GroupSelect/MoveNodes", "Move Straight (45° Steps)", "Rotate Around Grab Point",
                                        "Rotate Nodes (Shift: 15° Steps)", "Zoom", "Rotate Around Cursor"])
         self.assertNotIn(MANIFOLD_NOTE, shown)

@@ -573,7 +573,7 @@
                             <tr>
                                 <td><strong>Select Nodes</strong></td>
                                 <td><span class="kbd">Right-Click</span> on a node</td>
-                                <td>Selects only that node. On a node that is already selected, the selection stays as it is, so a drag from it moves every selected node. Right-clicking empty space clears the selection.</td>
+                                <td>Selects only that node. On a node that is already selected, the selection stays as it is, so a drag from it moves every selected node. Right-clicking empty space clears the selection. Releasing a plain right-click without dragging (less than 5 pixels) also opens the canvas context menu (see below).</td>
                             </tr>
                             <tr>
                                 <td><strong>Add or Remove Nodes</strong></td>
@@ -629,6 +629,11 @@
                                 <td><strong>Undo and Redo</strong></td>
                                 <td><span class="kbd">Ctrl+Z</span> and <span class="kbd">Ctrl+Y</span> (<span class="kbd">Cmd+Z</span> and <span class="kbd">Cmd+Shift+Z</span> on macOS), or the <strong>Undo</strong> and <strong>Redo</strong> buttons at the canvas's top right</td>
                                 <td>Steps back through the Viewer's history, and forward again. A button does what its keys do: Undo first takes back the newest command that still waits or computes, and then the newest history step; Redo reapplies the step that was undone, and has nothing to do while a command waits. A button is dimmed while its keys would do nothing. The buttons take no keyboard focus, so typing goes on in the command line, and they are never in a picture that <code>print</code> or MCP takes. With Show Frame Rate (FPS) on, the frame rate sits to their left.</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Context Menu</strong></td>
+                                <td><span class="kbd">Right-Click</span> (no drag or modifier key), <span class="kbd">Shift+F10</span>, or the <span class="kbd">Menu</span> key</td>
+                                <td>Opens a popup menu at the pointer after releasing a plain right-click (or at the pointer over the hovered node from the keyboard without changing the selection; at the canvas's centre when the pointer is outside). Over a node it offers <strong>Copy header</strong> and <strong>Copy sequence</strong>; everywhere it offers <strong>Undo</strong> and <strong>Redo</strong> (dimmed when nothing can be undone or redone, or while live simulation runs), <strong>Play live simulation</strong> / <strong>Stop live simulation</strong> (SSN mode only, dimmed when the cache lacks physics parameters or edges), <strong>Command line</strong>, <strong>Console</strong>, and checked toggles for <strong>Session and controls</strong> and <strong>Legend</strong>. Right-clicks with modifier keys, drags, wheel turns during the press, and presses cancelled with <span class="kbd">Esc</span> or <span class="kbd">Ctrl+Z</span> open nothing.</td>
                             </tr>
                         </tbody>
                     </table>

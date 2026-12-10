@@ -508,7 +508,7 @@
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="c105210918ddc13fb4c5e04ec37f79d858a05832af1e6182e8c38b482c0528e1">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="f8e92d992a81f3acd021b6b76e9f685d4117733898c0867419ee5ace5d746db4">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -565,7 +565,7 @@
                             <tr>
                                 <td><strong>选择节点</strong></td>
                                 <td>在节点上<span class="kbd">右键单击</span></td>
-                                <td>只选中该节点。若该节点已被选中，选中范围保持不变，从它拖动会移动所有选中节点。右键单击空白区域可清除选中节点。</td>
+                                <td>只选中该节点。若该节点已被选中，选中范围保持不变，从它拖动会移动所有选中节点。右键单击空白区域可清除选中节点。不拖动（移动不足 5 像素）直接松开普通右键还会打开画布右键菜单（见下文）。</td>
                             </tr>
                             <tr>
                                 <td><strong>添加或移除节点</strong></td>
@@ -621,6 +621,11 @@
                                 <td><strong>撤销与重做</strong></td>
                                 <td><span class="kbd">Ctrl+Z</span> 与 <span class="kbd">Ctrl+Y</span>（macOS 上为 <span class="kbd">Cmd+Z</span> 与 <span class="kbd">Cmd+Shift+Z</span>），或画布右上角的<strong>撤销</strong>和<strong>重做</strong>按钮</td>
                                 <td>在查看器的历史记录中后退和前进。按钮的作用与对应的按键相同：撤销先撤回最新的、仍在等待或计算中的命令，再撤销最新的一步历史记录；重做重新应用被撤销的那一步，在有命令等待时无事可做。按键无事可做时，对应按钮显示为灰色。按钮不获取键盘焦点，因此输入仍然进入命令行；<code>print</code> 或 MCP 截取的图片中也不会出现它们。开启“显示帧率（FPS）”后，帧率显示在它们的左侧。</td>
+                            </tr>
+                            <tr>
+                                <td><strong>右键菜单</strong></td>
+                                <td><span class="kbd">右键单击</span>（无拖动且无修饰键）、<span class="kbd">Shift+F10</span> 或 <span class="kbd">Menu</span> 键</td>
+                                <td>松开普通右键后在指针处弹出菜单（通过键盘打开时会在指针所在悬停节点处弹出且不更改当前选择；指针位于画布外时则在画布中央弹出）。位于节点上方时提供<strong>复制标题</strong>与<strong>复制序列</strong>；任意位置均提供<strong>撤销</strong>与<strong>重做</strong>（无操作可撤销/重做或实时模拟运行期间置灰）、<strong>运行实时模拟</strong> / <strong>停止实时模拟</strong>（仅 SSN 模式，缓存缺少物理参数或边时置灰）、<strong>命令行</strong>、<strong>控制台</strong>，以及带勾选状态的<strong>会话与操作</strong>与<strong>图例</strong>开关。按住修饰键的右键单击、拖动、按住右键期间滚轮旋转，以及用 <span class="kbd">Esc</span> 或 <span class="kbd">Ctrl+Z</span> 取消的按下不会打开菜单。</td>
                             </tr>
                         </tbody>
                     </table>

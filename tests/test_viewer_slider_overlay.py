@@ -261,7 +261,7 @@ class SliderOverlayTests(unittest.TestCase):
                 button = self.make_viewer().controls_button
                 self.assertEqual(button.text_source,
                                  platform_key_text(chinese_actions(shipped_actions(manifold=manifold)), platform))
-                self.assertEqual(len(controls_rows(button.text_source)), 11 if manifold else 14)
+                self.assertEqual(len(controls_rows(button.text_source)), 12 if manifold else 15)
 
     def test_the_console_button_sits_between_the_info_button_and_the_threshold_box(self):
         viewer = self.make_viewer()

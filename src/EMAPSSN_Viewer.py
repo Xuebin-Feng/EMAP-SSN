@@ -234,6 +234,7 @@ from desktop.Viewer_Fps import FPS_GAP, FPS_HEIGHT, FpsOverlay
 from desktop.Viewer_Dpi import canvas_dpi
 from desktop.Viewer_Vsync import apply_window_swap_interval, vsync_enabled
 from desktop.Viewer_History import HISTORY_BUTTON_SIZE, HistoryButtons, history_availability
+from desktop.Viewer_Context_Menu import CanvasMenuKeys, popup_menu, viewer_menu_items
 from desktop.Viewer_Legend import LegendCard
 from desktop.Viewer_Selection_Gesture import cancel_selection_gesture, gesture_is_open
 from desktop.Viewer_Jobs import BADGE_GAP, BADGE_HEIGHT, JobsBadge, ViewerJobs, job_lines
@@ -322,8 +323,8 @@ GLYPH_WARMUP_SLICE_S = 0.008
 # Between a command being typed and what a click did, on the command line.
 CLICK_STATUS_SEPARATOR = "  ·  "
 # A press and its release this close together (px on the canvas) are a click: a right-click on
-# empty space clears the selection, a Shift right-click on a selected node removes it, and a Shift
-# left-click copies the node's header.
+# empty space clears the selection, a Shift right-click on a selected node removes it, a Shift
+# left-click copies the node's header, and a right-click with no key held opens the context menu.
 CLICK_DISTANCE_PIXELS = 5.0
 # The turn of a wheel notch, in degrees: with the right button down on nodes, or with Ctrl held.
 ROTATE_DEGREES_PER_NOTCH = 5.0
@@ -1283,7 +1284,8 @@ class MainViewer:
         self._build_live_sim()
         self._build_legend()
         self._build_command_caret()
-        
+        self._build_context_menu_keys()
+
         # Initialize thread-safe QtCommunicator for server commands
         from web_ui import Web_Server
         self.communicator = Web_Server.QtCommunicator(self)
@@ -1496,9 +1498,9 @@ class MainViewer:
         # The card lists what the mouse does in this layout: nodes cannot be moved or turned in a
         # manifold layout (UMAP or PaCMAP), whose positions are fixed for the session.
         controls_text = platform_key_text(  # "Ctrl" reads "Cmd" on a Mac
-            translate("Viewer", "[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Esc] Cancel Drag | Nodes keep their layout positions")
+            translate("Viewer", "[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear + Menu | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Shift + F10] Menu | [Esc] Cancel Drag | Nodes keep their layout positions")
             if knn_topology_layout(cfg) else
-            translate("Viewer", "[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect/MoveNodes | [RightClick + Drag + Shift] Move Straight (45° Steps) | [RightClick + Drag + Scroll] Rotate Around Grab Point | [RightClick + Drag + Ctrl] Rotate Nodes (Shift: 15° Steps) | [Scroll] Zoom | [Scroll + Ctrl] Rotate Around Cursor | [Esc] Cancel Drag"))
+            translate("Viewer", "[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear + Menu | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect/MoveNodes | [RightClick + Drag + Shift] Move Straight (45° Steps) | [RightClick + Drag + Scroll] Rotate Around Grab Point | [RightClick + Drag + Ctrl] Rotate Nodes (Shift: 15° Steps) | [Scroll] Zoom | [Scroll + Ctrl] Rotate Around Cursor | [Shift + F10] Menu | [Esc] Cancel Drag"))
 
         # The info button at the slider's start opens the session (the nodes,
         # edges and files) and the mouse and keyboard controls on a card above
@@ -3390,6 +3392,7 @@ class MainViewer:
         # --- NEW: Global Escape Interceptor ---
         if event.key == 'Escape':
             event.handled = True  # Block Vispy from closing the window
+            self._menu_press = None  # the right press it comes in, if any, opens no menu now
             # A drag in progress comes first: the command line, if open, stays open.
             if self._cancel_drag():
                 return
@@ -3532,19 +3535,30 @@ class MainViewer:
                 return
 
             if event.key in ['Enter', 'Return']:
-                self.clear_background_job_status()
-                self.console_mode = True
-                self.input_buffer = ""
-                self.cursor_pos = 0
-                
-                if hasattr(self, 'command_history'):
-                    self.history_index = len(self.command_history)
-                else:
-                    self.history_index = 0
-                    
-                self.console_bg.visible = True
-                self._update_console_text()
+                self.open_command_line()
                 event.handled = True
+
+    def open_command_line(self, take_keyboard=False):
+        """Open the command line, empty, as Enter does; take_keyboard gives the canvas the keyboard first (the context menu's item).
+
+        Opening it clears what a command line already open holds: the context menu offers the item only while it is closed.
+        """
+        if take_keyboard:
+            native = getattr(getattr(self, 'canvas', None), 'native', None)
+            if native is not None:
+                native.setFocus()
+        self.clear_background_job_status()
+        self.console_mode = True
+        self.input_buffer = ""
+        self.cursor_pos = 0
+
+        if hasattr(self, 'command_history'):
+            self.history_index = len(self.command_history)
+        else:
+            self.history_index = 0
+
+        self.console_bg.visible = True
+        self._update_console_text()
 
     def on_key_release(self, event):
         # Ctrl let go ends the turn Ctrl + wheel notches were making.
@@ -3556,6 +3570,7 @@ class MainViewer:
         # input_buffer, and a click's message follows it (_show_click_status).
         self._end_wheel_turn()  # a button ends the turn Ctrl + wheel notches were making
         cancel_selection_gesture(self)  # a press on the canvas ends a selection gesture a page drives
+        self._menu_press = None  # any press but a plain right one opens no menu (_take_menu_click)
         # ---> 1. RIGHT-CLICK LOGIC (Drag & Select) <---
         if event.button == 2:
             self._drag_cancelled = False  # a new press: the drag Esc cancelled is over
@@ -3587,6 +3602,10 @@ class MainViewer:
             is_node_clicked = nearest_idx is not None
             self.drag_start_mouse = mouse_world
             self.drag_start_screen = event.pos
+            # With no key held, the press may be a click that opens the context menu on release, about
+            # this node or about no node: until the pointer goes too far or the wheel turns nodes.
+            if not any(key in event.modifiers for key in ('Shift', 'Control', 'Meta', 'Alt')):
+                self._menu_press = (np.array(event.pos[:2], dtype=float), nearest_idx)
             
             if is_node_clicked:
                 live_sim_running = _viewer_live_sim_running(self)
@@ -4217,7 +4236,7 @@ class MainViewer:
         """Play/Stop button handler for real-time SSN simulation."""
         sim = getattr(self, 'live_sim', None)
         buttons = getattr(self, 'history_buttons', None)
-        if sim is None or not sim.available:
+        if sim is None or (not sim.running and not sim.available):
             if buttons is not None and buttons.simulate is not None:
                 buttons.simulate.show_checked(False)
             return False
@@ -4428,6 +4447,7 @@ class MainViewer:
         turn still open ends first, so that it is a step of its own, which this takes back, and its next notch
         starts a new turn.
         """
+        self._menu_press = None  # Ctrl+Z during a right press cancels any pending click menu
         self._end_wheel_turn()
         if (getattr(self, 'is_multi_dragging', False) or getattr(self, 'is_box_selecting', False)
                 or gesture_is_open(self)):
@@ -4768,6 +4788,8 @@ class MainViewer:
 
     def on_mouse_wheel(self, event):
         self._hud_timer.start()
+        if 2 in event.buttons:
+            self._menu_press = None  # the wheel during a right press turns or zooms: the press is no click
         ctrl = 'Control' in event.modifiers or 'Meta' in event.modifiers
         # event.delta[1] is > 0 for scroll up, < 0 for scroll down. macOS and some mouse drivers send
         # Shift + wheel as a sideways scroll, whose notches are in delta[0] (the same way round).
@@ -4942,6 +4964,12 @@ class MainViewer:
         self._show_turn(turn, degrees)
 
     def on_mouse_move(self, event):
+        # ---> -2. A RIGHT PRESS THAT BECOMES A DRAG OPENS NO MENU <---
+        menu_press = getattr(self, '_menu_press', None)
+        if menu_press is not None:
+            if np.hypot(*(np.asarray(event.pos[:2], dtype=float) - menu_press[0])) >= CLICK_DISTANCE_PIXELS:
+                self._menu_press = None
+
         # ---> -1. THE REST OF A DRAG THAT ESC CANCELLED <---
         # The right button is still down: its moves do nothing (and the camera, which takes a
         # right-drag for a zoom, is told they are handled), until the button is let go.
@@ -5111,10 +5139,71 @@ class MainViewer:
             self._box_selection_unsent = False
         else:
             return False
+        self._menu_press = None
         self._drag_cancelled = True
         self.canvas.update()
         self._resume_command_queue()
         return True
+
+    def _take_menu_click(self, event):
+        """A button was let go: if it ends a right-click with no key held, open the context menu once this release is over.
+
+        The press (on_mouse_press) noted where it was and the node under it, with no key held; a move as far as
+        CLICK_DISTANCE_PIXELS from there (on_mouse_move), the wheel (on_mouse_wheel) and Esc (on_key_press) forgot it.
+        The menu opens about that node, at the place of the release, from a timer: after the rest of the release
+        has settled the selection, the history and the drag, so the menu's items see them as they are. Returns
+        whether the menu is to open.
+        """
+        press, self._menu_press = getattr(self, '_menu_press', None), None
+        if press is None or getattr(event, 'button', None) != 2 or getattr(self, '_drag_cancelled', False):
+            return False
+        released = np.asarray(event.pos[:2], dtype=float)
+        if np.hypot(*(released - press[0])) >= CLICK_DISTANCE_PIXELS:
+            return False
+        self._pending_menu = (released, press[1])
+        self._restart_timer('_context_menu_timer', 0.0, self._open_pending_menu)
+        return True
+
+    def _open_pending_menu(self, _event=None):
+        """The timer of a right-click (_take_menu_click): open the menu it waited to open."""
+        pending, self._pending_menu = getattr(self, '_pending_menu', None), None
+        if pending is not None:
+            self.open_context_menu(*pending)
+
+    def open_context_menu(self, canvas_position=None, node=None):
+        """Pop up the context menu (desktop.Viewer_Context_Menu) about node, an index of the nodes or None, and return it.
+
+        canvas_position is where on the canvas it opens, in the canvas's logical pixels as VisPy gives a mouse
+        event's; None opens it at the canvas's centre. Nothing opens (None is returned) for a Viewer that shows
+        no windows, or one without a canvas widget to open it on.
+        """
+        native = getattr(getattr(self, 'canvas', None), 'native', None)
+        if native is None or not self.shows_windows():
+            return None
+        if canvas_position is None:
+            point = native.rect().center()
+        else:
+            point = QtCore.QPoint(int(round(canvas_position[0])), int(round(canvas_position[1])))
+        return popup_menu(viewer_menu_items(self, node), native, native.mapToGlobal(point))
+
+    def open_context_menu_from_keyboard(self):
+        """The Menu key or Shift+F10 (CanvasMenuKeys): the context menu, at the pointer when it is over the canvas, about the node it hovers.
+
+        Away from the canvas, the menu opens at the canvas's centre about no node. The selection stays as it is:
+        no button was pressed.
+        """
+        native = getattr(getattr(self, 'canvas', None), 'native', None)
+        if native is None:
+            return None
+        pointer = native.mapFromGlobal(QtGui.QCursor.pos())
+        if native.rect().contains(pointer):
+            return self.open_context_menu((pointer.x(), pointer.y()), self.pick_hovered_node((pointer.x(), pointer.y())))
+        return self.open_context_menu(None, None)
+
+    def _build_context_menu_keys(self):
+        """Let the Menu key and Shift+F10 open the context menu, and keep Qt from sending the canvas context-menu events of its own."""
+        self._context_menu_keys = CanvasMenuKeys(self.open_context_menu_from_keyboard, self.canvas.native)
+        self.canvas.native.installEventFilter(self._context_menu_keys)
 
     def _remove_if_clicked(self, event):
         """The right button was let go: remove the node a Shift press found selected, if this is a click.
@@ -5238,6 +5327,9 @@ class MainViewer:
         self.update_nodes()
     
     def on_mouse_release(self, event):
+        # ---> -1. A RIGHT-CLICK OPENS THE CONTEXT MENU, ONCE THIS RELEASE HAS DONE THE REST <---
+        self._take_menu_click(event)
+
         # ---> 0. THE RELEASE THAT ENDS A DRAG ESC CANCELLED <---
         # Nothing is left to do: not the box, nor the right-click's clearing of the selection.
         if getattr(self, '_drag_cancelled', False) and getattr(event, 'button', None) == 2:

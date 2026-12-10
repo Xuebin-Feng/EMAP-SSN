@@ -8,6 +8,24 @@ still change before version 1.0.0.
 
 ### Added
 
+- **Right-click context menu on the desktop 2D Viewer canvas.**
+  - Releasing a plain right-click (no modifier key held, moved less than 5 px from the press,
+    not scrolled or cancelled by `Esc` / `Ctrl+Z`) opens a Studio-Theme popup menu at the
+    pointer once selection, drag pinning, and undo history have settled. Pressing `Shift+F10`
+    or the `Menu` key opens the same menu from the keyboard about the hovered node (using live
+    picking while simulation is running) without altering the current selection, or at the
+    canvas centre when the pointer is away from the canvas; Qt's duplicate native context-menu
+    events are suppressed.
+  - Menu items expose built-in Viewer actions without hard-coding commands: **Copy header**
+    and **Copy sequence** when opened over a node; **Undo** and **Redo** (with platform
+    shortcut labels, dimmed when unavailable or while live simulation runs); **Play live
+    simulation** / **Stop live simulation** in SSN mode (dimmed when the cache lacks physics
+    parameters or edges, and omitted in UMAP/PaCMAP layouts); **Command line** (`Enter`,
+    focusing the canvas and disabled while already open); **Console**; and checkable toggles
+    for **Session and controls** and **Legend**.
+  - Updated the Viewer controls card (`[RightClick] Select/Clear + Menu`, `[Shift + F10] Menu`),
+    Quick Start documentation, and Simplified Chinese (`zh_CN`) translations.
+
 - **Top-% Edge Slider Mode and live counterpart drag readout in the desktop 2D Viewer.**
   - When an SSN layout was created with `TOP_EDGE_PERCENT`, the bottom Edge Visibility Slide Bar
     and its threshold box now display and operate linearly in **% of all possible node pairs**

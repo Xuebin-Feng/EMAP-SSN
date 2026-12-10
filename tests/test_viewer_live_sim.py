@@ -36,7 +36,7 @@ from PySide6.QtCore import QRect, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 from commands import save as save_command  # noqa: E402
-from desktop.Desktop_App import PSEUDO_LANGUAGE, install_translations  # noqa: E402
+from desktop.Desktop_App import PSEUDO_LANGUAGE, configure_qt_application_fonts, install_translations  # noqa: E402
 from desktop.Viewer_Edges import ViewerEdges  # noqa: E402
 from desktop.Viewer_Fps import FPS_GAP  # noqa: E402
 from desktop.Viewer_History import HistoryButtons, history_availability  # noqa: E402
@@ -575,6 +575,7 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+        configure_qt_application_fonts(cls.app)
         apply_theme_for_class(cls, cls.app)
 
     def _build_viewer(self, *, umap_mode=False, provenance=None, edges=None, fps=False, size=(1200, 800)):

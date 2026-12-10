@@ -109,6 +109,7 @@ modules = [
     "test_console_view_window",
     "test_viewer_caret",
     "test_viewer_command_portal",
+    "test_viewer_context_menu",
     "test_viewer_history_buttons",
     "test_viewer_inspection",
     "test_viewer_inspection_http",
