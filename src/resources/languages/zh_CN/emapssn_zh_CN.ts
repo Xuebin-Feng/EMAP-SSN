@@ -7717,12 +7717,12 @@ The whole output is in {log}.</source>
         <translation type="unfinished">{key} 的颜色值无效：{value}</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+1908"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+1918"/>
         <source>Cmd: {command}</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
     <message>
-        <location line="+861"/>
+        <location line="+862"/>
         <source>Undo successful.</source>
         <translation type="unfinished">已撤销。</translation>
     </message>
@@ -7733,7 +7733,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可撤销的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+37"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+38"/>
         <source>Redo successful.</source>
         <translation type="unfinished">已重做。</translation>
     </message>
@@ -7744,12 +7744,12 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可重做的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+970"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+972"/>
         <source>Continued: type the rest and press Enter.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
     <message>
-        <location line="+366"/>
+        <location line="+367"/>
         <source>Copied: {node}</source>
         <translation type="unfinished">已复制：{node}</translation>
     </message>
@@ -7799,7 +7799,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">智能体界面</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+723"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+751"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
@@ -7821,12 +7821,12 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="-573"/>
+        <location line="-601"/>
         <source>Clicked: {node}</source>
         <translation type="unfinished">已点击：{node}</translation>
     </message>
     <message>
-        <location line="+575"/>
+        <location line="+603"/>
         <source>Selection cleared.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
@@ -10252,6 +10252,22 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+28"/>
         <source>Clade {clade} of {tree}.</source>
         <translation type="unfinished">{tree}的进化枝 {clade}。</translation>
+    </message>
+    <message>
+        <location filename="../../../desktop/Viewer_Repack.py" line="+320"/>
+        <location line="+59"/>
+        <source>Error: Could not repack layout: {error}</source>
+        <translation type="unfinished">错误：无法重新排布布局：{error}</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Layout is already packed.</source>
+        <translation type="unfinished">布局已处于紧密排布状态。</translation>
+    </message>
+    <message>
+        <location line="+120"/>
+        <source>Repacked layout.</source>
+        <translation type="unfinished">已重新排布布局。</translation>
     </message>
 </context>
 <context>
@@ -17755,7 +17771,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3217"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3250"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -17764,7 +17780,7 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [右键] 选择/清除 | [滚轮] 缩放 | [左键 + Shift/Ctrl] 复制节点标题/序列 | [左键 + 拖动] 平移 | [右键 + 拖动] 框选/移动节点</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Context_Menu.py" line="+695"/>
+        <location filename="../../../desktop/Viewer_Context_Menu.py" line="+707"/>
         <location filename="../../../EMAPSSN_Viewer.py" line="-4"/>
         <source>Session and controls</source>
         <translation type="unfinished">会话与操作</translation>
@@ -17774,12 +17790,13 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [右键] 选择/清除 | [滚轮] 缩放 | [左键 + Shift/Ctrl] 复制节点标题/序列 | [左键 + 拖动] 平移 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动 | [右键 + 拖动 + 滚轮] 旋转节点（Shift：精细） | [Esc] 取消拖动</translation>
     </message>
     <message>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+166"/>
         <source>Zoom: {zoom}%</source>
-        <translation type="obsolete">缩放：{zoom}%</translation>
+        <translation type="unfinished">缩放：{zoom}%</translation>
     </message>
     <message>
-        <location line="-4"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+21"/>
+        <location filename="../../../desktop/Viewer_Context_Menu.py" line="-4"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-145"/>
         <source>Console</source>
         <translation type="unfinished">控制台</translation>
     </message>
@@ -17817,12 +17834,11 @@ Fedora / RHEL：
         <translation type="unfinished">显示的最低边得分阈值。可输入阈值，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
     <message>
-        <location line="+105"/>
         <source>{zoom}%</source>
-        <translation type="unfinished">{zoom}%</translation>
+        <translation type="obsolete">{zoom}%</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+109"/>
         <source>Zoom</source>
         <translation type="unfinished">缩放</translation>
     </message>
@@ -17840,7 +17856,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2493"/>
+        <location line="+2498"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -17981,7 +17997,7 @@ Fedora / RHEL：
 <context>
     <name>ViewerContextMenu</name>
     <message>
-        <location filename="../../../desktop/Viewer_Context_Menu.py" line="-37"/>
+        <location filename="../../../desktop/Viewer_Context_Menu.py" line="-49"/>
         <source>Copy header</source>
         <translation type="unfinished">复制标题</translation>
     </message>
@@ -18001,7 +18017,7 @@ Fedora / RHEL：
         <translation type="unfinished">重做</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+18"/>
         <source>Stop live simulation</source>
         <translation type="unfinished">停止实时模拟</translation>
     </message>
@@ -18012,6 +18028,11 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+9"/>
+        <source>Repack layout</source>
+        <translation type="unfinished">重新排布布局</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Command line</source>
         <translation type="unfinished">命令行</translation>
     </message>
@@ -18069,7 +18090,7 @@ Fedora / RHEL：
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="+657"/>
+        <location line="+660"/>
         <source>Apply</source>
         <translation type="unfinished">应用</translation>
     </message>
@@ -18079,7 +18100,7 @@ Fedora / RHEL：
         <translation type="unfinished">将滑块阈值应用于实时模拟、hide single/free、cluster、subcluster 以及相连节点高亮。关闭时，滑块仅控制边的显示。</translation>
     </message>
     <message>
-        <location line="-1253"/>
+        <location line="-1256"/>
         <source>Session</source>
         <translation type="unfinished">会话</translation>
     </message>
@@ -18298,7 +18319,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
 <context>
     <name>ViewerHistory</name>
     <message>
-        <location filename="../../../desktop/Viewer_History.py" line="+152"/>
+        <location filename="../../../desktop/Viewer_History.py" line="+162"/>
         <source>Undo (Ctrl+Z)</source>
         <translation type="unfinished">撤销（Ctrl+Z）</translation>
     </message>
@@ -18312,7 +18333,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     <name>ViewerLegend</name>
     <message>
         <location filename="../../../desktop/Viewer_Context_Menu.py" line="+11"/>
-        <location filename="../../../desktop/Viewer_History.py" line="-18"/>
+        <location filename="../../../desktop/Viewer_History.py" line="-28"/>
         <location filename="../../../desktop/Viewer_Legend.py" line="+490"/>
         <source>Legend</source>
         <translation type="unfinished">图例</translation>
@@ -18370,8 +18391,8 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     <name>ViewerLiveSim</name>
     <message>
         <location filename="../../../desktop/Viewer_History.py" line="+11"/>
-        <location line="+52"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+304"/>
+        <location line="+63"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+309"/>
         <source>Play real-time SSN simulation</source>
         <translation type="unfinished">运行实时 SSN 模拟</translation>
     </message>
@@ -18404,6 +18425,45 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <location line="+5"/>
         <source>Play unavailable: no edges pass the active cutoff.</source>
         <translation type="unfinished">无法播放：当前生效阈值下没有保留的边。</translation>
+    </message>
+</context>
+<context>
+    <name>ViewerRepack</name>
+    <message>
+        <location filename="../../../desktop/Viewer_History.py" line="-50"/>
+        <source>Repack layout</source>
+        <translation type="unfinished">重新排布布局</translation>
+    </message>
+    <message>
+        <location line="+86"/>
+        <location filename="../../../desktop/Viewer_Repack.py" line="-277"/>
+        <source>Repacking layout...</source>
+        <translation type="unfinished">正在重新排布布局……</translation>
+    </message>
+    <message>
+        <location filename="../../../desktop/Viewer_Repack.py" line="-22"/>
+        <source>Repack layout is available in SSN mode only.</source>
+        <translation type="unfinished">重新排布布局仅在 SSN 模式下可用。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Repack layout is unavailable because this cache has no saved packing settings.</source>
+        <translation type="unfinished">重新排布布局不可用：此缓存未保存排布设置。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Repack layout is unavailable because the network has no nodes.</source>
+        <translation type="unfinished">重新排布布局不可用：当前网络没有节点。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Repack layout is unavailable while a command is running.</source>
+        <translation type="unfinished">命令执行期间无法重新排布布局。</translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>Repack components onto boolean grid ({geometry}, grid {grid}, padding {padding})</source>
+        <translation type="unfinished">按布尔栅格重新排布连通分量（{geometry}，网格 {grid}，间距 {padding}）</translation>
     </message>
 </context>
 </TS>

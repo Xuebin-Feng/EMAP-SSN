@@ -437,7 +437,7 @@ class UmapModeTests(unittest.TestCase):
         self.assertEqual(asks, {
             "EMAPSSN_Viewer.py": {
                 "on_mouse_press", "_wheel_turns_nodes", "_build_slider_overlay",
-                "_build_history_buttons", "_build_live_sim",
+                "_build_history_buttons", "_build_live_sim", "_build_repack",
             },
             "Viewer_Visual_State.py": {"edge_stages", "edges_follow_selection"},
         })

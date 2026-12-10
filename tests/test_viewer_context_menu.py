@@ -489,6 +489,33 @@ class MenuItemsTests(unittest.TestCase):
             with self.subTest(buttons=buttons, sim=sim):
                 items = viewer_menu_items(menu_viewer(history_buttons=buttons, live_sim=sim))
                 self.assertNotIn("live_simulation", by_key(items))
+                self.assertNotIn("repack_layout", by_key(items))
+
+    def test_ssn_viewer_shows_repack_layout_item_and_triggers(self):
+        repack_cb = mock.Mock()
+        viewer = menu_viewer(
+            history_buttons=SimpleNamespace(simulate=object(), repack=object()),
+            live_sim=SimpleNamespace(running=False, available=True),
+            repack_controller=SimpleNamespace(available=True),
+            _repack_layout=repack_cb,
+        )
+        items = viewer_menu_items(viewer, None)
+        keys = [None if item is SEPARATOR else item.key for item in items]
+        self.assertEqual(keys, [
+            "history_undo", "history_redo", None,
+            "live_simulation", "repack_layout", None,
+            "command_line", "console_window", "session", "legend",
+        ])
+        repack_item = by_key(items)["repack_layout"]
+        self.assertEqual(repack_item.text, "Repack layout")
+        self.assertEqual(repack_item.icon, "layout-grid")
+        self.assertTrue(repack_item.enabled)
+        run_item(repack_item)
+        repack_cb.assert_called_once_with()
+
+        # Unavailable repack controller disables the menu item without removing it.
+        viewer.repack_controller = SimpleNamespace(available=False)
+        self.assertFalse(by_key(viewer_menu_items(viewer, None))["repack_layout"].enabled)
 
     def test_the_texts_are_translated_in_the_menus_own_context_and_the_shared_labels_in_theirs(self):
         def pseudo(context, text, disambiguation=None, n=-1):

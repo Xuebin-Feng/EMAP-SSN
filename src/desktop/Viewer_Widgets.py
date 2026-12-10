@@ -31,10 +31,10 @@
   (ControlsCard.eventFilter); every other key, and those two while the
   command line is open, go on to the canvas as before.
 * The view's zoom. ZoomBox, at the canvas's bottom right level with the
-  threshold slider, shows a ZoomSpinBox in place of {zoom} in its template
-  (optionally preceded by a borderless icon such as the magnifier instead of
-  leading text): it shows the view's zoom, a percentage, and sets it. The
-  percent sign is the text after the box, not part of it.
+  threshold slider, shows the translated "Zoom: {zoom}%" with a ZoomSpinBox in
+  place of {zoom}, optionally preceded by a borderless icon such as the
+  magnifier: it shows the view's zoom, a percentage, and sets it. The percent
+  sign is the text after the box, not part of it.
 * Hidden nodes. HiddenNodesOverlay sits above ZoomBox on the canvas's bottom
   right, showing a borderless eye-off icon before the translated "Hidden Nodes:
   {count}" text with the same VisPy-compatible properties (.text, .color, .pos,
@@ -1658,11 +1658,11 @@ class ZoomBox(QWidget):
     The text either side of ``{zoom}`` goes either side of the box, so a
     language that puts the number first, or the ``%`` sign before it, keeps its
     order. When ``icon`` is given (e.g. ``"search"``), a borderless Lucide icon
-    is placed before the box instead of leading text. A percent sign after the
-    box sits ``ZOOM_UNIT_GAP`` from it, as the box's unit; any other text keeps
-    ``ZOOM_LABEL_GAP`` clear of it. The labels take the stylesheet's font and
-    colour and are as tall as the box, their text centred in it as the number
-    is, so the baselines agree.
+    is placed in front of the leading text (or before the box if there is no
+    leading text). A percent sign after the box sits ``ZOOM_UNIT_GAP`` from it,
+    as the box's unit; any other text keeps ``ZOOM_LABEL_GAP`` clear of it. The
+    labels take the stylesheet's font and colour and are as tall as the box,
+    their text centred in it as the number is, so the baselines agree.
     """
 
     def __init__(self, template, parent=None, *, icon=None, icon_size=ZOOM_ICON_SIZE,
@@ -1688,7 +1688,7 @@ class ZoomBox(QWidget):
         self.after.setContentsMargins(ZOOM_UNIT_GAP if unit else ZOOM_LABEL_GAP, 2 * ZOOM_LABEL_DROP, 0, 0)
         for widget in (self.before, self.spin_box, self.after):
             layout.addWidget(widget)
-        self.before.setVisible(bool(self.before.text()) and self.icon_label is None)
+        self.before.setVisible(bool(self.before.text()))
         self.after.setVisible(bool(self.after.text()))
         if accessible_name:
             self.setAccessibleName(accessible_name)

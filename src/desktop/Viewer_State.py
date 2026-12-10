@@ -523,6 +523,73 @@ def extract_ssn_physics_params(provenance):
     return params, None
 
 
+SSN_REPACK_REQUIRED_KEYS = (
+    "PACKING_GEOMETRY",
+    "PACKING_GRID_SIZE",
+    "PACKING_PADDING",
+)
+
+
+def extract_ssn_packing_params(provenance):
+    """Extract and validate saved SSN boolean-grid packing settings from cache provenance.
+
+    ``provenance`` may be the Viewer's ``_cache_provenance`` mapping (holding
+    ``layout_compatibility_json``) or an already-decoded parameters dict.
+    Returns ``(params, None)`` when complete and valid, or ``(None, reason)``
+    when required packing settings are missing or malformed. Missing keys never
+    block loading the cache; the Viewer simply disables the Repack button.
+    """
+    if not isinstance(provenance, dict):
+        return None, "This layout cache has no recorded packing settings."
+    if "layout_compatibility_json" in provenance:
+        raw_json = provenance.get("layout_compatibility_json")
+        if not isinstance(raw_json, str):
+            return None, "Cache packing metadata is unreadable."
+        try:
+            raw = json.loads(raw_json)
+        except (TypeError, ValueError):
+            return None, "Cache packing metadata is not valid JSON."
+    else:
+        raw = provenance
+    if not isinstance(raw, dict):
+        return None, "Cache packing metadata is not an object."
+
+    missing = [key for key in SSN_REPACK_REQUIRED_KEYS if key not in raw or raw[key] is None]
+    if missing:
+        return None, "Cache is missing packing setting(s): " + ", ".join(missing) + "."
+
+    geom_raw = raw["PACKING_GEOMETRY"]
+    if not isinstance(geom_raw, str):
+        return None, "Cache packing setting PACKING_GEOMETRY must be 'Square' or 'Circle'."
+    geom_norm = geom_raw.strip().lower()
+    if geom_norm == "square":
+        geometry = "Square"
+    elif geom_norm == "circle":
+        geometry = "Circle"
+    else:
+        return None, "Cache packing setting PACKING_GEOMETRY must be 'Square' or 'Circle'."
+
+    grid_raw = raw["PACKING_GRID_SIZE"]
+    if isinstance(grid_raw, bool) or not isinstance(grid_raw, (int, float)):
+        return None, "Cache packing setting PACKING_GRID_SIZE is not a number."
+    grid_size = float(grid_raw)
+    if not math.isfinite(grid_size) or grid_size <= 0.0:
+        return None, "Cache packing setting PACKING_GRID_SIZE must be positive."
+
+    pad_raw = raw["PACKING_PADDING"]
+    if isinstance(pad_raw, bool) or not isinstance(pad_raw, (int, float)):
+        return None, "Cache packing setting PACKING_PADDING is not a number."
+    padding = float(pad_raw)
+    if not math.isfinite(padding) or padding < 0.0:
+        return None, "Cache packing setting PACKING_PADDING cannot be negative."
+
+    return {
+        "PACKING_GEOMETRY": geometry,
+        "PACKING_GRID_SIZE": grid_size,
+        "PACKING_PADDING": padding,
+    }, None
+
+
 def resolve_cache_settings(path, *, allow_3d=False):
     """Return the analysis settings the cache at ``path`` was generated with.
 
@@ -1555,6 +1622,8 @@ __all__ = [
     "SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS",
     "SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS",
     "extract_ssn_physics_params",
+    "SSN_REPACK_REQUIRED_KEYS",
+    "extract_ssn_packing_params",
     "resolve_cache_settings",
     "resolve_viewer_document",
     "validate_viewer_document",

@@ -276,13 +276,18 @@ class PlacementTests(ViewerCase):
             ssn_viewer = self.build(fps=True)
             buttons = ssn_viewer.history_buttons
             self.assertIsNotNone(buttons.simulate)
-            self.assertEqual(buttons.buttons(), (buttons.legend, buttons.simulate, buttons.undo, buttons.redo))
+            self.assertIsNotNone(buttons.repack)
+            self.assertEqual(
+                buttons.buttons(),
+                (buttons.legend, buttons.simulate, buttons.repack, buttons.undo, buttons.redo),
+            )
             self.check(ssn_viewer, fps=True)
         for method in ("umap", "pacmap"):
             with mock.patch.object(cfg, "UMAP_MODE", True), mock.patch.object(cfg, "LAYOUT_METHOD", method):
                 knn_viewer = self.build(fps=True)
                 buttons = knn_viewer.history_buttons
                 self.assertIsNone(buttons.simulate)
+                self.assertIsNone(buttons.repack)
                 self.assertEqual(buttons.buttons(), (buttons.legend, buttons.undo, buttons.redo))
                 self.check(knn_viewer, fps=True)
 

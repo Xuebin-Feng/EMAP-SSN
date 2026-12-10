@@ -508,7 +508,7 @@
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="dc11a54fbb3172cbe8af515ef683a87b6db70c0c38dc05572cb32c55651b2156">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="abc642f10c1a6a45dad33a1fcaa9b7ee5f72c35589adf398b9868483a0a5d3a0">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -618,6 +618,11 @@
                                 <td>从当前绘制的坐标出发，在缓存加载的全部边上实时运行 SSN 力导向求解器（当底部滑块的闪电阈值开关开启时，则仅在达到或高于当前滑块阈值的边上运行——拖动滑块即可实时更新弹簧与连通分量，过滤至 0 条边时自动静默待机直至调低阈值）。独立连通分量隔离与时间步长稳定性保护保持开启，渐进退火、RMSD 收敛阈值与步数上限被忽略。模拟期间右上角按钮下方显示移动平均 RMSD；点击<strong>停止</strong>后会在控制台打印最终移动平均 RMSD，并将整次运行记录为一步撤销。模拟期间右键拖动选中节点会将其固定在指针处，同时未固定邻居实时响应弹簧与同分量斥力（按 <span class="kbd">Esc</span> 可将拖动节点复位并继续模拟）。模拟期间运行 <code>select</code>、<code>color</code>、<code>hide</code>、<code>save</code> 或 <code>print</code> 等命令会自动暂停模拟并在完成后保持动量无缝恢复；会更改节点位置的命令（如 <code>reset</code>、<code>undo</code> 或 <code>redo</code>）则会直接安全停止模拟。缺少物理参数的旧版 SSN 缓存仍可正常加载，但播放按钮会置灰禁用；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
                             </tr>
                             <tr>
+                                <td><strong>重新排布布局</strong></td>
+                                <td>画布右上角的<strong>重新排布</strong>网格按钮（仅 SSN 模式，位于播放/停止与撤销/重做按钮之间）</td>
+                                <td>使用布局缓存中保存的 <code>PACKING_GEOMETRY</code>、<code>PACKING_GRID_SIZE</code> 与 <code>PACKING_PADDING</code> 设置，将各个连通分量重新紧密排布到布尔栅格上。按钮会遵循底部滑块的闪电阈值开关（开启时按当前生效滑块阈值拆分后的连通分量排布，关闭时按全部已加载边排布），并同时排布可见与隐藏节点，避免后续取消隐藏时重叠。若实时模拟正在运行，会先安全停止模拟以将两者保留为独立的撤销步骤；排布计算在后台线程完成，并以约 350 ms 的平滑缓动动画同步过渡节点位置与视野（在低资源模式下跳过动画直接单帧定位）。整次排布记录为一步撤销；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
+                            </tr>
+                            <tr>
                                 <td><strong>撤销与重做</strong></td>
                                 <td><span class="kbd">Ctrl+Z</span> 与 <span class="kbd">Ctrl+Y</span>（macOS 上为 <span class="kbd">Cmd+Z</span> 与 <span class="kbd">Cmd+Shift+Z</span>），或画布右上角的<strong>撤销</strong>和<strong>重做</strong>按钮</td>
                                 <td>在查看器的历史记录中后退和前进。按钮的作用与对应的按键相同：撤销先撤回最新的、仍在等待或计算中的命令，再撤销最新的一步历史记录；重做重新应用被撤销的那一步，在有命令等待时无事可做。按键无事可做时，对应按钮显示为灰色。按钮不获取键盘焦点，因此输入仍然进入命令行；<code>print</code> 或 MCP 截取的图片中也不会出现它们。开启“显示帧率（FPS）”后，帧率显示在它们的左侧。</td>
@@ -625,7 +630,7 @@
                             <tr>
                                 <td><strong>右键菜单</strong></td>
                                 <td><span class="kbd">右键单击</span>（无拖动且无修饰键）、<span class="kbd">Shift+F10</span> 或 <span class="kbd">Menu</span> 键</td>
-                                <td>松开普通右键后在指针处弹出菜单（通过键盘打开时会在指针所在悬停节点处弹出且不更改当前选择；指针位于画布外时则在画布中央弹出）。位于节点上方时提供<strong>复制标题</strong>与<strong>复制序列</strong>；任意位置均提供<strong>撤销</strong>与<strong>重做</strong>（无操作可撤销/重做或实时模拟运行期间置灰）、<strong>运行实时模拟</strong> / <strong>停止实时模拟</strong>（仅 SSN 模式，缓存缺少物理参数或边时置灰）、<strong>命令行</strong>、<strong>控制台</strong>，以及带勾选状态的<strong>会话与操作</strong>与<strong>图例</strong>开关。按住修饰键的右键单击、拖动、按住右键期间滚轮旋转，以及用 <span class="kbd">Esc</span> 或 <span class="kbd">Ctrl+Z</span> 取消的按下不会打开菜单。</td>
+                                <td>松开普通右键后在指针处弹出菜单（通过键盘打开时会在指针所在悬停节点处弹出且不更改当前选择；指针位于画布外时则在画布中央弹出）。位于节点上方时提供<strong>复制标题</strong>与<strong>复制序列</strong>；任意位置均提供<strong>撤销</strong>与<strong>重做</strong>（无操作可撤销/重做或实时模拟运行期间置灰）、<strong>运行实时模拟</strong> / <strong>停止实时模拟</strong>与<strong>重新排布布局</strong>（仅 SSN 模式，不可用时置灰）、<strong>命令行</strong>、<strong>控制台</strong>，以及带勾选状态的<strong>会话与操作</strong>与<strong>图例</strong>开关。按住修饰键的右键单击、拖动、按住右键期间滚轮旋转，以及用 <span class="kbd">Esc</span> 或 <span class="kbd">Ctrl+Z</span> 取消的按下不会打开菜单。</td>
                             </tr>
                         </tbody>
                     </table>

@@ -246,6 +246,7 @@ from desktop.Viewer_Legend import LegendCard
 from desktop.Viewer_Selection_Gesture import cancel_selection_gesture, gesture_is_open
 from desktop.Viewer_Jobs import BADGE_GAP, BADGE_HEIGHT, JobsBadge, ViewerJobs, job_lines
 from desktop.Viewer_Live_Sim import LiveSimController, LiveSimOverlay, RMSD_GAP, RMSD_HEIGHT
+from desktop.Viewer_Repack import RepackController
 from desktop.Viewer_Markers import (HoverMarkers, MarkerPicker, clamp_marker_sizes, read_point_size_limit,
                                   recolor_hovered_markers, symbol_codes_of, uniform_symbol,
                                   update_marker_positions)
@@ -982,6 +983,14 @@ def _resume_viewer_live_sim(viewer):
     return False
 
 
+def _finalize_viewer_repack(viewer, *, snap_camera=True):
+    """Cancel pending repack computation or snap an in-flight repack animation cleanly."""
+    repack = getattr(viewer, 'repack_controller', None)
+    if repack is not None and getattr(repack, 'busy', False):
+        return bool(repack.cancel_or_finalize(snap_camera=snap_camera))
+    return False
+
+
 # Fix High-DPI scaling
 class HUDDisplay:
     def __init__(self, viewer, name, pos_fn, anchor_x='right', anchor_y='bottom'):
@@ -1383,6 +1392,7 @@ class MainViewer:
         self._build_fps_overlay()
         self._build_jobs_badge()
         self._build_live_sim()
+        self._build_repack()
         self._build_legend()
         self._build_command_caret()
         self._build_context_menu_keys()
@@ -1771,11 +1781,11 @@ class MainViewer:
         )
 
         # The view's zoom, to read and to set as `zoom` does, at the row's
-        # right; a borderless magnifier icon precedes the spin box, and both
-        # the icon and trailing unit keep the HUD's text colour.
+        # right; a borderless magnifier icon precedes the "Zoom:" label and
+        # spin box, and the icon and labels keep the HUD's text colour.
         from desktop.Viewer_Zoom import ZOOM_100_PERCENT_WIDTH
         self.zoom_box = ZoomBox(
-            translate("Viewer", "{zoom}%"),
+            translate("Viewer", "Zoom: {zoom}%"),
             self.canvas.native,
             icon="search",
             icon_color=cfg.TEXT_COLOR,
@@ -2755,6 +2765,7 @@ class MainViewer:
         the step nor refreshes the metadata HUD and the web pages: the command
         calls _refresh_after_history once the steps are done.
         """
+        _finalize_viewer_repack(self)
         _stop_viewer_live_sim(self)
         if len(self.position_history) > 0:
             state = self.position_history.pop()
@@ -2797,6 +2808,7 @@ class MainViewer:
 
     def _do_redo(self, announce=True):
         """Redo one step; return whether there was one. announce is as for _do_undo."""
+        _finalize_viewer_repack(self)
         _stop_viewer_live_sim(self)
         if len(self.redo_stack) > 0:
             state = self.redo_stack.pop()
@@ -3748,6 +3760,8 @@ class MainViewer:
         if event.key == 'Escape':
             event.handled = True  # Block Vispy from closing the window
             self._menu_press = None  # the right press it comes in, if any, opens no menu now
+            if _finalize_viewer_repack(self):
+                return
             # A drag in progress comes first: the command line, if open, stays open.
             if self._cancel_drag():
                 return
@@ -3923,6 +3937,7 @@ class MainViewer:
     def on_mouse_press(self, event):
         # Clicks work while a command is typed: the command waits in
         # input_buffer, and a click's message follows it (_show_click_status).
+        _finalize_viewer_repack(self, snap_camera=False)
         self._end_wheel_turn()  # a button ends the turn Ctrl + wheel notches were making
         cancel_selection_gesture(self)  # a press on the canvas ends a selection gesture a page drives
         self._menu_press = None  # any press but a plain right one opens no menu (_take_menu_click)
@@ -4504,12 +4519,14 @@ class MainViewer:
 
     def _build_history_buttons(self):
         """The Undo and Redo buttons (desktop.Viewer_History) at the canvas's top right, with Legend and
-        (in SSN mode) Play/Stop, in every window mode as the other overlays are; nothing shows in a window
-        that is not on screen. A click is Ctrl+Z or Ctrl+Y."""
-        simulate = None if knn_topology_layout(cfg) else self._toggle_live_sim
+        (in SSN mode) Play/Stop and Repack, in every window mode as the other overlays are; nothing shows
+        in a window that is not on screen. A click is Ctrl+Z or Ctrl+Y."""
+        is_knn = knn_topology_layout(cfg)
+        simulate = None if is_knn else self._toggle_live_sim
+        repack = None if is_knn else self._repack_layout
         self.history_buttons = HistoryButtons(
             self.canvas, lambda: self._click_history(self.undo_by_hand), lambda: self._click_history(self.redo_by_hand),
-            legend=self._toggle_legend, simulate=simulate)
+            legend=self._toggle_legend, simulate=simulate, repack=repack)
         queue = getattr(self, 'command_queue', None)
         if queue is not None:
             queue.changed.connect(self._refresh_history_buttons)
@@ -4544,6 +4561,9 @@ class MainViewer:
         if getattr(self, '_press_unmoved', False) and press is not None and history and history[-1] is press[1]:
             history, redo = history[:-1], press[0][1]  # the steps and the redo steps as the press found them
         buttons.show_state(*history_availability(self, history, redo))
+        repack = getattr(self, 'repack_controller', None)
+        if repack is not None:
+            repack.refresh_availability()
 
     def _build_jobs_badge(self):
         """The jobs badge (desktop.Viewer_Jobs): shown while a background job waits or runs."""
@@ -4582,6 +4602,24 @@ class MainViewer:
             )
         else:
             buttons.show_simulate_enabled(False, tooltip=sim.unavailable_reason)
+        repack = getattr(self, 'repack_controller', None)
+        if repack is not None:
+            repack.refresh_availability()
+
+    def _build_repack(self):
+        """One-click animated SSN boolean-grid repacking (desktop.Viewer_Repack): SSN mode only."""
+        self.repack_controller = None
+        if knn_topology_layout(cfg):
+            return
+        self.repack_controller = RepackController(self)
+        self.repack_controller.refresh_availability()
+
+    def _repack_layout(self):
+        """Repack button and context-menu handler."""
+        repack = getattr(self, 'repack_controller', None)
+        if repack is None:
+            return False
+        return repack.trigger()
 
     def _live_sim_running(self):
         """Whether real-time SSN physics simulation is currently running."""
@@ -4589,6 +4627,7 @@ class MainViewer:
 
     def _toggle_live_sim(self):
         """Play/Stop button handler for real-time SSN simulation."""
+        _finalize_viewer_repack(self)
         sim = getattr(self, 'live_sim', None)
         buttons = getattr(self, 'history_buttons', None)
         if sim is None or (not sim.running and not sim.available):
@@ -4606,6 +4645,7 @@ class MainViewer:
 
     def _pause_live_sim_if_running(self):
         """Pause live SSN simulation cleanly while a command runs; return whether it paused."""
+        _finalize_viewer_repack(self)
         return _pause_viewer_live_sim(self)
 
     def _resume_live_sim_if_paused(self):
@@ -4613,7 +4653,10 @@ class MainViewer:
         return _resume_viewer_live_sim(self)
 
     def _shutdown_live_sim(self):
-        """Cleanly terminate any running live simulation when the Viewer closes."""
+        """Cleanly terminate any running live simulation or repack animation when the Viewer closes."""
+        repack = getattr(self, 'repack_controller', None)
+        if repack is not None:
+            repack.shutdown()
         sim = getattr(self, 'live_sim', None)
         if sim is not None:
             sim.shutdown()

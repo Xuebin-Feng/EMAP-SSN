@@ -5503,6 +5503,18 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
+        <source>Error: Could not repack layout: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout is already packed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repacked layout.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Error: Zoom must be a number, with an optional % sign, as in {example}.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12223,7 +12235,7 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>{zoom}%</source>
+        <source>Zoom: {zoom}%</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -12335,6 +12347,10 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Play live simulation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repack layout</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -12624,6 +12640,37 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     </message>
     <message>
         <source>Play unavailable: no edges pass the active cutoff.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>ViewerRepack</name>
+    <message>
+        <source>Repack layout</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repacking layout...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repack layout is available in SSN mode only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repack layout is unavailable because this cache has no saved packing settings.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repack layout is unavailable because the network has no nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repack layout is unavailable while a command is running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repack components onto boolean grid ({geometry}, grid {grid}, padding {padding})</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

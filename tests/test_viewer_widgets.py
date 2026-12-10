@@ -2049,28 +2049,30 @@ class ZoomBoxTests(unittest.TestCase):
         self.assertLess(ZOOM_UNIT_GAP, ZOOM_LABEL_GAP)
         self.assertEqual(close.layout().spacing(), 0)  # The gaps are the labels' own.
 
-    def test_icon_replaces_before_text_and_stays_borderless(self):
-        box = ZoomBox("{zoom}%", icon="search", icon_color="#222222", accessible_name="Zoom")
+    def test_icon_sits_before_label_and_stays_borderless(self):
+        box = ZoomBox("Zoom: {zoom}%", icon="search", icon_color="#222222", accessible_name="Zoom")
         self.addCleanup(box.deleteLater)
         self.assertIsNotNone(box.icon_label)
         self.assertEqual(box.icon_label.icon_name, "search")
         self.assertEqual(box.icon_label.icon_color, "#222222")
         self.assertEqual(box.icon_label.size(), QSize(ZOOM_ICON_SIZE, ZOOM_ICON_SIZE))
-        self.assertFalse(box.before.isVisibleTo(box))
+        self.assertEqual(box.before.text(), "Zoom:")
+        self.assertTrue(box.before.isVisibleTo(box))
         self.assertEqual(box.after.text(), "%")
         self.assertEqual(box.accessibleName(), "Zoom")
         self.assertEqual(box.spin_box.accessibleName(), "Zoom")
         self.assertIn("border: none", box.icon_label.styleSheet())
         self.assertIn("background: transparent", box.icon_label.styleSheet())
 
-        # Icon precedes spin_box with ZOOM_ICON_GAP spacing.
+        # Icon precedes "Zoom:" with ZOOM_ICON_GAP spacing, followed by spin_box.
         box.show()
         box.layout().activate()
         self.app.processEvents()
         self.assertEqual(
-            box.spin_box.geometry().left() - (box.icon_label.geometry().right() + 1),
+            box.before.geometry().left() - (box.icon_label.geometry().right() + 1),
             ZOOM_ICON_GAP,
         )
+        self.assertLess(box.before.geometry().right(), box.spin_box.geometry().left())
 
 
 class HiddenNodesOverlayTests(unittest.TestCase):

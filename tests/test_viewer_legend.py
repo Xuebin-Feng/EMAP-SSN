@@ -464,7 +464,7 @@ class ButtonTests(LegendCase):
                 buttons = viewer.history_buttons
                 row = buttons.buttons()
                 expected = (
-                    (buttons.legend, buttons.simulate, buttons.undo, buttons.redo)
+                    (buttons.legend, buttons.simulate, buttons.repack, buttons.undo, buttons.redo)
                     if buttons.simulate is not None else
                     (buttons.legend, buttons.undo, buttons.redo)
                 )

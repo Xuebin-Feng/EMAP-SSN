@@ -65,7 +65,8 @@ ICONS = (
     # Viewer web page tree.html (Tree View)
     "list-tree",
     "library",
-    # Viewer real-time SSN simulation (Play / Stop) and live cutoff switch (Zap)
+    # Viewer real-time SSN simulation (Play / Stop), live cutoff switch (Zap), and layout repack
+    "layout-grid",
     "play",
     "square",
     "zap",

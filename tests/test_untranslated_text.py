@@ -103,6 +103,7 @@ CANVAS_MARKED = frozenset({
     "commands/tree.py",
     "commands/undo.py",
     "commands/zoom.py",
+    "desktop/Viewer_Repack.py",
     "web_ui/Browser_Page.py",
     "web_ui/agent_backend.py",
     "web_ui/meta_backend.py",

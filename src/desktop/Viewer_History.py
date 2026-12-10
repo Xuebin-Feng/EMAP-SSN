@@ -123,13 +123,13 @@ class HistoryButton(QPushButton):
 
 
 class HistoryButtons:
-    """The Undo and Redo buttons, and optionally Legend and Play/Stop, on ``canvas``'s window.
+    """The Undo and Redo buttons, and optionally Legend, Play/Stop, and Repack, on ``canvas``'s window.
 
     Left-to-right order: Legend (when given), Play/Stop (when ``simulate`` is given, SSN mode only),
-    Undo, Redo.
+    Repack (when ``repack`` is given, SSN mode only), Undo, Redo.
     """
 
-    def __init__(self, canvas, undo, redo, legend=None, simulate=None, platform=None):
+    def __init__(self, canvas, undo, redo, legend=None, simulate=None, repack=None, platform=None):
         self.legend = None
         if legend is not None:
             self.legend = HistoryButton(
@@ -147,6 +147,16 @@ class HistoryButtons:
                 canvas.native, "viewerSimulateButton", "play",
                 QtCore.QCoreApplication.translate("ViewerLiveSim", "Play real-time SSN simulation"), simulate)
             self.simulate.setCheckable(True)
+        self.repack = None
+        self._repack_icon = None
+        self._repack_busy_icon = None
+        self._repack_busy = False
+        if repack is not None:
+            self._repack_icon = studio_icon("layout-grid", TOKENS["text_muted"])
+            self._repack_busy_icon = studio_icon("loader-circle", TOKENS["accent"])
+            self.repack = HistoryButton(
+                canvas.native, "viewerRepackButton", "layout-grid",
+                QtCore.QCoreApplication.translate("ViewerRepack", "Repack layout"), repack)
         self.undo = HistoryButton(
             canvas.native, "viewerUndoButton", "undo-2",
             platform_key_text(QtCore.QCoreApplication.translate("ViewerHistory", "Undo (Ctrl+Z)"), platform), undo)
@@ -158,10 +168,11 @@ class HistoryButtons:
             button.show()
 
     def buttons(self):
-        """The buttons, left to right: Legend, Play/Stop (SSN mode), Undo, Redo."""
+        """The buttons, left to right: Legend, Play/Stop (SSN), Repack (SSN), Undo, Redo."""
         left = (self.legend,) if self.legend is not None else ()
         sim = (self.simulate,) if self.simulate is not None else ()
-        return left + sim + (self.undo, self.redo)
+        repack = (self.repack,) if self.repack is not None else ()
+        return left + sim + repack + (self.undo, self.redo)
 
     def width(self):
         """The buttons' width together, in px: the room they take in the row."""
@@ -211,6 +222,30 @@ class HistoryButtons:
         if tooltip is not None:
             self.simulate.setToolTip(tooltip)
             self.simulate.setAccessibleName(tooltip)
+
+    def show_repack_enabled(self, enabled, tooltip=None):
+        """Enable or disable the Repack button without moving or resizing it."""
+        if self.repack is None:
+            return
+        self.repack.show_enabled(enabled)
+        if tooltip is not None:
+            self.repack.setToolTip(tooltip)
+            self.repack.setAccessibleName(tooltip)
+
+    def show_repack_busy(self, busy):
+        """Show busy feedback on the Repack button while background packing computes."""
+        if self.repack is None:
+            return
+        busy = bool(busy)
+        if busy == self._repack_busy:
+            return
+        self._repack_busy = busy
+        self.repack.setIcon(self._repack_busy_icon if busy else self._repack_icon)
+        if busy:
+            text = QtCore.QCoreApplication.translate("ViewerRepack", "Repacking layout...")
+            self.repack.setToolTip(text)
+            self.repack.setAccessibleName(text)
+            self.repack.show_enabled(False)
 
     def show_state(self, can_undo, can_redo):
         """Enable each button as its action can be done; neither moves."""

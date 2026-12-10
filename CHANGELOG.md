@@ -8,6 +8,24 @@ still change before version 1.0.0.
 
 ### Added
 
+- **One-Click Animated SSN Re-Packing Button in the desktop 2D Viewer.**
+  - **Top-right Repack button (`[Legend] [Play/Stop] [Repack] [Undo] [Redo]`):** In SSN mode
+    (omitted in UMAP and PaCMAP, and also accessible via **Repack layout** in the canvas context
+    menu), a **Repack** button (`layout-grid.svg`) sits between **Play/Stop** and **Undo/Redo**
+    (widening the RMSD readout below the row to match all 5 buttons).
+  - **Saved layout packing settings & cutoff awareness:** Reads `PACKING_GEOMETRY`
+    (`Square`/`Circle`), `PACKING_GRID_SIZE`, and `PACKING_PADDING` from the layout cache's
+    `layout_compatibility_json` (greying out gracefully if missing on legacy caches). Respects the
+    bottom slider's lightning cutoff switch (packing components defined by active cutoff edges when
+    ON, or all loaded edges when OFF) and packs all nodes (visible and hidden) together so unhiding
+    later never causes overlaps.
+  - **Non-blocking execution, brief animation, and Low Resource Mode:** Runs boolean-grid packing
+    on a background thread (showing busy feedback on the button while computing), stops any active
+    live simulation cleanly first so simulation and repack remain distinct undo steps, records one
+    undo step when coordinates change, and smoothly glides both nodes and camera fit over ~350 ms
+    (cubic ease-out with fast GPU marker/edge updates and `FEWER_EDGES_WHILE_MOVING`) — or snaps in
+    one frame with no animation when `LOW_RESOURCE_ANIMATIONS` is enabled.
+
 - **Effective-Cutoff Slider Switch, Unified Default Cutoff, and Viewer HUD Refinements in the desktop 2D Viewer.**
   - **Unified display-only default (lightning switch OFF):** By default in the desktop Viewer, the
     bottom Edge Visibility Slide Bar controls **display only** (drawn edges, `print svg` edges, and
@@ -38,8 +56,8 @@ still change before version 1.0.0.
        `layout_compatibility_json` or `cache_manifest.json`, and reopening restores the saved switch
        and slider position cleanly in SSN mode.
   - **Viewer slider-bar & bottom-right HUD polish:** Added extra breathing room between the icon and
-    label on the **Console** button, replaced the bottom-right `Zoom:` text label with a borderless
-    magnifier icon (`search.svg`), and added a borderless eye-off icon (`eye-off.svg`) before
+    label on the **Console** button, added a borderless magnifier icon (`search.svg`) in front of
+    the bottom-right `Zoom:` label, and added a borderless eye-off icon (`eye-off.svg`) before
     `Hidden Nodes: N` (sharing the HUD / accent color).
   - **Tighter default simulation stopping RMSD:** Changed the default `RMSD_THRESHOLD` for normal
     SSN layout generation in the Config GUI and headless cache generator from `0.005` to `0.0001`.

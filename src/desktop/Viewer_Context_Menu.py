@@ -670,6 +670,11 @@ def viewer_menu_items(viewer, node=None):
     has_simulate = buttons is not None and (
         buttons.simulate is not None if hasattr(buttons, 'simulate') else sim is not None
     )
+    repack = getattr(viewer, 'repack_controller', None)
+    has_repack = buttons is not None and (
+        buttons.repack is not None if hasattr(buttons, 'repack') else repack is not None
+    )
+    ssn_items = []
     if hasattr(viewer, '_toggle_live_sim') and has_simulate:
         running = bool(sim is not None and getattr(sim, 'running', False))
         available = bool(sim is not None and getattr(sim, 'available', False))
@@ -678,11 +683,18 @@ def viewer_menu_items(viewer, node=None):
             if running else
             translate("ViewerContextMenu", "Play live simulation")
         )
-        items += [
+        ssn_items.append(
             MenuItem("live_simulation", label, viewer._toggle_live_sim, enabled=running or available,
-                     icon="square" if running else "play", accent=running),
-            SEPARATOR,
-        ]
+                     icon="square" if running else "play", accent=running)
+        )
+    if hasattr(viewer, '_repack_layout') and has_repack:
+        repack_available = bool(repack is not None and getattr(repack, 'available', False))
+        ssn_items.append(
+            MenuItem("repack_layout", translate("ViewerContextMenu", "Repack layout"),
+                     viewer._repack_layout, enabled=repack_available, icon="layout-grid")
+        )
+    if ssn_items:
+        items += ssn_items + [SEPARATOR]
     items += [
         # The command line open already holds what is being typed: the item would only clear it.
         MenuItem("command_line", translate("ViewerContextMenu", "Command line"),

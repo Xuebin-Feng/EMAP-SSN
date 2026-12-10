@@ -1018,7 +1018,8 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
     def test_rmsd_overlay_matches_top_right_button_row_width_and_is_left_aligned(self):
         canvas = SimpleNamespace(native=QWidget())
         buttons = HistoryButtons(
-            canvas, lambda: None, lambda: None, legend=lambda: None, simulate=lambda: None
+            canvas, lambda: None, lambda: None,
+            legend=lambda: None, simulate=lambda: None, repack=lambda: None,
         )
         overlay = LiveSimOverlay(canvas, target_width=buttons.width())
         self.assertEqual(overlay.width(), buttons.width())
