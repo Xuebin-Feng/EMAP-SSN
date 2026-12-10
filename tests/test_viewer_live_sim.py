@@ -849,11 +849,13 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
             sim.stop()
         self.assertEqual(len(viewer.position_history), 1)
 
-    def test_command_queue_and_ctrl_z_auto_stop_live_sim(self):
+    def test_command_queue_pause_resume_and_ctrl_z_behavior(self):
         viewer = self._build_viewer()
         sim = viewer.live_sim
+        p0 = viewer.pos.copy()
+        c0 = viewer.current_colors.copy()
 
-        # Ctrl+Z stops live simulation cleanly; Ctrl+Y does nothing while running.
+        # 1. Ctrl+Z (with no waiting command) stops live simulation cleanly; Ctrl+Y does nothing while running.
         self.assertTrue(sim.start())
         self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 2, timeout=5.0))
         self.assertFalse(viewer.redo_by_hand())
@@ -862,20 +864,153 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
             self.assertTrue(viewer.undo_by_hand())
         self.assertFalse(sim.running)
 
-        # Dispatching an ordered command auto-stops live simulation before running.
-        ran_while_stopped = []
+        # Reset state for pause/resume tests.
+        viewer.pos = p0.copy()
+        viewer.position_history.clear()
+        viewer.redo_stack.clear()
 
-        class _NoopCommand:
+        # 2. Selection/no-history command pauses during execution, resumes on the SAME worker
+        #    (preserving step count & momentum), and folds its provisional slice so Play..Stop is 1 undo step.
+        saw_paused_during_select = []
+
+        class _SelectOnlyCommand:
             @staticmethod
             def run(v, args):
-                ran_while_stopped.append(not v._live_sim_running())
+                saw_paused_during_select.append(v.live_sim.paused)
+                v.selected_indices = [0, 1]
 
         self.assertTrue(sim.start())
-        self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 2, timeout=5.0))
+        self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 3, timeout=5.0))
+        worker_before = sim._worker
+        steps_before = sim._last_step_count
+
+        viewer.command_queue.dispatch(_SelectOnlyCommand, "select", [], "select")
+        self.assertEqual(saw_paused_during_select, [True])
+        self.assertTrue(sim.running)
+        self.assertFalse(sim.paused)
+        self.assertIs(sim._worker, worker_before)
+        self.assertEqual(len(viewer.position_history), 0)  # provisional slice folded back
+        self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count > steps_before + 2, timeout=5.0))
+
+        # 3. Mutating visual command (like `color`) pauses, commits pre-command pos slice + command state,
+        #    and resumes seamlessly; Stop yields exact 3-step linear undo/redo.
+        red = np.tile([1.0, 0.0, 0.0, 1.0], (viewer.n_nodes, 1)).astype(np.float32)
+
+        class _ColorCommand:
+            @staticmethod
+            def run(v, args):
+                assert v.live_sim.paused
+                v._save_state()
+                v.current_colors = red.copy()
+
+        viewer.command_queue.dispatch(_ColorCommand, "color", [], "color red")
+        p1 = viewer.pos.copy()
+        self.assertTrue(sim.running)
+        self.assertFalse(sim.paused)
+        self.assertIs(sim._worker, worker_before)
+        steps_after_color = sim._last_step_count
+        self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count > steps_after_color + 3, timeout=5.0))
+
         with redirect_stdout(io.StringIO()):
-            viewer.command_queue.dispatch(_NoopCommand, "noop", [], "noop")
+            sim.stop()
+        p2 = viewer.pos.copy()
+        self.assertFalse(np.array_equal(p2, p1))
+        # Exact 3 undo steps: [P0/C0, P1/C0, P1/C1]
+        self.assertEqual(len(viewer.position_history), 3)
+
+        quietly(viewer._do_undo)  # P2/C1 -> P1/C1 (reverts second sim segment, keeps red)
+        np.testing.assert_allclose(viewer.pos, p1, atol=1e-6)
+        np.testing.assert_allclose(viewer.current_colors, red, atol=1e-6)
+
+        quietly(viewer._do_undo)  # P1/C1 -> P1/C0 (reverts color red, keeps P1)
+        np.testing.assert_allclose(viewer.pos, p1, atol=1e-6)
+        np.testing.assert_allclose(viewer.current_colors, c0, atol=1e-6)
+
+        quietly(viewer._do_undo)  # P1/C0 -> P0/C0 (reverts first sim segment)
+        np.testing.assert_allclose(viewer.pos, p0, atol=1e-6)
+        np.testing.assert_allclose(viewer.current_colors, c0, atol=1e-6)
+
+        quietly(viewer._do_redo)
+        quietly(viewer._do_redo)
+        quietly(viewer._do_redo)
+        np.testing.assert_allclose(viewer.pos, p2, atol=1e-6)
+        np.testing.assert_allclose(viewer.current_colors, red, atol=1e-6)
+
+        # 4. Position-mutating command (like `reset`) permanently stops simulation without overwriting new pos.
+        viewer.position_history.clear()
+        viewer.redo_stack.clear()
+        target_reset = p0.copy()
+
+        class _ResetPosCommand:
+            @staticmethod
+            def run(v, args):
+                assert v.live_sim.paused
+                v._save_state()
+                v.pos = target_reset.copy()
+
+        self.assertTrue(sim.start())
+        self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 3, timeout=5.0))
+        stdout_buf = io.StringIO()
+        with redirect_stdout(stdout_buf):
+            viewer.command_queue.dispatch(_ResetPosCommand, "reset", [], "reset")
         self.assertFalse(sim.running)
-        self.assertEqual(ran_while_stopped, [True])
+        self.assertFalse(sim.paused)
+        np.testing.assert_allclose(viewer.pos, target_reset, atol=1e-6)
+        self.assertIn("Final moving-average RMSD", stdout_buf.getvalue())
+
+    def test_heavy_queued_command_pauses_resumes_and_supports_cancel_or_stop_while_paused(self):
+        viewer = self._build_viewer()
+        sim = viewer.live_sim
+
+        class _HeavyCommand:
+            @staticmethod
+            def plan(v, args):
+                return SimpleNamespace(heavy=True)
+
+            @staticmethod
+            def start(v, plan):
+                return {"ok": True}
+
+            @staticmethod
+            def compute(inputs, progress):
+                return "done"
+
+            @staticmethod
+            def apply(v, plan, result):
+                v._save_state()
+
+        # Case A: Heavy command pauses while computing, then resumes cleanly after apply().
+        self.assertTrue(sim.start())
+        self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 3, timeout=5.0))
+        job = viewer.command_queue.dispatch(_HeavyCommand, "heavy", [], "heavy")
+        self.assertIsNotNone(job)
+        self.assertTrue(sim.running)
+        self.assertTrue(sim.paused)
+
+        quietly(lambda: viewer.command_queue.executor.finish())
+        self.assertTrue(_wait_until(self.app, lambda: job.finished, timeout=5.0))
+        self.assertTrue(sim.running)
+        self.assertFalse(sim.paused)
+
+        # Case B: Ctrl+Z while a heavy command is paused cancels the command first and resumes simulation.
+        job2 = viewer.command_queue.dispatch(_HeavyCommand, "heavy", [], "heavy")
+        self.assertTrue(sim.paused)
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(viewer.undo_by_hand())
+        self.assertTrue(job2.finished)
+        self.assertTrue(sim.running)
+        self.assertFalse(sim.paused)
+
+        # Case C: Clicking Stop while paused during a heavy command cleanly exits with zero deadlock.
+        job3 = viewer.command_queue.dispatch(_HeavyCommand, "heavy", [], "heavy")
+        self.assertTrue(sim.paused)
+        with redirect_stdout(io.StringIO()):
+            sim.stop()
+        self.assertFalse(sim.running)
+        self.assertFalse(sim.paused)
+        quietly(lambda: viewer.command_queue.executor.finish(job3))
+        self.assertTrue(_wait_until(self.app, lambda: job3.finished, timeout=5.0))
+        self.assertFalse(sim.running)
 
     def test_translations_cover_live_sim_texts(self):
         self.addCleanup(install_translations, self.app, None)

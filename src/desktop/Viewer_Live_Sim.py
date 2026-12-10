@@ -287,6 +287,10 @@ class LiveSimWorker:
         self._ready_buf = np.array(self._initial_positions[:, :2], dtype=np.float32, copy=True)
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
+        self._pause_requested = threading.Event()
+        self._paused_ack = threading.Event()
+        self._resume_event = threading.Event()
+        self._resume_event.set()
         self._wake_event = threading.Event()
         self._frame_consumed = threading.Event()
         self._frame_consumed.set()
@@ -328,7 +332,38 @@ class LiveSimWorker:
 
     def request_stop(self):
         self._stop_event.set()
+        self._pause_requested.clear()
         self._frame_consumed.set()
+        self._resume_event.set()
+        self._wake_event.set()
+
+    def pause(self, timeout=5.0):
+        """Pause the background worker cleanly between physics batches.
+
+        Preserves simulator velocities, GPU allocations, step count, and the
+        rolling RMSD window so ``resume()`` continues with zero momentum loss.
+        """
+        if not self._thread.is_alive():
+            return
+        self._resume_event.clear()
+        self._pause_requested.set()
+        self._frame_consumed.set()
+        self._wake_event.set()
+        deadline = time.monotonic() + float(timeout)
+        while self._thread.is_alive() and not self._paused_ack.is_set():
+            if self._stop_event.is_set() or self._finished:
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                break
+            self._paused_ack.wait(timeout=min(0.05, remaining))
+
+    def resume(self):
+        """Release a paused worker to continue simulating from its current state."""
+        self._pause_requested.clear()
+        self._paused_ack.clear()
+        self._frame_consumed.set()
+        self._resume_event.set()
         self._wake_event.set()
 
     def join(self, timeout=5.0):
@@ -513,6 +548,14 @@ class LiveSimWorker:
             last_rmsd = None
 
             while not self._stop_event.is_set():
+                if self._pause_requested.is_set():
+                    self._paused_ack.set()
+                    self._resume_event.wait()
+                    self._paused_ack.clear()
+                    if self._stop_event.is_set():
+                        break
+                    continue
+
                 # Yield briefly if the GUI has not yet consumed the last published frame,
                 # keeping GPU scheduling balanced between CUDA and OpenGL under WDDM.
                 if not self._frame_consumed.is_set():
@@ -520,6 +563,8 @@ class LiveSimWorker:
                     self._frame_consumed.wait(timeout=BACKPRESSURE_WAIT_S)
                     if self._stop_event.is_set():
                         break
+                    if self._pause_requested.is_set():
+                        continue
 
                 new_gen = self._apply_pending_pin(sim, frame)
                 if new_gen is not None:
@@ -583,6 +628,7 @@ class LiveSimWorker:
                     pass
             with self._lock:
                 self._finished = True
+            self._paused_ack.set()
 
 
 class LiveSimController(QtCore.QObject):
@@ -594,12 +640,17 @@ class LiveSimController(QtCore.QObject):
         self.overlay = overlay
         self._force_cpu = bool(force_cpu)
         self._running = False
+        self._paused = False
+        self._paused_pos = None
+        self._paused_slice = None
         self._worker = None
         self._cached_device_spec = None
         self._display_buf = None
         self._pre_play_state = None
         self._start_pos_ref = None
         self._started_at = 0.0
+        self._active_elapsed = 0.0
+        self._segment_started_at = 0.0
         self._last_rmsd_ui_at = 0.0
         self._last_avg_rmsd = None
         self._last_step_count = 0
@@ -624,6 +675,10 @@ class LiveSimController(QtCore.QObject):
     @property
     def running(self):
         return self._running
+
+    @property
+    def paused(self):
+        return self._running and self._paused
 
     @property
     def available(self):
@@ -665,7 +720,13 @@ class LiveSimController(QtCore.QObject):
 
         self._start_pos_ref = viewer.pos.copy()
         self._display_buf = np.array(viewer.pos[:, :2], dtype=np.float32, copy=True)
-        self._started_at = time.monotonic()
+        now = time.monotonic()
+        self._started_at = now
+        self._active_elapsed = 0.0
+        self._segment_started_at = now
+        self._paused = False
+        self._paused_pos = None
+        self._paused_slice = None
         self._last_rmsd_ui_at = 0.0
         self._last_avg_rmsd = None
         self._last_step_count = 0
@@ -732,6 +793,8 @@ class LiveSimController(QtCore.QObject):
         self._pin_generation += 1
         self._active_pin_indices = idx.copy()
         self._active_pin_world = pos.copy()
+        if self._paused and self._paused_pos is not None:
+            self._paused_pos[idx, :2] = pos
         self._worker.set_pin(self._pin_generation, idx, pos)
 
     def end_pin(self, indices=None, world_positions=None):
@@ -748,6 +811,8 @@ class LiveSimController(QtCore.QObject):
         self._recent_release_gen = self._pin_generation
         self._recent_release_indices = idx
         self._recent_release_world = pos
+        if self._paused and self._paused_pos is not None and idx is not None and pos is not None and idx.size:
+            self._paused_pos[idx, :2] = pos
         self._worker.clear_pin(self._pin_generation, idx, pos)
 
     def _apply_pin_override(self, buf, worker_pin_gen):
@@ -767,7 +832,7 @@ class LiveSimController(QtCore.QObject):
     # --- Per-frame GUI pump ---------------------------------------------
 
     def _on_tick(self):
-        if not self._running or self._worker is None:
+        if not self._running or self._paused or self._worker is None:
             self._timer.stop()
             return
         self._display_buf, info = self._worker.take_frame(self._display_buf)
@@ -790,15 +855,138 @@ class LiveSimController(QtCore.QObject):
         if info["error"] is not None or info["finished"]:
             self.stop(reason=info["error"])
 
+    def _commit_pos_slice(self, start_ref):
+        """Append one undo entry recording only the position move from ``start_ref``."""
+        viewer = self._viewer
+        if start_ref is None or np.array_equal(viewer.pos, start_ref):
+            return None
+        pre_state = viewer._get_current_state(
+            share_with=viewer._latest_full_history_state()
+        )
+        pos_snapshot = start_ref.copy()
+        pos_snapshot.flags.writeable = False
+        pre_state["pos"] = pos_snapshot
+        viewer._append_history_entry(pre_state, refresh=False)
+        return pre_state
+
+    def pause(self):
+        """Pause simulation cleanly while an ordered Viewer command runs.
+
+        Parks the worker between batches (preserving velocities, GPU buffers,
+        step count, and RMSD window), synchronizes the latest positions into
+        ``viewer.pos``, and records a provisional undo slice before the command
+        mutates state. Returns True if simulation was paused by this call.
+        """
+        if not self._running or self._paused:
+            return False
+        self._paused = True
+        self._timer.stop()
+        now = time.monotonic()
+        if self._segment_started_at > 0.0:
+            self._active_elapsed += max(0.0, now - self._segment_started_at)
+            self._segment_started_at = 0.0
+
+        worker = self._worker
+        if worker is not None:
+            worker.pause(timeout=5.0)
+            self._display_buf, info = worker.take_frame(self._display_buf)
+            if info["has_new"]:
+                self._apply_pin_override(self._display_buf, info["pin_gen"])
+                self._viewer.pos[:, :2] = self._display_buf
+                self._last_avg_rmsd = info["avg_rmsd"]
+                self._last_step_count = info["step_count"]
+                if self.overlay is not None and info["avg_rmsd"] is not None:
+                    self.overlay.show_rmsd(info["avg_rmsd"])
+                    self._last_rmsd_ui_at = now
+                self._viewer._apply_live_positions_fast()
+
+        viewer = self._viewer
+        self._paused_pos = viewer.pos.copy()
+        start_ref, self._start_pos_ref = self._start_pos_ref, None
+        history = getattr(viewer, "position_history", None)
+        redo = getattr(viewer, "redo_stack", None)
+        kept = (list(history), list(redo)) if (history is not None and redo is not None) else None
+        slice_entry = self._commit_pos_slice(start_ref)
+        if slice_entry is not None and kept is not None:
+            self._paused_slice = (kept, slice_entry, start_ref)
+        else:
+            # No movement happened in this segment yet; keep start_ref so a later move still counts.
+            self._paused_slice = (None, None, start_ref)
+        return True
+
+    def resume(self):
+        """Resume a paused simulation after the command queue drains.
+
+        If any executed command modified ``viewer.pos`` (such as ``reset`` or
+        queued ``undo``/``redo``), stops simulation permanently without
+        overwriting the command's new coordinates. If no command recorded a
+        history step (e.g. ``select``, ``save``, ``print``, or a refused
+        command), folds the provisional pause slice back so Play..Stop remains
+        one undo step.
+        """
+        if not self._running or not self._paused:
+            return False
+        viewer = self._viewer
+        paused_pos, self._paused_pos = self._paused_pos, None
+        paused_slice, self._paused_slice = self._paused_slice, None
+
+        # Any command that altered node positions (reset, undo, redo, etc.) ends live simulation
+        # permanently so we never overwrite the restored/new coordinates.
+        if paused_pos is not None and not np.array_equal(viewer.pos, paused_pos):
+            self._paused = False
+            self.stop(apply_final_positions=False)
+            return False
+
+        # If the command(s) pushed no undo entry of their own, fold the provisional slice back
+        # so selection/inspection/failed commands do not fragment Play..Stop into extra undo steps.
+        history = getattr(viewer, "position_history", None)
+        redo = getattr(viewer, "redo_stack", None)
+        if paused_slice is not None:
+            kept, slice_entry, original_start_ref = paused_slice
+            if (
+                slice_entry is not None
+                and kept is not None
+                and history is not None
+                and redo is not None
+                and history
+                and history[-1] is slice_entry
+            ):
+                history[:] = kept[0]
+                redo[:] = kept[1]
+                self._start_pos_ref = original_start_ref
+            elif slice_entry is None and original_start_ref is not None:
+                self._start_pos_ref = original_start_ref
+            else:
+                self._start_pos_ref = viewer.pos.copy()
+        else:
+            self._start_pos_ref = viewer.pos.copy()
+
+        self._paused = False
+        self._segment_started_at = time.monotonic()
+
+        if self._worker is not None:
+            self._worker.resume()
+        if hasattr(viewer, "_refresh_history_buttons"):
+            viewer._refresh_history_buttons()
+        self._timer.start()
+        return True
+
     # --- Stop & teardown ------------------------------------------------
 
-    def stop(self, *, print_summary=True, reason=None):
+    def stop(self, *, print_summary=True, reason=None, apply_final_positions=True):
         """Stop real-time simulation, finalize rendering and history, and report final RMSD."""
         if not self._running:
             return None
         self._running = False
+        self._paused = False
+        self._paused_pos = None
+        self._paused_slice = None
         self._timer.stop()
-        elapsed = max(0.0, time.monotonic() - self._started_at)
+        now = time.monotonic()
+        if self._segment_started_at > 0.0:
+            self._active_elapsed += max(0.0, now - self._segment_started_at)
+            self._segment_started_at = 0.0
+        elapsed = self._active_elapsed
 
         worker, self._worker = self._worker, None
         final = None
@@ -809,7 +997,7 @@ class LiveSimController(QtCore.QObject):
                 self._cached_device_spec = final["device_spec"]
 
         viewer = self._viewer
-        if final is not None and final["positions"] is not None:
+        if apply_final_positions and final is not None and final["positions"] is not None:
             if np.isfinite(final["positions"]).all():
                 viewer.pos[:, :2] = final["positions"]
                 if self._active_pin_indices is not None and self._active_pin_world is not None:
@@ -831,19 +1019,13 @@ class LiveSimController(QtCore.QObject):
         if buttons is not None:
             buttons.show_simulating(False)
 
-        # Commit a single undo entry covering the whole Play..Stop session if nodes moved.
-        # Build from the current state with only 'pos' set to the pre-Play positions so any
-        # concurrent metadata edits made during playback are preserved when undoing.
+        # Commit a single undo entry covering the current active segment if nodes moved.
+        # Build from the current state with only 'pos' set to the segment's starting positions
+        # so any concurrent metadata edits made during playback are preserved when undoing.
         start_ref, self._start_pos_ref = self._start_pos_ref, None
         self._pre_play_state = None
-        if start_ref is not None and not np.array_equal(viewer.pos, start_ref):
-            pre_state = viewer._get_current_state(
-                share_with=viewer._latest_full_history_state()
-            )
-            pos_snapshot = start_ref.copy()
-            pos_snapshot.flags.writeable = False
-            pre_state["pos"] = pos_snapshot
-            viewer._append_history_entry(pre_state, refresh=False)
+        if apply_final_positions:
+            self._commit_pos_slice(start_ref)
 
         if hasattr(viewer, "_refresh_history_buttons"):
             viewer._refresh_history_buttons()

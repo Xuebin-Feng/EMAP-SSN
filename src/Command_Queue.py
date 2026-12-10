@@ -302,10 +302,24 @@ def gesture_open(viewer):
 
 
 def _stop_live_sim(viewer):
-    """Stop any active real-time SSN simulation before an ordered command reads or mutates the network."""
+    """Stop any active real-time SSN simulation on ``viewer``."""
     stopper = getattr(viewer, '_stop_live_sim_if_running', None)
     if stopper is not None:
         stopper()
+
+
+def _pause_live_sim(viewer):
+    """Pause any active real-time SSN simulation before an ordered command reads or mutates the network."""
+    pauser = getattr(viewer, '_pause_live_sim_if_running', None)
+    if pauser is not None:
+        pauser()
+
+
+def _resume_live_sim(viewer):
+    """Resume a paused real-time SSN simulation once the command queue is empty."""
+    resumer = getattr(viewer, '_resume_live_sim_if_paused', None)
+    if resumer is not None:
+        resumer()
 
 
 class CommandQueue(QtCore.QObject):
@@ -370,11 +384,15 @@ class CommandQueue(QtCore.QObject):
         cooperative = plan is not LEGACY and bool(getattr(plan, 'cooperative', False))
         if not self.jobs and not heavy and not cooperative and not self._busy(viewer, from_dispatch=True):
             # Nothing waits and no drag, box or turn is under way: it runs now, as it always did.
-            _stop_live_sim(viewer)
-            if plan is LEGACY:
-                Command_Engine._run_module(viewer, module, name, list(args), silent)
-            else:
-                self._run_planned_now(viewer, module, plan)
+            _pause_live_sim(viewer)
+            try:
+                if plan is LEGACY:
+                    Command_Engine._run_module(viewer, module, name, list(args), silent)
+                else:
+                    self._run_planned_now(viewer, module, plan)
+            finally:
+                if not self.jobs:
+                    _resume_live_sim(viewer)
             return None
 
         job = Job(self, viewer, line, name, list(args), module, plan, source, context, silent)
@@ -475,7 +493,7 @@ class CommandQueue(QtCore.QObject):
         return value
 
     def _start(self, job, viewer):
-        _stop_live_sim(viewer)
+        _pause_live_sim(viewer)
         job.status = 'running'
         job.started = True
         job.started_at = time.monotonic()
@@ -607,7 +625,7 @@ class CommandQueue(QtCore.QObject):
         self._apply(job, viewer, result)
 
     def _apply(self, job, viewer, result):
-        _stop_live_sim(viewer)
+        _pause_live_sim(viewer)
         def apply():
             try:
                 job.module.apply(viewer, job.plan, result)
@@ -649,6 +667,8 @@ class CommandQueue(QtCore.QObject):
         self._update_places()
         self.changed.emit()
         self._show_finished(job, viewer, note)
+        if not self.jobs and not self._closed:
+            _resume_live_sim(viewer)
         self._schedule(0)
 
     def _event(self, job, status, message=None):
@@ -732,6 +752,8 @@ class CommandQueue(QtCore.QObject):
         self._status_timer.stop()
         self._slice_timer.stop()
         viewer = self._viewer()
+        if viewer is not None:
+            _stop_live_sim(viewer)
         for job in list(self.jobs):
             self._stop_cooperating(job)
             job.cancel_requested = True

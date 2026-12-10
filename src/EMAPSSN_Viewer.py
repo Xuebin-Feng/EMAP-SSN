@@ -856,6 +856,22 @@ def _stop_viewer_live_sim(viewer):
     return False
 
 
+def _pause_viewer_live_sim(viewer):
+    """Pause any active real-time SSN simulation on ``viewer`` (safe on stand-in viewers)."""
+    sim = getattr(viewer, 'live_sim', None)
+    if sim is not None and getattr(sim, 'running', False):
+        return bool(sim.pause())
+    return False
+
+
+def _resume_viewer_live_sim(viewer):
+    """Resume a paused real-time SSN simulation on ``viewer`` (safe on stand-in viewers)."""
+    sim = getattr(viewer, 'live_sim', None)
+    if sim is not None and getattr(sim, 'paused', False):
+        return bool(sim.resume())
+    return False
+
+
 # Fix High-DPI scaling
 class HUDDisplay:
     def __init__(self, viewer, name, pos_fn, anchor_x='right', anchor_y='bottom'):
@@ -4037,6 +4053,14 @@ class MainViewer:
         """Stop live SSN simulation cleanly if active; return whether it was running."""
         return _stop_viewer_live_sim(self)
 
+    def _pause_live_sim_if_running(self):
+        """Pause live SSN simulation cleanly while a command runs; return whether it paused."""
+        return _pause_viewer_live_sim(self)
+
+    def _resume_live_sim_if_paused(self):
+        """Resume a paused live SSN simulation after queued commands finish."""
+        return _resume_viewer_live_sim(self)
+
     def _shutdown_live_sim(self):
         """Cleanly terminate any running live simulation when the Viewer closes."""
         sim = getattr(self, 'live_sim', None)
@@ -4231,12 +4255,12 @@ class MainViewer:
         if (getattr(self, 'is_multi_dragging', False) or getattr(self, 'is_box_selecting', False)
                 or gesture_is_open(self)):
             return self._cancel_drag()
-        if _stop_viewer_live_sim(self):
-            return True
         queue = getattr(self, 'command_queue', None)
         if queue is not None and queue.pending():
             _cancelled, message = queue.take_back(1)
             Command_Engine.show_status(self, message)
+            return True
+        if _stop_viewer_live_sim(self):
             return True
         return self._do_undo()
 

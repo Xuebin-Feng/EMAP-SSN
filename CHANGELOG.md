@@ -15,11 +15,17 @@ still change before version 1.0.0.
   all loaded cache edges, preserving strict independent-component isolation while ignoring
   convergence limits and progressive annealing and keeping the spring-stability timestep guard
   (`AUTO_DT` and the DT stability cap, logging to the Console when capped).
-  - **Live RMSD and Console report:** A fixed-width moving-average RMSD readout appears below
-    the top-right buttons only while simulating. Pressing Stop (or `Ctrl+Z` when no drag is
-    open) ends the run, prints the step count and final moving-average RMSD to the Console,
-    and records the entire Play-to-Stop session as a single undo step (Undo and Redo stay
-    dimmed while simulating, and concurrent metadata edits are preserved on undo).
+  - **Live RMSD, command pause/resume, and Console report:** A fixed-width moving-average RMSD
+    readout appears below the top-right buttons only while simulating. Pressing Stop (or
+    `Ctrl+Z` when no drag or waiting command is active) ends the run, prints the step count
+    and final moving-average RMSD to the Console, and records the Play-to-Stop run as a single
+    undo step (Undo and Redo stay dimmed while simulating, and concurrent metadata edits are
+    preserved on undo). Running ordered commands while simulating cleanly pauses the worker
+    between batches (preserving velocities, GPU allocations, step count, and the rolling RMSD
+    window) and resumes automatically once the command queue drains — folding provisional undo
+    slices back for non-mutating commands like `select`, `save`, or `print`, and stopping
+    permanently without overwriting coordinates if a command changes node positions (such as
+    `reset`, `undo`, or `redo`).
   - **Interactive pin-and-drag and 60 FPS rendering:** Pan, zoom, selection, hover, right-drag
     node moving, and rotation all work live during simulation; dragged nodes stay pinned to the
     cursor while exerting spring and same-component repulsion forces on unpinned neighbors,
