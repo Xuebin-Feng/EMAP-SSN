@@ -765,23 +765,23 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+4182"/>
+        <location line="+4189"/>
         <source>Visual Effects</source>
         <translation type="unfinished">视觉效果</translation>
     </message>
     <message>
-        <location line="-4181"/>
+        <location line="-4188"/>
         <source>Simulation &amp; Physics</source>
         <translation type="unfinished">模拟与物理</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+4816"/>
+        <location line="+4823"/>
         <source>Directories</source>
         <translation type="unfinished">目录</translation>
     </message>
     <message>
-        <location line="-4808"/>
+        <location line="-4815"/>
         <source>(custom)</source>
         <translation type="unfinished">（自定义）</translation>
     </message>
@@ -871,12 +871,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3799"/>
+        <location line="+3806"/>
         <source>Export Layout Settings</source>
         <translation type="unfinished">导出布局设置</translation>
     </message>
     <message>
-        <location line="-3796"/>
+        <location line="-3803"/>
         <source>Export a generation-only JSON file for the selected new layout cache.</source>
         <translation type="unfinished">为所选的新布局缓存导出仅用于生成布局的 JSON 文件。</translation>
     </message>
@@ -917,12 +917,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location line="+231"/>
-        <location line="+2540"/>
+        <location line="+2547"/>
         <source>Unavailable saved device [{device}]</source>
         <translation type="unfinished">不可用的已保存设备 [{device}]</translation>
     </message>
     <message>
-        <location line="-2453"/>
+        <location line="-2460"/>
         <source>this tab does not provide a default profile</source>
         <translation type="unfinished">此选项卡不提供默认配置方案</translation>
     </message>
@@ -1518,12 +1518,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     </message>
     <message>
         <location line="+105"/>
-        <location line="+1505"/>
+        <location line="+1512"/>
         <source>Open Folder</source>
         <translation type="unfinished">打开文件夹</translation>
     </message>
     <message>
-        <location line="-1473"/>
+        <location line="-1480"/>
         <source>Sequence Set / Subset (.fasta):</source>
         <translation type="unfinished">序列集/子集（.fasta）：</translation>
     </message>
@@ -1594,7 +1594,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">UMAP 关闭时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+144"/>
+        <location line="+150"/>
         <source>Similarity Threshold:</source>
         <translation type="unfinished">相似性阈值：</translation>
     </message>
@@ -1604,7 +1604,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">保留高分边 %：</translation>
     </message>
     <message>
-        <location line="+108"/>
+        <location line="+109"/>
         <source>Compute Network Statistics</source>
         <translation type="unfinished">计算网络统计</translation>
     </message>
@@ -1667,7 +1667,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">正在计算网络统计…对于大型 HDF5 网络，这可能需要一点时间。</translation>
     </message>
     <message numerus="yes">
-        <location line="-2504"/>
+        <location line="-2511"/>
         <source>FASTA file is NOT a strict subset of the network file. The network lacks %n sequence(s).</source>
         <translation type="unfinished">
             <numerusform>FASTA 文件不是网络文件的真子集。网络中缺少 %n 条序列。</numerusform>
@@ -1678,12 +1678,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">开启“改用流形布局绘图”时，节点无法拖动，因此只有选择框适用。</translation>
     </message>
     <message>
-        <location line="+2781"/>
+        <location line="+2788"/>
         <source>Warning: No valid edges were found in the selected FASTA subset.</source>
         <translation type="unfinished">警告：在所选 FASTA 子集中未找到有效的边。</translation>
     </message>
     <message>
-        <location line="-3344"/>
+        <location line="-3351"/>
         <source>Metric: Log10(E-Value)</source>
         <translation type="unfinished">指标：Log10(期望值)</translation>
     </message>
@@ -1850,7 +1850,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">布局方法为 SSN 时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+706"/>
+        <location line="+713"/>
         <source>Network statistics computed successfully.</source>
         <translation type="unfinished">网络统计计算完成。</translation>
     </message>
@@ -1940,7 +1940,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">选择颜色</translation>
     </message>
     <message>
-        <location line="-4184"/>
+        <location line="-4191"/>
         <source>No Zoom Animation:</source>
         <translation type="unfinished">无缩放动画：</translation>
     </message>
@@ -2801,12 +2801,12 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">流形布局关闭时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+52"/>
         <source>Layout Method:</source>
         <translation type="unfinished">布局方法：</translation>
     </message>
     <message>
-        <location line="+517"/>
+        <location line="+520"/>
         <source>Computing network statistics... {percent} %</source>
         <translation type="unfinished">正在计算网络统计… {percent} %</translation>
     </message>
@@ -2861,7 +2861,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">自动</translation>
     </message>
     <message>
-        <location line="-2149"/>
+        <location line="-2156"/>
         <source>Minimum similarity score threshold (identity fraction, normalized score, -Log10 E-Value or EFI alignment score) to retain an edge.</source>
         <translation type="unfinished">保留一条边所需的最低相似性得分阈值（一致性比例、归一化得分、-Log10 期望值或 EFI 比对得分）。</translation>
     </message>
@@ -2886,7 +2886,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">最小距离：</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+97"/>
         <source>Use Top %</source>
         <translation type="unfinished">改用高分边 %</translation>
     </message>
@@ -2896,12 +2896,12 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">改用阈值</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+16"/>
         <source>Switch the SSN edge filter between Similarity Threshold and Top Edge % when Layout Method is SSN.</source>
         <translation type="unfinished">当“布局方法”为 SSN 时，在“相似性阈值”和“保留高分边 %”之间切换 SSN 边过滤方式。</translation>
     </message>
     <message>
-        <location line="+727"/>
+        <location line="+728"/>
         <location line="+259"/>
         <source>Auto OFF</source>
         <translation type="unfinished">自动</translation>
@@ -7606,7 +7606,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">SSN 应用程序故障</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-5156"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5163"/>
         <source>Enter a profile name.</source>
         <translation type="unfinished">请输入配置方案名称。</translation>
     </message>
@@ -7790,7 +7790,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">智能体界面</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+720"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+722"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
@@ -7812,12 +7812,12 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="-571"/>
+        <location line="-573"/>
         <source>Clicked: {node}</source>
         <translation type="unfinished">已点击：{node}</translation>
     </message>
     <message>
-        <location line="+573"/>
+        <location line="+575"/>
         <source>Selection cleared.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
@@ -17746,7 +17746,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-2943"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-2945"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -18294,7 +18294,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     <message>
         <location filename="../../../desktop/Viewer_History.py" line="+11"/>
         <location line="+52"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+302"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+304"/>
         <source>Play real-time SSN simulation</source>
         <translation type="unfinished">运行实时 SSN 模拟</translation>
     </message>
@@ -18304,13 +18304,12 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished">停止实时 SSN 模拟</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+77"/>
         <source>RMSD: Starting...</source>
-        <translation type="unfinished">RMSD：正在启动...</translation>
+        <translation type="obsolete">RMSD：正在启动...</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+148"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+77"/>
+        <location line="+149"/>
         <source>RMSD: {value}</source>
         <translation type="unfinished">RMSD：{value}</translation>
     </message>

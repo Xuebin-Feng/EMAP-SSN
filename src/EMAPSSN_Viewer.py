@@ -4182,7 +4182,9 @@ class MainViewer:
         self.live_sim = None
         if knn_topology_layout(cfg):
             return
-        self.live_sim_overlay = LiveSimOverlay(self.canvas)
+        buttons = getattr(self, 'history_buttons', None)
+        target_width = buttons.width() if buttons is not None else None
+        self.live_sim_overlay = LiveSimOverlay(self.canvas, target_width=target_width)
         self.live_sim = LiveSimController(self, self.live_sim_overlay)
         self._sync_simulate_button_availability()
         events = getattr(self.canvas, 'events', None)

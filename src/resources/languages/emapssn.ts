@@ -12564,10 +12564,6 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>RMSD: Starting...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>RMSD: {value}</source>
         <translation type="unfinished"></translation>
     </message>

@@ -1012,16 +1012,31 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
         self.assertTrue(_wait_until(self.app, lambda: job3.finished, timeout=5.0))
         self.assertFalse(sim.running)
 
+    def test_rmsd_overlay_matches_top_right_button_row_width_and_is_left_aligned(self):
+        canvas = SimpleNamespace(native=QWidget())
+        buttons = HistoryButtons(
+            canvas, lambda: None, lambda: None, legend=lambda: None, simulate=lambda: None
+        )
+        overlay = LiveSimOverlay(canvas, target_width=buttons.width())
+        self.assertEqual(overlay.width(), buttons.width())
+        self.assertEqual(
+            overlay.alignment(),
+            QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignVCenter,
+        )
+        self.assertEqual(overlay.text(), "RMSD: ...")
+        overlay.show_rmsd(7.030e-07)
+        self.assertEqual(overlay.width(), buttons.width())
+
     def test_translations_cover_live_sim_texts(self):
         self.addCleanup(install_translations, self.app, None)
         install_translations(self.app, "zh_CN")
-        self.assertNotEqual(rmsd_overlay_text(None), "RMSD: Starting...")
+        self.assertNotEqual(rmsd_overlay_text(None), "RMSD: ...")
         self.assertNotEqual(rmsd_overlay_text(0.12345), "RMSD: 0.12345")
         canvas = SimpleNamespace(native=QWidget())
         buttons = HistoryButtons(canvas, lambda: None, lambda: None, simulate=lambda: None)
         self.assertNotEqual(buttons.simulate.toolTip(), "Play real-time SSN simulation")
         install_translations(self.app, PSEUDO_LANGUAGE)
-        self.assertNotEqual(rmsd_overlay_text(None), "RMSD: Starting...")
+        self.assertNotEqual(rmsd_overlay_text(None), "RMSD: ...")
 
 
 _GL_OVERLAY_SCRIPT = textwrap.dedent(

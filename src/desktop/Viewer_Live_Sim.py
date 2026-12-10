@@ -73,9 +73,8 @@ def format_rmsd(value):
 def rmsd_overlay_text(value):
     """Text displayed in the top-right moving-average RMSD line."""
     translate = QtCore.QCoreApplication.translate
-    if value is None:
-        return translate("ViewerLiveSim", "RMSD: Starting...")
-    return translate("ViewerLiveSim", "RMSD: {value}").format(value=format_rmsd(value))
+    formatted = "..." if value is None else format_rmsd(value)
+    return translate("ViewerLiveSim", "RMSD: {value}").format(value=formatted)
 
 
 def build_local_component_frame(positions, edges, box_scale):
@@ -196,11 +195,11 @@ class LiveSimOverlay(QLabel):
     captures it into exported images.
     """
 
-    def __init__(self, canvas):
+    def __init__(self, canvas, *, target_width=None):
         super().__init__(canvas.native)
         self.setObjectName("liveSimRmsdOverlay")
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.setFont(qt_monospace_font(self.font()))
         self.setFixedHeight(RMSD_HEIGHT)
         t = TOKENS
@@ -208,10 +207,11 @@ class LiveSimOverlay(QLabel):
             QLabel#liveSimRmsdOverlay {{
                 background: {t['tint']}; color: {t['text_muted']};
                 border: 1px solid {t['tint']}; border-radius: {t['radius']}px;
-                padding: 0px 8px;
+                padding: 0px 6px;
             }}
         """)
-        self._fixed_width = self._measure_fixed_width()
+        measured = self._measure_fixed_width()
+        self._fixed_width = max(int(target_width or 0), measured)
         self.setFixedWidth(self._fixed_width)
         self.setText(rmsd_overlay_text(None))
         self.hide()
@@ -232,7 +232,7 @@ class LiveSimOverlay(QLabel):
             probe.ensurePolished()
             widths.append(probe.sizeHint().width())
         probe.deleteLater()
-        return max(widths) + 4
+        return max(widths) + 2
 
     def show_rmsd(self, value):
         """Update the readout text in place without moving or resizing."""

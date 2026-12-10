@@ -898,6 +898,29 @@ class ResponsiveConfigTests(unittest.TestCase):
             critical.assert_not_called()
             self.assertEqual((captured[-1]["SIMILARITY_THRESHOLD"], captured[-1]["TOP_EDGE_PERCENT"]), (None, None))
 
+    def test_filter_row_controls_share_exact_vertical_alignment_across_layout_modes(self):
+        from PySide6.QtCore import QPoint
+        self.resize_panel(1150)
+        window = self.window
+        reference_y = None
+        reference_h = None
+        for mode, widgets in (
+            ("ssn", (window.spin_thresh, window.btn_switch_edge_filter, window.spin_min_occ, window.cb_layout_method)),
+            ("umap", (window.spin_umap_k, window.spin_umap_md, window.spin_min_occ, window.cb_layout_method)),
+            ("pacmap", (window.spin_pacmap_k, window.spin_min_occ, window.cb_layout_method)),
+        ):
+            choose_layout(window, mode)
+            self.flush()
+            with self.subTest(mode=mode):
+                for widget in widgets:
+                    self.assertTrue(widget.isVisible())
+                    top_y = widget.mapTo(window, QPoint(0, 0)).y()
+                    if reference_y is None:
+                        reference_y = top_y
+                        reference_h = widget.height()
+                    self.assertEqual(top_y, reference_y)
+                    self.assertEqual(widget.height(), reference_h)
+
     def test_action_row_fills_width_and_stays_at_panel_bottom(self):
         from PySide6.QtWidgets import QWidget
         row = self.window.findChild(QWidget, "configActionButtons")

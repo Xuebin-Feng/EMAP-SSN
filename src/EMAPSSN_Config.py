@@ -3630,10 +3630,14 @@ if __name__ == "__main__":
             self.spin_umap_md.minimum_text = "0.10"
             self.spin_umap_md.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
-            # Match the taller spinboxes used beside sliders on the Visuals/Physics tabs.
+            # Match the rendered height of spinboxes under the active stylesheet
+            # (Studio Theme caps spinbox height via max-height, whereas sizeHint
+            # ignores maximumHeight and would otherwise inflate stacked containers).
+            self.spin_umap_k.ensurePolished()
+            self.spin_umap_md.ensurePolished()
             input_spinbox_height = max(
-                self.spin_umap_k.sizeHint().height(),
-                self.spin_umap_md.sizeHint().height(),
+                min(self.spin_umap_k.sizeHint().height(), self.spin_umap_k.maximumHeight()),
+                min(self.spin_umap_md.sizeHint().height(), self.spin_umap_md.maximumHeight()),
             )
             for spinbox in (
                 self.spin_alignment_offset,
@@ -3709,11 +3713,13 @@ if __name__ == "__main__":
             edge_filter_layout.setContentsMargins(0, 0, 0, 0)
             edge_filter_layout.setSpacing(6)
             self._ssn_edge_spin_stack = QStackedWidget()
+            self._ssn_edge_spin_stack.setFixedHeight(input_spinbox_height)
             self._ssn_edge_spin_stack.addWidget(self.spin_thresh)
             self._ssn_edge_spin_stack.addWidget(self.spin_top)
 
             switch_texts = tuple(self._edge_filter_switch_labels.values())
             self.btn_switch_edge_filter = set_role(QPushButton(switch_texts[0]), "compact")
+            self.btn_switch_edge_filter.setFixedHeight(input_spinbox_height)
             self.btn_switch_edge_filter.setObjectName("switchEdgeFilterButton")
             self.btn_switch_edge_filter.setToolTip(translate(
                 "Config",
@@ -3759,6 +3765,7 @@ if __name__ == "__main__":
                 self._filter_label_stack.addWidget(label_widget)
 
             self._filter_control_stack = CurrentPageStackedWidget()
+            self._filter_control_stack.setFixedHeight(input_spinbox_height)
             for control_widget in (edge_filter_control, umap_filter_control, self.spin_pacmap_k):
                 self._filter_control_stack.addWidget(control_widget)
 
