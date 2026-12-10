@@ -229,7 +229,9 @@ class ControlsCard(QWidget):
     aliases are written from); refresh() reads it again, and does only the
     work what changed needs. The controls section, headed controls_title, is
     text, the Viewer's list of actions (controls_rows): key caps in the left
-    half of the section, what they do in the right half. The link to the list
+    half of the section, what they do in the right half, showing up to
+    VISIBLE_CONTROL_ROWS rows at once inside its own scrolling viewport while
+    its heading stays fixed above it. The link to the list
     of commands is in the row of the first heading, beside the ×, and so is
     Without a session the card has the controls only, headed controls_title
     (or title). The Console has no link on the card: its button is ConsoleButton,
@@ -261,6 +263,8 @@ class ControlsCard(QWidget):
     PAD = 14          # inside the card
     RADIUS = 12       # the card's corners, a card's
     ROW_GAP = 8       # between rows
+    VISIBLE_CONTROL_ROWS = 5   # action rows shown at once before the controls list scrolls
+    ACTIONS_SCROLL_GAP = 6     # between the action descriptions and the controls list's scroll bar
     COLUMN_GAP = 16   # least between the widest keys and what they do, in the controls' two halves
     COUNT_GAP = 24    # between the nodes and the edges on their line
     FIELD_GAP = 8     # between a label, its field and the button after it
@@ -307,6 +311,8 @@ class ControlsCard(QWidget):
         self._natural = None
         self.key_holders = []
         self.controls_heading = None
+        self.controls_content = None
+        self.controls_scroll = None
 
         margin = self.SHADOW
         layout = QVBoxLayout(self)
@@ -362,6 +368,8 @@ class ControlsCard(QWidget):
         t = TOKENS
         self.setStyleSheet(f"""
             {card_qss(t, self.CLOSE_SIZE)}
+            QScrollArea#controlsActionsScroll, QWidget#controlsActionsBody {{ background: transparent; border: none; }}
+            QScrollArea#controlsActionsScroll > QWidget#qt_scrollarea_viewport {{ background: transparent; }}
             QLabel#controlsLabel {{ color: {t['text_soft']}; }}
             QLabel#controlsValue {{ color: {t['text']}; }}
             QLabel#controlsDescription {{ color: {t['text_soft']}; }}
@@ -482,11 +490,53 @@ class ControlsCard(QWidget):
         section.addLayout(grid)
         return section
 
+    def _controls_scrollable(self):
+        """Whether the actions list holds more rows than VISIBLE_CONTROL_ROWS and scrolls inside itself."""
+        return len(self.rows) > self.VISIBLE_CONTROL_ROWS
+
+    def _actions_scrollbar_width(self):
+        """Width (px) the controls list's vertical scroll bar takes when shown."""
+        bar = self.controls_scroll.verticalScrollBar()
+        width = bar.sizeHint().width()
+        if width <= 0:
+            style = self.controls_scroll.style()
+            width = style.pixelMetric(style.PixelMetric.PM_ScrollBarExtent)
+        return max(0, width)
+
+    def _controls_viewport_height(self):
+        """Exact height (px) for the controls list's viewport: up to VISIBLE_CONTROL_ROWS rows."""
+        visible = min(len(self.rows), self.VISIBLE_CONTROL_ROWS)
+        if visible <= 0:
+            return 0
+        row_heights = [
+            max(
+                holder.sizeHint().height(),
+                holder.minimumSizeHint().height(),
+                label.sizeHint().height(),
+                label.minimumSizeHint().height(),
+            )
+            for holder, label in zip(self.key_holders[:visible], self.descriptions[:visible])
+        ]
+        return sum(row_heights) + (visible - 1) * self.ROW_GAP
+
+    def _size_controls_scroll(self):
+        """Lock the controls scroll area to up to VISIBLE_CONTROL_ROWS rows and reserve its scroll bar's width."""
+        frame = 2 * self.controls_scroll.frameWidth()
+        if self._controls_scrollable():
+            height = self._controls_viewport_height() + frame
+            reserve = self._actions_scrollbar_width()
+        else:
+            height = (self.controls_content.sizeHint().height() if self.rows else 0) + frame
+            reserve = 0
+        self.controls_scroll.set_viewport_metrics(height, reserve)
+
     def _controls_section(self, heading_text):
         """The actions as key caps beside what they do, under heading_text when there is one.
 
         The keys and what they do are the two halves of the section: equal
-        columns, the second starting at the section's middle.
+        columns, the second starting at the section's middle. When there are
+        more than VISIBLE_CONTROL_ROWS actions, the rows scroll inside the
+        section while heading_text stays fixed above them.
         """
         section = QVBoxLayout()
         section.setContentsMargins(0, 0, 0, 0)
@@ -495,6 +545,11 @@ class ControlsCard(QWidget):
             self.controls_heading = QLabel(heading_text)
             self.controls_heading.setObjectName("controlsHeading")
             section.addWidget(self.controls_heading)
+        self.controls_content = QWidget()
+        self.controls_content.setObjectName("controlsActionsBody")
+        content_layout = QVBoxLayout(self.controls_content)
+        content_layout.setContentsMargins(0, 0, self.ACTIONS_SCROLL_GAP if self._controls_scrollable() else 0, 0)
+        content_layout.setSpacing(0)
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(0)
@@ -512,7 +567,15 @@ class ControlsCard(QWidget):
             grid.addWidget(label, row, 1, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
-        section.addLayout(grid)
+        content_layout.addLayout(grid)
+        self.controls_scroll = _ActionsScroll()
+        self.controls_scroll.setObjectName("controlsActionsScroll")
+        self.controls_scroll.setWidgetResizable(True)
+        self.controls_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.controls_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.controls_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.controls_scroll.setWidget(self.controls_content)
+        section.addWidget(self.controls_scroll)
         return section
 
     def _commands_link(self):
@@ -709,7 +772,11 @@ class ControlsCard(QWidget):
             # layout when its hint changes: polish, then drop every cached hint.
             for widget in (self, *self.findChildren(QWidget)):
                 widget.ensurePolished()
+            for holder in self.key_holders:
+                _invalidate(holder.layout())
             self._share_columns()
+            _invalidate(self.controls_content.layout())
+            self._size_controls_scroll()
             self.scroll.updateGeometry()
             # The jobs section is a widget of its own with a layout of its own, which changes while the card is open.
             sections = (self.jobs_section.layout(),) if self.jobs_section is not None else ()
@@ -879,6 +946,56 @@ class _BodyScroll(QScrollArea):
 
     def minimumSizeHint(self):
         return QSize(0, 0)
+
+
+class _ActionsScroll(_BodyScroll):
+    """The controls section's own scroll area: shows up to VISIBLE_CONTROL_ROWS actions at once.
+
+    Its preferred and minimum width reserve room for the vertical scroll bar when the list scrolls so
+    action descriptions never clip, and its wheel handler keeps scrolling inside the list while it can
+    still move instead of double-scrolling the outer card.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._viewport_height = None
+        self._scrollbar_reserve = 0
+        for widget in (self, self.viewport(), self.verticalScrollBar(), self.horizontalScrollBar()):
+            widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def set_viewport_metrics(self, height, scrollbar_reserve=0):
+        self._viewport_height = max(0, int(height))
+        self._scrollbar_reserve = max(0, int(scrollbar_reserve))
+        self.setFixedHeight(self._viewport_height)
+        self.updateGeometry()
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        width = hint.width() + self._scrollbar_reserve
+        height = hint.height() if self._viewport_height is None else self._viewport_height
+        return QSize(width, height)
+
+    def minimumSizeHint(self):
+        widget = self.widget()
+        if widget is None:
+            return QSize(0, 0)
+        width = max(widget.minimumSizeHint().width(), widget.sizeHint().width()) + self._scrollbar_reserve
+        height = widget.minimumSizeHint().height() if self._viewport_height is None else self._viewport_height
+        return QSize(width, height)
+
+    def wheelEvent(self, event):
+        bar = self.verticalScrollBar()
+        delta_y = event.angleDelta().y() or event.pixelDelta().y()
+        can_scroll_y = (
+            bar.maximum() > 0
+            and ((delta_y < 0 and bar.value() < bar.maximum())
+                 or (delta_y > 0 and bar.value() > bar.minimum()))
+        )
+        if can_scroll_y:
+            super().wheelEvent(event)
+            event.accept()
+            return
+        event.ignore()
 
 
 def with_separators(total, part):

@@ -203,17 +203,23 @@ def send_context_menu(widget):
 
 
 def assert_two_halves(case, card):
-    """The controls' keys and descriptions are two equal halves of the card's content width, nothing cut short.
+    """The controls' keys and descriptions are two equal halves of the controls grid, nothing cut short.
 
-    Measured from the geometry of the widgets, in the pixels of the card's body.
+    Measured from the geometry of the widgets: the controls scroll area spans the card's content width
+    (aligned with the session's rows above), and inside it the keys and descriptions split the grid into
+    two equal halves clear of the controls list's own vertical scroll bar.
     """
+    section = card.controls_scroll.geometry()
     grid = card.controls_grid.geometry()
     middle = grid.x() + grid.width() / 2
     # The card's whole content width: what the body has, less the margin that keeps the scroll bar off the text.
-    case.assertEqual(grid.right(), card.body.width() - card.body.layout().contentsMargins().right() - 1)
+    case.assertEqual(section.right(), card.body.width() - card.body.layout().contentsMargins().right() - 1)
     # The same width as the session's rows above, which end at the pick buttons and at the fixed fields.
     for widget in (*card.pick_buttons.values(), *(field for field in card.path_fields.values() if field.fixed)):
-        case.assertEqual(grid.right(), widget.mapTo(card.body, QPoint(0, 0)).x() + widget.width() - 1)
+        case.assertEqual(section.right(), widget.mapTo(card.body, QPoint(0, 0)).x() + widget.width() - 1)
+    # Inside the controls scroll area, the content fits its viewport horizontally with no horizontal scroll bar.
+    case.assertEqual(card.controls_scroll.horizontalScrollBar().maximum(), 0)
+    case.assertLessEqual(card.controls_content.width(), card.controls_scroll.viewport().width())
     for holder, label in zip(card.key_holders, card.descriptions):
         case.assertEqual(holder.geometry().x(), grid.x())
         case.assertAlmostEqual(label.geometry().x(), middle, delta=1)
@@ -553,9 +559,10 @@ class ControlsCardTests(unittest.TestCase):
         found = link.toolTip().startswith("Open the list of commands")
         self.assertTrue(found or link.toolTip().startswith("The list of commands is not installed"))
         self.assertEqual(link.isEnabled(), found)
-        # With no card section left holding it, the controls end with the last row.
+        # With no card section left holding it, the controls scroll area ends the body and the last row ends the list.
         last = card.descriptions[-1]
-        self.assertGreater(last.mapTo(card.body, QPoint(0, 0)).y() + last.height(), card.body.height() - 20)
+        self.assertGreater(card.controls_scroll.geometry().bottom(), card.body.height() - 20)
+        self.assertGreater(last.geometry().bottom(), card.controls_content.height() - 20)
 
     def test_the_card_has_no_console_link_and_its_button_takes_no_console_function(self):
         import inspect
@@ -680,10 +687,10 @@ class ControlsCardTests(unittest.TestCase):
         self.assertGreater(self.darkest_ink(card.path_fields["node_fasta"]),
                            self.darkest_ink(card.path_fields["msa"]) + 20)
         # They are the same width as the fields beside a button, plus the button's room.
-        grid = card.controls_grid.geometry()
+        controls_right = card.controls_scroll.geometry().right()
         for key in fixed:
             field = card.path_fields[key]
-            self.assertEqual(field.mapTo(card.body, QPoint(0, 0)).x() + field.width() - 1, grid.right(), key)
+            self.assertEqual(field.mapTo(card.body, QPoint(0, 0)).x() + field.width() - 1, controls_right, key)
         for key in changeable:
             self.assertLess(card.path_fields[key].mapTo(card.body, QPoint(0, 0)).x() + card.path_fields[key].width(),
                             card.pick_buttons[key].mapTo(card.body, QPoint(0, 0)).x())
@@ -1016,6 +1023,7 @@ class ControlsCardTests(unittest.TestCase):
             (card.key_caps[0], None), (card.descriptions[0], None),
             (card.count_labels["nodes"], None), (card.file_labels["network_hdf5"], None),
             (card.path_fields["network_hdf5"], None), (card.scroll.viewport(), None),
+            (card.controls_scroll.viewport(), None), (card.controls_scroll.verticalScrollBar(), None),
             (card.commands_button, None), (card.pick_buttons["msa"], None), (card.pick_buttons["embedding"], None),
             (card.body, QPoint(2, 2)),
         ]
@@ -1250,6 +1258,267 @@ class ControlsCardTests(unittest.TestCase):
             self.assertIn("docs/list_of_commands.html", card.commands_button.toolTip())
             self.assertFalse(card.open_command_list())
             services.open_path.assert_not_called()
+
+    def test_controls_section_shows_five_rows_at_a_time_with_internal_scrollbar_and_fixed_heading(self):
+        card = self.open_card()
+        self.assertEqual(ControlsCard.VISIBLE_CONTROL_ROWS, 5)
+        scroll = card.controls_scroll
+        viewport = scroll.viewport()
+        vbar = scroll.verticalScrollBar()
+        hbar = scroll.horizontalScrollBar()
+
+        self.assertEqual(scroll.objectName(), "controlsActionsScroll")
+        self.assertEqual(card.controls_content.objectName(), "controlsActionsBody")
+        self.assertEqual(scroll.frameWidth(), 0)
+        self.assertEqual(scroll.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.assertEqual(scroll.verticalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.assertEqual(hbar.maximum(), 0)
+        self.assertGreater(vbar.maximum(), 0)
+        self.assertTrue(vbar.isVisible())
+        self.assertEqual(card.scroll.verticalScrollBar().maximum(), 0)
+        self.assertEqual(card.scroll.horizontalScrollBar().maximum(), 0)
+
+        # Transparent styling matches controlsScroll so the card tint shows through with no frame.
+        sheet = " ".join(card.styleSheet().split())
+        self.assertIn("QScrollArea#controlsActionsScroll, QWidget#controlsActionsBody { background: transparent; border: none; }", sheet)
+        self.assertIn("QScrollArea#controlsActionsScroll > QWidget#qt_scrollarea_viewport { background: transparent; }", sheet)
+
+        # Heading stays outside the scroll viewport and never moves when scrolling through actions.
+        self.assertFalse(scroll.isAncestorOf(card.controls_heading))
+        heading_before = card.controls_heading.mapTo(card, QPoint(0, 0))
+        scroll_top = scroll.mapTo(card, QPoint(0, 0)).y()
+        self.assertLess(heading_before.y() + card.controls_heading.height(), scroll_top)
+
+        # Exactly 5 action rows fit in the viewport: row 5 fully visible, row 6 strictly below the viewport.
+        for index in range(ControlsCard.VISIBLE_CONTROL_ROWS):
+            for widget in (card.key_holders[index], card.descriptions[index]):
+                top = widget.mapTo(viewport, QPoint(0, 0)).y()
+                bottom = top + widget.height() - 1
+                self.assertGreaterEqual(top, 0, f"row {index} clipped at top")
+                self.assertLessEqual(bottom, viewport.height() - 1, f"row {index} clipped at bottom")
+        row5_bottom = max(
+            card.key_holders[4].mapTo(viewport, QPoint(0, 0)).y() + card.key_holders[4].height() - 1,
+            card.descriptions[4].mapTo(viewport, QPoint(0, 0)).y() + card.descriptions[4].height() - 1,
+        )
+        self.assertEqual(row5_bottom, viewport.height() - 1)
+        for widget in (card.key_holders[5], card.descriptions[5]):
+            self.assertGreaterEqual(widget.mapTo(viewport, QPoint(0, 0)).y(), viewport.height())
+
+        # Scrolling to the bottom reaches the last action (Esc) cleanly while the heading stays fixed.
+        vbar.setValue(vbar.maximum())
+        flush(self.app)
+        self.assertEqual(card.controls_heading.mapTo(card, QPoint(0, 0)), heading_before)
+        last_holder, last_desc = card.key_holders[-1], card.descriptions[-1]
+        self.assertEqual(last_desc.text(), "Cancel Drag")
+        for widget in (last_holder, last_desc):
+            top = widget.mapTo(viewport, QPoint(0, 0)).y()
+            bottom = top + widget.height() - 1
+            self.assertGreaterEqual(top, 0)
+            self.assertLessEqual(bottom, viewport.height() - 1)
+
+        # Zero horizontal clipping across all 14 rows.
+        self.assertLessEqual(card.controls_content.width(), viewport.width())
+        self.assert_halves(card)
+
+        # Card natural height is bounded by 5 rows rather than all 14.
+        five_actions = " | ".join(shipped_actions().split(" | ")[:ControlsCard.VISIBLE_CONTROL_ROWS])
+        five_card = ControlsCard("x", five_actions, parent=self.host, session=self.read_session,
+                                 controls_title="Mouse and keyboard controls", area=lambda: self.host.rect())
+        self.addCleanup(five_card.close)
+        five_card.open()
+        flush(self.app)
+        self.assertEqual(card.natural_size().height(), five_card.natural_size().height())
+        self.assertLess(scroll.height(), card.controls_content.height())
+
+    def test_controls_section_with_five_or_fewer_actions_is_compact_without_scrollbar(self):
+        all_actions = shipped_actions().split(" | ")
+        heights = {}
+        for count in (0, 1, 3, 5, 6, len(all_actions)):
+            text = " | ".join(all_actions[:count])
+            for with_session in (True, False):
+                with self.subTest(count=count, with_session=with_session):
+                    card = ControlsCard(
+                        "Session and controls",
+                        text,
+                        parent=self.host,
+                        session=self.read_session if with_session else None,
+                        controls_title="Mouse and keyboard controls",
+                        area=lambda: self.host.rect(),
+                    )
+                    self.addCleanup(card.close)
+                    card.open()
+                    flush(self.app)
+                    vbar = card.controls_scroll.verticalScrollBar()
+                    hbar = card.controls_scroll.horizontalScrollBar()
+                    self.assertEqual(hbar.maximum(), 0)
+                    if count <= ControlsCard.VISIBLE_CONTROL_ROWS:
+                        self.assertEqual(vbar.maximum(), 0)
+                        self.assertFalse(vbar.isVisible())
+                        self.assertEqual(card.controls_scroll.height(), card.controls_content.height())
+                        if count > 0:
+                            self.assert_halves(card)
+                    else:
+                        self.assertGreater(vbar.maximum(), 0)
+                        self.assertTrue(vbar.isVisible())
+                        self.assertLess(card.controls_scroll.height(), card.controls_content.height())
+                        self.assert_halves(card)
+                    if with_session:
+                        heights[count] = card.natural_size().height()
+                    card.close()
+        # Compact growth up to 5 rows, then capped at the exact 5-row height.
+        self.assertLess(heights[0], heights[1])
+        self.assertLess(heights[1], heights[3])
+        self.assertLess(heights[3], heights[5])
+        self.assertEqual(heights[5], heights[6])
+        self.assertEqual(heights[5], heights[len(all_actions)])
+
+    def test_controls_scroll_wheel_scrolls_actions_without_double_scrolling_or_leaking_to_canvas(self):
+        def wheel_from(widget, delta=-120, position=None):
+            """Deliver a wheel turn with Qt's parent-chain propagation (as QWidgetWindow does)."""
+            local = widget.rect().center() if position is None else position
+            global_pos = QPointF(widget.mapToGlobal(local))
+            target = widget
+            while target is not None:
+                event = QWheelEvent(
+                    QPointF(target.mapFromGlobal(global_pos.toPoint())),
+                    global_pos,
+                    QPoint(0, 0),
+                    QPoint(0, delta),
+                    Qt.MouseButton.NoButton,
+                    Qt.KeyboardModifier.NoModifier,
+                    Qt.ScrollPhase.NoScrollPhase,
+                    False,
+                )
+                event.ignore()
+                QApplication.sendEvent(target, event)
+                if event.isAccepted() or target.isWindow():
+                    break
+                target = target.parentWidget()
+
+        card = self.open_card()
+        inner_bar = card.controls_scroll.verticalScrollBar()
+        outer_bar = card.scroll.verticalScrollBar()
+        viewport = card.controls_scroll.viewport()
+        self.assertGreater(inner_bar.maximum(), 0)
+        self.assertEqual(outer_bar.maximum(), 0)
+        self.assertEqual(inner_bar.value(), 0)
+
+        # Wheel down over an action row and the controls viewport scrolls the inner list and never reaches the canvas.
+        wheel_from(card.descriptions[0], -120)
+        after_first = inner_bar.value()
+        self.assertGreater(after_first, 0)
+        wheel_from(viewport, -120)
+        self.assertGreater(inner_bar.value(), after_first)
+        self.assertEqual(self.host.seen, [])
+
+        # Wheeling past the bottom and back past the top never leaks to the canvas.
+        for _ in range(25):
+            wheel_from(viewport, -120)
+        self.assertEqual(inner_bar.value(), inner_bar.maximum())
+        wheel_from(viewport, -120)
+        wheel_from(inner_bar, -120)
+        for _ in range(25):
+            wheel_from(viewport, 120)
+        self.assertEqual(inner_bar.value(), 0)
+        wheel_from(viewport, 120)
+        wheel_from(inner_bar, 120)
+        self.assertEqual(self.host.seen, [])
+
+        # In a short window where BOTH the outer card and the inner controls list scroll,
+        # wheeling inside the controls list scrolls only the inner list while it can still move.
+        self.area = QRect(8, self.button.y() - 320, 560, 300)
+        self.button.place_card()
+        flush(self.app)
+        self.assertGreater(outer_bar.maximum(), 0)
+        self.assertGreater(inner_bar.maximum(), 0)
+        outer_bar.setValue(outer_bar.maximum())
+        inner_bar.setValue(0)
+        flush(self.app)
+
+        # Wheeling down from top of controls list scrolls only the inner list.
+        wheel_from(card.descriptions[0], -120)
+        self.assertGreater(inner_bar.value(), 0)
+        self.assertEqual(outer_bar.value(), outer_bar.maximum())
+        self.assertEqual(self.host.seen, [])
+
+        # At both bottoms, further downward scrolling is absorbed by the card and never reaches the canvas.
+        inner_bar.setValue(inner_bar.maximum())
+        wheel_from(viewport, -120)
+        self.assertEqual(inner_bar.value(), inner_bar.maximum())
+        self.assertEqual(outer_bar.value(), outer_bar.maximum())
+        self.assertEqual(self.host.seen, [])
+
+        # Wheeling up while the inner list can scroll moves only the inner list (no double-scrolling).
+        wheel_from(viewport, 120)
+        self.assertLess(inner_bar.value(), inner_bar.maximum())
+        self.assertEqual(outer_bar.value(), outer_bar.maximum())
+        self.assertEqual(self.host.seen, [])
+
+        # Once the inner list reaches its top, wheeling up hands off cleanly to the outer card.
+        inner_bar.setValue(0)
+        wheel_from(viewport, 120)
+        outer_after_up = outer_bar.value()
+        self.assertLess(outer_after_up, outer_bar.maximum())
+        self.assertEqual(inner_bar.value(), 0)
+        self.assertEqual(self.host.seen, [])
+
+        # Wheeling down again over the visible controls row scrolls only the inner list first.
+        wheel_from(card.descriptions[0], -120)
+        self.assertGreater(inner_bar.value(), 0)
+        self.assertEqual(outer_bar.value(), outer_after_up)
+        self.assertEqual(self.host.seen, [])
+
+        # Once the inner list reaches its bottom, wheeling down hands off cleanly to the outer card.
+        inner_bar.setValue(inner_bar.maximum())
+        wheel_from(viewport, -120, position=QPoint(viewport.width() // 2, 4))
+        self.assertGreater(outer_bar.value(), outer_after_up)
+        self.assertEqual(self.host.seen, [])
+
+    def test_controls_scroll_widgets_and_scrollbars_keep_no_focus(self):
+        card = self.open_card()
+        scroll = card.controls_scroll
+        for widget in (
+            scroll,
+            scroll.viewport(),
+            card.controls_content,
+            scroll.verticalScrollBar(),
+            scroll.horizontalScrollBar(),
+            *scroll.findChildren(QWidget),
+        ):
+            self.assertEqual(widget.focusPolicy(), Qt.FocusPolicy.NoFocus, widget.objectName() or type(widget).__name__)
+        self.host.activateWindow()
+        self.host.setFocus()
+        flush(self.app)
+        if not self.host.hasFocus():
+            self.skipTest("this platform gives no window the keyboard")
+        for widget in (scroll.viewport(), scroll.verticalScrollBar(), card.descriptions[0]):
+            QTest.mouseClick(widget, Qt.MouseButton.LeftButton)
+            send_wheel(widget, -120)
+            self.assertIs(QApplication.focusWidget(), self.host, widget.objectName() or type(widget).__name__)
+        QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Return)
+        self.assertIn("key", self.host.seen)
+
+    def test_manifold_card_scrolls_to_note_within_five_row_viewport(self):
+        card = ControlsCard("Mouse and keyboard controls", shipped_actions(manifold=True), parent=self.host,
+                            area=lambda: self.host.rect())
+        self.addCleanup(card.close)
+        card.open()
+        flush(self.app)
+        vbar = card.controls_scroll.verticalScrollBar()
+        viewport = card.controls_scroll.viewport()
+        self.assertGreater(vbar.maximum(), 0)
+        self.assertEqual(card.controls_scroll.horizontalScrollBar().maximum(), 0)
+        # First 5 visible, 6th hidden.
+        self.assertGreaterEqual(card.key_holders[5].mapTo(viewport, QPoint(0, 0)).y(), viewport.height())
+        # Scrolling to the bottom brings the manifold note fully into view without clipping.
+        vbar.setValue(vbar.maximum())
+        flush(self.app)
+        note = card.descriptions[-1]
+        self.assertEqual(note.text(), MANIFOLD_NOTE)
+        top = note.mapTo(viewport, QPoint(0, 0)).y()
+        self.assertGreaterEqual(top, 0)
+        self.assertLessEqual(top + note.height() - 1, viewport.height() - 1)
+        self.assertGreaterEqual(note.width(), note.sizeHint().width())
 
 
 class ControlsCardPickerTests(unittest.TestCase):
