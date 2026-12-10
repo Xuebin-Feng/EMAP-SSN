@@ -1,14 +1,15 @@
 """The Config's Layout Method dropdown: SSN, UMAP or PaCMAP.
 
-On the Inputs tab the dropdown Layout Method ends the edge-filter row. SSN, the default, is the physics
-layout; UMAP and PaCMAP are the manifold layouts. The saved settings stay two: UMAP_MODE ("a manifold layout
-instead of physics") and LAYOUT_METHOD (which manifold method). The dropdown reads and writes both: SSN is
-UMAP_MODE off and leaves LAYOUT_METHOD as it was saved, UMAP and PaCMAP are UMAP_MODE on with their own method.
-Everything that followed the old Plot Manifold Instead switch follows the dropdown: the two edge-filter fields
-(UMAP's neighbour count and minimum distance, or PaCMAP's neighbour count with the minimum distance greyed
-out, in place of the threshold and Top Edge %), the Simulation & Physics tab, the cache identity the window
-works out, saved settings, profiles and what a layout job is handed. Anything saved before the method existed
-loads as UMAP.
+On the Inputs tab the dropdown Layout Method ends the filter row, after Min Occupancy % in the middle
+column. SSN, the default, is the physics layout; UMAP and PaCMAP are the manifold layouts. The saved
+settings stay two: UMAP_MODE ("a manifold layout instead of physics") and LAYOUT_METHOD (which manifold
+method). The dropdown reads and writes both: SSN is UMAP_MODE off and leaves LAYOUT_METHOD as it was
+saved, UMAP and PaCMAP are UMAP_MODE on with their own method. Everything that followed the old Plot
+Manifold Instead switch follows the dropdown: the first filter slot (Similarity Threshold / Top Edge %
+with its switch button in SSN; UMAP's neighbour count and minimum distance side by side in UMAP; or
+PaCMAP's neighbour count in PaCMAP), the Simulation & Physics tab, the cache identity the window works
+out, saved settings, profiles and what a layout job is handed. Min Occupancy % stays visible and
+enabled in column 2 across all layout methods. Anything saved before the method existed loads as UMAP.
 """
 
 import os
@@ -69,9 +70,8 @@ class LayoutMethodTests(unittest.TestCase):
         return label_stack.currentWidget().text()
 
     def row(self, window):
-        """The stacked pairs of the filter row: (first label, first field, second label, second field)."""
-        stacks = window._input_mode_stacks
-        return stacks[0], stacks[1], stacks[2], stacks[3]
+        """The stacked first pair of the filter row: (label stack, control stack)."""
+        return window._filter_label_stack, window._filter_control_stack
 
     def saved_settings(self, window):
         """The two settings the window would save: (UMAP_MODE, LAYOUT_METHOD), by every route."""
@@ -117,27 +117,36 @@ class LayoutMethodTests(unittest.TestCase):
 
     def test_each_choice_shows_its_own_fields(self):
         window = self.open()
-        first_label, first_field, second_label, second_field = self.row(window)
-        self.assertEqual(first_label.count(), 3)
+        first_label, first_field = self.row(window)
+        self.assertEqual(first_label.count(), 4)
         self.assertEqual(first_field.count(), 3)
-        self.assertEqual(second_label.count(), 2)
-        self.assertEqual(second_field.count(), 2)
 
         def shown():
-            return (self.page(window, first_label), self.page(window, second_label),
-                    first_field.currentWidget() is window.spin_pacmap_k, first_field.currentWidget() is window.spin_umap_k)
+            return (
+                self.page(window, first_label),
+                first_field.currentWidget().objectName(),
+                first_field.currentWidget() is window.spin_pacmap_k,
+                window.spin_umap_k.isVisibleTo(window),
+                window.spin_umap_md.isVisibleTo(window),
+                window.spin_min_occ.isVisibleTo(window),
+            )
 
-        self.assertEqual(shown()[:2], ("Similarity Threshold:", "Top Edge %:"))
+        self.assertEqual(shown(), ("Similarity Threshold:", "edgeFilterControl", False, False, False, True))
+        window.btn_switch_edge_filter.click()
+        self.assertEqual(shown(), ("Top Edge %:", "edgeFilterControl", False, False, False, True))
         choose_layout(window, "umap")
-        self.assertEqual(shown(), ("UMAP Nearest Neighbors:", "UMAP Min Distance:", False, True))
+        self.assertEqual(shown(), ("UMAP Nearest Neighbors:", "umapFilterControl", False, True, True, True))
+        self.assertEqual(window.labels["UMAP_MIN_DIST"].text(), "Min Distance:")
         choose_layout(window, "pacmap")
-        self.assertEqual(shown(), ("PaCMAP Nearest Neighbors:", "UMAP Min Distance:", True, False))
+        self.assertEqual(shown(), ("PaCMAP Nearest Neighbors:", "", True, False, False, True))
         choose_layout(window, "umap")
-        self.assertEqual(shown()[:2], ("UMAP Nearest Neighbors:", "UMAP Min Distance:"))
+        self.assertEqual(shown()[:2], ("UMAP Nearest Neighbors:", "umapFilterControl"))
         choose_layout(window, "pacmap")
         choose_layout(window, "ssn")
-        # Physics ignores the method: the filters show, and the manifold fields are off.
-        self.assertEqual(shown()[:2], ("Similarity Threshold:", "Top Edge %:"))
+        # Returning to SSN restores the last active edge-filter mode (Top Edge % here).
+        self.assertEqual(shown(), ("Top Edge %:", "edgeFilterControl", False, False, False, True))
+        window.btn_switch_edge_filter.click()
+        self.assertEqual(shown(), ("Similarity Threshold:", "edgeFilterControl", False, False, False, True))
 
     def test_what_is_enabled_follows_the_dropdown_live(self):
         window = self.open()
@@ -151,22 +160,36 @@ class LayoutMethodTests(unittest.TestCase):
         self.assertEqual(enabled(), {key: both(False) for key in keys})
         self.assertTrue(window.spin_thresh.isEnabled())
         self.assertTrue(window.labels["SIMILARITY_THRESHOLD"].isEnabled())
-        self.assertTrue(window.spin_top.isEnabled())
-        self.assertTrue(window.labels["TOP_EDGE_PERCENT"].isEnabled())
+        self.assertFalse(window.spin_top.isEnabled())
+        self.assertFalse(window.labels["TOP_EDGE_PERCENT"].isEnabled())
+        self.assertTrue(window.btn_switch_edge_filter.isEnabled())
+        self.assertTrue(window.spin_min_occ.isEnabled())
+        self.assertTrue(window.labels["FILTER_MIN_OCCUPANCY"].isEnabled())
         self.assertTrue(window.tabs.isTabVisible(2))
         self.assertTrue(window.cb_layout_device.isEnabled())
+        window.btn_switch_edge_filter.click()
+        self.assertFalse(window.spin_thresh.isEnabled())
+        self.assertFalse(window.labels["SIMILARITY_THRESHOLD"].isEnabled())
+        self.assertTrue(window.spin_top.isEnabled())
+        self.assertTrue(window.labels["TOP_EDGE_PERCENT"].isEnabled())
+        self.assertTrue(window.btn_switch_edge_filter.isEnabled())
         choose_layout(window, "umap")
         self.assertEqual(enabled(), {"UMAP_NEIGHBORS": both(True), "UMAP_MIN_DIST": both(True),
                                      "PACMAP_NEIGHBORS": both(False)})
         self.assertFalse(window.spin_thresh.isEnabled())
         self.assertFalse(window.spin_top.isEnabled())
+        self.assertFalse(window.btn_switch_edge_filter.isEnabled())
+        self.assertTrue(window.spin_min_occ.isEnabled())
+        self.assertTrue(window.labels["FILTER_MIN_OCCUPANCY"].isEnabled())
         self.assertFalse(window.tabs.isTabVisible(2))
         self.assertFalse(window.cb_layout_device.isEnabled())
         choose_layout(window, "pacmap")
-        # PaCMAP has no minimum distance: its field and label stay, greyed out.
+        # PaCMAP has no minimum distance: UMAP_MIN_DIST stays disabled and hidden while Min Occupancy % stays active.
         self.assertEqual(enabled(), {"UMAP_NEIGHBORS": both(False), "UMAP_MIN_DIST": both(False),
                                      "PACMAP_NEIGHBORS": both(True)})
-        self.assertTrue(window.inputs["UMAP_MIN_DIST"].isVisibleTo(window))
+        self.assertFalse(window.inputs["UMAP_MIN_DIST"].isVisibleTo(window))
+        self.assertTrue(window.spin_min_occ.isEnabled())
+        self.assertTrue(window.spin_min_occ.isVisibleTo(window))
         # The physics tab is hidden for either method, as before.
         self.assertFalse(window.tabs.isTabVisible(2))
         # The dropdown itself is never greyed: it is how a layout is chosen.
@@ -272,7 +295,10 @@ class LayoutMethodTests(unittest.TestCase):
         self.assertEqual(window.spin_pacmap_k.value(), 10)
         self.assertEqual((window.spin_umap_k.value(), window.spin_umap_md.value()), (20, 0.3))
         self.assertTrue(window.inputs["UMAP_NEIGHBORS"].isEnabled())
-        self.assertEqual(window._input_mode_stacks[1].currentWidget(), window.spin_umap_k)
+        self.assertTrue(window.inputs["UMAP_MIN_DIST"].isEnabled())
+        self.assertEqual(window._filter_control_stack.currentWidget().objectName(), "umapFilterControl")
+        self.assertTrue(window.spin_umap_k.isVisibleTo(window))
+        self.assertTrue(window.spin_umap_md.isVisibleTo(window))
 
     def test_profiles_carry_the_two_settings_and_old_ones_default(self):
         window = self.open()
@@ -400,8 +426,11 @@ class LayoutMethodTests(unittest.TestCase):
         for key in ("FEWER_EDGES_WHILE_MOVING", "LOW_RESOURCE_DRAWING", "LOW_RESOURCE_WEBSERVER"):
             body = " ".join(note.text for note in window.tip_db_keys[key].notes)
             self.assertIn(f"With {label} set to UMAP or PaCMAP", body, key)
-        self.assertNotIn("Plot Manifold Instead", window.btn_clear_top_edge.toolTip())
-        self.assertIn("Layout Method is SSN", window.btn_clear_top_edge.toolTip())
+        self.assertNotIn("Plot Manifold Instead", window.btn_switch_edge_filter.toolTip())
+        self.assertIn("Layout Method is SSN", window.btn_switch_edge_filter.toolTip())
+        top_tip_text = " ".join([window.tip_db_keys["TOP_EDGE_PERCENT"].summary,
+                                 *window.tip_db_keys["TOP_EDGE_PERCENT"].details])
+        self.assertNotIn("overrides threshold", top_tip_text)
 
 
 class ChineseLayoutMethodTests(unittest.TestCase):
@@ -436,6 +465,11 @@ class ChineseLayoutMethodTests(unittest.TestCase):
         window = self.window
         self.assertEqual(window.labels["LAYOUT_METHOD"].text(), "布局方法：")
         self.assertTrue(any("一" <= character <= "鿿" for character in window.labels["PACMAP_NEIGHBORS"].text()))
+        self.assertTrue(any("一" <= character <= "鿿" for character in window.labels["UMAP_MIN_DIST"].text()))
+        self.assertTrue(any("一" <= character <= "鿿" for character in window.btn_switch_edge_filter.text()))
+        window.btn_switch_edge_filter.click()
+        self.assertTrue(any("一" <= character <= "鿿" for character in window.btn_switch_edge_filter.text()))
+        window.btn_switch_edge_filter.click()
         combo = window.cb_layout_method
         self.assertEqual([combo.itemText(i) for i in range(combo.count())], ["SSN", "UMAP", "PaCMAP"])
         self.assertEqual([combo.itemData(i) for i in range(combo.count())], ["ssn", "umap", "pacmap"])

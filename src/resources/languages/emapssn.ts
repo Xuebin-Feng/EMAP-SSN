@@ -969,11 +969,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Use the switch button beside this field to switch to Top Edge % instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Alternative edge filter that retains only the top N% highest-scoring edges in the network.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Maintains consistent network connectivity and density without manually tuning raw score cutoffs (overrides threshold).</source>
+        <source>Maintains consistent network connectivity and density without manually tuning raw score cutoffs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use the switch button beside this field to switch back to Similarity Threshold.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1565,7 +1573,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>UMAP Min Distance:</source>
+        <source>Min Distance:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1577,11 +1585,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Clear</source>
+        <source>Use Top %</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Unset Top Edge % to use Similarity Threshold when Layout Method is SSN.</source>
+        <source>Use Score</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch the SSN edge filter between Similarity Threshold and Top Edge % when Layout Method is SSN.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

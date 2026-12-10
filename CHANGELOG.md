@@ -55,6 +55,20 @@ still change before version 1.0.0.
     Older SSN caches missing those parameters still open normally, with the Play button greyed
     out and disabled (with an explanatory tooltip).
 
+### Changed
+
+- **Unified SSN edge-filter switch and `Min Occupancy %` row placement in the Config GUI.**
+  - Replaced the separate `Top Edge %` override field and `Clear` button with a single SSN
+    edge-filter slot in the filter row paired with a fixed-width **Use Top %** / **Use Score**
+    switch button, preserving typed values in memory while switching and emitting only the
+    active edge filter to settings, profiles, cache compatibility checks, and layout exports
+    (legacy configs with `TOP_EDGE_PERCENT` set continue to open in Top Edge % mode).
+  - Moved **Min Occupancy %** into the second column of the filter row (aligned under
+    **Normalization Mode** and always active across SSN, UMAP, and PaCMAP), expanded
+    **Alignment Reference ID** across columns 1–2 above it, and placed **UMAP Nearest
+    Neighbors** + **Min Distance** (or **PaCMAP Nearest Neighbors**) in column 1 for manifold
+    layouts.
+
 ## [0.6.0] - 2026-11-30
 
 ### Highlights

@@ -243,16 +243,26 @@ class ResponsiveConfigTests(unittest.TestCase):
         self.flush()
         page = self.window.tabs.currentWidget().widget()
         for key in ("NODE_FASTA_FILE", "MSA_FILE", "INPUT_HDF5", "UMAP_NEIGHBORS",
-                    "UMAP_MIN_DIST", "TOP_EDGE_PERCENT"):
-            choose_layout(self.window, "umap" if key.startswith("UMAP_") else "ssn")
+                    "UMAP_MIN_DIST", "PACMAP_NEIGHBORS", "SIMILARITY_THRESHOLD",
+                    "TOP_EDGE_PERCENT", "FILTER_MIN_OCCUPANCY"):
+            if key.startswith("UMAP_"):
+                choose_layout(self.window, "umap")
+            elif key == "PACMAP_NEIGHBORS":
+                choose_layout(self.window, "pacmap")
+            else:
+                choose_layout(self.window, "ssn")
+                if key == "TOP_EDGE_PERCENT":
+                    self.window._set_edge_filter_mode("top_edge_percent")
+                elif key == "SIMILARITY_THRESHOLD":
+                    self.window._set_edge_filter_mode("similarity_threshold")
             self.flush()
             label = self.window.labels[key]
             field = self.window.inputs[key]
             label_pos = label.mapTo(page, QPoint(0, 0))
             field_pos = field.mapTo(page, QPoint(0, 0))
-            self.assertGreater(field_pos.x(), label_pos.x())
+            self.assertGreater(field_pos.x(), label_pos.x(), key)
             self.assertLess(abs((label_pos.y() + label.height() / 2)
-                                - (field_pos.y() + field.height() / 2)), 3)
+                                - (field_pos.y() + field.height() / 2)), 3, key)
         self.assertEqual(self.window.tabs.currentWidget().horizontalScrollBar().maximum(), 0)
 
     def test_long_file_names_listed_at_launch_do_not_widen_the_window(self):
@@ -291,13 +301,24 @@ class ResponsiveConfigTests(unittest.TestCase):
             "ALIGNMENT_REFERENCE", "SIMILARITY_THRESHOLD")]
         self.assertEqual(order, sorted(set(order)))
         self.assertEqual(pos("ALIGNMENT_SCORE").y(), pos("NORM_MODE").y())
-        keys = ("ALIGNMENT_REFERENCE", "FILTER_MIN_OCCUPANCY", "ALIGNMENT_OFFSET")
-        self.assertEqual(len({pos(key).y() for key in keys}), 1)
-        self.assertLess(pos(keys[0]).x(), pos(keys[1]).x())
-        self.assertLess(pos(keys[1]).x(), pos(keys[2]).x())
+        # Row 1: Alignment Reference ID (spanning Col 1+2) and Alignment Offset (Col 3).
+        self.assertEqual(pos("ALIGNMENT_REFERENCE").y(), pos("ALIGNMENT_OFFSET").y())
+        self.assertLess(pos("ALIGNMENT_REFERENCE").x(), pos("ALIGNMENT_OFFSET").x())
+        # Row 2: edge filter (Col 1), Min Occupancy % (Col 2), Layout Method (Col 3).
+        filter_keys = ("SIMILARITY_THRESHOLD", "FILTER_MIN_OCCUPANCY", "LAYOUT_METHOD")
+        self.assertEqual(len({pos(key).y() for key in filter_keys}), 1)
+        self.assertLess(pos(filter_keys[0]).x(), pos(filter_keys[1]).x())
+        self.assertLess(pos(filter_keys[1]).x(), pos(filter_keys[2]).x())
+        # The switch button sits between the edge-filter spinbox and Min Occupancy %.
+        switch_pos = self.window.btn_switch_edge_filter.mapTo(page, QPoint())
+        thresh_right = self.window.spin_thresh.mapTo(page, QPoint(self.window.spin_thresh.width(), 0)).x()
+        self.assertGreaterEqual(switch_pos.x(), thresh_right)
+        self.assertLess(switch_pos.x() + self.window.btn_switch_edge_filter.width(), pos("FILTER_MIN_OCCUPANCY").x())
         row = self.window.line_ref.parentWidget()
-        reference_width = self.window.line_ref.geometry().right() + 1
-        self.assertAlmostEqual(reference_width / row.width(), 0.5, delta=0.04)
+        # Alignment Reference ID spans columns 1 and 2, ending flush with Min Occupancy %.
+        ref_right = self.window.line_ref.mapTo(page, QPoint(self.window.line_ref.width(), 0)).x()
+        occ_right = self.window.spin_min_occ.mapTo(page, QPoint(self.window.spin_min_occ.width(), 0)).x()
+        self.assertEqual(ref_right, occ_right)
         offset = self.window.spin_alignment_offset
         self.assertEqual(offset.mapTo(row, QPoint(offset.width(), 0)).x(), row.width())
         method = self.window.cb_layout_method
@@ -306,50 +327,103 @@ class ResponsiveConfigTests(unittest.TestCase):
     def test_umap_swaps_fields_preserving_both_modes(self):
         window = self.window
         values = {"SIMILARITY_THRESHOLD": "0.75", "TOP_EDGE_PERCENT": "0.0",
-                  "UMAP_NEIGHBORS": "37", "UMAP_MIN_DIST": "0.42", "UMAP_MODE": True}
+                  "UMAP_NEIGHBORS": "37", "UMAP_MIN_DIST": "0.42",
+                  "PACMAP_NEIGHBORS": "19", "UMAP_MODE": True}
         profile = window._normalize_profile_data("inputs_outputs", {
             **window._collect_tab_profile_data("inputs_outputs"), **values})
         window._apply_profile_data("inputs_outputs", profile)
         self.flush()
+        # Legacy profile with TOP_EDGE_PERCENT set initializes SSN edge filter to top_edge_percent.
+        self.assertEqual(window.edge_filter_mode(), "top_edge_percent")
         self.assertTrue(window.spin_umap_k.isVisible())
+        self.assertTrue(window.spin_umap_md.isVisible())
+        self.assertTrue(window.spin_min_occ.isVisible())
         for width in (1400, 600, 800, 1400):
             self.resize_panel(width)
-            for umap in (True, False, True, False):
-                choose_layout(window, "umap" if umap else "ssn")
+            for layout_choice in ("umap", "ssn", "pacmap", "ssn"):
+                choose_layout(window, layout_choice)
                 self.flush()
+                is_umap = layout_choice == "umap"
+                is_pacmap = layout_choice == "pacmap"
+                is_ssn = layout_choice == "ssn"
                 for key in ("UMAP_NEIGHBORS", "UMAP_MIN_DIST"):
-                    self.assertEqual(window.inputs[key].isVisible(), umap)
-                    self.assertEqual(window.labels[key].isVisible(), umap)
-                for key in ("SIMILARITY_THRESHOLD", "TOP_EDGE_PERCENT"):
-                    self.assertEqual(window.inputs[key].isVisible(), not umap)
-                    self.assertEqual(window.labels[key].isVisible(), not umap)
-                self.assertEqual(window.btn_clear_top_edge.isVisible(), not umap)
+                    self.assertEqual(window.inputs[key].isVisible(), is_umap)
+                    self.assertEqual(window.labels[key].isVisible(), is_umap)
+                self.assertEqual(window.inputs["PACMAP_NEIGHBORS"].isVisible(), is_pacmap)
+                self.assertEqual(window.labels["PACMAP_NEIGHBORS"].isVisible(), is_pacmap)
+                # Min Occupancy % stays visible and enabled in every layout method.
+                self.assertTrue(window.spin_min_occ.isVisible())
+                self.assertTrue(window.spin_min_occ.isEnabled())
+                self.assertTrue(window.labels["FILTER_MIN_OCCUPANCY"].isVisible())
+                # In SSN mode, only the active edge filter and the switch button are visible.
+                self.assertEqual(window.btn_switch_edge_filter.isVisible(), is_ssn)
+                self.assertEqual(window.spin_top.isVisible(), is_ssn)
+                self.assertEqual(window.labels["TOP_EDGE_PERCENT"].isVisible(), is_ssn)
+                self.assertFalse(window.spin_thresh.isVisible())
+                self.assertFalse(window.labels["SIMILARITY_THRESHOLD"].isVisible())
                 data = window.collect_data()
-                self.assertEqual(data["UMAP_MODE"], umap)
-                for key, value in values.items():
-                    if key != "UMAP_MODE":
-                        self.assertEqual(float(data[key]), float(value))
+                self.assertEqual(data["UMAP_MODE"], not is_ssn)
+                self.assertEqual(float(data["TOP_EDGE_PERCENT"]), 0.0)
+                self.assertEqual(data["SIMILARITY_THRESHOLD"], "None")
+                self.assertEqual(int(data["UMAP_NEIGHBORS"]), 37)
+                self.assertAlmostEqual(float(data["UMAP_MIN_DIST"]), 0.42)
+                self.assertEqual(int(data["PACMAP_NEIGHBORS"]), 19)
                 self.assert_geometry(window.tabs.currentWidget().widget())
+        # Toggling back to similarity_threshold reveals the preserved 0.75 value.
+        window.btn_switch_edge_filter.click()
+        self.flush()
+        self.assertEqual(window.edge_filter_mode(), "similarity_threshold")
+        self.assertEqual(window.spin_thresh.optionalValue(), 0.75)
+        self.assertTrue(window.spin_thresh.isVisible())
+        self.assertFalse(window.spin_top.isVisible())
+        data = window.collect_data()
+        self.assertEqual(float(data["SIMILARITY_THRESHOLD"]), 0.75)
+        self.assertEqual(data["TOP_EDGE_PERCENT"], "None")
 
     def test_input_columns_align_across_rows_and_modes(self):
         from PySide6.QtCore import QPoint
         page = self.window.tabs.currentWidget().widget()
+        states = (
+            ("ssn", "similarity_threshold", "SIMILARITY_THRESHOLD"),
+            ("ssn", "top_edge_percent", "TOP_EDGE_PERCENT"),
+            ("umap", None, "UMAP_NEIGHBORS"),
+            ("pacmap", None, "PACMAP_NEIGHBORS"),
+        )
         for width in (1400, 1000, 600, 1400):
             self.resize_panel(width)
-            for umap in (False, True):
-                choose_layout(self.window, "umap" if umap else "ssn")
+            for layout_choice, filter_mode, first in states:
+                choose_layout(self.window, layout_choice)
+                if filter_mode is not None:
+                    self.window._set_edge_filter_mode(filter_mode)
                 self.flush()
-                first = "UMAP_NEIGHBORS" if umap else "SIMILARITY_THRESHOLD"
-                second = "UMAP_MIN_DIST" if umap else "TOP_EDGE_PERCENT"
-                for keys in (("ALIGNMENT_SCORE", "ALIGNMENT_REFERENCE", first),
-                             ("NORM_MODE", "FILTER_MIN_OCCUPANCY", second)):
+                with self.subTest(width=width, layout=layout_choice, filter_mode=filter_mode):
+                    for keys in (("ALIGNMENT_SCORE", "ALIGNMENT_REFERENCE", first),
+                                 ("NORM_MODE", "FILTER_MIN_OCCUPANCY")):
+                        for widgets in (self.window.labels, self.window.inputs):
+                            starts = [widgets[key].mapTo(page, QPoint()).x() for key in keys]
+                            self.assertEqual(len(set(starts)), 1, (width, layout_choice, keys, starts))
                     for widgets in (self.window.labels, self.window.inputs):
-                        starts = [widgets[key].mapTo(page, QPoint()).x() for key in keys]
-                        self.assertEqual(len(set(starts)), 1, (width, umap, keys, starts))
-                starts = [self.window.labels[key].mapTo(page, QPoint()).x()
-                          for key in ("ALIGNMENT_OFFSET", "LAYOUT_METHOD")]
-                self.assertEqual(starts[0], starts[1])
-                self.assert_geometry(page)
+                        starts = [widgets[key].mapTo(page, QPoint()).x()
+                                  for key in ("ALIGNMENT_OFFSET", "LAYOUT_METHOD")]
+                        self.assertEqual(starts[0], starts[1])
+                    if not self.window.line_ref.parentWidget().property("stacked"):
+                        ref_right = self.window.line_ref.mapTo(
+                            page, QPoint(self.window.line_ref.width(), 0)
+                        ).x()
+                        occ_right = self.window.spin_min_occ.mapTo(
+                            page, QPoint(self.window.spin_min_occ.width(), 0)
+                        ).x()
+                        self.assertEqual(ref_right, occ_right)
+                    if layout_choice == "umap":
+                        k_right = self.window.spin_umap_k.mapTo(
+                            page, QPoint(self.window.spin_umap_k.width(), 0)
+                        ).x()
+                        md_lbl = self.window.labels["UMAP_MIN_DIST"]
+                        md_lbl_x = md_lbl.mapTo(page, QPoint()).x()
+                        md_x = self.window.spin_umap_md.mapTo(page, QPoint()).x()
+                        self.assertLess(k_right, md_lbl_x)
+                        self.assertLess(md_lbl_x + md_lbl.width(), md_x)
+                    self.assert_geometry(page)
 
     def test_the_statistics_report_fits_at_launch_size_and_keeps_markup_as_text(self):
         report_html = self.namespace["statistics_report_html"]
@@ -442,9 +516,9 @@ class ResponsiveConfigTests(unittest.TestCase):
                 self.assertEqual(offset_label.width(), label_width)
                 self.assertEqual(combo.width(), control_minimum)
                 self.assertEqual(right(combo) - x(offset_label), label_width + gap + control_minimum)
-        # So the rows need exactly the first column, the middle one and that last column.
-        first_min = max(row.layout()._column_minima()[0] for row in rows)
-        middle_min = max(row.layout()._column_minima()[1] for row in rows[1:])
+        # So the rows need exactly the first column, the middle one (Min Occupancy %) and that last column.
+        first_min = max(rows[0].layout()._column_minima()[0], rows[2].layout()._column_minima()[0])
+        middle_min = rows[2].layout()._column_minima()[1]
         self.assertEqual({row.layout()._wide_width() for row in rows},
                          {first_min + gap + middle_min + gap + label_width + gap + control_minimum})
 
@@ -575,27 +649,254 @@ class ResponsiveConfigTests(unittest.TestCase):
         QTest.keyClick(offset, Qt.Key.Key_Up)
         self.assertEqual(offset.value(), 18)
 
-    def test_clear_top_edge_unsets_value_and_restores_threshold(self):
-        choose_layout(self.window, "ssn")
-        self.window.spin_thresh.setOptionalValue(0.75)
+    def test_edge_filter_switch_button_toggles_mode_preserves_values_and_keeps_fixed_width(self):
+        from PySide6.QtCore import QPoint
+        window = self.window
+        self.resize_panel(1400)
+        choose_layout(window, "ssn")
+        self.assertFalse(hasattr(window, "btn_clear_top_edge"))
+        switch = window.btn_switch_edge_filter
+        self.assertEqual(switch.objectName(), "switchEdgeFilterButton")
+        self.assertEqual(switch.property("role"), "compact")
+        self.assertEqual(switch.styleSheet(), "")
+
+        # Starts in similarity_threshold mode by default.
+        self.assertEqual(window.edge_filter_mode(), "similarity_threshold")
+        self.assertEqual(switch.text(), "Use Top %")
+        self.assertTrue(window.spin_thresh.isVisible())
+        self.assertTrue(window.spin_thresh.isEnabled())
+        self.assertFalse(window.spin_top.isVisible())
+        self.assertFalse(window.spin_top.isEnabled())
+        window.spin_thresh.setOptionalValue(0.75)
+        self.flush()
+
+        page = window.tabs.currentWidget().widget()
+        switch_width_thresh = switch.width()
+        spin_x_thresh = window.spin_thresh.mapTo(page, QPoint()).x()
+        spin_w_thresh = window.spin_thresh.width()
+
+        # Switch to Top Edge % mode: fixed button width and spinbox geometry do not jitter.
+        switch.click()
+        self.flush()
+        self.assertEqual(window.edge_filter_mode(), "top_edge_percent")
+        self.assertEqual(switch.text(), "Use Score")
+        self.assertEqual(switch.width(), switch_width_thresh)
+        self.assertEqual(window.spin_top.mapTo(page, QPoint()).x(), spin_x_thresh)
+        self.assertEqual(window.spin_top.width(), spin_w_thresh)
+        self.assertTrue(window.spin_top.isVisible())
+        self.assertTrue(window.spin_top.isEnabled())
+        self.assertTrue(window.labels["TOP_EDGE_PERCENT"].isVisible())
+        self.assertTrue(window.labels["TOP_EDGE_PERCENT"].isEnabled())
+        self.assertFalse(window.spin_thresh.isVisible())
+        self.assertFalse(window.spin_thresh.isEnabled())
+        self.assertFalse(window.labels["SIMILARITY_THRESHOLD"].isEnabled())
+
         for value in (5.0, 0.0):
-            self.window.spin_top.setOptionalValue(value)
-            self.assertFalse(self.window.spin_thresh.isEnabled())
-            self.assertTrue(self.window.btn_clear_top_edge.isEnabled())
-            self.window.btn_clear_top_edge.click()
-            self.assertIsNone(self.window.spin_top.optionalValue())
-            self.assertEqual(self.window.spin_top.text().strip(), "")
-            self.assertEqual(self.window.collect_data()["TOP_EDGE_PERCENT"], "None")
-            self.assertTrue(self.window.spin_thresh.isEnabled())
-            self.assertEqual(self.window.spin_thresh.optionalValue(), 0.75)
-            self.assertFalse(self.window.btn_clear_top_edge.isEnabled())
-        self.window.spin_top.setOptionalValue(5.0)
-        choose_layout(self.window, "umap")
-        self.assertFalse(self.window.btn_clear_top_edge.isEnabled())
-        self.window.spin_top.setOptionalValue(None)
-        self.assertFalse(self.window.spin_thresh.isEnabled())
-        choose_layout(self.window, "ssn")
-        self.assertTrue(self.window.spin_thresh.isEnabled())
+            window.spin_top.setOptionalValue(value)
+            self.flush()
+            self.assertEqual(window._effective_edge_filter_values(), (None, value))
+            self.assertEqual(window.collect_data()["TOP_EDGE_PERCENT"], str(value))
+            self.assertEqual(window.collect_data()["SIMILARITY_THRESHOLD"], "None")
+            self.assertEqual(window._widget_profile_value("TOP_EDGE_PERCENT"), str(value))
+            self.assertEqual(window._widget_profile_value("SIMILARITY_THRESHOLD"), "None")
+            cache_values = window._cache_setting_values()
+            self.assertEqual(cache_values["top_edge_percent"], value)
+            self.assertIsNone(cache_values["similarity_threshold"])
+
+        # Switch back to Similarity Threshold mode: 0.75 is preserved in memory, Top Edge % suppressed.
+        switch.click()
+        self.flush()
+        self.assertEqual(window.edge_filter_mode(), "similarity_threshold")
+        self.assertEqual(switch.text(), "Use Top %")
+        self.assertEqual(window.spin_thresh.optionalValue(), 0.75)
+        self.assertEqual(window.spin_top.optionalValue(), 0.0)
+        self.assertEqual(window._effective_edge_filter_values(), (0.75, None))
+        self.assertEqual(window.collect_data()["SIMILARITY_THRESHOLD"], "0.75")
+        self.assertEqual(window.collect_data()["TOP_EDGE_PERCENT"], "None")
+        self.assertEqual(window._widget_profile_value("SIMILARITY_THRESHOLD"), "0.75")
+        self.assertEqual(window._widget_profile_value("TOP_EDGE_PERCENT"), "None")
+        cache_values = window._cache_setting_values()
+        self.assertEqual(cache_values["similarity_threshold"], 0.75)
+        self.assertIsNone(cache_values["top_edge_percent"])
+
+        # Switching to UMAP/PaCMAP disables and hides SSN filter controls; returning restores active mode.
+        switch.click()
+        self.assertEqual(window.edge_filter_mode(), "top_edge_percent")
+        for manifold in ("umap", "pacmap"):
+            choose_layout(window, manifold)
+            self.flush()
+            self.assertFalse(switch.isEnabled())
+            self.assertFalse(switch.isVisible())
+            self.assertFalse(window.spin_thresh.isEnabled())
+            self.assertFalse(window.spin_top.isEnabled())
+            self.assertTrue(window.spin_min_occ.isEnabled())
+            self.assertTrue(window.spin_min_occ.isVisible())
+        choose_layout(window, "ssn")
+        self.flush()
+        self.assertEqual(window.edge_filter_mode(), "top_edge_percent")
+        self.assertTrue(switch.isEnabled())
+        self.assertTrue(switch.isVisible())
+        self.assertTrue(window.spin_top.isEnabled())
+        self.assertFalse(window.spin_thresh.isEnabled())
+
+    def test_edge_filter_mode_persistence_profiles_legacy_load_and_export(self):
+        import json
+        from tests.config_gui_loader import directory_globals, directory_settings
+
+        def open_saved(saved):
+            folder = tempfile.TemporaryDirectory()
+            self.addCleanup(folder.cleanup)
+            ns = self.gui_class._read_custom_settings.__globals__
+            with patch.dict(ns, directory_globals(ns, folder.name)), patch.object(
+                self.gui_class, "_read_custom_settings",
+                return_value={**directory_settings(folder.name), **saved},
+            ):
+                win = self.gui_class()
+            self.addCleanup(win.deleteLater)
+            self.addCleanup(win.close)
+            win._cache_hash_request_id += 1
+            for worker in win._cache_hash_workers.values():
+                worker.requestInterruption()
+                worker.wait()
+            win._cache_hash_workers.clear()
+            return win
+
+        # Startup / backward-compatibility loading rules.
+        cases = (
+            ({}, "similarity_threshold", None, None),
+            ({"SIMILARITY_THRESHOLD": "0.45", "TOP_EDGE_PERCENT": "None"}, "similarity_threshold", 0.45, None),
+            ({"SIMILARITY_THRESHOLD": "None", "TOP_EDGE_PERCENT": "5.0"}, "top_edge_percent", None, 5.0),
+            ({"SIMILARITY_THRESHOLD": "None", "TOP_EDGE_PERCENT": "0.0"}, "top_edge_percent", None, 0.0),
+            ({"SIMILARITY_THRESHOLD": "0.45", "TOP_EDGE_PERCENT": "5.0"}, "top_edge_percent", 0.45, 5.0),
+        )
+        for saved, expected_mode, expected_thresh, expected_top in cases:
+            with self.subTest(saved=saved):
+                win = open_saved(saved)
+                self.assertEqual(win.edge_filter_mode(), expected_mode)
+                self.assertEqual(win.spin_thresh.optionalValue(), expected_thresh)
+                self.assertEqual(win.spin_top.optionalValue(), expected_top)
+                if expected_mode == "top_edge_percent":
+                    self.assertEqual(win._effective_edge_filter_values(), (None, expected_top))
+                else:
+                    self.assertEqual(win._effective_edge_filter_values(), (expected_thresh, None))
+
+        # Saving and reloading named profiles saves only the active filter and restores mode.
+        window = open_saved({"SIMILARITY_THRESHOLD": "0.6", "TOP_EDGE_PERCENT": "3.5"})
+        self.assertEqual(window.edge_filter_mode(), "top_edge_percent")
+        globals_dict = window.save_settings.__globals__
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir, "profiles")
+            settings_path = Path(temp_dir, "viewer_settings.json")
+            with patch.dict(globals_dict, {"DEFAULT_SETTINGS_FILE": str(settings_path)}):
+                window._custom_settings = {"SAVED_CONFIG_DIR": str(root)}
+                window.inputs["SAVED_CONFIG_DIR"].setText(str(root))
+                window._saved_config_directory_committed()
+                window.spin_thresh.setOptionalValue(0.6)
+                window.spin_top.setOptionalValue(3.5)
+                window._set_edge_filter_mode("top_edge_percent")
+
+                selector = window.profile_selectors["inputs_outputs"]
+                name_input = window.profile_name_inputs["inputs_outputs"]
+                selector.setCurrentText("(new)")
+                name_input.setText("top_profile")
+                self.assertTrue(window.save_settings())
+                top_saved = json.loads((root / "inputs_outputs" / "top_profile.json").read_text(encoding="utf-8"))
+                self.assertEqual(top_saved["TOP_EDGE_PERCENT"], "3.5")
+                self.assertEqual(top_saved["SIMILARITY_THRESHOLD"], "None")
+
+                # Switch mode to similarity_threshold (0.6 still in memory) and save a second profile.
+                window.btn_switch_edge_filter.click()
+                self.assertEqual(window.edge_filter_mode(), "similarity_threshold")
+                self.assertEqual(window.spin_thresh.optionalValue(), 0.6)
+                selector.setCurrentText("(new)")
+                name_input.setText("score_profile")
+                self.assertTrue(window.save_settings())
+                score_saved = json.loads((root / "inputs_outputs" / "score_profile.json").read_text(encoding="utf-8"))
+                self.assertEqual(score_saved["SIMILARITY_THRESHOLD"], "0.6")
+                self.assertEqual(score_saved["TOP_EDGE_PERCENT"], "None")
+
+                # Reloading each named profile switches mode cleanly.
+                selector.setCurrentText("top_profile")
+                self.flush()
+                self.assertEqual(window.edge_filter_mode(), "top_edge_percent")
+                self.assertEqual(window.spin_top.optionalValue(), 3.5)
+                self.assertIsNone(window.spin_thresh.optionalValue())
+
+                selector.setCurrentText("score_profile")
+                self.flush()
+                self.assertEqual(window.edge_filter_mode(), "similarity_threshold")
+                self.assertEqual(window.spin_thresh.optionalValue(), 0.6)
+                self.assertIsNone(window.spin_top.optionalValue())
+
+        # Carry-over (language/theme redraw) preserves active mode AND remembered inactive value.
+        window.spin_thresh.setOptionalValue(0.55)
+        window.spin_top.setOptionalValue(4.25)
+        window._set_edge_filter_mode("similarity_threshold")
+        carried = window.language_carry_over()
+        self.assertEqual(carried["edge_filter_mode"], "similarity_threshold")
+        restored = open_saved({})
+        restored._restore_carried(carried)
+        self.assertEqual(restored.edge_filter_mode(), "similarity_threshold")
+        self.assertEqual(restored.spin_thresh.optionalValue(), 0.55)
+        self.assertEqual(restored.spin_top.optionalValue(), 4.25)
+        self.assertEqual(restored._effective_edge_filter_values(), (0.55, None))
+
+        # Layout export & save_and_run emit only the active filter in SSN and None/None in manifold mode.
+        restored.inputs["NODE_FASTA_FILE"].clear()
+        restored.inputs["NODE_FASTA_FILE"].addItem("set.fasta")
+        restored.inputs["INPUT_HDF5"].clear()
+        restored.inputs["INPUT_HDF5"].addItem("net.h5")
+
+        def make_cache_ready(win):
+            saved_dir = os.path.abspath(win._resolved_directory_input("SAVED_LAYOUT_DIR"))
+            win._cache_launch_allowed = True
+            win.current_cache_folder = str(Path(saved_dir) / "folder")
+            win.cb_cache_file.clear()
+            win.cb_cache_file.addItem("(New Layout Cache)", None)
+            win.line_new_cache.setText("version_00")
+
+        choose_layout(restored, "ssn")
+        restored._set_edge_filter_mode("similarity_threshold")
+        make_cache_ready(restored)
+        export_thresh = restored._collect_layout_generation_settings()
+        self.assertEqual((export_thresh.SIMILARITY_THRESHOLD, export_thresh.TOP_EDGE_PERCENT), (0.55, None))
+
+        restored._set_edge_filter_mode("top_edge_percent")
+        make_cache_ready(restored)
+        export_top = restored._collect_layout_generation_settings()
+        self.assertEqual((export_top.SIMILARITY_THRESHOLD, export_top.TOP_EDGE_PERCENT), (None, 4.25))
+
+        captured = []
+        with patch.object(restored, "save_settings", return_value=True), patch.object(
+            self.namespace["QMessageBox"], "critical"
+        ) as critical, patch.dict(
+            restored.save_and_run.__globals__,
+            {
+                "_create_viewer_settings_snapshot": lambda payload: (captured.append(dict(payload)), "snap.json")[1],
+                "_create_layout_settings_snapshot": lambda doc: "layout.json",
+                "_handoff_to_layout_generator": lambda *a, **k: None,
+            },
+        ), patch.object(
+            restored.save_and_run.__globals__["Hardware_Utils"], "resolve_device_selection", return_value="cpu"
+        ):
+            choose_layout(restored, "ssn")
+            restored._set_edge_filter_mode("similarity_threshold")
+            make_cache_ready(restored)
+            restored.save_and_run()
+            critical.assert_not_called()
+            self.assertEqual((captured[-1]["SIMILARITY_THRESHOLD"], captured[-1]["TOP_EDGE_PERCENT"]), (0.55, None))
+
+            restored._set_edge_filter_mode("top_edge_percent")
+            make_cache_ready(restored)
+            restored.save_and_run()
+            critical.assert_not_called()
+            self.assertEqual((captured[-1]["SIMILARITY_THRESHOLD"], captured[-1]["TOP_EDGE_PERCENT"]), (None, 4.25))
+
+            choose_layout(restored, "umap")
+            make_cache_ready(restored)
+            restored.save_and_run()
+            critical.assert_not_called()
+            self.assertEqual((captured[-1]["SIMILARITY_THRESHOLD"], captured[-1]["TOP_EDGE_PERCENT"]), (None, None))
 
     def test_action_row_fills_width_and_stays_at_panel_bottom(self):
         from PySide6.QtWidgets import QWidget

@@ -726,6 +726,7 @@ if __name__ == "__main__":
         SteadyPopupComboBox,
         ToggleSwitch,
         add_combo_options,
+        clipped_button_text,
         combo_value,
         configure_qt_application_fonts,
         fit_buttons_to_text,
@@ -752,6 +753,7 @@ if __name__ == "__main__":
         select_combo_value,
         show_window_in_front,
         startup_language,
+        text_button_width,
         # Config and VR Config file their texts under one context, "Config",
         # so a sentence the two share is translated once.
         translate,
@@ -845,6 +847,11 @@ if __name__ == "__main__":
     MANIFOLD_METHODS = ("umap", "pacmap")
     LAYOUT_CHOICES = ("ssn",) + MANIFOLD_METHODS
     LAYOUT_SETTINGS = ("UMAP_MODE", "LAYOUT_METHOD")
+    # SSN edge-filter mode: either Similarity Threshold or Top Edge %, switched explicitly.
+    EDGE_FILTER_MODE_THRESHOLD = "similarity_threshold"
+    EDGE_FILTER_MODE_TOP_EDGE = "top_edge_percent"
+    EDGE_FILTER_MODES = (EDGE_FILTER_MODE_THRESHOLD, EDGE_FILTER_MODE_TOP_EDGE)
+    EDGE_FILTER_SETTINGS = ("SIMILARITY_THRESHOLD", "TOP_EDGE_PERCENT")
     # The dropdown's narrowest width, in characters: PaCMAP, its longest choice, in full.
     LAYOUT_METHOD_MINIMUM_CHARACTERS = 7
 
@@ -1285,6 +1292,29 @@ if __name__ == "__main__":
                 event.ignore()
             else:
                 super().wheelEvent(event)
+
+    class CurrentPageStackedWidget(QStackedWidget):
+        """QStackedWidget whose width follows its active page while height stays steady."""
+
+        def setCurrentIndex(self, index):
+            if index != self.currentIndex():
+                super().setCurrentIndex(index)
+                self.updateGeometry()
+
+        def sizeHint(self):
+            base = super().sizeHint()
+            current = self.currentWidget()
+            if current is None:
+                return base
+            return QSize(current.sizeHint().width(), base.height())
+
+        def minimumSizeHint(self):
+            base = super().minimumSizeHint()
+            current = self.currentWidget()
+            if current is None:
+                return base
+            width = current.minimumSizeHint().expandedTo(current.minimumSize()).width()
+            return QSize(width, base.height())
 
     class OptionalNoScrollDoubleSpinBox(NoScrollDoubleSpinBox):
         """Double spin box that keeps the existing blank/unset setting state."""
@@ -2063,6 +2093,12 @@ if __name__ == "__main__":
 
             if tab_id == "inputs_outputs":
                 self.update_norm_mode_options()
+                mode = (
+                    EDGE_FILTER_MODE_TOP_EDGE
+                    if data.get("TOP_EDGE_PERCENT") is not None
+                    else EDGE_FILTER_MODE_THRESHOLD
+                )
+                self._set_edge_filter_mode(mode, update=False)
             self._set_profile_content_enabled(tab_id, not read_only)
             if hasattr(self, "update_live_validators"):
                 self.update_live_validators()
@@ -2211,6 +2247,7 @@ if __name__ == "__main__":
                     tab_id: (combo_value(self.profile_selectors[tab_id]), self.profile_name_inputs[tab_id].text())
                     for tab_id in TAB_PROFILE_SPECS
                 },
+                "edge_filter_mode": self._edge_filter_mode,
                 "cache_choice": self._current_cache_choice(),
                 # Its figures, not its text, so it comes back in the new language.
                 "statistics": self._statistics,
@@ -2253,6 +2290,9 @@ if __name__ == "__main__":
                 name_input.setText(new_name if selection == "(new)" else "")
                 data = {key: values[key] for key in TAB_PROFILE_SPECS[tab_id]["defaults"]}
                 self._apply_profile_data(tab_id, data, read_only=selection == "(default)")
+            carried_mode = carried.get("edge_filter_mode")
+            if carried_mode in EDGE_FILTER_MODES:
+                self._set_edge_filter_mode(carried_mode, update=False)
             # The cache list fills in once discovery knows the inputs' hashes,
             # at once if they are carried over, else when hashing finishes.
             self._carried_cache_choice = carried["cache_choice"]
@@ -2513,11 +2553,17 @@ if __name__ == "__main__":
                 ),
                 "SIMILARITY_THRESHOLD": Tip(
                     translate("Config", "Minimum similarity score threshold (identity fraction, normalized score, -Log10 E-Value or EFI alignment score) to retain an edge."),
-                    details=(translate("Config", "Edges below this cutoff are filtered out and excluded from physics simulation and rendering."),),
+                    details=(
+                        translate("Config", "Edges below this cutoff are filtered out and excluded from physics simulation and rendering."),
+                        translate("Config", "Use the switch button beside this field to switch to Top Edge % instead."),
+                    ),
                 ),
                 "TOP_EDGE_PERCENT": Tip(
                     translate("Config", "Alternative edge filter that retains only the top N% highest-scoring edges in the network."),
-                    details=(translate("Config", "Maintains consistent network connectivity and density without manually tuning raw score cutoffs (overrides threshold)."),),
+                    details=(
+                        translate("Config", "Maintains consistent network connectivity and density without manually tuning raw score cutoffs."),
+                        translate("Config", "Use the switch button beside this field to switch back to Similarity Threshold."),
+                    ),
                 ),
                 "FILTER_MIN_OCCUPANCY": Tip(
                     translate("Config", "Minimum percentage of non-gap characters required at an alignment column to retain it in residue analyses."),
@@ -3016,8 +3062,7 @@ if __name__ == "__main__":
             return os.path.abspath(fasta_path), os.path.abspath(network_path)
 
         def _cache_setting_values(self):
-            top_value = self.spin_top.optionalValue()
-            threshold_value = self.spin_thresh.optionalValue()
+            threshold_value, top_value = self._effective_edge_filter_values()
             return {
                 "alignment_score": combo_value(self.cb_score_mode) or None,
                 "normalization": combo_value(self.cb_norm_mode) or None,
@@ -3539,10 +3584,10 @@ if __name__ == "__main__":
 
             ref_label = QLabel(translate("Config", "Alignment Reference ID:"))
             self._make_field_group(
-                [(ref_label, self.line_ref), (lbl_min_occ, self.spin_min_occ),
+                [(ref_label, self.line_ref),
                  (self.lbl_alignment_offset, self.spin_alignment_offset)],
                 parent=ref_container, name="alignmentReferenceRow",
-                trailing=True, control_stretches=(3, 2, 0),
+                trailing=True, control_stretches=(1, 0),
             )
             layout.addRow(ref_container)
             self.labels["ALIGNMENT_REFERENCE"] = ref_label
@@ -3562,17 +3607,19 @@ if __name__ == "__main__":
             self._manifold_method = saved_method if saved_method in MANIFOLD_METHODS else "umap"
             
             lbl_k = QLabel(translate("Config", "UMAP Nearest Neighbors:"))
-            lbl_md = QLabel(translate("Config", "UMAP Min Distance:"))
+            lbl_md = QLabel(translate("Config", "Min Distance:"))
             lbl_pk = QLabel(translate("Config", "PaCMAP Nearest Neighbors:"))
 
             self.spin_umap_k = NoScrollSpinBox()
             self.spin_umap_k.setRange(2, 500)
             self.spin_umap_k.setValue(int(globals().get("UMAP_NEIGHBORS") or 15))
+            self.spin_umap_k.minimum_text = "500"
             self.spin_umap_k.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
             self.spin_pacmap_k = NoScrollSpinBox()
             self.spin_pacmap_k.setRange(*PROFILE_RANGES["PACMAP_NEIGHBORS"])
             self.spin_pacmap_k.setValue(int(globals().get("PACMAP_NEIGHBORS") or INPUT_PROFILE_DEFAULTS["PACMAP_NEIGHBORS"]))
+            self.spin_pacmap_k.minimum_text = "50"
             self.spin_pacmap_k.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
             self.spin_umap_md = NoScrollDoubleSpinBox()
@@ -3580,6 +3627,7 @@ if __name__ == "__main__":
             self.spin_umap_md.setSingleStep(0.1)
             self.spin_umap_md.setDecimals(2)
             self.spin_umap_md.setValue(float(globals().get("UMAP_MIN_DIST") or 0.1))
+            self.spin_umap_md.minimum_text = "0.10"
             self.spin_umap_md.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
             # Match the taller spinboxes used beside sliders on the Visuals/Physics tabs.
@@ -3639,7 +3687,6 @@ if __name__ == "__main__":
             self.spin_top.setOptionalValue(globals().get("TOP_EDGE_PERCENT"))
             self.spin_top.minimum_text = "10.00"
 
-
             for spinbox in (
                 self.spin_thresh,
                 self.spin_top,
@@ -3650,21 +3697,55 @@ if __name__ == "__main__":
                 )
                 spinbox.setFixedHeight(input_spinbox_height)
 
-            top_edge_control = QWidget()
-            top_edge_control.setObjectName("topEdgeControl")
-            top_edge_layout = QHBoxLayout(top_edge_control)
-            top_edge_layout.setContentsMargins(0, 0, 0, 0)
-            top_edge_layout.setSpacing(6)
-            self.btn_clear_top_edge = QPushButton(translate("Config", "Clear"))
-            self.btn_clear_top_edge.setObjectName("clearTopEdgeButton")
-            self.btn_clear_top_edge.setToolTip(translate(
-                "Config", "Unset Top Edge % to use Similarity Threshold when Layout Method is SSN."
+            # SSN shares one slot for Similarity Threshold and Top Edge %, switched
+            # explicitly by a fixed-width button between the spinbox and Min Occupancy %.
+            self._edge_filter_switch_labels = {
+                EDGE_FILTER_MODE_THRESHOLD: translate("Config", "Use Top %"),
+                EDGE_FILTER_MODE_TOP_EDGE: translate("Config", "Use Score"),
+            }
+            edge_filter_control = QWidget()
+            edge_filter_control.setObjectName("edgeFilterControl")
+            edge_filter_layout = QHBoxLayout(edge_filter_control)
+            edge_filter_layout.setContentsMargins(0, 0, 0, 0)
+            edge_filter_layout.setSpacing(6)
+            self._ssn_edge_spin_stack = QStackedWidget()
+            self._ssn_edge_spin_stack.addWidget(self.spin_thresh)
+            self._ssn_edge_spin_stack.addWidget(self.spin_top)
+
+            switch_texts = tuple(self._edge_filter_switch_labels.values())
+            self.btn_switch_edge_filter = set_role(QPushButton(switch_texts[0]), "compact")
+            self.btn_switch_edge_filter.setObjectName("switchEdgeFilterButton")
+            self.btn_switch_edge_filter.setToolTip(translate(
+                "Config",
+                "Switch the SSN edge filter between Similarity Threshold and Top Edge % "
+                "when Layout Method is SSN.",
             ))
-            self.btn_clear_top_edge.clicked.connect(
-                lambda: self.spin_top.setOptionalValue(None)
-            )
-            top_edge_layout.addWidget(self.spin_top, 1)
-            top_edge_layout.addWidget(self.btn_clear_top_edge)
+            self.btn_switch_edge_filter.ensurePolished()
+            switch_width = text_button_width(switch_texts, self.btn_switch_edge_filter.font())
+            self.btn_switch_edge_filter.setFixedWidth(switch_width)
+            for label_text in switch_texts:
+                self.btn_switch_edge_filter.setText(label_text)
+                switch_width = max(
+                    switch_width,
+                    self.btn_switch_edge_filter.width() + clipped_button_text(self.btn_switch_edge_filter),
+                )
+            self.btn_switch_edge_filter.setFixedWidth(switch_width)
+            self.btn_switch_edge_filter.clicked.connect(self._toggle_edge_filter_mode)
+
+            edge_filter_layout.addWidget(self._ssn_edge_spin_stack, 1)
+            edge_filter_layout.addWidget(self.btn_switch_edge_filter)
+
+            # UMAP keeps both its inputs side by side inside the first column so Min
+            # Occupancy % stays available in the second column across every layout method.
+            umap_filter_control = QWidget()
+            umap_filter_control.setObjectName("umapFilterControl")
+            umap_filter_layout = QHBoxLayout(umap_filter_control)
+            umap_filter_layout.setContentsMargins(0, 0, 0, 0)
+            umap_filter_layout.setSpacing(6)
+            umap_filter_layout.addWidget(self.spin_umap_k, 1)
+            umap_filter_layout.addSpacing(6)
+            umap_filter_layout.addWidget(lbl_md)
+            umap_filter_layout.addWidget(self.spin_umap_md, 1)
 
             filter_container = QWidget()
             filter_container.setObjectName("wrapper")
@@ -3672,71 +3753,85 @@ if __name__ == "__main__":
             lbl_thresh = QLabel(translate("Config", "Similarity Threshold:"))
             lbl_top = QLabel(translate("Config", "Top Edge %:"))
 
-            # Keep separate widgets and settings for each mode while sharing two slots.
-            self._input_mode_stacks = []
-            def mode_stack(ssn_widget, *manifold_widgets):
-                stack = QStackedWidget()
-                stack.addWidget(ssn_widget)
-                for widget in manifold_widgets:
-                    stack.addWidget(widget)
-                self._input_mode_stacks.append(stack)
-                return stack
+            # Keep separate widgets and settings for each layout/filter mode in column 1.
+            self._filter_label_stack = QStackedWidget()
+            for label_widget in (lbl_thresh, lbl_top, lbl_k, lbl_pk):
+                self._filter_label_stack.addWidget(label_widget)
 
-            # The first pair also has a page for PaCMAP's neighbour count; PaCMAP has no
-            # minimum distance, so the second pair keeps UMAP's page, greyed out.
-            threshold_label = mode_stack(lbl_thresh, lbl_k, lbl_pk)
-            threshold_control = mode_stack(self.spin_thresh, self.spin_umap_k, self.spin_pacmap_k)
-            top_label = mode_stack(lbl_top, lbl_md)
-            top_control = mode_stack(top_edge_control, self.spin_umap_md)
+            self._filter_control_stack = CurrentPageStackedWidget()
+            for control_widget in (edge_filter_control, umap_filter_control, self.spin_pacmap_k):
+                self._filter_control_stack.addWidget(control_widget)
+
+            self._input_mode_stacks = [self._filter_label_stack, self._filter_control_stack]
+
             self._make_field_group(
-                [(threshold_label, threshold_control), (top_label, top_control),
+                [(self._filter_label_stack, self._filter_control_stack),
+                 (lbl_min_occ, self.spin_min_occ),
                  (self.labels["LAYOUT_METHOD"], self.cb_layout_method)],
                 parent=filter_container, name="filterRow",
                 trailing=True, control_stretches=(1, 1, 0),
             )
             layout.addRow(filter_container)
 
-            # Coordinate all three rows.Normalization spans columns two and
-            # three; the two other rows retain a compact, right-aligned last field.
+            # Coordinate all three rows:
+            # - Row 0 (alignmentModeRow): [Col 1, Col 2 + gap + Col 3]
+            # - Row 1 (alignmentReferenceRow): [Col 1 + gap + Col 2, Col 3]
+            # - Row 2 (filterRow): [Col 1, Col 2, Col 3]
             aligned_rows = [mode_container.layout(), ref_container.layout(),
                             filter_container.layout()]
-            # The first column's labels join the window's label column
-            # (_align_label_column); the second column's labels match here.
-            label_width = max(row._label_width(row.pairs[1][0]) for row in aligned_rows)
-            for row in aligned_rows:
-                row.pairs[1][0].setFixedWidth(label_width)
-            # The last column holds Alignment Offset and Layout Method. Their labels share one
-            # width and their fields share one width, so the labels start at one x and the
-            # fields share a left edge: each field is as wide as the wider minimum, which is
-            # the dropdown's, the room PaCMAP needs.
-            last_label_width = max(row._label_width(row.pairs[2][0]) for row in aligned_rows[1:])
-            last_control_width = max(row._minimum(row.pairs[2][1]).width() for row in aligned_rows[1:])
-            for row in aligned_rows[1:]:
-                row.pairs[2][0].setFixedWidth(last_label_width)
+            self._aligned_input_rows = aligned_rows
+            # Column 1's labels join the window's shared label column (_align_label_column).
+            # Column 2's labels (Normalization Mode and Min Occupancy %) match here.
+            middle_label_width = max(
+                row._label_width(row.pairs[1][0]) for row in (aligned_rows[0], aligned_rows[2])
+            )
+            for row in (aligned_rows[0], aligned_rows[2]):
+                row.pairs[1][0].setFixedWidth(middle_label_width)
+            # Column 3 holds Alignment Offset (row 1, pair 1) and Layout Method (row 2, pair 2).
+            # Their labels share one width and their fields share one width, so the labels start at
+            # one x and the fields share a left edge: each field is as wide as the wider minimum,
+            # which is the dropdown's, the room PaCMAP needs.
+            last_pairs = (
+                (aligned_rows[1], aligned_rows[1].pairs[1]),
+                (aligned_rows[2], aligned_rows[2].pairs[2]),
+            )
+            last_label_width = max(row._label_width(pair[0]) for row, pair in last_pairs)
+            last_control_width = max(row._minimum(pair[1]).width() for row, pair in last_pairs)
+            for _row, pair in last_pairs:
+                pair[0].setFixedWidth(last_label_width)
 
-            def aligned_column_widths(width, *, spanning=False):
+            def aligned_column_widths(width, *, row_index):
                 gap = CONFIG_FIELD_HORIZONTAL_SPACING
-                first_min = max(row._column_minima()[0] for row in aligned_rows)
-                middle_min = max(row._column_minima()[1] for row in aligned_rows[1:])
+                first_min = max(
+                    aligned_rows[0]._column_minima()[0],
+                    aligned_rows[2]._column_minima()[0],
+                )
+                middle_min = aligned_rows[2]._column_minima()[1]
                 last = last_label_width + gap + last_control_width
-                # The right part holds occupancy and the fixed final column,
+                # The right part holds Min Occupancy % and the fixed final column,
                 # or the normalization mode spanning both.
                 right_min = max(middle_min + gap + last,
                                 aligned_rows[0]._column_minima()[1])
+                ref_min = aligned_rows[1]._column_minima()[0]
+                total_min = max(first_min + gap + right_min, ref_min + gap + last)
                 if width is None:
-                    return first_min + gap + right_min
-                # Give the reference half the usable width while both halves
+                    return total_min
+                # Give the first column half the usable width while both halves
                 # fit. Narrower, the first column gives way, down to its own
                 # minimum, and the right part keeps its minimum.
                 first = max(first_min, min((width - gap) // 2, width - gap - right_min))
                 remainder = width - gap - first
-                return ([first, remainder] if spanning else
-                        [first, remainder - gap - last, last])
+                middle = remainder - gap - last
+                if row_index == 0:
+                    return [first, remainder]
+                if row_index == 1:
+                    return [first + gap + middle, last]
+                return [first, middle, last]
 
             for index, row in enumerate(aligned_rows):
                 row.column_width_provider = (
-                    lambda width, spanning=index == 0:
-                    aligned_column_widths(width, spanning=spanning)
+                    lambda width, row_index=index:
+                    aligned_column_widths(width, row_index=row_index)
                 )
                 row.invalidate()
 
@@ -3751,6 +3846,13 @@ if __name__ == "__main__":
             self.line_thresh = self.spin_thresh
             self.line_top = self.spin_top
             self.line_min_occ = self.spin_min_occ
+
+            self._edge_filter_mode = (
+                EDGE_FILTER_MODE_TOP_EDGE
+                if self.spin_top.optionalValue() is not None
+                else EDGE_FILTER_MODE_THRESHOLD
+            )
+            self._apply_edge_filter_mode_ui()
             
             # The statistics button spans the field column under the edge filters.
             btn_container = QWidget()
@@ -3851,6 +3953,41 @@ if __name__ == "__main__":
             """True while the Layout Method dropdown says UMAP or PaCMAP, false for SSN (UMAP_MODE)."""
             return combo_value(self.cb_layout_method) in MANIFOLD_METHODS
 
+        def edge_filter_mode(self):
+            """The active SSN edge filter: 'similarity_threshold' or 'top_edge_percent'."""
+            return self._edge_filter_mode
+
+        def _apply_edge_filter_mode_ui(self):
+            is_top_edge = self._edge_filter_mode == EDGE_FILTER_MODE_TOP_EDGE
+            if hasattr(self, "_ssn_edge_spin_stack"):
+                self._ssn_edge_spin_stack.setCurrentIndex(1 if is_top_edge else 0)
+            if hasattr(self, "btn_switch_edge_filter"):
+                self.btn_switch_edge_filter.setText(
+                    self._edge_filter_switch_labels[self._edge_filter_mode]
+                )
+
+        def _set_edge_filter_mode(self, mode, *, update=True):
+            if mode not in EDGE_FILTER_MODES:
+                raise ValueError(f"Unknown edge filter mode: {mode!r}")
+            self._edge_filter_mode = mode
+            self._apply_edge_filter_mode_ui()
+            if update:
+                self.update_live_validators()
+
+        def _toggle_edge_filter_mode(self):
+            next_mode = (
+                EDGE_FILTER_MODE_THRESHOLD
+                if self._edge_filter_mode == EDGE_FILTER_MODE_TOP_EDGE
+                else EDGE_FILTER_MODE_TOP_EDGE
+            )
+            self._set_edge_filter_mode(next_mode)
+
+        def _effective_edge_filter_values(self):
+            """Return (SIMILARITY_THRESHOLD, TOP_EDGE_PERCENT) for the active SSN filter mode."""
+            if self._edge_filter_mode == EDGE_FILTER_MODE_TOP_EDGE:
+                return None, self.spin_top.optionalValue()
+            return self.spin_thresh.optionalValue(), None
+
         def _layout_settings(self):
             """The two settings the Layout Method dropdown stands for, as saved.
 
@@ -3918,9 +4055,28 @@ if __name__ == "__main__":
             # "is_umap" means a manifold layout (UMAP or PaCMAP) instead of SSN's physics.
             is_umap = hasattr(self, 'cb_layout_method') and self.uses_manifold_layout()
             is_pacmap = is_umap and combo_value(self.cb_layout_method) == "pacmap"
-            for stack in getattr(self, "_input_mode_stacks", ()):
-                # SSN, then UMAP, then PaCMAP where the pair has a page for it.
-                stack.setCurrentIndex(min(stack.count() - 1, int(is_umap) + int(is_pacmap)))
+            is_top_edge = (
+                getattr(self, "_edge_filter_mode", EDGE_FILTER_MODE_THRESHOLD)
+                == EDGE_FILTER_MODE_TOP_EDGE
+            )
+            if hasattr(self, "_filter_label_stack"):
+                if is_pacmap:
+                    label_index = 3
+                elif is_umap:
+                    label_index = 2
+                elif is_top_edge:
+                    label_index = 1
+                else:
+                    label_index = 0
+                self._filter_label_stack.setCurrentIndex(label_index)
+            if hasattr(self, "_filter_control_stack"):
+                control_index = 2 if is_pacmap else (1 if is_umap else 0)
+                control_changed = self._filter_control_stack.currentIndex() != control_index
+                self._filter_control_stack.setCurrentIndex(control_index)
+                if control_changed:
+                    for row in getattr(self, "_aligned_input_rows", ()):
+                        row.invalidate()
+                        row.activate()
             if hasattr(self, "spin_umap_k"):
                 enabled = {
                     "UMAP_NEIGHBORS": is_umap and not is_pacmap,
@@ -3947,17 +4103,14 @@ if __name__ == "__main__":
                 )
             
             if hasattr(self, 'spin_thresh') and hasattr(self, 'spin_top'):
-                has_top_edge = self.spin_top.optionalValue() is not None
-                top_edge_enabled = not is_umap
-                thresh_enabled = not is_umap and not has_top_edge
+                thresh_enabled = not is_umap and not is_top_edge
+                top_edge_enabled = not is_umap and is_top_edge
 
-                self.spin_top.setEnabled(top_edge_enabled)
                 self.spin_thresh.setEnabled(thresh_enabled)
+                self.spin_top.setEnabled(top_edge_enabled)
 
-                if hasattr(self, 'btn_clear_top_edge'):
-                    self.btn_clear_top_edge.setEnabled(
-                        top_edge_enabled and has_top_edge
-                    )
+                if hasattr(self, 'btn_switch_edge_filter'):
+                    self.btn_switch_edge_filter.setEnabled(not is_umap)
 
                 if "SIMILARITY_THRESHOLD" in self.labels:
                     self.labels["SIMILARITY_THRESHOLD"].setEnabled(thresh_enabled)
@@ -4926,6 +5079,11 @@ if __name__ == "__main__":
                 if key == "LAYOUT_METHOD":
                     data.update(self._layout_settings())
                     continue
+                if key in EDGE_FILTER_SETTINGS:
+                    threshold_value, top_value = self._effective_edge_filter_values()
+                    optional_value = threshold_value if key == "SIMILARITY_THRESHOLD" else top_value
+                    data[key] = "None" if optional_value is None else str(optional_value)
+                    continue
                     
                 if isinstance(widget, QComboBox):
                     if key == "LAYOUT_DEVICE_SELECTION":
@@ -4964,6 +5122,10 @@ if __name__ == "__main__":
         def _widget_profile_value(self, key):
             if key in LAYOUT_SETTINGS:
                 return self._layout_settings()[key]
+            if key in EDGE_FILTER_SETTINGS:
+                threshold_value, top_value = self._effective_edge_filter_values()
+                optional_value = threshold_value if key == "SIMILARITY_THRESHOLD" else top_value
+                return "None" if optional_value is None else str(optional_value)
             hidden = self._scoring_hidden_by_blast
             if hidden and key in hidden and self.cb_score_mode.currentIndex() == -1:
                 # A BLAST network blanks both modes; save the choice they hide.
@@ -5122,8 +5284,9 @@ if __name__ == "__main__":
             collected = self.collect_data()
             collected["ALIGNMENT_SCORE"] = combo_value(self.cb_score_mode) or None
             collected["NORM_MODE"] = combo_value(self.cb_norm_mode) or None
-            collected["SIMILARITY_THRESHOLD"] = self.spin_thresh.optionalValue()
-            collected["TOP_EDGE_PERCENT"] = self.spin_top.optionalValue()
+            threshold_value, top_value = self._effective_edge_filter_values()
+            collected["SIMILARITY_THRESHOLD"] = threshold_value
+            collected["TOP_EDGE_PERCENT"] = top_value
             collected["LAYOUT_DEVICE_SELECTION"] = self.cb_layout_device.currentData()
             collected["SAVED_LAYOUT_DIR"] = self.inputs["SAVED_LAYOUT_DIR"].text()
             for path_key in (
@@ -5263,13 +5426,13 @@ if __name__ == "__main__":
             settings_data = self.collect_data()
             settings_data["TARGET_CACHE_PATH"] = cache_manifest.resolve_relative_cache_path(saved_layout_dir, relative_path)
             settings_data["TARGET_CACHE_MODE"] = "existing"
-            settings_data["SIMILARITY_THRESHOLD"] = self.spin_thresh.optionalValue()
-            settings_data["TOP_EDGE_PERCENT"] = self.spin_top.optionalValue()
             if self.uses_manifold_layout():
                 settings_data["SIMILARITY_THRESHOLD"] = None
                 settings_data["TOP_EDGE_PERCENT"] = None
-            elif settings_data["TOP_EDGE_PERCENT"] is not None:
-                settings_data["SIMILARITY_THRESHOLD"] = None
+            else:
+                threshold_value, top_value = self._effective_edge_filter_values()
+                settings_data["SIMILARITY_THRESHOLD"] = threshold_value
+                settings_data["TOP_EDGE_PERCENT"] = top_value
             if not self.save_settings():
                 return
 

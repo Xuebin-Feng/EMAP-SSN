@@ -83,7 +83,7 @@ class TipPanelStatusLockTests(unittest.TestCase):
         event = QHelpEvent(QEvent.Type.ToolTip, QPoint(1, 1), widget.mapToGlobal(QPoint(1, 1)))
         self.app.sendEvent(widget, event)
         # Tips go to the panel, never to Qt's popup, even while hovering
-        # leaves the panel alone (the Clear button has a tooltip of its own).
+        # leaves the panel alone (the edge-filter switch button has a tooltip of its own).
         visible = QToolTip.isVisible()
         QToolTip.hideText()
         self.assertFalse(visible)
@@ -158,11 +158,11 @@ class TipPanelStatusLockTests(unittest.TestCase):
         self.assert_panel_shows_tip("ALIGNMENT_REFERENCE")
         self.hover(self.labels["ALIGNMENT_OFFSET"])
         self.assert_panel_shows_tip("ALIGNMENT_OFFSET")
-        self.hover(self.window.btn_clear_top_edge)
-        # The Clear button's own tooltip replaces the offset tip in the panel.
-        clear_tip = self.window.btn_clear_top_edge.toolTip()
-        self.assertTrue(clear_tip)
-        self.assertEqual(self.panel(), clear_tip)
+        self.hover(self.window.btn_switch_edge_filter)
+        # The edge-filter switch button's own tooltip replaces the offset tip in the panel.
+        switch_tip = self.window.btn_switch_edge_filter.toolTip()
+        self.assertTrue(switch_tip)
+        self.assertEqual(self.panel(), switch_tip)
 
     def test_a_consistency_check_result_stays_until_a_left_click_on_a_tip(self):
         from PySide6.QtCore import Qt
@@ -171,7 +171,7 @@ class TipPanelStatusLockTests(unittest.TestCase):
         reference_label = self.labels["ALIGNMENT_REFERENCE"]
         self.hover(reference_label)
         self.hover(self.window.line_ref)
-        self.hover(self.window.btn_clear_top_edge)
+        self.hover(self.window.btn_switch_edge_filter)
         self.click(reference_label, Qt.MouseButton.RightButton)
         for reason in (
             Qt.FocusReason.ActiveWindowFocusReason,
@@ -207,7 +207,7 @@ class TipPanelStatusLockTests(unittest.TestCase):
             with self.subTest(show_status.__name__):
                 result = show_status()
                 self.hover(self.labels["ALIGNMENT_OFFSET"])
-                self.hover(self.window.btn_clear_top_edge)
+                self.hover(self.window.btn_switch_edge_filter)
                 self.assertEqual(self.panel(), result)
                 self.click(self.labels["ALIGNMENT_REFERENCE"])
                 self.assert_panel_shows_tip("ALIGNMENT_REFERENCE")

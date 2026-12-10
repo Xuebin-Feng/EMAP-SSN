@@ -65,10 +65,24 @@ class ConfigWindowTipTests(WithApplication):
     def test_every_tip_is_laid_out_and_a_native_tooltip_still_shows_as_plain_text(self):
         for key, tip in self.window.tip_db_keys.items():
             self.assertIsInstance(tip, Tip, key)
-        # A native tooltip (the Clear button's) goes to the panel as plain text, exactly as before.
-        button = self.window.btn_clear_top_edge
+        # A native tooltip (the edge-filter switch button's) goes to the panel as plain text, exactly as before.
+        button = self.window.btn_switch_edge_filter
         self.window.eventFilter(button, left_press())
         self.assertEqual(self.panel.text(), SpacedTipLabel(button.toolTip()).text())
+        # Hovering every visible filter/occupancy/manifold label and input displays its own FieldTip.
+        for key in (
+            "SIMILARITY_THRESHOLD",
+            "TOP_EDGE_PERCENT",
+            "FILTER_MIN_OCCUPANCY",
+            "UMAP_NEIGHBORS",
+            "UMAP_MIN_DIST",
+            "PACMAP_NEIGHBORS",
+        ):
+            with self.subTest(key=key):
+                self.hover(self.window.labels[key])
+                self.assertIn(key, plain_text(self.panel.text()))
+                self.hover(self.window.inputs[key])
+                self.assertIn(key, plain_text(self.panel.text()))
 
     def test_every_widget_of_a_field_shares_one_entry_with_its_field(self):
         db = self.window.tip_db

@@ -765,23 +765,23 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+4029"/>
+        <location line="+4182"/>
         <source>Visual Effects</source>
         <translation type="unfinished">视觉效果</translation>
     </message>
     <message>
-        <location line="-4028"/>
+        <location line="-4181"/>
         <source>Simulation &amp; Physics</source>
         <translation type="unfinished">模拟与物理</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+4663"/>
+        <location line="+4816"/>
         <source>Directories</source>
         <translation type="unfinished">目录</translation>
     </message>
     <message>
-        <location line="-4655"/>
+        <location line="-4808"/>
         <source>(custom)</source>
         <translation type="unfinished">（自定义）</translation>
     </message>
@@ -822,7 +822,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
 {summary}</translation>
     </message>
     <message>
-        <location line="+724"/>
+        <location line="+731"/>
         <location line="+20"/>
         <location line="+50"/>
         <source>Missing examples: {examples}</source>
@@ -855,7 +855,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
         <translation type="unfinished">注意：该网络由 {network} 而非 {model} 构建。查看器接受这种情况；embedding 命令使用该 embedding 的模型。</translation>
     </message>
     <message>
-        <location line="+412"/>
+        <location line="+435"/>
         <source>Click or tab to an input or its label to see helpful tips here.</source>
         <translation type="unfinished">点击某个输入项或其标签，或用 Tab 键移到其上，即可在此查看提示。</translation>
     </message>
@@ -871,12 +871,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3666"/>
+        <location line="+3799"/>
         <source>Export Layout Settings</source>
         <translation type="unfinished">导出布局设置</translation>
     </message>
     <message>
-        <location line="-3663"/>
+        <location line="-3796"/>
         <source>Export a generation-only JSON file for the selected new layout cache.</source>
         <translation type="unfinished">为所选的新布局缓存导出仅用于生成布局的 JSON 文件。</translation>
     </message>
@@ -917,12 +917,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location line="+231"/>
-        <location line="+2417"/>
+        <location line="+2540"/>
         <source>Unavailable saved device [{device}]</source>
         <translation type="unfinished">不可用的已保存设备 [{device}]</translation>
     </message>
     <message>
-        <location line="-2336"/>
+        <location line="-2453"/>
         <source>this tab does not provide a default profile</source>
         <translation type="unfinished">此选项卡不提供默认配置方案</translation>
     </message>
@@ -939,7 +939,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
 {error}</translation>
     </message>
     <message>
-        <location line="+187"/>
+        <location line="+191"/>
         <source>Running Consistency Check...</source>
         <translation type="unfinished">正在运行一致性检查…</translation>
     </message>
@@ -1000,14 +1000,14 @@ Missing nodes remain plotted but are excluded from alignment-dependent analyses.
         <translation type="obsolete">成功：参考 ID“{reference}”解析为 {header}。</translation>
     </message>
     <message numerus="yes">
-        <location line="-1195"/>
+        <location line="-1228"/>
         <source>It matches %n header(s) equally; the first in network order is used. Others: {others}</source>
         <translation type="unfinished">
             <numerusform>它与 %n 个序列标题的匹配程度相同，将使用网络顺序中的第一个。其他：{others}</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+1236"/>
+        <location line="+1269"/>
         <source>Error during consistency check: {error}</source>
         <translation type="unfinished">一致性检查出错：{error}</translation>
     </message>
@@ -1314,7 +1314,7 @@ Serves as the layout cache to avoid recalculating layouts when reopening network
 作为布局缓存，重新打开网络时无需重新计算布局。</translation>
     </message>
     <message>
-        <location line="+410"/>
+        <location line="+416"/>
         <source>Directory where command-line layout generation JSON settings are exported.</source>
         <translation type="unfinished">导出命令行布局生成所用 JSON 设置的目录。</translation>
     </message>
@@ -1363,12 +1363,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     <message>
         <location line="-225"/>
         <location line="+411"/>
-        <location line="+261"/>
+        <location line="+260"/>
         <source>(New Layout Cache)</source>
         <translation type="unfinished">（新建布局缓存）</translation>
     </message>
     <message>
-        <location line="-602"/>
+        <location line="-601"/>
         <source>While you pan, zoom or drag nodes, draws every 4th, 16th or 64th edge in score order, and every edge again a moment after the view stops.</source>
         <translation type="unfinished">平移、缩放或拖动节点时，按得分顺序每 4、16 或 64 条边只绘制 1 条；视图停下片刻后重新绘制全部边。</translation>
     </message>
@@ -1464,7 +1464,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">两者都只使用每个节点最强的边，因此都不使用“相似性阈值”或“保留高分边 %”。</translation>
     </message>
     <message>
-        <location line="+432"/>
+        <location line="+431"/>
         <source>Target Cache: Missing input files</source>
         <translation type="unfinished">目标缓存：缺少输入文件</translation>
     </message>
@@ -1518,12 +1518,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     </message>
     <message>
         <location line="+105"/>
-        <location line="+1397"/>
+        <location line="+1505"/>
         <source>Open Folder</source>
         <translation type="unfinished">打开文件夹</translation>
     </message>
     <message>
-        <location line="-1365"/>
+        <location line="-1473"/>
         <source>Sequence Set / Subset (.fasta):</source>
         <translation type="unfinished">序列集/子集（.fasta）：</translation>
     </message>
@@ -1578,25 +1578,23 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">UMAP 最近邻数：</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>UMAP Min Distance:</source>
-        <translation type="unfinished">UMAP 最小距离：</translation>
+        <translation type="obsolete">UMAP 最小距离：</translation>
     </message>
     <message>
         <source>Plot UMAP Instead:</source>
         <translation type="obsolete">改用 UMAP 绘图：</translation>
     </message>
     <message>
-        <location line="+93"/>
         <source>Clear</source>
-        <translation type="unfinished">清除</translation>
+        <translation type="obsolete">清除</translation>
     </message>
     <message>
         <source>Unset Top Edge % to use Similarity Threshold when UMAP is off.</source>
         <translation type="obsolete">UMAP 关闭时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+144"/>
         <source>Similarity Threshold:</source>
         <translation type="unfinished">相似性阈值：</translation>
     </message>
@@ -1606,7 +1604,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">保留高分边 %：</translation>
     </message>
     <message>
-        <location line="+87"/>
+        <location line="+108"/>
         <source>Compute Network Statistics</source>
         <translation type="unfinished">计算网络统计</translation>
     </message>
@@ -1669,7 +1667,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">正在计算网络统计…对于大型 HDF5 网络，这可能需要一点时间。</translation>
     </message>
     <message numerus="yes">
-        <location line="-2432"/>
+        <location line="-2504"/>
         <source>FASTA file is NOT a strict subset of the network file. The network lacks %n sequence(s).</source>
         <translation type="unfinished">
             <numerusform>FASTA 文件不是网络文件的真子集。网络中缺少 %n 条序列。</numerusform>
@@ -1680,12 +1678,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">开启“改用流形布局绘图”时，节点无法拖动，因此只有选择框适用。</translation>
     </message>
     <message>
-        <location line="+2658"/>
+        <location line="+2781"/>
         <source>Warning: No valid edges were found in the selected FASTA subset.</source>
         <translation type="unfinished">警告：在所选 FASTA 子集中未找到有效的边。</translation>
     </message>
     <message>
-        <location line="-3198"/>
+        <location line="-3344"/>
         <source>Metric: Log10(E-Value)</source>
         <translation type="unfinished">指标：Log10(期望值)</translation>
     </message>
@@ -1706,7 +1704,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">局部</translation>
     </message>
     <message>
-        <location line="-46"/>
+        <location line="-51"/>
         <source>Alignment Length</source>
         <comment>normalization</comment>
         <translation type="unfinished">比对长度</translation>
@@ -1716,7 +1714,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">无缩放和侧边栏动画：</translation>
     </message>
     <message>
-        <location line="-619"/>
+        <location line="-621"/>
         <source>Update Colors After Mouse Release:</source>
         <translation type="unfinished">松开鼠标后再更新颜色：</translation>
     </message>
@@ -1731,7 +1729,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">显示帧率（FPS）：</translation>
     </message>
     <message>
-        <location line="+618"/>
+        <location line="+620"/>
         <source>Shorter Sequence</source>
         <comment>normalization</comment>
         <translation type="unfinished">较短序列长度</translation>
@@ -1749,7 +1747,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">平均序列长度</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+27"/>
         <source>SSN</source>
         <comment>layout method</comment>
         <translation type="unfinished">SSN</translation>
@@ -1831,7 +1829,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
 可显著提高大型网络的响应速度并降低绘制延迟。</translation>
     </message>
     <message>
-        <location line="+2562"/>
+        <location line="+2600"/>
         <source>Embedding Input (.h5):</source>
         <translation type="unfinished">Embedding 输入（.h5）：</translation>
     </message>
@@ -1848,12 +1846,11 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">局部（Smith-Waterman）</translation>
     </message>
     <message>
-        <location line="+179"/>
         <source>Unset Top Edge % to use Similarity Threshold when Layout Method is SSN.</source>
-        <translation type="unfinished">布局方法为 SSN 时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
+        <translation type="obsolete">布局方法为 SSN 时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+419"/>
+        <location line="+706"/>
         <source>Network statistics computed successfully.</source>
         <translation type="unfinished">网络统计计算完成。</translation>
     </message>
@@ -1943,12 +1940,12 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">选择颜色</translation>
     </message>
     <message>
-        <location line="-4031"/>
+        <location line="-4184"/>
         <source>No Zoom Animation:</source>
         <translation type="unfinished">无缩放动画：</translation>
     </message>
     <message>
-        <location line="+659"/>
+        <location line="+666"/>
         <source>Metric: EFI alignment score</source>
         <translation type="unfinished">指标：EFI 比对得分</translation>
     </message>
@@ -2046,7 +2043,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">“{reference}”解析为 {header}</translation>
     </message>
     <message>
-        <location line="+1285"/>
+        <location line="+1318"/>
         <source>Resolves to {folder}.</source>
         <translation type="unfinished">解析为 {folder}。</translation>
     </message>
@@ -2195,22 +2192,21 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">保留一条边所需的最低相似性得分阈值（一致性比例、归一化得分或 -Log10 期望值）。</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Edges below this cutoff are filtered out and excluded from physics simulation and rendering.</source>
         <translation type="unfinished">低于此阈值的边会被过滤掉，不参与物理模拟和绘制。</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
         <source>Alternative edge filter that retains only the top N% highest-scoring edges in the network.</source>
         <translation type="unfinished">另一种边过滤方式：只保留网络中得分最高的前 N% 条边。</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Maintains consistent network connectivity and density without manually tuning raw score cutoffs (overrides threshold).</source>
-        <translation type="unfinished">无需手动调整原始得分阈值即可保持一致的网络连通性和密度（优先于阈值）。</translation>
+        <translation type="obsolete">无需手动调整原始得分阈值即可保持一致的网络连通性和密度（优先于阈值）。</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+7"/>
         <source>Minimum percentage of non-gap characters required at an alignment column to retain it in residue analyses.</source>
         <translation type="unfinished">比对列在残基分析中被保留所需的最低非空位字符百分比。</translation>
     </message>
@@ -2792,7 +2788,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">默认使用 `$cache_file$`，并随“缓存文件目录”变化；仍支持自定义的相对和绝对路径。</translation>
     </message>
     <message>
-        <location line="+768"/>
+        <location line="+767"/>
         <source>PaCMAP Nearest Neighbors:</source>
         <translation type="unfinished">PaCMAP 最近邻数：</translation>
     </message>
@@ -2805,12 +2801,12 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">流形布局关闭时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+48"/>
         <source>Layout Method:</source>
         <translation type="unfinished">布局方法：</translation>
     </message>
     <message>
-        <location line="+412"/>
+        <location line="+517"/>
         <source>Computing network statistics... {percent} %</source>
         <translation type="unfinished">正在计算网络统计… {percent} %</translation>
     </message>
@@ -2865,12 +2861,47 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">自动</translation>
     </message>
     <message>
-        <location line="-2036"/>
+        <location line="-2149"/>
         <source>Minimum similarity score threshold (identity fraction, normalized score, -Log10 E-Value or EFI alignment score) to retain an edge.</source>
         <translation type="unfinished">保留一条边所需的最低相似性得分阈值（一致性比例、归一化得分、-Log10 期望值或 EFI 比对得分）。</translation>
     </message>
     <message>
-        <location line="+1777"/>
+        <location line="+3"/>
+        <source>Use the switch button beside this field to switch to Top Edge % instead.</source>
+        <translation type="unfinished">点击此输入框旁的切换按钮，可改用“保留高分边 %”。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Maintains consistent network connectivity and density without manually tuning raw score cutoffs.</source>
+        <translation type="unfinished">无需手动调整原始得分阈值即可保持一致的网络连通性和密度。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Use the switch button beside this field to switch back to Similarity Threshold.</source>
+        <translation type="unfinished">点击此输入框旁的切换按钮，可切回“相似性阈值”。</translation>
+    </message>
+    <message>
+        <location line="+1045"/>
+        <source>Min Distance:</source>
+        <translation type="unfinished">最小距离：</translation>
+    </message>
+    <message>
+        <location line="+93"/>
+        <source>Use Top %</source>
+        <translation type="unfinished">改用高分边 %</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Use Score</source>
+        <translation type="unfinished">改用阈值</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Switch the SSN edge filter between Similarity Threshold and Top Edge % when Layout Method is SSN.</source>
+        <translation type="unfinished">当“布局方法”为 SSN 时，在“相似性阈值”和“保留高分边 %”之间切换 SSN 边过滤方式。</translation>
+    </message>
+    <message>
+        <location line="+727"/>
         <location line="+259"/>
         <source>Auto OFF</source>
         <translation type="unfinished">自动</translation>
@@ -2949,7 +2980,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">选择目录</translation>
     </message>
     <message>
-        <location line="+183"/>
+        <location line="+192"/>
         <source>Settings saved successfully.</source>
         <translation type="unfinished">设置已保存。</translation>
     </message>
@@ -2982,7 +3013,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
     </message>
     <message>
         <location line="+13"/>
-        <location line="+120"/>
+        <location line="+121"/>
         <source>A unique compatible cache folder has not been resolved.</source>
         <translation type="unfinished">尚未确定唯一的兼容缓存文件夹。</translation>
     </message>
@@ -7575,7 +7606,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">SSN 应用程序故障</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-4993"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5156"/>
         <source>Enter a profile name.</source>
         <translation type="unfinished">请输入配置方案名称。</translation>
     </message>
@@ -7617,7 +7648,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">得分分布（{mode}）</translation>
     </message>
     <message>
-        <location line="+1508"/>
+        <location line="+1538"/>
         <source>the JSON root must be an object</source>
         <translation type="unfinished">JSON 的根必须是对象</translation>
     </message>

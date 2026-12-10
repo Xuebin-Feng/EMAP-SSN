@@ -365,7 +365,7 @@
             </div>
 
             <!-- SECTION 4: CONFIGURATION GUI -->
-            <div id="gui-config" class="section-divider" data-source-sha256="5e2f8cc440310e2fdc60a21791c34edaaaf9ab49d1ec9a6672348c87a3bf1c57">
+            <div id="gui-config" class="section-divider" data-source-sha256="0195ac017a101eeeed5aaecfdbefc55024791f9d4f150c7a9890c6efcdf76930">
                 <span>4. EMAP-SSN 配置 GUI（EMAPSSN_Config.py）</span>
             </div>
 
@@ -399,9 +399,9 @@
                     <li><strong>网络边输入（.h5）：</strong>绑定全对全的成对相似性、期望值或 EFI 比对得分矩阵。</li>
                     <li><strong>得分模式与归一化模式：</strong>指定得分的解读方式（<code>global (Needleman-Wunsch)</code> 即“全局（Needleman-Wunsch）”，<code>local (Smith-Waterman)</code> 即“局部（Smith-Waterman）”）以及得分的归一化方式（<code>Alignment Length</code> 即“比对长度”、<code>Shorter Sequence</code> 即“较短序列长度”、<code>Longer Sequence</code> 即“较长序列长度”、<code>Average Sequence</code> 即“平均序列长度”；<code>Alignment Length</code> 仅适用于全局得分）。</li>
                     <li><strong>比对参考 ID 与偏移量：</strong>指定一个蛋白质，用其原生残基坐标锚定比对。该值会与网络中的序列标题匹配，优先精确匹配整个标题，其次匹配开头的标识符，再次是子串或通配符匹配；当 MSA 中含有解析出的标题时，比对即锚定在该标题上。随后，所有残基命令（例如 <code>color K188 red</code>）的编号都与这个参考蛋白质的原生残基坐标一一对应（1:1）。若没有任何匹配，或 MSA 中没有解析出的标题，查看器会在启动时发出警告，改用占有率（occupancy）编号，并忽略偏移量。</li>
-                    <li><strong>布局方法：</strong>选择布局的计算方式，位于“相似性阈值”和“保留高分边 %”所在行的末尾。<code>SSN</code>（默认）运行力导向物理模拟（见“模拟与物理”选项卡）。<code>UMAP</code> 和 <code>PaCMAP</code> 则改为绘制非线性流形投影：UMAP，提供可调的<code>UMAP Nearest Neighbors</code> 和 <code>UMAP Min Distance</code>；或 PaCMAP，提供 <code>PaCMAP Nearest Neighbors</code>（2 到 50），即每个节点最强的、保持靠近且由查看器绘制的边的数量。这些输入项取代“相似性阈值”和“保留高分边 %”输入项。</li>
+                    <li><strong>布局方法：</strong>选择布局的计算方式，位于边过滤栏和<strong>最低占有率 %</strong>所在行的末尾。<code>SSN</code>（默认）运行力导向物理模拟（见“模拟与物理”选项卡）。<code>UMAP</code> 和 <code>PaCMAP</code> 则改为绘制非线性流形投影：UMAP 在首栏并排提供可调的 <code>UMAP Nearest Neighbors</code> 和 <code>Min Distance</code>（最小距离）；PaCMAP 提供 <code>PaCMAP Nearest Neighbors</code>（2 到 50），即每个节点最强的、保持靠近且由查看器绘制的边的数量。这些输入项取代 SSN 边过滤栏，而<strong>最低占有率 %</strong>始终保留在其右侧。</li>
                     <li><strong>最低占有率 %：</strong>比对列要在序列标识图、保守性等残基分析中被保留，所需的最低非空位（gap）字符百分比。默认为 10。</li>
-                    <li><strong>相似性阈值与保留高分边 %：</strong>修剪低于给定相似性得分的边，或在整个网络中只保留得分最高的前 $X\%$ 的边，以消除拓扑噪声。“保留高分边 %”会覆盖阈值；其<strong>清除</strong>按钮可取消这一设置，此时采用相似性阈值。在 BLAST 网络上，阈值使用网络自身的得分，即期望值的 -log10 或 EFI 比对得分；EFI 比对得分没有通用的阈值，请从较低的值开始，逐步提高，直到功能已知的序列彼此分开。</li>
+                    <li><strong>相似性阈值 / 保留高分边 %：</strong>共用同一个 SSN 边过滤栏，通过右侧的切换按钮（<strong>改用高分边 %</strong> / <strong>改用阈值</strong>）在两种模式间切换：修剪低于给定相似性得分的边，或在整个网络中只保留得分最高的前 $X\%$ 的边以消除拓扑噪声。保存或运行时仅应用当前激活的模式；同一次会话中来回切换会保留各自输入的数值。在 BLAST 网络上，阈值使用网络自身的得分，即期望值的 -log10 或 EFI 比对得分；EFI 比对得分没有通用的阈值，请从较低的值开始，逐步提高，直到功能已知的序列彼此分开。</li>
                     <li><strong>目标缓存与所选缓存文件：</strong>自动扫描 <code>Cache_Files/Saved_Layouts/</code> 中的预计算布局坐标。如果找到，查看器会立即加载已有布局，无需重新计算。选择 <code>(New Layout Cache)</code> 会启动一次全新的模拟。</li>
                 </ul>
 
