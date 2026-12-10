@@ -22,16 +22,25 @@ if str(SRC) not in sys.path:
 
 from PySide6 import QtCore, QtGui, QtWidgets  # noqa: E402
 from PySide6.QtCore import QEvent, QPoint, Qt  # noqa: E402
-from PySide6.QtGui import QContextMenuEvent, QKeyEvent  # noqa: E402
+from PySide6.QtGui import QContextMenuEvent, QFontMetricsF, QImage, QKeyEvent  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 import shiboken6  # noqa: E402
 
 import EMAPSSN_Viewer  # noqa: E402
 from EMAPSSN_Viewer import CLICK_DISTANCE_PIXELS, MainViewer  # noqa: E402
 from desktop import Viewer_Context_Menu  # noqa: E402
-from desktop.Studio_Theme import TOKENS  # noqa: E402
+from desktop.Studio_Theme import (  # noqa: E402
+    DEFAULT_THEME_COLOR,
+    LUCIDE_DIR,
+    TOKENS,
+    page_tokens,
+    set_theme_color,
+    theme_color,
+    theme_tokens,
+)
 from desktop.Viewer_Context_Menu import (  # noqa: E402
-    MENU_OBJECT_NAME, SEPARATOR, CanvasMenuKeys, MenuItem, build_menu, context_menu_qss, popup_menu,
-    viewer_menu_items,
+    MENU_OBJECT_NAME, SEPARATOR, CanvasMenuKeys, MenuItem, StudioContextMenu, build_menu, context_menu_qss,
+    popup_menu, shortcut_keys, viewer_menu_items,
 )
 from tests.mouse_gesture_fixtures import CTRL, GestureTestCase, NODE, SHIFT  # noqa: E402
 
@@ -503,6 +512,37 @@ class MenuItemsTests(unittest.TestCase):
         })
         self.assertEqual(running_items["live_simulation"].text, "ViewerContextMenu:Stop live simulation")
 
+    def test_every_viewer_menu_item_assigns_a_bundled_lucide_icon(self):
+        idle_viewer = menu_viewer(
+            history_buttons=SimpleNamespace(simulate=object()),
+            live_sim=SimpleNamespace(running=False, available=True),
+        )
+        idle_items = by_key(viewer_menu_items(idle_viewer, 0))
+        self.assertEqual({key: item.icon for key, item in idle_items.items()}, {
+            "copy_header": "copy",
+            "copy_sequence": "dna",
+            "history_undo": "undo-2",
+            "history_redo": "redo-2",
+            "live_simulation": "play",
+            "command_line": "chevron-right",
+            "console_window": "square-terminal",
+            "session": "info",
+            "legend": "palette",
+        })
+        self.assertFalse(idle_items["live_simulation"].accent)
+
+        running_viewer = menu_viewer(
+            history_buttons=SimpleNamespace(simulate=object()),
+            live_sim=SimpleNamespace(running=True, available=True),
+        )
+        running_item = by_key(viewer_menu_items(running_viewer, 0))["live_simulation"]
+        self.assertEqual(running_item.icon, "square")
+        self.assertTrue(running_item.accent)
+
+        bundled = {path.stem for path in LUCIDE_DIR.glob("*.svg")}
+        for icon_name in (*{item.icon for item in idle_items.values()}, running_item.icon, "check"):
+            self.assertIn(icon_name, bundled, icon_name)
+
 
 # =====================================================================
 # The menu itself
@@ -553,12 +593,29 @@ class BuildMenuTests(unittest.TestCase):
         flush()
         self.assertEqual(self.calls, ["a", "b"])
 
+    def render_menu(self, menu, *, dpr=1.0):
+        menu.ensurePolished()
+        size = menu.sizeHint()
+        menu.resize(size)
+        image = QImage(
+            max(1, round(size.width() * dpr)),
+            max(1, round(size.height() * dpr)),
+            QImage.Format.Format_ARGB32_Premultiplied,
+        )
+        image.setDevicePixelRatio(dpr)
+        image.fill(Qt.GlobalColor.transparent)
+        menu.render(image)
+        return image
+
     def test_popup_shows_the_menu_and_it_is_deleted_once_it_has_closed(self):
         place = self.host.mapToGlobal(QPoint(30, 40))
         menu = popup_menu([self.item("a")], self.host, place)
+        self.assertIsInstance(menu, StudioContextMenu)
         self.assertTrue(menu.isVisible())
         self.assertIs(menu.parent(), self.host)
-        self.assertEqual(menu.pos(), place)
+        # The visible rounded card's top-left corner opens right at the cursor, offset by the shadow margin.
+        self.assertEqual(menu.mapToGlobal(menu.card_origin()), place)
+        self.assertEqual(menu.pos(), place - menu.card_origin())
         menu.actions()[0].trigger()          # QMenu closes itself when an item is chosen with the mouse or keys
         menu.hide()
         flush()
@@ -567,12 +624,278 @@ class BuildMenuTests(unittest.TestCase):
 
     def test_the_look_is_the_studio_themes(self):
         qss = context_menu_qss()
-        for token in ("surface", "text", "border", "accent_soft", "text_disabled"):
-            self.assertIn(TOKENS[token], qss, token)
         self.assertIn(f"QMenu#{MENU_OBJECT_NAME}", qss)
-        menu = build_menu([self.item("a")], self.host)
+        self.assertIn("background: transparent", qss)
+        self.assertIn("border: none", qss)
+        self.assertIn(TOKENS["text"], qss)
+        menu = build_menu([self.item("a", icon="copy"), self.item("b", icon="undo-2", shortcut="Ctrl+Z")], self.host)
         self.addCleanup(menu.deleteLater)
+        self.assertIsInstance(menu, StudioContextMenu)
         self.assertEqual(menu.styleSheet(), qss)
+        self.assertTrue(menu.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
+        flags = menu.windowFlags()
+        self.assertTrue(flags & Qt.WindowType.Popup)
+        self.assertTrue(flags & Qt.WindowType.FramelessWindowHint)
+        self.assertTrue(flags & Qt.WindowType.NoDropShadowWindowHint)
+        margins = menu.contentsMargins()
+        self.assertEqual(
+            (margins.left(), margins.top(), margins.right(), margins.bottom()),
+            (
+                menu.SHADOW + menu.CARD_PAD_X,
+                menu.SHADOW - menu.SHADOW_OFFSET_Y + menu.CARD_PAD_Y,
+                menu.SHADOW + menu.CARD_PAD_X,
+                menu.SHADOW + menu.SHADOW_OFFSET_Y + menu.CARD_PAD_Y,
+            ),
+        )
+
+    def test_paint_renders_transparent_corners_soft_shadow_card_surface_and_hover_pill(self):
+        menu = build_menu([
+            self.item("first", text="Copy header", icon="copy"),
+            SEPARATOR,
+            self.item("disabled", text="Redo", icon="redo-2", shortcut="Ctrl+Y", enabled=False),
+            self.item("checked", text="Legend", icon="palette", checked=True),
+        ], self.host)
+        self.addCleanup(menu.deleteLater)
+
+        # Render at both 1x and 2x HiDPI device pixel ratios.
+        for dpr in (1.0, 2.0):
+            with self.subTest(dpr=dpr):
+                image = self.render_menu(menu, dpr=dpr)
+                w, h = image.width(), image.height()
+                # Outer corners outside the rounded border and shadow are completely transparent.
+                for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+                    self.assertEqual(image.pixelColor(x, y).alpha(), 0, (x, y))
+                # Soft drop shadow directly below the card's bottom edge is semi-transparent.
+                card = menu.card_rect()
+                shadow_sample = image.pixelColor(round(card.center().x() * dpr), round((card.bottom() + 2) * dpr))
+                self.assertGreater(shadow_sample.alpha(), 0)
+                self.assertLess(shadow_sample.alpha(), 255)
+                # Card interior away from icons/text is painted in TOKENS["surface"].
+                first_row = menu.actionGeometry(menu.actions()[0])
+                surface_sample = image.pixelColor(
+                    round((first_row.right() - 4) * dpr),
+                    round(first_row.center().y() * dpr),
+                )
+                self.assertEqual(surface_sample.name(), TOKENS["surface"])
+                self.assertEqual(surface_sample.alpha(), 255)
+
+        # Hovering an enabled item paints the Studio accent_soft pill; disabled items never get a hover pill.
+        first_action, _sep, disabled_action, _checked = menu.actions()
+        menu.setActiveAction(first_action)
+        hovered_img = self.render_menu(menu)
+        first_row = menu.actionGeometry(first_action)
+        self.assertEqual(
+            hovered_img.pixelColor(first_row.right() - 4, first_row.center().y()).name(),
+            TOKENS["accent_soft"],
+        )
+
+        menu.setActiveAction(disabled_action)
+        disabled_img = self.render_menu(menu)
+        disabled_row = menu.actionGeometry(disabled_action)
+        self.assertEqual(
+            disabled_img.pixelColor(disabled_row.left() + 4, disabled_row.top() + 3).name(),
+            TOKENS["surface"],
+        )
+
+    def test_paint_supports_theme_colors_dark_tokens_high_contrast_and_empty_menus(self):
+        self.addCleanup(set_theme_color, theme_color())
+        set_theme_color("teal")
+        teal_menu = build_menu([self.item("a", text="Undo", icon="undo-2", shortcut="Ctrl+Z")], self.host)
+        self.addCleanup(teal_menu.deleteLater)
+        teal_menu.setActiveAction(teal_menu.actions()[0])
+        teal_img = self.render_menu(teal_menu)
+        row = teal_menu.actionGeometry(teal_menu.actions()[0])
+        self.assertEqual(teal_img.pixelColor(row.left() + 4, row.top() + 3).name(), TOKENS["accent_soft"])
+
+        set_theme_color(DEFAULT_THEME_COLOR)
+        dark = page_tokens("purple", dark=True)
+        dark_menu = build_menu([
+            self.item("a", text="Undo", icon="undo-2", shortcut="Ctrl+Z"),
+            self.item("b", text="Redo", icon="redo-2", shortcut="Ctrl+Y", enabled=False),
+            self.item("c", text="Legend", icon="palette", checked=True),
+        ], self.host, tokens=dark)
+        self.addCleanup(dark_menu.deleteLater)
+        dark_img = self.render_menu(dark_menu)
+        dark_row = dark_menu.actionGeometry(dark_menu.actions()[0])
+        self.assertEqual(dark_img.pixelColor(dark_row.left() + 4, dark_row.top() + 3).name(), dark["surface"])
+        self.assertEqual(dark_img.pixelColor(0, 0).alpha(), 0)
+
+        hc = theme_tokens("blue", high_contrast=True)
+        hc_menu = build_menu([self.item("a", text="Command line", icon="chevron-right", shortcut="Enter")],
+                             self.host, tokens=hc)
+        self.addCleanup(hc_menu.deleteLater)
+        self.assertEqual(self.render_menu(hc_menu).pixelColor(0, 0).alpha(), 0)
+
+        for empty_items in ([], [SEPARATOR]):
+            empty_menu = build_menu(empty_items, self.host)
+            self.addCleanup(empty_menu.deleteLater)
+            self.assertEqual(empty_menu.actions(), [])
+            self.assertEqual(self.render_menu(empty_menu).pixelColor(0, 0).alpha(), 0)
+
+    def test_shortcut_keys_splits_windows_linux_macos_and_plus_shortcuts(self):
+        cases = (
+            ("", ()),
+            ("   ", ()),
+            ("Enter", ("Enter",)),
+            ("Ctrl+Z", ("Ctrl", "Z")),
+            ("Ctrl+Y", ("Ctrl", "Y")),
+            ("Cmd+Shift+Z", ("Cmd", "Shift", "Z")),
+            ("Ctrl + Shift + P", ("Ctrl", "Shift", "P")),
+            ("⌘+Z", ("⌘", "Z")),
+            ("⌘Z", ("⌘", "Z")),
+            ("⌘⇧Z", ("⌘", "⇧", "Z")),
+            ("Ctrl++", ("Ctrl", "+")),
+            ("+", ("+",)),
+        )
+        for shortcut, expected in cases:
+            with self.subTest(shortcut=shortcut):
+                self.assertEqual(shortcut_keys(shortcut), expected)
+
+    def test_key_caps_right_side_checkmarks_and_zero_label_overlap_across_languages(self):
+        viewer = menu_viewer(
+            position_history=[{}], redo_stack=[],
+            history_buttons=SimpleNamespace(simulate=object()),
+            live_sim=SimpleNamespace(running=False, available=True),
+            controls_button=SimpleNamespace(toggle_card=mock.Mock(), card_is_open=mock.Mock(return_value=True)),
+            legend_card=SimpleNamespace(is_open=lambda: False),
+        )
+        # Menu width stays stable whether toggle cards are checked or unchecked.
+        menu_one_checked = build_menu(viewer_menu_items(viewer, 0), self.host)
+        self.addCleanup(menu_one_checked.deleteLater)
+        menu_one_checked.ensurePolished()
+        width_one_checked = menu_one_checked.sizeHint().width()
+
+        viewer.controls_button.card_is_open.return_value = False
+        menu_none_checked = build_menu(viewer_menu_items(viewer, 0), self.host)
+        self.addCleanup(menu_none_checked.deleteLater)
+        menu_none_checked.ensurePolished()
+        self.assertEqual(menu_none_checked.sizeHint().width(), width_one_checked)
+
+        # Verify key caps, right-aligned checkmarks, icon alignment, and zero text overlap in English, Chinese, and pseudo-language.
+        zh_labels = {
+            "Copy header": "复制标题",
+            "Copy sequence": "复制序列",
+            "Undo": "撤销",
+            "Redo": "重做",
+            "Play live simulation": "运行实时模拟",
+            "Command line": "命令行",
+            "Console": "控制台",
+            "Session and controls": "会话与操作",
+            "Legend": "图例",
+        }
+        viewer.controls_button.card_is_open.return_value = True
+        viewer.legend_card = SimpleNamespace(is_open=lambda: True)
+        variants = (
+            ("english", "win32", None),
+            ("macos", "darwin", None),
+            ("chinese", "win32", lambda _ctx, txt, *_a, **_k: zh_labels.get(txt, txt)),
+            ("pseudo", "darwin", lambda _ctx, txt, *_a, **_k: f"[{txt} ~~~~~]"),
+        )
+        for label, platform, translator in variants:
+            with self.subTest(variant=label), mock.patch.object(sys, "platform", platform):
+                if translator is not None:
+                    with mock.patch.object(Viewer_Context_Menu, "translate", translator):
+                        items = viewer_menu_items(viewer, 0)
+                else:
+                    items = viewer_menu_items(viewer, 0)
+                menu = build_menu(items, self.host)
+                self.addCleanup(menu.deleteLater)
+                self.render_menu(menu)
+                fm = QFontMetricsF(menu.font())
+                right_edges = []
+                for action in menu.actions():
+                    if action.isSeparator():
+                        continue
+                    layout = menu.item_layout(action)
+                    text, shortcut, icon_name, _accent = menu._action_parts(action)
+                    self.assertTrue(icon_name)
+                    self.assertIsNotNone(layout.icon_rect)
+                    self.assertEqual(
+                        (layout.icon_rect.width(), layout.icon_rect.height()),
+                        (float(menu.ICON_SIZE), float(menu.ICON_SIZE)),
+                    )
+                    self.assertLess(layout.icon_rect.right(), layout.text_rect.left())
+                    # Full display text fits inside text_rect without truncation or overlap.
+                    self.assertGreaterEqual(layout.text_rect.width(), fm.horizontalAdvance(text))
+                    if shortcut:
+                        expected_keys = shortcut_keys(shortcut)
+                        self.assertEqual([k for k, _r in layout.key_cap_rects], list(expected_keys))
+                        self.assertEqual(len(layout.plus_rects), max(0, len(expected_keys) - 1))
+                        self.assertLessEqual(layout.text_rect.right() + menu.TEXT_RIGHT_GAP, layout.shortcut_rect.left() + 0.5)
+                        for idx in range(1, len(layout.key_cap_rects)):
+                            self.assertLess(layout.key_cap_rects[idx - 1][1].right(), layout.key_cap_rects[idx][1].left())
+                        right_edges.append(round(layout.shortcut_rect.right()))
+                    if action.isChecked():
+                        self.assertIsNotNone(layout.check_rect)
+                        self.assertEqual(
+                            (layout.check_rect.width(), layout.check_rect.height()),
+                            (float(menu.CHECK_ICON_SIZE), float(menu.CHECK_ICON_SIZE)),
+                        )
+                        self.assertLessEqual(layout.text_rect.right() + menu.TEXT_RIGHT_GAP, layout.check_rect.left() + 0.5)
+                        right_edges.append(round(layout.check_rect.right()))
+                    else:
+                        self.assertIsNone(layout.check_rect)
+                # Right edges of shortcut key caps and right-side check icons line up cleanly.
+                self.assertEqual(len(set(right_edges)), 1, right_edges)
+
+    def test_keyboard_navigation_and_shadow_margin_click_work_natively(self):
+        place = self.host.mapToGlobal(QPoint(40, 40))
+        menu = popup_menu([
+            self.item("first", text="First", icon="copy"),
+            SEPARATOR,
+            self.item("disabled", text="Disabled", icon="redo-2", enabled=False),
+            self.item("second", text="Second", icon="info"),
+        ], self.host, place)
+        flush()
+        first, _sep, _disabled, second = menu.actions()
+        QTest.keyClick(menu, Qt.Key.Key_Down)
+        self.assertIs(menu.activeAction(), first)
+        QTest.keyClick(menu, Qt.Key.Key_Down)
+        self.assertIs(menu.activeAction(), second)  # skips separator and disabled item
+        QTest.keyClick(menu, Qt.Key.Key_Return)
+        flush()
+        self.assertEqual(self.calls, ["second"])
+        self.assertFalse(shiboken6.isValid(menu))
+
+        # Clicking in the transparent shadow margin outside card_rect() dismisses the menu cleanly.
+        menu2 = popup_menu([self.item("only", icon="copy")], self.host, place)
+        flush()
+        self.assertTrue(menu2.isVisible())
+        QTest.mousePress(menu2, Qt.MouseButton.LeftButton, pos=QPoint(1, 1))
+        flush()
+        self.assertEqual(self.calls, ["second"])
+        self.assertFalse(shiboken6.isValid(menu2))
+
+        # Escape closes without triggering anything.
+        menu3 = popup_menu([self.item("esc_item", icon="copy")], self.host, place)
+        flush()
+        QTest.keyClick(menu3, Qt.Key.Key_Down)
+        QTest.keyClick(menu3, Qt.Key.Key_Escape)
+        flush()
+        self.assertEqual(self.calls, ["second"])
+        self.assertFalse(shiboken6.isValid(menu3))
+
+        # Mouse hover tracks activeAction() and clicking an item triggers it after menu close.
+        menu4 = popup_menu([self.item("top", icon="copy"), self.item("bottom", icon="info")], self.host, place)
+        flush()
+        bottom = menu4.actions()[1]
+        center = menu4.actionGeometry(bottom).center()
+        QTest.mouseMove(menu4, center)
+        self.assertIs(menu4.activeAction(), bottom)
+        QTest.mouseClick(menu4, Qt.MouseButton.LeftButton, pos=center)
+        flush()
+        self.assertEqual(self.calls, ["second", "bottom"])
+        self.assertFalse(shiboken6.isValid(menu4))
+
+    def test_iconless_menu_omits_icon_gutter_and_positional_menuitem_remains_compatible(self):
+        legacy = MenuItem("legacy", "Legacy", lambda: self.calls.append("legacy"), "Ctrl+Z", True, None)
+        self.assertEqual((legacy.icon, legacy.accent), ("", False))
+        menu = build_menu([legacy], self.host)
+        self.addCleanup(menu.deleteLater)
+        self.render_menu(menu)
+        layout = menu.item_layout(menu.actions()[0])
+        self.assertIsNone(layout.icon_rect)
+        self.assertEqual(layout.text_rect.left(), layout.row_rect.left() + menu.ITEM_PAD_LEFT)
 
 
 # =====================================================================
