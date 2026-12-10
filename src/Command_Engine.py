@@ -1179,6 +1179,20 @@ def command_selection(viewer):
     return [] if selected is None else list(selected)
 
 
+def command_cutoff(viewer):
+    """The effective cutoff snapshot the running command uses (CutoffSnapshot).
+
+    Queued commands receive the cutoff captured at dispatch time on their
+    ``Job`` so concurrent slider drags cannot perturb queued pipelines; direct
+    or immediate calls capture the Viewer's current cutoff state.
+    """
+    job = _COMMAND_JOB.get()
+    if job is not None and job.viewer is viewer and getattr(job, 'cutoff_snapshot', None) is not None:
+        return job.cutoff_snapshot
+    from desktop.Viewer_State import capture_cutoff_snapshot
+    return capture_cutoff_snapshot(viewer)
+
+
 def set_command_selection(viewer, indices):
     """Leave indices as the selection the running command made.
 

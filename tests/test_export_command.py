@@ -623,6 +623,39 @@ class ExportBranchTests(unittest.TestCase):
         succeeded.assert_not_called()
         export_command.open_in_file_manager.assert_not_called()
 
+    def test_cluster_export_folder_appends_cutoff_suffix_and_preserves_two_tuple_params(self):
+        cases = [
+            (None, "Score0.5_LEIDEN_1.0_Min5"),
+            (
+                {"active": True, "threshold": 0.6, "percent": None, "loaded_edge_count": 10, "effective_edge_count": 4},
+                "Score0.5_LEIDEN_1.0_Min5_Cut0.6",
+            ),
+            (
+                {"active": True, "threshold": 0.6, "percent": 1.25, "loaded_edge_count": 10, "effective_edge_count": 4},
+                "Score0.5_LEIDEN_1.0_Min5_Top1.25Pct",
+            ),
+        ]
+        for cutoff_meta, expected_folder in cases:
+            with self.subTest(expected=expected_folder), tempfile.TemporaryDirectory() as temp_dir:
+                viewer = one_node_viewer()
+                viewer.cluster_labels = np.array([1])
+                viewer.last_cluster_params = ("LEIDEN_1.0", 5)
+                viewer.last_cluster_cutoff = cutoff_meta
+                viewer._selected_fasta_records = [("node", "CCCC")]
+                export_root = os.path.join(temp_dir, "exports")
+                metadata = SimpleNamespace(model_name="test", network_type="blast", score_kind="evalue")
+                with mock.patch.object(cfg, "NODE_FASTA_FILE", os.path.join(temp_dir, "source.fasta")), \
+                        mock.patch.object(cfg, "INPUT_HDF5", "network.h5"), \
+                        mock.patch.object(export_command, "SEQUENCE_EXPORT_DIRECTORY", export_root), \
+                        mock.patch.object(cfg, "TOP_EDGE_PERCENT", None), \
+                        mock.patch.object(cfg, "SIMILARITY_THRESHOLD", 0.5), \
+                        mock.patch.object(export_command.cache_manifest, "validate_network_schema", return_value=metadata), \
+                        mock.patch.object(export_command, "open_in_file_manager") as open_folder, \
+                        redirect_stdout(io.StringIO()):
+                    export_command.run(viewer, ["clusters"])
+                expected_dir = os.path.join(export_root, "source_[test]", expected_folder)
+                self.assertEqual(os.path.normpath(open_folder.call_args.args[0]), os.path.normpath(expected_dir))
+                self.assertTrue(os.path.isfile(os.path.join(expected_dir, "Cluster_1.fasta")))
 
 
 if __name__ == "__main__":

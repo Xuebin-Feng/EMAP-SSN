@@ -195,6 +195,18 @@ class HideCommandTests(unittest.TestCase):
     def test_hide_single_hides_visible_nodes_without_an_active_edge(self):
         # Edges 0-1 (score 0.9) and 2-3 (score 0.3); node 4 has no edge.
         edges, scores = [(0, 1), (2, 3)], [0.9, 0.3]
+
+        # Default mode (Apply OFF): uses all loaded visible edges regardless of slider threshold.
+        viewer = graph_viewer([True] * 5, edges, scores, selected=[0, 4])
+        viewer.current_slider_threshold = 0.5
+        viewer.slider_cutoff_active = False
+        succeeded, failed = run_hide(viewer, ["single"])
+        np.testing.assert_array_equal(viewer.visible_mask, [True, True, True, True, False])
+        self.assertEqual(viewer.selected_indices, [0])
+        failed.assert_not_called()
+        succeeded.assert_called_once_with(viewer, "Hidden 1 single/free node.")
+
+        # Active cutoff mode (Apply ON): filters edges by score >= threshold.
         cases = [
             (0.5, [True] * 5, [True, True, False, False, False], "Hidden 3 single/free nodes."),
             # An edge scoring exactly the threshold stays active.
@@ -206,7 +218,10 @@ class HideCommandTests(unittest.TestCase):
             with self.subTest(threshold=threshold, visible=visible):
                 viewer = graph_viewer(visible, edges, scores, selected=[0, 4])
                 viewer.current_slider_threshold = threshold
-                succeeded, failed = run_hide(viewer, ["single"])
+                viewer.slider_cutoff_active = True
+                stdout_buf = io.StringIO()
+                with reported_outcomes() as (succeeded, failed), redirect_stdout(stdout_buf):
+                    hide_command.run(viewer, ["single"])
 
                 np.testing.assert_array_equal(viewer.visible_mask, expected)
                 self.assertEqual(
@@ -214,21 +229,36 @@ class HideCommandTests(unittest.TestCase):
                     [index for index in (0, 4) if expected[index]],
                 )
                 self.assertEqual(viewer.tooltip.text, "")
+                self.assertIn("Using active slider cutoff:", stdout_buf.getvalue())
                 viewer._save_state.assert_called_once_with()
                 viewer.update_selection_visual.assert_called_once_with()
                 viewer.update_edges.assert_called_once_with()
                 failed.assert_not_called()
                 succeeded.assert_called_once_with(viewer, message)
 
-    def test_hide_free_without_a_slider_uses_the_configured_threshold(self):
+    def test_hide_free_defaults_to_loaded_edges_and_respects_active_top_percent_zero(self):
+        # Default (Apply OFF) ignores cfg.SIMILARITY_THRESHOLD and uses loaded visible edges.
         viewer = graph_viewer([True] * 5, [(0, 1), (2, 3)], [0.9, 0.3])
         with mock.patch.object(hide_command.cfg, "SIMILARITY_THRESHOLD", 0.5):
             succeeded, _failed = run_hide(viewer, ["FREE"])
 
         np.testing.assert_array_equal(
-            viewer.visible_mask, [True, True, False, False, False]
+            viewer.visible_mask, [True, True, True, True, False]
         )
-        succeeded.assert_called_once_with(viewer, "Hidden 3 single/free nodes.")
+        succeeded.assert_called_once_with(viewer, "Hidden 1 single/free node.")
+
+        # Top-% mode at 0% (float32 threshold_above_max ULP): hides all nodes when Apply is ON.
+        from desktop.Viewer_State import threshold_above_max
+        f32_scores = np.array([0.9, 0.3], dtype=np.float32)
+        viewer2 = graph_viewer([True] * 4, [(0, 1), (2, 3)], f32_scores)
+        viewer2.edge_scores = f32_scores
+        viewer2.slider_cutoff_active = True
+        viewer2.current_slider_threshold = threshold_above_max(f32_scores)
+        viewer2.current_slider_percent = 0.0
+        succeeded2, failed2 = run_hide(viewer2, ["free"])
+        failed2.assert_not_called()
+        np.testing.assert_array_equal(viewer2.visible_mask, [False, False, False, False])
+        succeeded2.assert_called_once_with(viewer2, "Hidden 4 single/free nodes.")
 
     def test_hide_single_without_edge_scores_counts_every_visible_edge(self):
         viewer = graph_viewer([True] * 3, [(0, 1)], [])
@@ -240,17 +270,21 @@ class HideCommandTests(unittest.TestCase):
 
     def test_hide_single_with_nothing_to_hide_adds_no_undo_step(self):
         # Node 2 is single but already hidden.
-        viewer = graph_viewer([True, True, False], [(0, 1)], [0.9])
-        viewer.current_slider_threshold = 0.5
-        succeeded, failed = run_hide(viewer, ["single"])
+        for active, expected_msg in (
+            (False, "No single/free nodes found to hide."),
+            (True, "No single/free nodes found to hide at the active edge cutoff."),
+        ):
+            with self.subTest(active=active):
+                viewer = graph_viewer([True, True, False], [(0, 1)], [0.9])
+                viewer.current_slider_threshold = 0.5
+                viewer.slider_cutoff_active = active
+                succeeded, failed = run_hide(viewer, ["single"])
 
-        np.testing.assert_array_equal(viewer.visible_mask, [True, True, False])
-        viewer._save_state.assert_not_called()
-        viewer.update_edges.assert_not_called()
-        failed.assert_not_called()
-        succeeded.assert_called_once_with(
-            viewer, "No single/free nodes found to hide at the current edge threshold."
-        )
+                np.testing.assert_array_equal(viewer.visible_mask, [True, True, False])
+                viewer._save_state.assert_not_called()
+                viewer.update_edges.assert_not_called()
+                failed.assert_not_called()
+                succeeded.assert_called_once_with(viewer, expected_msg)
 
     def test_hide_reset_shows_every_node_again(self):
         viewer = graph_viewer([False, True, False], [], [])

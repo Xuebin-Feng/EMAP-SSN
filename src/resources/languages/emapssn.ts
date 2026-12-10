@@ -4321,7 +4321,11 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>No single/free nodes found to hide at the current edge threshold.</source>
+        <source>No single/free nodes found to hide at the active edge cutoff.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No single/free nodes found to hide.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
@@ -12506,6 +12510,14 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Apply</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Apply the slider cutoff to live simulation, hide single/free, cluster, subcluster, and connected-node highlighting. When off, the slider controls edge display only.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ViewerFps</name>
@@ -12604,6 +12616,10 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     </message>
     <message>
         <source>Play unavailable: this network has no edges to simulate.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play unavailable: no edges pass the active cutoff.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

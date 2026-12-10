@@ -250,6 +250,44 @@ class SelectionValidationTests(unittest.TestCase):
                 self.assertEqual(result.dtype, np.int32)
                 np.testing.assert_array_equal(result, expected)
 
+
+class RankedCutoffAdjacencyTests(unittest.TestCase):
+    """Rank-sorted CSR prefix slicing for connected-node highlighting under Apply ON."""
+
+    def test_cutoff_prefix_slicing_matches_brute_force_without_rebuilding_csr(self):
+        from desktop.Viewer_Edges import EdgeOrder
+
+        rng = np.random.default_rng(123)
+        n_nodes = 120
+        edges = rng.integers(0, n_nodes, size=(1200, 2)).astype(np.int32)
+        # Include deliberate score ties and self-loops.
+        scores = rng.choice([0.1, 0.3, 0.5, 0.7, 0.9], size=len(edges)).astype(np.float32)
+        order = EdgeOrder(edges, scores)
+
+        viewer = MainViewer.__new__(MainViewer)
+        viewer.n_nodes = n_nodes
+        viewer.edges = edges
+        viewer.edge_scores = scores
+        viewer.edge_layer = type("Layer", (), {"order": order})()
+        viewer.slider_cutoff_active = True
+
+        builder = mock.Mock(wraps=EMAPSSN_Viewer._build_adjacency_index)
+        with mock.patch.object(EMAPSSN_Viewer, "_build_adjacency_index", builder):
+            for threshold in (0.0, 0.1, 0.3, 0.5, 0.7, 0.9, 1.5):
+                viewer.current_slider_threshold = threshold
+                kept_edges = edges[scores >= threshold]
+                for selected in ([0], [1, 5, 10], list(range(0, 40, 2))):
+                    got = viewer._connected_to_selected_indices(np.asarray(selected, dtype=np.int32))
+                    expected = scan_every_edge_for_neighbors(kept_edges, selected, n_nodes)
+                    np.testing.assert_array_equal(got, expected)
+            # Turning Apply OFF restores all loaded edges without rebuilding CSR.
+            viewer.slider_cutoff_active = False
+            viewer.current_slider_threshold = 1.5
+            got_off = viewer._connected_to_selected_indices(np.array([1, 5, 10], dtype=np.int32))
+            expected_off = scan_every_edge_for_neighbors(edges, [1, 5, 10], n_nodes)
+            np.testing.assert_array_equal(got_off, expected_off)
+            self.assertEqual(builder.call_count, 1)
+
     def test_an_empty_network_has_no_valid_indices(self):
         viewer = MainViewer.__new__(MainViewer)
         viewer.n_nodes = 0

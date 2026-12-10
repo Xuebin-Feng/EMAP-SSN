@@ -1503,5 +1503,36 @@ class LabelJobCancellationTests(unittest.TestCase):
             self.assertEqual(self.reports, ["stopped"])
 
 
+class LabelCutoffMetadataTests(unittest.TestCase):
+    def test_meta_data_includes_cluster_edge_cutoff_when_present_and_snapshots_it(self):
+        runner = LabelWorkbookPercentTests()
+        with tempfile.TemporaryDirectory() as directory:
+            viewer = runner.make_viewer(["AA", "AA", "CC"], [1, 1, 2], [{"g1"}, set(), set()])
+            viewer.last_cluster_params = ("LEIDEN_1.0", 2)
+            viewer.last_cluster_cutoff = {
+                "active": True,
+                "threshold": 0.65,
+                "percent": None,
+                "loaded_edge_count": 10,
+                "effective_edge_count": 4,
+            }
+            runner.run_label(directory, ["clusters", "with_cutoff"], viewer=viewer)
+            wb = openpyxl.load_workbook(os.path.join(directory, "with_cutoff.xlsx"))
+            ws = wb["Meta Data"]
+            rows = {ws.cell(row=r, column=1).value: ws.cell(row=r, column=2).value for r in range(1, ws.max_row + 1)}
+            self.assertIn("Cluster Edge Cutoff", rows)
+            self.assertIn("0.65", rows["Cluster Edge Cutoff"])
+            self.assertIn("4 / 10", rows["Cluster Edge Cutoff"])
+            wb.close()
+
+            # Groups-only report omits Cluster Edge Cutoff.
+            runner.run_label(directory, ["groups", "groups_only"], viewer=viewer)
+            wb_g = openpyxl.load_workbook(os.path.join(directory, "groups_only.xlsx"))
+            ws_g = wb_g["Meta Data"]
+            rows_g = {ws_g.cell(row=r, column=1).value: ws_g.cell(row=r, column=2).value for r in range(1, ws_g.max_row + 1)}
+            self.assertNotIn("Cluster Edge Cutoff", rows_g)
+            wb_g.close()
+
+
 if __name__ == "__main__":
     unittest.main()

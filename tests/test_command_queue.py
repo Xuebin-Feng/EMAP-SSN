@@ -1524,5 +1524,49 @@ class UnshownFailureTests(QueueTestCase):
         self.assertEqual(viewer.console_text.text, "Command handler did not report an explicit outcome.")
 
 
+class CutoffSnapshotIsolationTests(QueueTestCase):
+    """Queued commands capture their cutoff snapshot at dispatch time, immune to concurrent slider drags."""
+
+    def test_queued_cluster_uses_dispatch_time_cutoff_even_if_slider_changes_before_start(self):
+        viewer = self.viewer
+        # Replace edges with two triangles linked by a weak bridge (score 0.2).
+        viewer.n_nodes = 6
+        viewer.full_headers = [f"n{i}" for i in range(6)]
+        viewer.visible_mask = np.ones(6, dtype=bool)
+        viewer.current_colors = np.ones((6, 4), dtype=float)
+        viewer.group_labels = [set() for _ in range(6)]
+        viewer.edges = np.array([
+            [0, 1], [1, 2], [2, 0],
+            [3, 4], [4, 5], [5, 3],
+            [2, 3],
+        ], dtype=np.int32)
+        viewer.edge_scores = np.array([0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.2], dtype=np.float32)
+
+        # First command holds the queue running while we dispatch the second at threshold 0.5 (Apply ON).
+        viewer.slider_cutoff_active = False
+        viewer.current_slider_threshold = 0.0
+        viewer.type("cluster jaccard 0.0 2")
+        self.settle()
+
+        # Dispatch second cluster with Apply ON at 0.5 -> should split into 2 clusters (6 edges).
+        viewer.slider_cutoff_active = True
+        viewer.current_slider_threshold = 0.5
+        viewer.type("cluster jaccard 0.0 2")
+        self.settle()
+
+        # Before the second command starts, user drags slider to 1.0 and toggles Apply OFF!
+        viewer.current_slider_threshold = 1.0
+        viewer.slider_cutoff_active = False
+
+        # Finish first job -> second starts with its dispatch-time snapshot (Apply ON, threshold 0.5).
+        self.finish_compute()
+        self.finish_compute()
+
+        self.assertEqual(sorted(np.unique(viewer.cluster_labels).tolist()), [1, 2])
+        self.assertIsNotNone(viewer.last_cluster_cutoff)
+        self.assertAlmostEqual(viewer.last_cluster_cutoff["threshold"], 0.5)
+        self.assertEqual(viewer.last_cluster_cutoff["effective_edge_count"], 6)
+
+
 if __name__ == "__main__":
     unittest.main()

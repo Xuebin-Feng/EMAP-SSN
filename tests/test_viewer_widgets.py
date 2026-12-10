@@ -57,6 +57,7 @@ from desktop.Viewer_Widgets import (  # noqa: E402
     ConsoleButton,
     ControlsButton,
     ControlsCard,
+    CutoffModeButton,
     PathField,
     SLIDER_BOX_HEIGHT,
     THRESHOLD_READOUT_GAP,
@@ -2306,6 +2307,39 @@ class ThresholdDragReadoutTests(unittest.TestCase):
         anchor.setGeometry(380, 220, 18, SLIDER_BOX_HEIGHT)
         readout.place_above(anchor, host.width())
         self.assertLessEqual(readout.geometry().right() + 1, host.width() - ThresholdDragReadout.EDGE_MARGIN)
+
+
+class CutoffModeButtonTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        apply_theme_for_class(cls, cls.app)
+
+    def test_cutoff_mode_button_has_fixed_width_no_focus_and_translates(self):
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        toggled = []
+        btn = CutoffModeButton(parent=host, toggled=toggled.append)
+        self.assertEqual(btn.objectName(), "cutoffModeButton")
+        self.assertTrue(btn.isCheckable())
+        self.assertFalse(btn.isChecked())
+        self.assertEqual(btn.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertEqual(btn.height(), SLIDER_BOX_HEIGHT)
+        self.assertEqual(btn.text(), "Apply")
+        self.assertIn("slider cutoff", btn.toolTip())
+        fixed_width = btn.width()
+        self.assertEqual(btn.minimumWidth(), fixed_width)
+        self.assertEqual(btn.maximumWidth(), fixed_width)
+
+        btn.click()
+        self.assertTrue(btn.isChecked())
+        self.assertEqual(toggled, [True])
+        self.assertEqual(btn.width(), fixed_width)
+
+        btn.show_active(False)
+        self.assertFalse(btn.isChecked())
+        self.assertEqual(toggled, [True])  # show_active does not re-emit toggled
+        self.assertEqual(btn.width(), fixed_width)
 
 
 if __name__ == "__main__":

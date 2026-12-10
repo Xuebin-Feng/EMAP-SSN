@@ -27,7 +27,12 @@ from PySide6.QtWidgets import QLabel
 import Layout_Engine_SSN as ssn_engine
 from desktop.Desktop_App import qt_monospace_font
 from desktop.Studio_Theme import TOKENS
-from desktop.Viewer_State import extract_ssn_physics_params
+from desktop.Viewer_State import (
+    build_maximum_spanning_forest,
+    capture_cutoff_snapshot,
+    components_from_msf,
+    extract_ssn_physics_params,
+)
 
 # Overlay geometry (matches FpsOverlay and JobsBadge).
 RMSD_HEIGHT = 30
@@ -44,6 +49,9 @@ HIGH_RMSD_BATCH_CAP = 4
 MEDIUM_RMSD_THRESHOLD = 0.03
 MEDIUM_RMSD_BATCH_CAP = 12
 PINNED_BATCH_CAP = 4
+# Brief per-step displacement clamp after components merge via real-time cutoff lowering.
+MERGE_SETTLE_STEPS = 12
+MERGE_SETTLE_MAX_DISP = 2.0
 # Brief pause when the previous frame has not yet been consumed by the GUI so
 # the GPU does not saturate its command queue ahead of VSync.
 BACKPRESSURE_WAIT_S = 0.008
@@ -77,7 +85,49 @@ def rmsd_overlay_text(value):
     return translate("ViewerLiveSim", "RMSD: {value}").format(value=formatted)
 
 
-def build_local_component_frame(positions, edges, box_scale):
+def _count_descending_at_or_above(scores, threshold):
+    """Return how many leading elements of descending ``scores`` satisfy ``score >= threshold``."""
+    if scores is None or len(scores) == 0:
+        return 0
+    low, high = 0, len(scores)
+    while low < high:
+        mid = (low + high) // 2
+        if scores[mid] >= threshold:
+            low = mid + 1
+        else:
+            high = mid
+    return low
+
+
+def _resolve_msf_k(edge_limit, threshold, total_edges, msf_edges, msf_scores):
+    """Map an active cutoff `(edge_limit, threshold)` to the MSF prefix length.
+
+    Returns ``None`` only for the synthetic edge case of a partial prefix of an
+    unweighted graph (where no score array exists to index into ``msf_scores``).
+    """
+    if edge_limit <= 0 or len(msf_edges) == 0:
+        return 0
+    if threshold is None:
+        if edge_limit >= total_edges:
+            return len(msf_edges)
+        return None
+    if msf_scores is not None:
+        return _count_descending_at_or_above(msf_scores, threshold)
+    if edge_limit >= total_edges:
+        return len(msf_edges)
+    return None
+
+
+def build_local_component_frame(
+    positions,
+    edges,
+    box_scale,
+    *,
+    comp_labels=None,
+    active_mask=None,
+    component_count=None,
+    include_comp_members=True,
+):
     """Shift each active connected component to its own origin-centered frame.
 
     Both CPU and GPU physics kernels clamp coordinates to ``[-box_limit, +box_limit]``
@@ -88,39 +138,34 @@ def build_local_component_frame(positions, edges, box_scale):
     keeps every node strictly inside its safety wall while preserving exact
     independent-component isolation.
     """
-    pos_xy = np.asarray(positions, dtype=np.float32)[:, :2]
+    from utilities import Layout_CPU_Kernels as cpu_kernels
+
+    pos_xy = np.ascontiguousarray(np.asarray(positions, dtype=np.float32)[:, :2])
     n_nodes = len(pos_xy)
     edge_arr = ssn_engine._edge_array(edges, n_nodes).astype(np.int32, copy=False)
-    components = ssn_engine.find_connected_components(n_nodes, edge_arr)
+    if comp_labels is None or active_mask is None or component_count is None:
+        msf_edges, _ = build_maximum_spanning_forest(n_nodes, edge_arr)
+        comp_labels, active_mask, component_count = components_from_msf(
+            n_nodes, msf_edges, len(msf_edges)
+        )
+    else:
+        comp_labels = np.ascontiguousarray(comp_labels, dtype=np.int32)
+        active_mask = np.ascontiguousarray(active_mask, dtype=np.bool_)
+        component_count = int(component_count)
 
-    active_mask = np.zeros(n_nodes, dtype=np.bool_)
-    comp_labels = np.full(n_nodes, -1, dtype=np.int32)
-    node_origins = np.zeros((n_nodes, 2), dtype=np.float32)
-    box_limits = np.full(n_nodes, 100.0, dtype=np.float32)
-    comp_members = {}
-    comp_box_limits = {}
+    node_origins, box_limits, comp_origins, comp_box_limits = (
+        cpu_kernels.compute_component_frame_2d_kernel(
+            pos_xy, comp_labels, component_count, float(box_scale)
+        )
+    )
 
-    scale = float(box_scale)
-    next_id = 0
-    for comp in components:
-        comp_idx = np.asarray(comp, dtype=np.int64)
-        if comp_idx.size <= 1:
-            continue
-        c_id = next_id
-        next_id += 1
-        c_pos = pos_xy[comp_idx]
-        origin = ((c_pos.min(axis=0) + c_pos.max(axis=0)) * 0.5).astype(np.float32)
-        local = c_pos - origin
-        half_span = float(np.max(np.abs(local))) if local.size else 0.0
-        standard_box = (math.sqrt(comp_idx.size) * 2.5 + 5.0) * scale
-        limit = float(max(standard_box, half_span * 1.5 + 10.0))
-
-        active_mask[comp_idx] = True
-        comp_labels[comp_idx] = c_id
-        node_origins[comp_idx] = origin
-        box_limits[comp_idx] = limit
-        comp_members[c_id] = comp_idx
-        comp_box_limits[c_id] = limit
+    comp_members = None
+    if include_comp_members:
+        comp_members = {}
+        if component_count > 0:
+            order, bounds = ssn_engine._stable_group_order(comp_labels, component_count)
+            for c_id in range(component_count):
+                comp_members[c_id] = order[bounds[c_id]:bounds[c_id + 1]]
 
     local_pos = np.ascontiguousarray(pos_xy - node_origins, dtype=np.float32)
     return {
@@ -130,10 +175,11 @@ def build_local_component_frame(positions, edges, box_scale):
         "comp_labels": comp_labels,
         "node_origins": node_origins,
         "box_limits": box_limits,
+        "comp_origins": comp_origins,
         "comp_members": comp_members,
         "comp_box_limits": comp_box_limits,
         "active_count": int(np.count_nonzero(active_mask)),
-        "component_count": next_id,
+        "component_count": component_count,
     }
 
 
@@ -203,11 +249,16 @@ class LiveSimOverlay(QLabel):
         self.setFont(qt_monospace_font(self.font()))
         self.setFixedHeight(RMSD_HEIGHT)
         t = TOKENS
+        self._settled = False
+        self.setProperty("settled", "false")
         self.setStyleSheet(f"""
             QLabel#liveSimRmsdOverlay {{
                 background: {t['tint']}; color: {t['text_muted']};
                 border: 1px solid {t['tint']}; border-radius: {t['radius']}px;
                 padding: 0px 6px;
+            }}
+            QLabel#liveSimRmsdOverlay[settled="true"] {{
+                color: {t['text_disabled']};
             }}
         """)
         measured = self._measure_fixed_width()
@@ -240,8 +291,22 @@ class LiveSimOverlay(QLabel):
         if text != self.text():
             self.setText(text)
 
+    def show_settled(self, settled):
+        """Dim text subtly while auto-paused below RMSD_THRESHOLD without resizing."""
+        state = bool(settled)
+        if state == self._settled:
+            return
+        self._settled = state
+        self.setProperty("settled", "true" if state else "false")
+        style = self.style()
+        if style is not None:
+            style.unpolish(self)
+            style.polish(self)
+        self.update()
+
     def show_running(self, running):
         """Show the readout while simulating and hide it when stopped."""
+        self.show_settled(False)
         if running:
             self.show_rmsd(None)
             self.show()
@@ -270,12 +335,26 @@ class LiveSimWorker:
         edges,
         physics_params,
         *,
+        edge_order=None,
+        msf_edges=None,
+        msf_scores=None,
+        initial_edge_limit=None,
+        initial_threshold=None,
         cached_device_spec=None,
         force_cpu=False,
         report=print,
     ):
         self._initial_positions = np.array(initial_positions, dtype=np.float32, copy=True)
         self._edges = np.asarray(edges, dtype=np.int32).reshape(-1, 2)
+        self._edge_order = edge_order
+        self._msf_edges = msf_edges
+        self._msf_scores = msf_scores
+        self._initial_edge_limit = (
+            None if initial_edge_limit is None else int(initial_edge_limit)
+        )
+        self._initial_threshold = (
+            None if initial_threshold is None else float(initial_threshold)
+        )
         self._physics_params = dict(physics_params)
         self._cached_device_spec = cached_device_spec
         self._force_cpu = bool(force_cpu)
@@ -298,10 +377,14 @@ class LiveSimWorker:
         self._ready_seq = 0
         self._consumed_seq = 0
         self._ready_pin_gen = 0
+        self._ready_cutoff_gen = 0
         self._latest_avg_rmsd = None
         self._latest_step_rmsd = None
         self._step_count = 0
         self._rmsd_window = max(1, int(self._physics_params.get("RMSD_WINDOW", 50)))
+        self._rmsd_threshold = max(0.0, float(self._physics_params.get("RMSD_THRESHOLD", 0.0)))
+        self._settled = False
+        self._zero_edge_idle = False
         self._used_device_spec = None
         self._error_message = None
         self._finished = False
@@ -310,6 +393,10 @@ class LiveSimWorker:
         # ("set" | "clear", pin_gen, indices_np, world_positions_np_or_None)
         self._pending_pin = None
         self._has_pinned = False
+        self._active_pin_worker = None
+        # Pending real-time cutoff update from the GUI thread:
+        # (cutoff_gen, edge_count, threshold_or_None)
+        self._pending_cutoff = None
 
         self._thread = threading.Thread(
             target=self._run,
@@ -326,6 +413,11 @@ class LiveSimWorker:
     def rmsd_window(self):
         with self._lock:
             return self._rmsd_window
+
+    @property
+    def settled(self):
+        with self._lock:
+            return self._settled
 
     def start(self):
         self._thread.start()
@@ -371,6 +463,16 @@ class LiveSimWorker:
         if self._thread.is_alive():
             self._thread.join(timeout=timeout)
 
+    def set_cutoff(self, cutoff_gen, edge_count, threshold):
+        """Schedule a latest-wins real-time cutoff update and wake the worker."""
+        with self._lock:
+            self._pending_cutoff = (
+                int(cutoff_gen),
+                max(0, int(edge_count)),
+                None if threshold is None else float(threshold),
+            )
+        self._wake_event.set()
+
     def set_pin(self, pin_gen, indices, world_positions):
         idx = np.asarray(indices, dtype=np.int64).reshape(-1).copy()
         pos = np.asarray(world_positions, dtype=np.float32).reshape(-1, 2).copy()
@@ -390,6 +492,7 @@ class LiveSimWorker:
 
         Returns ``(new_display_buf, info)`` where ``info`` is a dict holding
         ``has_new``, ``avg_rmsd``, ``step_rmsd``, ``step_count``, ``pin_gen``,
+        ``cutoff_gen``, ``settled``, ``zero_edge_idle``, ``rmsd_threshold``,
         ``error``, and ``finished``.
         """
         with self._lock:
@@ -404,7 +507,11 @@ class LiveSimWorker:
                 "step_rmsd": self._latest_step_rmsd,
                 "step_count": self._step_count,
                 "rmsd_window": self._rmsd_window,
+                "rmsd_threshold": self._rmsd_threshold,
                 "pin_gen": self._ready_pin_gen,
+                "cutoff_gen": self._ready_cutoff_gen,
+                "settled": self._settled,
+                "zero_edge_idle": self._zero_edge_idle,
                 "error": self._error_message,
                 "finished": self._finished,
             }
@@ -419,9 +526,31 @@ class LiveSimWorker:
                 "step_rmsd": self._latest_step_rmsd,
                 "step_count": self._step_count,
                 "rmsd_window": self._rmsd_window,
+                "rmsd_threshold": self._rmsd_threshold,
+                "settled": self._settled,
                 "error": self._error_message,
                 "device_spec": self._used_device_spec,
             }
+
+    @staticmethod
+    def _expand_box_limits_for_pin(sim, frame, indices, local_pos):
+        comp_labels = frame["comp_labels"]
+        comp_box_limits = frame["comp_box_limits"]
+        box_limits = frame["box_limits"]
+        touched_comps = np.unique(comp_labels[indices])
+        for c_id in touched_comps:
+            c_id_int = int(c_id)
+            if c_id_int < 0:
+                continue
+            in_comp = comp_labels[indices] == c_id_int
+            max_abs = float(np.max(np.abs(local_pos[in_comp])))
+            cur_limit = float(comp_box_limits[c_id_int])
+            if max_abs > 0.8 * cur_limit:
+                new_limit = float(max(cur_limit, max_abs * 1.5 + 20.0))
+                comp_box_limits[c_id_int] = new_limit
+                members = np.flatnonzero(comp_labels == c_id_int)
+                box_limits[members] = np.maximum(box_limits[members], np.float32(new_limit))
+                sim.update_box_limits(members, new_limit)
 
     def _apply_pending_pin(self, sim, frame):
         with self._lock:
@@ -431,42 +560,43 @@ class LiveSimWorker:
             return None
         kind, pin_gen, indices, world_pos = pending
         node_origins = frame["node_origins"]
-        comp_labels = frame["comp_labels"]
-        comp_members = frame["comp_members"]
-        comp_box_limits = frame["comp_box_limits"]
 
         local_pos = None
         if indices is not None and indices.size and world_pos is not None:
             local_pos = np.ascontiguousarray(world_pos - node_origins[indices], dtype=np.float32)
             # Dynamically expand a component's local safety box when dragged far across the canvas.
-            touched_comps = np.unique(comp_labels[indices])
-            for c_id in touched_comps:
-                c_id_int = int(c_id)
-                if c_id_int < 0:
-                    continue
-                in_comp = comp_labels[indices] == c_id_int
-                max_abs = float(np.max(np.abs(local_pos[in_comp])))
-                cur_limit = comp_box_limits[c_id_int]
-                if max_abs > 0.8 * cur_limit:
-                    new_limit = max(cur_limit, max_abs * 1.5 + 20.0)
-                    comp_box_limits[c_id_int] = new_limit
-                    sim.update_box_limits(comp_members[c_id_int], new_limit)
+            self._expand_box_limits_for_pin(sim, frame, indices, local_pos)
 
         if kind == "set" and indices is not None and indices.size:
             sim.set_pinned(indices, local_pos)
             self._has_pinned = True
+            self._active_pin_worker = (indices, world_pos)
         else:
             sim.clear_pinned(indices, local_pos)
             self._has_pinned = False
-        return pin_gen
+            self._active_pin_worker = None
+        return pin_gen, kind
 
-    def _build_simulation(self, frame, stage_params):
+    def _reproject_active_pin(self, sim, frame):
+        """Re-project an active drag pin into updated component origins after a topology change."""
+        if not self._has_pinned or self._active_pin_worker is None:
+            return
+        indices, world_pos = self._active_pin_worker
+        if indices is None or not indices.size or world_pos is None:
+            return
+        local_pos = np.ascontiguousarray(
+            world_pos - frame["node_origins"][indices], dtype=np.float32
+        )
+        self._expand_box_limits_for_pin(sim, frame, indices, local_pos)
+        sim.set_pinned(indices, local_pos)
+
+    def _build_simulation(self, frame, stage_params, full_edges, initial_edge_limit):
         candidate = None
         if not self._force_cpu:
             candidate = _select_live_device(
                 stage_params.get("LAYOUT_DEVICE_SELECTION", "auto"),
-                frame["active_count"],
-                len(frame["edges"]),
+                max(frame["active_count"], self._n_nodes if len(full_edges) else 0),
+                len(full_edges),
                 cached_spec=self._cached_device_spec,
                 report=self._report,
             )
@@ -474,12 +604,14 @@ class LiveSimWorker:
             try:
                 sim = ssn_engine.SSNSimulationGPU(
                     frame["local_pos"].copy(),
-                    frame["edges"],
+                    full_edges,
                     frame["comp_labels"],
                     frame["box_limits"],
                     stage_params,
                     active_mask=frame["active_mask"],
                     device=candidate.device,
+                    build_ranked=True,
+                    active_edge_limit=initial_edge_limit,
                 )
                 return sim, candidate
             except Exception as error:
@@ -489,40 +621,94 @@ class LiveSimWorker:
                 )
         sim = ssn_engine.SSNSimulationCPU(
             frame["local_pos"].copy(),
-            frame["edges"],
+            full_edges,
             frame["comp_labels"],
             frame["box_limits"],
             stage_params,
             active_mask=frame["active_mask"],
         )
+        sim.set_active_edge_limit(initial_edge_limit, full_edges)
         return sim, None
 
     def _run(self):
+        from utilities import Layout_CPU_Kernels as cpu_kernels
+
         sim = None
         candidate = None
         try:
+            box_scale = float(self._physics_params.get("BOX_SCALE", 2.0))
+            if self._edge_order is not None:
+                full_edges = np.ascontiguousarray(self._edge_order.edges, dtype=np.int32)
+                full_scores = self._edge_order.scores
+            else:
+                full_edges = ssn_engine._edge_array(self._edges, self._n_nodes).astype(
+                    np.int32, copy=False
+                )
+                full_scores = None
+            total_edges = len(full_edges)
+
+            if self._msf_edges is not None:
+                msf_edges = np.ascontiguousarray(self._msf_edges, dtype=np.int32)
+                msf_scores = self._msf_scores
+            else:
+                msf_edges, msf_scores = build_maximum_spanning_forest(
+                    self._n_nodes, full_edges, full_scores
+                )
+
+            applied_edge_limit = (
+                total_edges
+                if self._initial_edge_limit is None
+                else max(0, min(self._initial_edge_limit, total_edges))
+            )
+            applied_threshold = self._initial_threshold
+            applied_msf_k = _resolve_msf_k(
+                applied_edge_limit, applied_threshold, total_edges, msf_edges, msf_scores
+            )
+            if applied_msf_k is None:
+                sub_msf, _ = build_maximum_spanning_forest(
+                    self._n_nodes, full_edges[:applied_edge_limit]
+                )
+                comp_labels, active_mask, comp_count = components_from_msf(
+                    self._n_nodes, sub_msf, len(sub_msf)
+                )
+            else:
+                comp_labels, active_mask, comp_count = components_from_msf(
+                    self._n_nodes, msf_edges, applied_msf_k
+                )
+
             frame = build_local_component_frame(
                 self._initial_positions,
-                self._edges,
-                self._physics_params.get("BOX_SCALE", 2.0),
+                full_edges[:applied_edge_limit],
+                box_scale,
+                comp_labels=comp_labels,
+                active_mask=active_mask,
+                component_count=comp_count,
+                include_comp_members=False,
             )
-            if frame["active_count"] == 0:
+            if frame["active_count"] == 0 and (total_edges == 0 or applied_edge_limit == total_edges):
                 with self._lock:
                     self._error_message = "No active connected nodes to simulate."
                     self._finished = True
                 return
 
+            # Compute DT, RMSD_WINDOW, and scaled RMSD_THRESHOLD ONCE from the full
+            # loaded network so every subgraph stays unconditionally stable with no
+            # RMSD window jumps or Console spam during slider drags.
             stage_params = ssn_engine._stage_params(
-                self._n_nodes, frame["edges"], self._physics_params
+                self._n_nodes, full_edges, self._physics_params
             )
             rmsd_window = max(1, int(stage_params.get("RMSD_WINDOW", 50)))
+            rmsd_threshold = max(0.0, float(stage_params.get("RMSD_THRESHOLD", 0.0)))
             with self._lock:
                 self._rmsd_window = rmsd_window
+                self._rmsd_threshold = rmsd_threshold
 
             if self._stop_event.is_set():
                 return
 
-            sim, candidate = self._build_simulation(frame, stage_params)
+            sim, candidate = self._build_simulation(
+                frame, stage_params, full_edges, applied_edge_limit
+            )
             uses_gpu_kernels = bool(getattr(sim, "uses_kernels", False))
             device_spec = candidate.spec if candidate is not None else "cpu"
             with self._lock:
@@ -540,12 +726,125 @@ class LiveSimWorker:
                     pinned_host = None
                     pinned_np = None
 
-            node_origins = frame["node_origins"]
             rmsd_buffer = deque(maxlen=rmsd_window)
             step = 0
             applied_pin_gen = 0
+            applied_cutoff_gen = 0
             ema_ms_per_step = None
             last_rmsd = None
+            is_settled = False
+            zero_edge_idle = False
+            merge_settle_steps = 0
+
+            def _apply_pending_cutoff():
+                nonlocal applied_edge_limit, applied_threshold, applied_msf_k
+                nonlocal applied_cutoff_gen, merge_settle_steps
+                with self._lock:
+                    pending = self._pending_cutoff
+                    self._pending_cutoff = None
+                if pending is None:
+                    return False
+                cutoff_gen, req_k, req_threshold = pending
+                applied_cutoff_gen = cutoff_gen
+                new_k = max(0, min(int(req_k), total_edges))
+                if new_k == applied_edge_limit and req_threshold == applied_threshold:
+                    return False
+                limit_changed = new_k != applied_edge_limit
+                applied_edge_limit = new_k
+                applied_threshold = req_threshold
+                if not limit_changed:
+                    return False
+
+                new_msf_k = _resolve_msf_k(
+                    new_k, req_threshold, total_edges, msf_edges, msf_scores
+                )
+                if new_msf_k is not None and new_msf_k == applied_msf_k:
+                    # Fast path: connected components did not change; flip spring early-exit only.
+                    sim.set_active_edge_limit(new_k, full_edges)
+                    return True
+
+                if new_msf_k is None:
+                    sub_msf, _ = build_maximum_spanning_forest(
+                        self._n_nodes, full_edges[:new_k]
+                    )
+                    new_labels, new_active, new_comp_count = components_from_msf(
+                        self._n_nodes, sub_msf, len(sub_msf)
+                    )
+                else:
+                    new_labels, new_active, new_comp_count = components_from_msf(
+                        self._n_nodes, msf_edges, new_msf_k
+                    )
+
+                if pinned_host is not None:
+                    sim.copy_pos_into(pinned_host)
+                    world_pos = np.ascontiguousarray(
+                        pinned_np + frame["node_origins"], dtype=np.float32
+                    )
+                else:
+                    world_pos = np.ascontiguousarray(
+                        sim.get_pos() + frame["node_origins"], dtype=np.float32
+                    )
+
+                (
+                    new_node_origins,
+                    new_box_limits,
+                    new_comp_origins,
+                    new_comp_box_limits,
+                    pos_changed_mask,
+                    zero_vel_mask,
+                    had_merge,
+                ) = cpu_kernels.diff_component_topology_2d_kernel(
+                    frame["comp_labels"],
+                    new_labels,
+                    frame["comp_origins"],
+                    frame["comp_box_limits"],
+                    world_pos,
+                    frame["component_count"],
+                    new_comp_count,
+                    box_scale,
+                )
+                new_local_pos = np.ascontiguousarray(
+                    world_pos - new_node_origins, dtype=np.float32
+                )
+                frame["comp_labels"] = new_labels
+                frame["active_mask"] = new_active
+                frame["node_origins"] = new_node_origins
+                frame["box_limits"] = new_box_limits
+                frame["comp_origins"] = new_comp_origins
+                frame["comp_box_limits"] = new_comp_box_limits
+                frame["active_count"] = int(np.count_nonzero(new_active))
+                frame["component_count"] = int(new_comp_count)
+
+                sim.update_topology_in_place(
+                    full_edges,
+                    new_labels,
+                    new_active,
+                    new_box_limits,
+                    active_edge_limit=new_k,
+                    new_local_pos=new_local_pos,
+                    pos_changed_mask=pos_changed_mask,
+                    zero_vel_mask=zero_vel_mask,
+                )
+                self._reproject_active_pin(sim, frame)
+                applied_msf_k = new_msf_k
+                if had_merge and frame["active_count"] > 0:
+                    merge_settle_steps = MERGE_SETTLE_STEPS
+                return True
+
+            def _wait_for_wake():
+                self._wake_event.clear()
+                with self._lock:
+                    has_work = (
+                        self._pending_cutoff is not None
+                        or self._pending_pin is not None
+                    )
+                if (
+                    has_work
+                    or self._stop_event.is_set()
+                    or self._pause_requested.is_set()
+                ):
+                    return
+                self._wake_event.wait()
 
             while not self._stop_event.is_set():
                 if self._pause_requested.is_set():
@@ -556,23 +855,94 @@ class LiveSimWorker:
                         break
                     continue
 
+                cutoff_changed = _apply_pending_cutoff()
+                pin_applied = self._apply_pending_pin(sim, frame)
+                new_pin_gen = None
+                if pin_applied is not None:
+                    new_pin_gen, pin_kind = pin_applied
+                    applied_pin_gen = new_pin_gen
+                    if is_settled or pin_kind == "clear":
+                        is_settled = False
+                        rmsd_buffer.clear()
+                        with self._lock:
+                            self._settled = False
+
+                if cutoff_changed:
+                    rmsd_buffer.clear()
+                    last_rmsd = None
+                    if is_settled:
+                        is_settled = False
+                        with self._lock:
+                            self._settled = False
+
+                # Zero-edge idling: freeze nodes cleanly with 0% CPU/GPU usage until cutoff lowers.
+                if frame["active_count"] == 0:
+                    if not zero_edge_idle or cutoff_changed or new_pin_gen is not None:
+                        if merge_settle_steps > 0:
+                            merge_settle_steps = 0
+                            sim.set_max_step_disp(0.0)
+                        if pinned_host is not None:
+                            sim.copy_pos_into(pinned_host)
+                            np.add(pinned_np, frame["node_origins"], out=self._write_buf)
+                        else:
+                            np.add(sim.get_pos(), frame["node_origins"], out=self._write_buf)
+                        zero_edge_idle = True
+                        is_settled = False
+                        with self._lock:
+                            self._write_buf, self._ready_buf = self._ready_buf, self._write_buf
+                            self._ready_seq += 1
+                            self._ready_pin_gen = applied_pin_gen
+                            self._ready_cutoff_gen = applied_cutoff_gen
+                            self._latest_avg_rmsd = 0.0
+                            self._latest_step_rmsd = 0.0
+                            self._step_count = step
+                            self._settled = False
+                            self._zero_edge_idle = True
+                            self._frame_consumed.clear()
+                    _wait_for_wake()
+                    continue
+
+                if zero_edge_idle:
+                    zero_edge_idle = False
+                    with self._lock:
+                        self._zero_edge_idle = False
+
+                # Settled auto-pause: 0% CPU/GPU sleep until user drags a node or changes active cutoff.
+                if is_settled:
+                    _wait_for_wake()
+                    continue
+
                 # Yield briefly if the GUI has not yet consumed the last published frame,
                 # keeping GPU scheduling balanced between CUDA and OpenGL under WDDM.
                 if not self._frame_consumed.is_set():
-                    self._wake_event.clear()
                     self._frame_consumed.wait(timeout=BACKPRESSURE_WAIT_S)
                     if self._stop_event.is_set():
                         break
                     if self._pause_requested.is_set():
                         continue
-
-                new_gen = self._apply_pending_pin(sim, frame)
-                if new_gen is not None:
-                    applied_pin_gen = new_gen
+                    # Re-check pending cutoff or pin that may have arrived while waiting.
+                    extra_cutoff = _apply_pending_cutoff()
+                    extra_pin = self._apply_pending_pin(sim, frame)
+                    if extra_pin is not None:
+                        applied_pin_gen, extra_pin_kind = extra_pin
+                        if extra_pin_kind == "clear":
+                            rmsd_buffer.clear()
+                    if extra_cutoff:
+                        rmsd_buffer.clear()
+                        last_rmsd = None
+                        if frame["active_count"] == 0:
+                            continue
 
                 k = _choose_batch_steps(
                     ema_ms_per_step, last_rmsd, self._has_pinned, uses_gpu_kernels
                 )
+                if merge_settle_steps > 0:
+                    sim.set_max_step_disp(MERGE_SETTLE_MAX_DISP)
+                    k = max(1, min(k, merge_settle_steps))
+                else:
+                    sim.set_max_step_disp(0.0)
+
+                node_origins = frame["node_origins"]
                 t0 = time.perf_counter()
                 batch_rmsds = sim.step_batch(step, k)
                 if pinned_host is not None:
@@ -582,6 +952,11 @@ class LiveSimWorker:
                     raw_pos = sim.get_pos()
                     np.add(raw_pos, node_origins, out=self._write_buf)
                 elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+                if merge_settle_steps > 0:
+                    merge_settle_steps = max(0, merge_settle_steps - len(batch_rmsds))
+                    if merge_settle_steps == 0:
+                        sim.set_max_step_disp(0.0)
 
                 per_step_ms = elapsed_ms / max(len(batch_rmsds), 1)
                 if ema_ms_per_step is None:
@@ -606,13 +981,26 @@ class LiveSimWorker:
                 step += len(batch_rmsds)
                 avg_rmsd = sum(rmsd_buffer) / len(rmsd_buffer)
 
+                if (
+                    rmsd_threshold > 0.0
+                    and not self._has_pinned
+                    and merge_settle_steps == 0
+                    and frame["active_count"] > 0
+                    and len(rmsd_buffer) >= rmsd_window
+                    and avg_rmsd < rmsd_threshold
+                ):
+                    is_settled = True
+
                 with self._lock:
                     self._write_buf, self._ready_buf = self._ready_buf, self._write_buf
                     self._ready_seq += 1
                     self._ready_pin_gen = applied_pin_gen
+                    self._ready_cutoff_gen = applied_cutoff_gen
                     self._latest_avg_rmsd = avg_rmsd
                     self._latest_step_rmsd = last_rmsd
                     self._step_count = step
+                    self._settled = is_settled
+                    self._zero_edge_idle = False
                     self._frame_consumed.clear()
         except Exception as error:
             with self._lock:
@@ -641,6 +1029,7 @@ class LiveSimController(QtCore.QObject):
         self._force_cpu = bool(force_cpu)
         self._running = False
         self._paused = False
+        self._settled_idle = False
         self._paused_pos = None
         self._paused_slice = None
         self._worker = None
@@ -655,8 +1044,11 @@ class LiveSimController(QtCore.QObject):
         self._last_avg_rmsd = None
         self._last_step_count = 0
 
-        # Pin-and-drag synchronization state (GUI thread).
+        # Pin-and-drag and cutoff synchronization state (GUI thread).
         self._pin_generation = 0
+        self._cutoff_generation = 0
+        self._last_notified_edge_count = None
+        self._last_notified_threshold = None
         self._active_pin_indices = None
         self._active_pin_world = None
         self._recent_release_gen = 0
@@ -681,11 +1073,15 @@ class LiveSimController(QtCore.QObject):
         return self._running and self._paused
 
     @property
+    def settled(self):
+        return self._running and self._settled_idle
+
+    @property
     def available(self):
         if self.physics_params is None:
             return False
-        edges = getattr(self._viewer, "edges", None)
-        return edges is not None and len(edges) > 0
+        snap = capture_cutoff_snapshot(self._viewer)
+        return snap.effective_edge_count > 0
 
     @property
     def unavailable_reason(self):
@@ -695,11 +1091,16 @@ class LiveSimController(QtCore.QObject):
                 "ViewerLiveSim",
                 "Play unavailable: this layout cache does not contain SSN physics parameters.",
             )
-        edges = getattr(self._viewer, "edges", None)
-        if edges is None or len(edges) == 0:
+        snap = capture_cutoff_snapshot(self._viewer)
+        if snap.loaded_edge_count == 0:
             return translate(
                 "ViewerLiveSim",
                 "Play unavailable: this network has no edges to simulate.",
+            )
+        if snap.effective_edge_count == 0:
+            return translate(
+                "ViewerLiveSim",
+                "Play unavailable: no edges pass the active cutoff.",
             )
         return None
 
@@ -718,6 +1119,16 @@ class LiveSimController(QtCore.QObject):
         if hasattr(viewer, "_end_wheel_turn"):
             viewer._end_wheel_turn()
 
+        snap = capture_cutoff_snapshot(viewer)
+        init_limit = snap.effective_edge_count if snap.active else snap.loaded_edge_count
+        init_threshold = snap.threshold if snap.active else None
+
+        edge_order = None
+        msf_edges = None
+        msf_scores = None
+        if hasattr(viewer, "_get_or_build_msf"):
+            edge_order, msf_edges, msf_scores = viewer._get_or_build_msf()
+
         self._start_pos_ref = viewer.pos.copy()
         self._display_buf = np.array(viewer.pos[:, :2], dtype=np.float32, copy=True)
         now = time.monotonic()
@@ -725,12 +1136,16 @@ class LiveSimController(QtCore.QObject):
         self._active_elapsed = 0.0
         self._segment_started_at = now
         self._paused = False
+        self._settled_idle = False
         self._paused_pos = None
         self._paused_slice = None
         self._last_rmsd_ui_at = 0.0
         self._last_avg_rmsd = None
         self._last_step_count = 0
         self._pin_generation = 0
+        self._cutoff_generation = 0
+        self._last_notified_edge_count = init_limit
+        self._last_notified_threshold = init_threshold
         self._active_pin_indices = None
         self._active_pin_world = None
         self._recent_release_gen = 0
@@ -741,6 +1156,11 @@ class LiveSimController(QtCore.QObject):
             viewer.pos,
             viewer.edges,
             self.physics_params,
+            edge_order=edge_order,
+            msf_edges=msf_edges,
+            msf_scores=msf_scores,
+            initial_edge_limit=init_limit,
+            initial_threshold=init_threshold,
             cached_device_spec=self._cached_device_spec,
             force_cpu=self._force_cpu,
         )
@@ -765,6 +1185,57 @@ class LiveSimController(QtCore.QObject):
         self._timer.start()
         return True
 
+    def _wake_from_settled(self):
+        if not self._settled_idle:
+            return
+        self._settled_idle = False
+        if self.overlay is not None:
+            self.overlay.show_settled(False)
+        if self._running and not self._paused:
+            self._segment_started_at = time.monotonic()
+            if not self._timer.isActive():
+                self._timer.start()
+
+    def _enter_settled_idle(self, info, now):
+        if self._settled_idle:
+            return
+        self._settled_idle = True
+        if self._segment_started_at > 0.0:
+            self._active_elapsed += max(0.0, now - self._segment_started_at)
+            self._segment_started_at = 0.0
+        self._timer.stop()
+        if self.overlay is not None:
+            if info["avg_rmsd"] is not None:
+                self.overlay.show_rmsd(info["avg_rmsd"])
+                self._last_rmsd_ui_at = now
+            self.overlay.show_settled(True)
+        rmsd_str = format_rmsd(info["avg_rmsd"]) if info["avg_rmsd"] is not None else "0.00000"
+        thresh_str = format_rmsd(info["rmsd_threshold"])
+        print(
+            f"Live SSN simulation paused (settled: RMSD {rmsd_str} < {thresh_str}); "
+            "drag nodes or adjust the active cutoff to resume."
+        )
+
+    def notify_cutoff_changed(self):
+        """Push the Viewer's current effective cutoff to a running simulation immediately."""
+        if not self._running or self._worker is None:
+            return
+        snap = capture_cutoff_snapshot(self._viewer)
+        edge_count = snap.effective_edge_count if snap.active else snap.loaded_edge_count
+        threshold = snap.threshold if snap.active else None
+        if (
+            edge_count == self._last_notified_edge_count
+            and threshold == self._last_notified_threshold
+        ):
+            return
+        edge_count_changed = edge_count != self._last_notified_edge_count
+        self._last_notified_edge_count = edge_count
+        self._last_notified_threshold = threshold
+        if edge_count_changed:
+            self._cutoff_generation += 1
+            self._wake_from_settled()
+            self._worker.set_cutoff(self._cutoff_generation, edge_count, threshold)
+
     # --- Live interactive pin & drag ------------------------------------
 
     def begin_pin(self, indices, world_positions):
@@ -780,6 +1251,7 @@ class LiveSimController(QtCore.QObject):
         self._active_pin_world = pos.copy()
         self._recent_release_indices = None
         self._recent_release_world = None
+        self._wake_from_settled()
         self._worker.set_pin(self._pin_generation, idx, pos)
 
     def update_pin(self, indices, world_positions):
@@ -795,6 +1267,7 @@ class LiveSimController(QtCore.QObject):
         self._active_pin_world = pos.copy()
         if self._paused and self._paused_pos is not None:
             self._paused_pos[idx, :2] = pos
+        self._wake_from_settled()
         self._worker.set_pin(self._pin_generation, idx, pos)
 
     def end_pin(self, indices=None, world_positions=None):
@@ -803,6 +1276,7 @@ class LiveSimController(QtCore.QObject):
             self._active_pin_indices = None
             self._active_pin_world = None
             return
+        had_pin = self._active_pin_indices is not None
         idx = self._active_pin_indices if indices is None else np.asarray(indices, dtype=np.int64).reshape(-1).copy()
         pos = self._active_pin_world if world_positions is None else np.asarray(world_positions, dtype=np.float32).reshape(-1, 2).copy()
         self._pin_generation += 1
@@ -813,6 +1287,8 @@ class LiveSimController(QtCore.QObject):
         self._recent_release_world = pos
         if self._paused and self._paused_pos is not None and idx is not None and pos is not None and idx.size:
             self._paused_pos[idx, :2] = pos
+        if had_pin or (idx is not None and idx.size):
+            self._wake_from_settled()
         self._worker.clear_pin(self._pin_generation, idx, pos)
 
     def _apply_pin_override(self, buf, worker_pin_gen):
@@ -844,16 +1320,28 @@ class LiveSimController(QtCore.QObject):
             self._viewer._apply_live_positions_fast()
 
         now = time.monotonic()
+        force_rmsd_update = bool(info["settled"] or info["zero_edge_idle"])
         if (
             self.overlay is not None
             and info["avg_rmsd"] is not None
-            and (now - self._last_rmsd_ui_at) * 1000.0 >= RMSD_DISPLAY_INTERVAL_MS
+            and (
+                force_rmsd_update
+                or (now - self._last_rmsd_ui_at) * 1000.0 >= RMSD_DISPLAY_INTERVAL_MS
+            )
         ):
             self.overlay.show_rmsd(info["avg_rmsd"])
             self._last_rmsd_ui_at = now
 
         if info["error"] is not None or info["finished"]:
             self.stop(reason=info["error"])
+            return
+
+        if (
+            info["settled"]
+            and info["pin_gen"] >= self._pin_generation
+            and info["cutoff_gen"] >= self._cutoff_generation
+        ):
+            self._enter_settled_idle(info, now)
 
     def _commit_pos_slice(self, start_ref):
         """Append one undo entry recording only the position move from ``start_ref``."""
@@ -899,6 +1387,12 @@ class LiveSimController(QtCore.QObject):
                     self.overlay.show_rmsd(info["avg_rmsd"])
                     self._last_rmsd_ui_at = now
                 self._viewer._apply_live_positions_fast()
+            if (
+                info["settled"]
+                and info["pin_gen"] >= self._pin_generation
+                and info["cutoff_gen"] >= self._cutoff_generation
+            ):
+                self._enter_settled_idle(info, now)
 
         viewer = self._viewer
         self._paused_pos = viewer.pos.copy()
@@ -962,13 +1456,14 @@ class LiveSimController(QtCore.QObject):
             self._start_pos_ref = viewer.pos.copy()
 
         self._paused = False
-        self._segment_started_at = time.monotonic()
 
         if self._worker is not None:
             self._worker.resume()
         if hasattr(viewer, "_refresh_history_buttons"):
             viewer._refresh_history_buttons()
-        self._timer.start()
+        if not self._settled_idle:
+            self._segment_started_at = time.monotonic()
+            self._timer.start()
         return True
 
     # --- Stop & teardown ------------------------------------------------
@@ -979,6 +1474,9 @@ class LiveSimController(QtCore.QObject):
             return None
         self._running = False
         self._paused = False
+        self._settled_idle = False
+        self._last_notified_edge_count = None
+        self._last_notified_threshold = None
         self._paused_pos = None
         self._paused_slice = None
         self._timer.stop()

@@ -259,7 +259,8 @@ extern "C" __global__ void ssn_repulsion(
    symmetric CSR list of its active springs (no atomics) and added to acc. */
 extern "C" __global__ void ssn_springs(
     const float* __restrict__ pos, const long long* __restrict__ row_ptr,
-    const int* __restrict__ col, float* __restrict__ acc, int n_nodes, double k_spr_d)
+    const int* __restrict__ col, const int* __restrict__ col_rank,
+    float* __restrict__ acc, int n_nodes, int active_edge_limit, double k_spr_d)
 {
     const int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i >= n_nodes) return;
@@ -270,6 +271,7 @@ extern "C" __global__ void ssn_springs(
         total[d] = 0.0f;
     }
     for (long long e = row_ptr[i]; e < row_ptr[i + 1]; ++e) {
+        if (active_edge_limit >= 0 && col_rank[e] >= active_edge_limit) break;
         const int j = col[e];
         float delta[DIM];
         for (int d = 0; d < DIM; ++d) delta[d] = mine[d] - pos[j * DIM + d];
@@ -290,11 +292,13 @@ extern "C" __global__ void ssn_springs_integrate(
     const float* __restrict__ pos_in, float* __restrict__ pos_out,
     float* __restrict__ vel, const float* __restrict__ rep_buf,
     const long long* __restrict__ row_ptr, const int* __restrict__ col,
+    const int* __restrict__ col_rank,
     const unsigned char* __restrict__ active_mask,
     const unsigned char* __restrict__ pinned_mask,
     const float* __restrict__ box_limits, double* __restrict__ block_rmsd_sq,
-    int n_nodes, int j_split, int has_springs,
-    double max_total_d, double k_spr_d, double damping_d, double dt_d)
+    int n_nodes, int j_split, int has_springs, int active_edge_limit,
+    double max_total_d, double k_spr_d, double damping_d, double dt_d,
+    double max_step_disp_d)
 {
     __shared__ double sdata[SPRING_BLOCK];
     const int tx = (int)threadIdx.x;
@@ -333,6 +337,10 @@ extern "C" __global__ void ssn_springs_integrate(
                 float spr[DIM];
                 for (int d = 0; d < DIM; ++d) spr[d] = 0.0f;
                 for (long long e = row_ptr[i]; e < row_ptr[i + 1]; ++e) {
+                    if (active_edge_limit >= 0) {
+                        if (col_rank[e] >= active_edge_limit) break;
+                        if (!active_mask[col[e]]) continue;
+                    }
                     const int j = col[e];
                     float delta[DIM];
                     for (int d = 0; d < DIM; ++d) delta[d] = mine[d] - pos_in[j * DIM + d];
@@ -347,21 +355,57 @@ extern "C" __global__ void ssn_springs_integrate(
 
             const float damping = (float)damping_d;
             const float dt = (float)dt_d;
+            const float max_step_disp = (float)max_step_disp_d;
             const float lim = box_limits[i];
             float diff_sq_f = 0.0f;
-            for (int d = 0; d < DIM; ++d) {
-                float v = vel[i * DIM + d];
-                const float a = acc[d] - damping * v;
-                v = v + a * dt;
-                float moved = mine[d] + v * dt;
-                if (fabsf(moved) > lim) {
-                    v = v * -0.5f;
-                    moved = fmaxf(fminf(moved, lim), -lim);
+            if (max_step_disp > 0.0f) {
+                float v_new[DIM];
+                float step_d[DIM];
+                float step_sq = 0.0f;
+                for (int d = 0; d < DIM; ++d) {
+                    float v = vel[i * DIM + d];
+                    const float a = acc[d] - damping * v;
+                    v = v + a * dt;
+                    const float sd = v * dt;
+                    v_new[d] = v;
+                    step_d[d] = sd;
+                    step_sq += sd * sd;
                 }
-                vel[i * DIM + d] = v;
-                pos_out[i * DIM + d] = moved;
-                const float diff = moved - mine[d];
-                diff_sq_f += diff * diff;
+                const float max_sq = max_step_disp * max_step_disp;
+                if (step_sq > max_sq) {
+                    const float scale = max_step_disp / sqrtf(step_sq);
+                    for (int d = 0; d < DIM; ++d) {
+                        v_new[d] *= scale;
+                        step_d[d] *= scale;
+                    }
+                }
+                for (int d = 0; d < DIM; ++d) {
+                    float v = v_new[d];
+                    float moved = mine[d] + step_d[d];
+                    if (fabsf(moved) > lim) {
+                        v = v * -0.5f;
+                        moved = fmaxf(fminf(moved, lim), -lim);
+                    }
+                    vel[i * DIM + d] = v;
+                    pos_out[i * DIM + d] = moved;
+                    const float diff = moved - mine[d];
+                    diff_sq_f += diff * diff;
+                }
+            } else {
+                for (int d = 0; d < DIM; ++d) {
+                    float v = vel[i * DIM + d];
+                    const float a = acc[d] - damping * v;
+                    v = v + a * dt;
+                    float moved = mine[d] + v * dt;
+                    if (fabsf(moved) > lim) {
+                        v = v * -0.5f;
+                        moved = fmaxf(fminf(moved, lim), -lim);
+                    }
+                    vel[i * DIM + d] = v;
+                    pos_out[i * DIM + d] = moved;
+                    const float diff = moved - mine[d];
+                    diff_sq_f += diff * diff;
+                }
             }
             my_diff_sq = (double)diff_sq_f;
         }
@@ -491,6 +535,10 @@ class TorchRepulsion:
         self.comp = comp
         self.active = active
 
+    def update_runs_in_place(self, comp, active):
+        self.comp = comp
+        self.active = active
+
     def compute(self, pos, params):
         return torch_repulsion(pos, self.comp, self.active, params)
 
@@ -508,19 +556,50 @@ class TorchSprings:
     reproducible on the same device.
     """
 
-    def __init__(self, edges, active, device, *, chunk_entries=None):
+    def __init__(
+        self,
+        edges,
+        active,
+        device,
+        *,
+        chunk_entries=None,
+        build_ranked=False,
+        active_edge_limit=None,
+    ):
         self._chunk_entries = (
             None if chunk_entries is None else max(1, int(chunk_entries))
         )
-        pairs = _active_springs(edges, np.asarray(active, dtype=bool))
+        self._build_ranked = bool(build_ranked)
+        if self._build_ranked:
+            pairs = np.asarray(edges, dtype=np.int64).reshape(-1, 2)
+        else:
+            pairs = _active_springs(edges, np.asarray(active, dtype=bool))
+        self.spring_count = int(len(pairs))
+        if self._build_ranked:
+            self.active_edge_limit = (
+                self.spring_count
+                if active_edge_limit is None
+                else max(0, min(int(active_edge_limit), self.spring_count))
+            )
+        else:
+            self.active_edge_limit = -1
         self._buckets = []
+        self._bucket_ranks = []
         if not len(pairs):
             return
-        rows = np.concatenate((pairs[:, 0], pairs[:, 1]))
-        cols = np.concatenate((pairs[:, 1], pairs[:, 0]))
+        if self._build_ranked:
+            rows = pairs.reshape(-1)
+            cols = pairs[:, ::-1].reshape(-1)
+            ranks = np.repeat(np.arange(len(pairs), dtype=np.int32), 2)
+        else:
+            rows = np.concatenate((pairs[:, 0], pairs[:, 1]))
+            cols = np.concatenate((pairs[:, 1], pairs[:, 0]))
+            ranks = None
         order = np.argsort(rows, kind="mergesort")
         rows = rows[order]
         cols = cols[order]
+        if ranks is not None:
+            ranks = ranks[order]
         unique_nodes, starts, counts = np.unique(
             rows, return_index=True, return_counts=True
         )
@@ -542,13 +621,32 @@ class TorchSprings:
             )
             source_index = np.repeat(bucket_starts, bucket_counts) + col_index
             partners[row_index, col_index] = cols[source_index]
+            if ranks is not None:
+                partner_ranks = np.full(
+                    (len(bucket_nodes), int(width)),
+                    self.spring_count,
+                    dtype=np.int32,
+                )
+                partner_ranks[row_index, col_index] = ranks[source_index]
+                partner_ranks_t = torch.as_tensor(
+                    partner_ranks, dtype=torch.int32, device=device
+                )
+            else:
+                partner_ranks_t = None
             self._buckets.append((
                 torch.as_tensor(bucket_nodes, dtype=torch.long, device=device),
                 torch.as_tensor(partners, dtype=torch.long, device=device),
             ))
+            self._bucket_ranks.append(partner_ranks_t)
 
-    def add(self, pos, acc, spring_k):
-        if not self._buckets:
+    def set_active_edge_limit(self, limit):
+        if limit is None or int(limit) < 0:
+            self.active_edge_limit = -1
+        else:
+            self.active_edge_limit = max(0, min(int(limit), self.spring_count))
+
+    def add(self, pos, acc, spring_k, *, active_mask=None):
+        if not self._buckets or (self._build_ranked and self.active_edge_limit == 0):
             return acc
         dims = pos.shape[1]
         chunk_entries = (
@@ -556,7 +654,8 @@ class TorchSprings:
             if self._chunk_entries is None
             else self._chunk_entries
         )
-        for nodes, partners in self._buckets:
+        use_limit = self._build_ranked and self.active_edge_limit >= 0
+        for (nodes, partners), partner_ranks in zip(self._buckets, self._bucket_ranks):
             node_count, width = partners.shape
             rows_per_chunk = max(1, chunk_entries // width)
             cols_per_chunk = min(width, chunk_entries)
@@ -564,11 +663,23 @@ class TorchSprings:
                 last_row = min(node_count, first_row + rows_per_chunk)
                 chunk_nodes = nodes[first_row:last_row]
                 chunk_partners = partners[first_row:last_row]
+                chunk_ranks = (
+                    None
+                    if partner_ranks is None
+                    else partner_ranks[first_row:last_row]
+                )
                 mine = pos.index_select(0, chunk_nodes).unsqueeze(1)
                 total = None
                 for first_col in range(0, width, cols_per_chunk):
                     last_col = min(width, first_col + cols_per_chunk)
                     slice_partners = chunk_partners[:, first_col:last_col]
+                    if use_limit and chunk_ranks is not None:
+                        valid = chunk_ranks[:, first_col:last_col] < self.active_edge_limit
+                        if active_mask is not None:
+                            valid = valid & active_mask[slice_partners]
+                        slice_partners = torch.where(
+                            valid, slice_partners, chunk_nodes.unsqueeze(1)
+                        )
                     other = pos.index_select(
                         0, slice_partners.reshape(-1)
                     ).view(last_row - first_row, last_col - first_col, dims)
@@ -990,8 +1101,8 @@ class LayoutKernels:
     def repulsion_plan(self, comp_labels, active, node_count, **options):
         return KernelRepulsion(self, comp_labels, active, node_count, **options)
 
-    def spring_plan(self, edges, active, node_count):
-        return KernelSprings(self, edges, active, node_count)
+    def spring_plan(self, edges, active, node_count, **options):
+        return KernelSprings(self, edges, active, node_count, **options)
 
     def step_plan(self, repulsion, springs, active_mask, box_limits, node_count, active_count, *, pinned_mask=None):
         return KernelStepper(
@@ -1150,6 +1261,41 @@ class LayoutKernels:
             "fused stepper pinned rmsd",
         )
 
+        # Verify rank-sorted early exit matches a fresh edge-prefix simulation.
+        subset_k = max(1, len(problem["edges"]) // 2)
+        subset_edges = problem["edges"][:subset_k]
+        springs_sub_cpu = TorchSprings(subset_edges, active_np, cpu)
+        pos_ref = pos64_init.clone()
+        vel_ref = torch.zeros_like(pos_ref)
+        for _ in range(2):
+            acc = torch_repulsion(pos_ref, comp_cpu, active_cpu, params)
+            springs_sub_cpu.add(pos_ref, acc, params["SPRING_K"])
+            acc = torch.where(active_rows64, acc - params["DAMPING"] * vel_ref, 0.0)
+            vel_ref = torch.where(active_rows64, vel_ref + acc * params["DT"], 0.0)
+            old = pos_ref
+            moved = torch.where(active_rows64, old + vel_ref * params["DT"], old)
+            oob = (moved.abs() > limits64) & active_rows64
+            vel_ref = torch.where(oob, vel_ref * -0.5, vel_ref)
+            pos_ref = torch.where(
+                active_rows64,
+                torch.maximum(torch.minimum(moved, limits64), -limits64),
+                moved,
+            )
+        rep_ranked = self.repulsion_plan(
+            problem["comp"], active_np, count, use_skip=False, j_split=1, capacity=count
+        )
+        springs_ranked = self.spring_plan(
+            problem["edges"], active_np, count, build_ranked=True, active_edge_limit=subset_k
+        )
+        stepper_ranked = self.step_plan(
+            rep_ranked, springs_ranked, active_gpu, limits_gpu, count, active_count
+        )
+        pos_g = torch.tensor(problem["pos"], dtype=torch.float32, device=self.device)
+        vel_g = torch.zeros_like(pos_g)
+        pos_g, _ = stepper_ranked.step_batch(pos_g, vel_g, params, 2)
+        _assert_close(pos_g.double().cpu(), pos_ref, "fused stepper ranked prefix pos")
+        _assert_close(vel_g.double().cpu(), vel_ref, "fused stepper ranked prefix vel")
+
 
 def _assert_close(got, expected, what):
     scale = float(expected.abs().max()) if expected.numel() else 0.0
@@ -1224,6 +1370,24 @@ def _spread_bits(values, dims):
     return (values | (values << 2)) & 0x09249249
 
 
+def _build_component_runs_cpu(comp_labels, active):
+    """Group active node indices into contiguous per-component runs."""
+    comp = np.asarray(comp_labels, dtype=np.int64).reshape(-1)
+    active_arr = np.asarray(active, dtype=bool).reshape(-1)
+    nodes = np.flatnonzero(active_arr)
+    if not len(nodes):
+        empty_i32 = np.zeros(0, dtype=np.int32)
+        empty_i64 = np.zeros(0, dtype=np.int64)
+        return empty_i32, empty_i32, empty_i32, empty_i64
+    members = nodes[np.argsort(comp[nodes], kind="mergesort")]
+    member_comp = comp[members]
+    bounds = np.concatenate(([0], np.flatnonzero(np.diff(member_comp)) + 1, [len(members)]))
+    counts = np.diff(bounds)
+    starts = np.repeat(bounds[:-1].astype(np.int32), counts)
+    ends = np.repeat(bounds[1:].astype(np.int32), counts)
+    return members.astype(np.int32, copy=False), starts, ends, member_comp
+
+
 class KernelRepulsion:
     """Per-simulation state of the repulsion kernel.
 
@@ -1236,38 +1400,79 @@ class KernelRepulsion:
 
     uses_kernels = True
 
-    def __init__(self, kernels, comp_labels, active, node_count, *, use_skip=None, j_split=None):
+    def __init__(
+        self,
+        kernels,
+        comp_labels,
+        active,
+        node_count,
+        *,
+        use_skip=None,
+        j_split=None,
+        capacity=None,
+    ):
         self.kernels = kernels
         self.device = kernels.device
         self.dims = kernels.dims
         self.node_count = int(node_count)
-        comp = np.asarray(comp_labels, dtype=np.int64).reshape(-1)
-        active = np.asarray(active, dtype=bool).reshape(-1)
-        nodes = np.flatnonzero(active)
-        members = nodes[np.argsort(comp[nodes], kind="mergesort")]
-        member_comp = comp[members]
-        starts = np.zeros(len(members), np.int32)
-        ends = np.zeros(len(members), np.int32)
-        if len(members):
-            bounds = np.concatenate(([0], np.flatnonzero(np.diff(member_comp)) + 1, [len(members)]))
-            for low, high in zip(bounds[:-1], bounds[1:]):
-                starts[low:high], ends[low:high] = low, high
+        self._use_skip_override = None if use_skip is None else bool(use_skip)
+        members, starts, ends, member_comp = _build_component_runs_cpu(comp_labels, active)
         self.run_count = len(members)
         self.tile_count = (self.run_count + TILE - 1) // TILE
-        self.run_node = torch.tensor(members.astype(np.int32), device=self.device)
-        self.run_index = self.run_node.long()
-        self.run_start = torch.tensor(starts, device=self.device)
-        self.run_end = torch.tensor(ends, device=self.device)
-        self.member_comp = torch.tensor(member_comp, device=self.device)
-        self.use_skip = (self.run_count >= SKIP_MIN_NODES) if use_skip is None else bool(use_skip)
+        if capacity is not None:
+            cap = max(int(capacity), self.node_count, self.run_count, 1)
+            self._capacity = cap
+            self._max_tiles = (cap + TILE - 1) // TILE
+            self._run_node_cap = torch.zeros(cap, dtype=torch.int32, device=self.device)
+            self._run_index_cap = torch.zeros(cap, dtype=torch.long, device=self.device)
+            self._run_start_cap = torch.zeros(cap, dtype=torch.int32, device=self.device)
+            self._run_end_cap = torch.zeros(cap, dtype=torch.int32, device=self.device)
+            self._member_comp_cap = torch.zeros(cap, dtype=torch.long, device=self.device)
+            self._tile_box_cap = torch.zeros(
+                (self._max_tiles, 2 * self.dims), dtype=torch.float32, device=self.device
+            )
+            self._run_pos_cap = torch.empty(
+                (cap, self.dims), dtype=torch.float32, device=self.device
+            )
+            if self.run_count:
+                self._run_node_cap[:self.run_count].copy_(torch.from_numpy(members))
+                self._run_index_cap[:self.run_count].copy_(self._run_node_cap[:self.run_count])
+                self._run_start_cap[:self.run_count].copy_(torch.from_numpy(starts))
+                self._run_end_cap[:self.run_count].copy_(torch.from_numpy(ends))
+                self._member_comp_cap[:self.run_count].copy_(torch.from_numpy(member_comp))
+            self.run_node = self._run_node_cap[:self.run_count]
+            self.run_index = self._run_index_cap[:self.run_count]
+            self.run_start = self._run_start_cap[:self.run_count]
+            self.run_end = self._run_end_cap[:self.run_count]
+            self.member_comp = self._member_comp_cap[:self.run_count]
+            self.tile_box = self._tile_box_cap[:max(self.tile_count, 1)]
+            self.run_pos = self._run_pos_cap[:max(self.run_count, 1)]
+            j_tile_basis = self._max_tiles
+        else:
+            self._capacity = None
+            self._max_tiles = max(self.tile_count, 1)
+            self.run_node = torch.tensor(members, dtype=torch.int32, device=self.device)
+            self.run_index = self.run_node.long()
+            self.run_start = torch.tensor(starts, dtype=torch.int32, device=self.device)
+            self.run_end = torch.tensor(ends, dtype=torch.int32, device=self.device)
+            self.member_comp = torch.tensor(member_comp, dtype=torch.long, device=self.device)
+            self.tile_box = torch.zeros(
+                (max(self.tile_count, 1), 2 * self.dims), dtype=torch.float32, device=self.device
+            )
+            self.run_pos = torch.empty(
+                (max(self.run_count, 1), self.dims), dtype=torch.float32, device=self.device
+            )
+            j_tile_basis = max(self.tile_count, 1)
+
+        self.use_skip = (
+            (self.run_count >= SKIP_MIN_NODES)
+            if self._use_skip_override is None
+            else self._use_skip_override
+        )
         if j_split is None:
             target = BLOCKS_PER_MULTIPROCESSOR * kernels.multiprocessors
-            j_split = -(-target // max(self.tile_count, 1))
-        self.j_split = int(max(1, min(j_split, max(self.tile_count, 1))))
-        self.tile_box = torch.zeros((max(self.tile_count, 1), 2 * self.dims),
-                                    dtype=torch.float32, device=self.device)
-        self.run_pos = torch.empty((max(self.run_count, 1), self.dims),
-                                   dtype=torch.float32, device=self.device)
+            j_split = -(-target // max(j_tile_basis, 1))
+        self.j_split = int(max(1, min(j_split, max(j_tile_basis, 1))))
         self.out_buf = (
             torch.zeros((self.node_count, self.dims), dtype=torch.float32, device=self.device)
             if self.j_split == 1 else torch.zeros(1, device=self.device))
@@ -1276,8 +1481,42 @@ class KernelRepulsion:
             if self.j_split > 1 else torch.zeros(1, device=self.device))
         self._steps_since_sort = None
 
+    def update_runs_in_place(self, comp_labels, active):
+        """Rewrite per-component runs into preallocated capacity buffers with zero GPU reallocs."""
+        if self._capacity is None:
+            raise RuntimeError("update_runs_in_place requires a capacity-allocated KernelRepulsion")
+        members, starts, ends, member_comp = _build_component_runs_cpu(comp_labels, active)
+        run_count = len(members)
+        if run_count > self._capacity:
+            raise ValueError(f"Active run count {run_count} exceeds capacity {self._capacity}")
+        self.run_count = run_count
+        self.tile_count = (run_count + TILE - 1) // TILE
+        if run_count:
+            self._run_node_cap[:run_count].copy_(torch.from_numpy(members))
+            self._run_index_cap[:run_count].copy_(self._run_node_cap[:run_count])
+            self._run_start_cap[:run_count].copy_(torch.from_numpy(starts))
+            self._run_end_cap[:run_count].copy_(torch.from_numpy(ends))
+            self._member_comp_cap[:run_count].copy_(torch.from_numpy(member_comp))
+        self.run_node = self._run_node_cap[:run_count]
+        self.run_index = self._run_index_cap[:run_count]
+        self.run_start = self._run_start_cap[:run_count]
+        self.run_end = self._run_end_cap[:run_count]
+        self.member_comp = self._member_comp_cap[:run_count]
+        self.tile_box = self._tile_box_cap[:max(self.tile_count, 1)]
+        self.run_pos = self._run_pos_cap[:max(run_count, 1)]
+        self.use_skip = (
+            (run_count >= SKIP_MIN_NODES)
+            if self._use_skip_override is None
+            else self._use_skip_override
+        )
+        if self.j_split > 1:
+            self.partial.zero_()
+        else:
+            self.out_buf.zero_()
+        self._steps_since_sort = None
+
     def _sort(self, pos):
-        if not (self._cutoff > 0.0 and math.isfinite(self._cutoff)):
+        if not (self._cutoff > 0.0 and math.isfinite(self._cutoff)) or not self.run_count:
             return
         cell = float(self._cutoff) / (8.0 if self.dims == 2 else 4.0)
         points = pos.index_select(0, self.run_index)
@@ -1287,8 +1526,13 @@ class KernelRepulsion:
         for axis in range(self.dims):
             key |= _spread_bits(cells[:, axis], self.dims) << axis
         order = torch.argsort(self.member_comp * (1 << 32) + key, stable=True)
-        self.run_node = self.run_node[order].contiguous()
-        self.run_index = self.run_node.long()
+        sorted_nodes = self.run_node[order]
+        if self._capacity is not None:
+            self.run_node.copy_(sorted_nodes)
+            self.run_index.copy_(self.run_node)
+        else:
+            self.run_node = sorted_nodes.contiguous()
+            self.run_index = self.run_node.long()
 
     def _gather_and_boxes(self, pos, compute_boxes):
         self.kernels.launch(
@@ -1338,30 +1582,102 @@ class KernelRepulsion:
 class KernelSprings:
     """Per-simulation symmetric CSR list of active springs for the spring kernel."""
 
-    def __init__(self, kernels, edges, active, node_count):
+    def __init__(
+        self,
+        kernels,
+        edges,
+        active,
+        node_count,
+        *,
+        build_ranked=False,
+        active_edge_limit=None,
+    ):
         self.kernels = kernels
         self.node_count = int(node_count)
-        pairs = torch.as_tensor(_active_springs(edges, np.asarray(active, dtype=bool)),
-                                device=kernels.device)
-        self.spring_count = int(pairs.shape[0])
-        rows = torch.cat((pairs[:, 0], pairs[:, 1]))
-        columns = torch.cat((pairs[:, 1], pairs[:, 0]))
-        del pairs
-        order = torch.argsort(rows, stable=True)
-        self.col = columns[order].to(torch.int32).contiguous()
-        del columns, order
-        self.col_buf = self.col if self.col.numel() else torch.zeros(
-            1, dtype=torch.int32, device=kernels.device
-        )
-        self.row_ptr = torch.zeros(self.node_count + 1, dtype=torch.int64, device=kernels.device)
-        self.row_ptr[1:] = torch.cumsum(torch.bincount(rows, minlength=self.node_count), dim=0)
+        self._build_ranked = bool(build_ranked)
+        if self._build_ranked:
+            pairs_np = np.asarray(edges, dtype=np.int64).reshape(-1, 2)
+            pairs = torch.as_tensor(pairs_np, dtype=torch.long, device=kernels.device)
+            self.spring_count = int(pairs.shape[0])
+            if self.spring_count > 0:
+                rows = pairs.reshape(-1)
+                columns = pairs.flip(1).reshape(-1)
+                ranks = torch.arange(
+                    self.spring_count, dtype=torch.int32, device=kernels.device
+                ).repeat_interleave(2)
+                del pairs
+                order = torch.argsort(rows, stable=True)
+                self.col = columns[order].to(torch.int32).contiguous()
+                self.col_rank = ranks[order].contiguous()
+                del columns, ranks, order
+                self.col_buf = self.col
+                self.col_rank_buf = self.col_rank
+                self.row_ptr = torch.zeros(
+                    self.node_count + 1, dtype=torch.int64, device=kernels.device
+                )
+                self.row_ptr[1:] = torch.cumsum(
+                    torch.bincount(rows, minlength=self.node_count), dim=0
+                )
+                del rows
+            else:
+                del pairs
+                self.col = torch.empty(0, dtype=torch.int32, device=kernels.device)
+                self.col_rank = torch.empty(0, dtype=torch.int32, device=kernels.device)
+                self.col_buf = torch.zeros(1, dtype=torch.int32, device=kernels.device)
+                self.col_rank_buf = torch.zeros(1, dtype=torch.int32, device=kernels.device)
+                self.row_ptr = torch.zeros(
+                    self.node_count + 1, dtype=torch.int64, device=kernels.device
+                )
+            self.active_edge_limit = (
+                self.spring_count
+                if active_edge_limit is None
+                else max(0, min(int(active_edge_limit), self.spring_count))
+            )
+        else:
+            pairs = torch.as_tensor(
+                _active_springs(edges, np.asarray(active, dtype=bool)),
+                device=kernels.device,
+            )
+            self.spring_count = int(pairs.shape[0])
+            rows = torch.cat((pairs[:, 0], pairs[:, 1]))
+            columns = torch.cat((pairs[:, 1], pairs[:, 0]))
+            del pairs
+            order = torch.argsort(rows, stable=True)
+            self.col = columns[order].to(torch.int32).contiguous()
+            del columns, order
+            self.col_buf = self.col if self.col.numel() else torch.zeros(
+                1, dtype=torch.int32, device=kernels.device
+            )
+            self.col_rank = torch.empty(0, dtype=torch.int32, device=kernels.device)
+            self.col_rank_buf = torch.zeros(1, dtype=torch.int32, device=kernels.device)
+            self.row_ptr = torch.zeros(
+                self.node_count + 1, dtype=torch.int64, device=kernels.device
+            )
+            self.row_ptr[1:] = torch.cumsum(
+                torch.bincount(rows, minlength=self.node_count), dim=0
+            )
+            self.active_edge_limit = -1
+
+    def set_active_edge_limit(self, limit):
+        if limit is None or int(limit) < 0:
+            self.active_edge_limit = -1
+        else:
+            self.active_edge_limit = max(0, min(int(limit), self.spring_count))
 
     def add(self, pos, acc, spring_k):
-        if self.spring_count and self.node_count:
+        if (
+            self.spring_count
+            and self.node_count
+            and not (self._build_ranked and self.active_edge_limit == 0)
+        ):
             self.kernels.launch(
                 "ssn_springs", ((self.node_count + SPRING_BLOCK - 1) // SPRING_BLOCK, 1, 1),
                 (SPRING_BLOCK, 1, 1),
-                [pos, self.row_ptr, self.col_buf, acc, self.node_count, float(spring_k)])
+                [
+                    pos, self.row_ptr, self.col_buf, self.col_rank_buf, acc,
+                    self.node_count, int(self.active_edge_limit), float(spring_k),
+                ],
+            )
         return acc
 
 
@@ -1389,6 +1705,7 @@ class KernelStepper:
         self.node_count = int(node_count)
         self.active_count = int(active_count)
         self.movable_count = int(active_count)
+        self._max_step_disp = 0.0
         self.n_blocks = max(1, (self.node_count + SPRING_BLOCK - 1) // SPRING_BLOCK)
         self.pos_alt = torch.empty((self.node_count, self.dims), dtype=torch.float32, device=self.device)
         self.block_rmsd_sq = torch.empty(self.n_blocks, dtype=torch.float64, device=self.device)
@@ -1400,7 +1717,12 @@ class KernelStepper:
 
         rep_buf = repulsion.partial if repulsion.j_split > 1 else repulsion.out_buf
         self._rep_buf = rep_buf
-        has_springs = int(springs.spring_count > 0 and self.node_count > 0)
+        active_edge_limit = int(getattr(springs, "active_edge_limit", -1))
+        has_springs = int(
+            springs.spring_count > 0
+            and self.node_count > 0
+            and active_edge_limit != 0
+        )
 
         self._gather_h, self._gather_p = self.compiler.prepare_args([
             self.pos_alt, repulsion.run_node, repulsion.run_pos, repulsion.tile_box,
@@ -1414,9 +1736,11 @@ class KernelStepper:
         ])
         self._int_h, self._int_p = self.compiler.prepare_args([
             self.pos_alt, self.pos_alt, self.pos_alt, rep_buf,
-            springs.row_ptr, springs.col_buf, self.active_mask, self.pinned_mask, self.box_limits,
-            self.block_rmsd_sq, self.node_count, repulsion.j_split, has_springs,
-            0.0, 0.0, 0.0, 0.0,
+            springs.row_ptr, springs.col_buf, springs.col_rank_buf,
+            self.active_mask, self.pinned_mask, self.box_limits,
+            self.block_rmsd_sq, self.node_count, repulsion.j_split,
+            has_springs, active_edge_limit,
+            0.0, 0.0, 0.0, 0.0, 0.0,
         ])
         self._rmsd_h, self._rmsd_p = self.compiler.prepare_args([
             self.block_rmsd_sq, self.rmsd_batch, self.n_blocks, self.movable_count, 0,
@@ -1426,6 +1750,38 @@ class KernelStepper:
         """Update the unpinned active-node denominator used by ssn_finish_rmsd."""
         self.movable_count = max(0, int(count))
         self._rmsd_h[3].value = self.movable_count
+
+    def set_active_edge_limit(self, limit):
+        """Flip the spring CSR early-exit rank threshold in place."""
+        self.springs.set_active_edge_limit(limit)
+        eff_limit = int(self.springs.active_edge_limit)
+        has_springs = int(
+            self.springs.spring_count > 0
+            and self.node_count > 0
+            and eff_limit != 0
+        )
+        self._int_h[13].value = has_springs
+        self._int_h[14].value = eff_limit
+
+    def set_max_step_disp(self, value):
+        """Set optional per-step displacement clamp (0.0 disables clamping)."""
+        self._max_step_disp = max(0.0, float(value or 0.0))
+        self._int_h[19].value = self._max_step_disp
+
+    def update_topology_in_place(self, active_count, movable_count, active_edge_limit=None):
+        """Refresh prepared driver launch handles after an in-place repulsion run update."""
+        rep = self.repulsion
+        self.active_count = max(0, int(active_count))
+        self.movable_count = max(0, int(movable_count))
+        self._gather_h[1].value = rep.run_node.data_ptr()
+        self._gather_h[4].value = rep.run_count
+        self._gather_h[5].value = int(rep.use_skip)
+        self._rep_h[1].value = rep.run_node.data_ptr()
+        self._rep_h[8].value = rep.run_count
+        self._rep_h[10].value = int(rep.use_skip)
+        self._rmsd_h[3].value = self.movable_count
+        if active_edge_limit is not None:
+            self.set_active_edge_limit(active_edge_limit)
 
     def step_batch(self, pos, vel, params, count):
         """Queue `count` full steps (1..STEP_BATCH_LIMIT) with one final RMSD sync.
@@ -1463,10 +1819,11 @@ class KernelStepper:
         self._rep_h[14].value = cutoff
 
         self._int_h[2].value = vel.data_ptr()
-        self._int_h[13].value = max_total
-        self._int_h[14].value = k_spr
-        self._int_h[15].value = damping
-        self._int_h[16].value = dt
+        self._int_h[15].value = max_total
+        self._int_h[16].value = k_spr
+        self._int_h[17].value = damping
+        self._int_h[18].value = dt
+        self._int_h[19].value = self._max_step_disp
 
         pos_in = pos
         pos_out = self.pos_alt

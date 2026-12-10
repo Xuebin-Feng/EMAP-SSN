@@ -4826,8 +4826,8 @@ Command-line usage:
         <location line="+2"/>
         <location filename="../../../commands/identity.py" line="+777"/>
         <location line="+15"/>
-        <location filename="../../../commands/label.py" line="+1322"/>
-        <location line="+452"/>
+        <location filename="../../../commands/label.py" line="+1324"/>
+        <location line="+459"/>
         <location filename="../../../commands/logo.py" line="+260"/>
         <location line="+79"/>
         <location filename="../../../commands/print.py" line="+1552"/>
@@ -5073,7 +5073,7 @@ Command-line usage:
         <translation type="unfinished">“{text}”不是布尔选择表达式。</translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+119"/>
         <source>Label &apos;{label}&apos; is ambiguous because it names both a &apos;{namespace}&apos; label and a custom group. Rename or remove the custom group before using this label.</source>
         <translation type="unfinished">标签“{label}”有歧义，因为它既是“{namespace}”标签，又是某个自定义分组的名称。请先重命名或删除该自定义分组，再使用此标签。</translation>
     </message>
@@ -5178,13 +5178,13 @@ Command-line usage:
     <message>
         <location filename="../../../commands/agent.py" line="-93"/>
         <location filename="../../../commands/alignment.py" line="+74"/>
-        <location filename="../../../commands/cluster.py" line="+568"/>
+        <location filename="../../../commands/cluster.py" line="+575"/>
         <location filename="../../../commands/color.py" line="+578"/>
         <location filename="../../../commands/console.py" line="+64"/>
         <location filename="../../../commands/distribution.py" line="+42"/>
         <location filename="../../../commands/embedding.py" line="+82"/>
         <location filename="../../../commands/esmfold.py" line="-240"/>
-        <location filename="../../../commands/export.py" line="+141"/>
+        <location filename="../../../commands/export.py" line="+142"/>
         <location filename="../../../commands/group.py" line="+161"/>
         <location filename="../../../commands/help.py" line="-60"/>
         <location filename="../../../commands/identity.py" line="-41"/>
@@ -5198,7 +5198,7 @@ Command-line usage:
         <location filename="../../../commands/reset.py" line="-9"/>
         <location filename="../../../commands/select.py" line="-26"/>
         <location filename="../../../commands/spectrum.py" line="+229"/>
-        <location filename="../../../commands/subcluster.py" line="+231"/>
+        <location filename="../../../commands/subcluster.py" line="+235"/>
         <location filename="../../../commands/tree.py" line="+130"/>
         <source>Help information printed to the Console</source>
         <translation type="unfinished">帮助信息已打印到控制台</translation>
@@ -5259,7 +5259,7 @@ Command-line usage:
         <translation type="unfinished">加载失败，已恢复为之前的比对。</translation>
     </message>
     <message>
-        <location filename="../../../commands/cluster.py" line="-421"/>
+        <location filename="../../../commands/cluster.py" line="-427"/>
         <source>Error: MCL inflation must be between {low} and {high}; got {inflation}.</source>
         <translation type="unfinished">错误：MCL inflation 必须介于 {low} 和 {high} 之间；实际为 {inflation}。</translation>
     </message>
@@ -5291,7 +5291,7 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <location line="+376"/>
+        <location line="+382"/>
         <location filename="../../../commands/subcluster.py" line="+54"/>
         <source>Error: Parameter must be a number.</source>
         <translation type="unfinished">错误：参数必须是数字。</translation>
@@ -5328,20 +5328,20 @@ Command-line usage:
         <translation type="unfinished">正在聚类（{mode}）…</translation>
     </message>
     <message numerus="yes">
-        <location line="+112"/>
+        <location line="+130"/>
         <source>Removed %n generated subcluster group(s) of the previous clustering.</source>
         <translation type="unfinished">
             <numerusform>已移除上一次聚类生成的 %n 个子簇分组。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+41"/>
         <source>Cluster {number}</source>
         <translation type="unfinished">聚类 {number}</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../../../commands/subcluster.py" line="+302"/>
+        <location filename="../../../commands/subcluster.py" line="+316"/>
         <source>Noise</source>
         <translation type="unfinished">噪声</translation>
     </message>
@@ -5362,8 +5362,8 @@ Command-line usage:
         <translation type="obsolete">错误：缺少 Numba 库。</translation>
     </message>
     <message>
-        <location line="-208"/>
-        <location filename="../../../commands/subcluster.py" line="-203"/>
+        <location line="-213"/>
+        <location filename="../../../commands/subcluster.py" line="-217"/>
         <source>Missing libraries! Run: {command}</source>
         <translation type="unfinished">缺少库！请运行：{command}</translation>
     </message>
@@ -5374,7 +5374,7 @@ Command-line usage:
         <translation type="unfinished">缺少库！请运行：{command}</translation>
     </message>
     <message numerus="yes">
-        <location line="+182"/>
+        <location line="+187"/>
         <source>Done! Found %n cluster(s) via {mode}.</source>
         <translation type="unfinished">
             <numerusform>完成！通过 {mode} 找到 %n 个簇。</numerusform>
@@ -5895,7 +5895,7 @@ Command-line usage:
         <translation type="unfinished">错误：内存中没有可供导出的序列集。</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+63"/>
         <source>clustering parameters ({mode}, {minimum})</source>
         <translation type="unfinished">聚类参数（{mode}，{minimum}）</translation>
     </message>
@@ -6053,10 +6053,10 @@ Command-line usage:
         <translation type="unfinished">没有节点符合分组条件。</translation>
     </message>
     <message>
-        <location filename="../../../commands/cluster.py" line="-693"/>
+        <location filename="../../../commands/cluster.py" line="-719"/>
         <location filename="../../../commands/console.py" line="+6"/>
         <location filename="../../../commands/help.py" line="+73"/>
-        <location filename="../../../commands/hide.py" line="+58"/>
+        <location filename="../../../commands/hide.py" line="+59"/>
         <location filename="../../../commands/jobs.py" line="+11"/>
         <location filename="../../../commands/meta.py" line="+10"/>
         <location filename="../../../commands/redo.py" line="+73"/>
@@ -6064,7 +6064,7 @@ Command-line usage:
         <location filename="../../../commands/reference.py" line="+106"/>
         <location filename="../../../commands/run.py" line="-50"/>
         <location filename="../../../commands/save.py" line="+49"/>
-        <location filename="../../../commands/subcluster.py" line="-252"/>
+        <location filename="../../../commands/subcluster.py" line="-255"/>
         <location filename="../../../commands/tree.py" line="+6"/>
         <location filename="../../../commands/undo.py" line="+73"/>
         <location line="+15"/>
@@ -6073,17 +6073,26 @@ Command-line usage:
         <translation type="unfinished">用法：{syntax}</translation>
     </message>
     <message>
-        <location filename="../../../commands/hide.py" line="+19"/>
+        <location filename="../../../commands/hide.py" line="+21"/>
         <source>Error: Unrecognized hide argument &apos;{argument}&apos;. &apos;{keyword}&apos; takes no other arguments.</source>
         <translation type="unfinished">错误：无法识别的 hide 参数“{argument}”。&apos;{keyword}&apos; 不接受其他参数。</translation>
     </message>
     <message>
-        <location line="+37"/>
         <source>No single/free nodes found to hide at the current edge threshold.</source>
-        <translation type="unfinished">在当前边阈值下，没有可隐藏的孤立节点。</translation>
+        <translation type="obsolete">在当前边阈值下，没有可隐藏的孤立节点。</translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>No single/free nodes found to hide at the active edge cutoff.</source>
+        <translation type="unfinished">在当前生效边阈值下，没有可隐藏的孤立节点。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No single/free nodes found to hide.</source>
+        <translation type="unfinished">没有可隐藏的孤立节点。</translation>
     </message>
     <message numerus="yes">
-        <location line="+18"/>
+        <location line="+19"/>
         <source>Hidden %n single/free node(s).</source>
         <translation type="unfinished">
             <numerusform>已隐藏 %n 个孤立节点。</numerusform>
@@ -6124,7 +6133,7 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <location filename="../../../commands/label.py" line="-1313"/>
+        <location filename="../../../commands/label.py" line="-1320"/>
         <source>The {argument} threshold &apos;{value}&apos; is outside the supported range of 0 to 100%.</source>
         <translation type="unfinished">{argument} 阈值“{value}”超出了支持的范围 0 到 100%。</translation>
     </message>
@@ -6208,7 +6217,7 @@ Command-line usage:
         <translation type="unfinished">错误：导出 XLSX 需要 &apos;openpyxl&apos;。请运行：{command}</translation>
     </message>
     <message>
-        <location line="+406"/>
+        <location line="+413"/>
         <source>Exported to {path}</source>
         <translation type="unfinished">已导出到 {path}</translation>
     </message>
@@ -7125,7 +7134,7 @@ Command-line usage:
         <translation type="unfinished">文件名不能包含 &apos;:&apos;。</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+112"/>
         <source>State successfully saved: {name}</source>
         <translation type="unfinished">状态已保存：{name}</translation>
     </message>
@@ -7420,7 +7429,7 @@ Command-line usage:
         <translation type="unfinished">错误：无法识别的 subcluster 参数“{argument}”。</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+164"/>
         <source>Error: First argument must be &apos;clear&apos; or exactly one cluster, written cluster_N or #cluster_N# (got &apos;{argument}&apos;).</source>
         <translation type="unfinished">错误：第一个参数必须是 &apos;clear&apos; 或恰好一个簇，写作 cluster_N 或 #cluster_N#（实际为“{argument}”）。</translation>
     </message>
@@ -7461,7 +7470,7 @@ Command-line usage:
         <translation type="unfinished">正在对 {cluster} 进行子聚类（{mode}）…</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+57"/>
         <source>Error: No edges exist within {cluster} to perform subclustering.</source>
         <translation type="unfinished">错误：{cluster} 内部没有边，无法进行子聚类。</translation>
     </message>
@@ -7708,12 +7717,12 @@ The whole output is in {log}.</source>
         <translation type="unfinished">{key} 的颜色值无效：{value}</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+1744"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+1899"/>
         <source>Cmd: {command}</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
     <message>
-        <location line="+825"/>
+        <location line="+861"/>
         <source>Undo successful.</source>
         <translation type="unfinished">已撤销。</translation>
     </message>
@@ -7735,7 +7744,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可重做的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+815"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+958"/>
         <source>Continued: type the rest and press Enter.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
@@ -9910,7 +9919,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">此结构的逐残基数据中没有可用的属性。</translation>
     </message>
     <message>
-        <location filename="../../../Command_Queue.py" line="+375"/>
+        <location filename="../../../Command_Queue.py" line="+379"/>
         <source>The command queue is shutting down.</source>
         <translation type="unfinished">命令队列正在关闭。</translation>
     </message>
@@ -10215,7 +10224,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">树视图界面</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_backend.py" line="+2549"/>
+        <location filename="../../../web_ui/tree_backend.py" line="+2576"/>
         <source>the network threshold tree</source>
         <translation type="unfinished">网络阈值树</translation>
     </message>
@@ -17746,7 +17755,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-2963"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3197"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -17765,13 +17774,13 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [右键] 选择/清除 | [滚轮] 缩放 | [左键 + Shift/Ctrl] 复制节点标题/序列 | [左键 + 拖动] 平移 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动 | [右键 + 拖动 + 滚轮] 旋转节点（Shift：精细） | [Esc] 取消拖动</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+109"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+164"/>
         <source>Zoom: {zoom}%</source>
         <translation type="unfinished">缩放：{zoom}%</translation>
     </message>
     <message>
         <location filename="../../../desktop/Viewer_Context_Menu.py" line="-4"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-88"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-143"/>
         <source>Console</source>
         <translation type="unfinished">控制台</translation>
     </message>
@@ -17799,7 +17808,7 @@ Fedora / RHEL：
         <translation type="unfinished">显示此查看器打印的全部内容：进度、警告和错误</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+30"/>
         <source>Top percentage of all possible node pairs to display (from {top}% down to 0%). Type a percentage, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">显示所有可能节点对中得分最高的前百分之几的边（从 {top}% 降至 0%）。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
@@ -17813,7 +17822,7 @@ Fedora / RHEL：
         <translation type="obsolete">缩放：{zoom}</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+104"/>
         <source>A bigger zoom is closer: 100% is a view {width} layout units wide. Type a percentage, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">缩放越大，视图越近：100% 对应宽 {width} 个布局单位的视图。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
@@ -17822,7 +17831,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2301"/>
+        <location line="+2480"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -17924,7 +17933,7 @@ Fedora / RHEL：
         <translation type="unfinished">使用 Biohub 折叠需要你的 Biohub API 令牌。它会被保存供以后的折叠使用，且不会再次显示。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_backend.py" line="-1274"/>
+        <location filename="../../../web_ui/tree_backend.py" line="-1301"/>
         <source>Tree View does not know a saved tree called {name}.</source>
         <translation type="unfinished">Tree View 不存在名为 {name} 的已保存树。</translation>
     </message>
@@ -17946,7 +17955,7 @@ Fedora / RHEL：
         <translation type="unfinished">树视图需要指定一棵树的名称。</translation>
     </message>
     <message>
-        <location line="+870"/>
+        <location line="+897"/>
         <source>Tree View</source>
         <translation type="unfinished">树视图</translation>
     </message>
@@ -18046,17 +18055,27 @@ Fedora / RHEL：
         <translation type="unfinished">无</translation>
     </message>
     <message>
-        <location line="+677"/>
+        <location line="+744"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="-533"/>
+        <location line="+620"/>
+        <source>Apply</source>
+        <translation type="unfinished">应用</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Apply the slider cutoff to live simulation, hide single/free, cluster, subcluster, and connected-node highlighting. When off, the slider controls edge display only.</source>
+        <translation type="unfinished">将滑块阈值应用于实时模拟、hide single/free、cluster、subcluster 以及相连节点高亮。关闭时，滑块仅控制边的显示。</translation>
+    </message>
+    <message>
+        <location line="-1216"/>
         <source>Session</source>
         <translation type="unfinished">会话</translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+115"/>
         <source>Nodes:</source>
         <translation type="unfinished">节点：</translation>
     </message>
@@ -18070,7 +18089,7 @@ Fedora / RHEL：
         <translation type="obsolete">打开文件夹</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+137"/>
         <source>List of commands</source>
         <translation type="unfinished">命令列表</translation>
     </message>
@@ -18357,13 +18376,13 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="obsolete">RMSD：正在启动...</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+77"/>
-        <location line="+149"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+85"/>
+        <location line="+192"/>
         <source>RMSD: {value}</source>
         <translation type="unfinished">RMSD：{value}</translation>
     </message>
     <message>
-        <location line="+468"/>
+        <location line="+813"/>
         <source>Play unavailable: this layout cache does not contain SSN physics parameters.</source>
         <translation type="unfinished">无法播放：此布局缓存不包含 SSN 物理参数。</translation>
     </message>
@@ -18371,6 +18390,11 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <location line="+6"/>
         <source>Play unavailable: this network has no edges to simulate.</source>
         <translation type="unfinished">无法播放：此网络没有可供模拟的边。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Play unavailable: no edges pass the active cutoff.</source>
+        <translation type="unfinished">无法播放：当前生效阈值下没有保留的边。</translation>
     </message>
 </context>
 </TS>

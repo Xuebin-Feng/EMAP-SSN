@@ -959,8 +959,9 @@ class ClusterModuleTests(unittest.TestCase):
             cluster.print_help()
         text = " ".join(output.getvalue().split())
         for line in (
-            "Clustering uses every loaded edge and node, regardless of the "
-            "similarity slider and hidden nodes",
+            "By default (slider Apply switch OFF), clustering uses every loaded edge and node, "
+            "regardless of the similarity slider and hidden nodes",
+            "When the SSN slider Apply switch is ON, clustering uses only edges at or above the active slider cutoff",
             "Jaccard compares closed neighbourhoods",
             "a node counts as its own neighbour",
             "an edge outside every triangle still scores above 0",
@@ -1437,6 +1438,87 @@ class ParseRefusalConsoleLineTests(unittest.TestCase):
                 self.assertEqual(viewer.console_text.text, message)
                 self.assertIn(message, output)
                 failed.assert_called_once_with(viewer, message)
+
+
+class ClusterEffectiveCutoffTests(unittest.TestCase):
+    """Clustering uses all loaded edges by default, and filters by cutoff when Apply is ON."""
+
+    def test_apply_off_vs_on_filters_edges_records_provenance_and_keeps_two_tuple_params(self):
+        # Two triangles (0-1-2) and (3-4-5) linked by a weak bridge (2-3, score 0.2).
+        edges = np.array([
+            [0, 1], [1, 2], [2, 0],
+            [3, 4], [4, 5], [5, 3],
+            [2, 3],
+        ], dtype=np.int32)
+        scores = np.array([0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.2], dtype=np.float32)
+
+        # Apply OFF: slider at 0.5 is ignored; all 7 edges keep the barbell connected under jaccard 0.0.
+        viewer_off = network_viewer(6, edges, edge_scores=scores)
+        viewer_off.slider_cutoff_active = False
+        viewer_off.current_slider_threshold = 0.5
+        succeeded, failed, output = run_command(cluster, viewer_off, ["jaccard", "0.0", "2"])
+        failed.assert_not_called()
+        succeeded.assert_called_once()
+        self.assertEqual(len(np.unique(viewer_off.cluster_labels)), 1)
+        self.assertEqual(len(viewer_off.last_cluster_params), 2)
+        self.assertIsNone(viewer_off.last_cluster_cutoff)
+        self.assertNotIn("Using active slider cutoff:", output)
+
+        # Apply ON: bridge (0.2 < 0.5) is dropped, splitting into 2 clusters and recording provenance.
+        viewer_on = network_viewer(6, edges, edge_scores=scores)
+        viewer_on.slider_cutoff_active = True
+        viewer_on.current_slider_threshold = 0.5
+        succeeded, failed, output = run_command(cluster, viewer_on, ["jaccard", "0.0", "2"])
+        failed.assert_not_called()
+        succeeded.assert_called_once()
+        self.assertEqual(sorted(np.unique(viewer_on.cluster_labels).tolist()), [1, 2])
+        self.assertEqual(viewer_on.last_cluster_params, ("JACCARD_0.0", 2))
+        self.assertIsInstance(viewer_on.last_cluster_cutoff, dict)
+        self.assertAlmostEqual(viewer_on.last_cluster_cutoff["threshold"], 0.5)
+        self.assertEqual(viewer_on.last_cluster_cutoff["effective_edge_count"], 6)
+        self.assertEqual(viewer_on.last_cluster_cutoff["loaded_edge_count"], 7)
+        self.assertIn("Using active slider cutoff:", output)
+
+        # Reset clusters clears last_cluster_cutoff too.
+        viewer_on.tooltip = SimpleNamespace(text="")
+        self.assertTrue(cluster.reset_changes_state(viewer_on, "clusters"))
+        cluster.reset(viewer_on, "clusters")
+        self.assertIsNone(viewer_on.last_cluster_cutoff)
+        self.assertIsNone(viewer_on.last_cluster_params)
+
+    def test_mcl_score_validation_checks_only_filtered_edges_when_apply_on(self):
+        # Edge (2, 3) has score -1.0 (invalid for MCL), but lies below the active cutoff 0.5.
+        edges = np.array([[0, 1], [1, 2], [2, 0], [2, 3]], dtype=np.int32)
+        scores = np.array([1.0, 1.0, 1.0, -1.0], dtype=np.float32)
+
+        viewer_off = network_viewer(4, edges, edge_scores=scores)
+        viewer_off.slider_cutoff_active = False
+        viewer_off.current_slider_threshold = 0.5
+        _s, failed_off, _out = run_command(cluster, viewer_off, ["mcl", "2.0", "1"])
+        failed_off.assert_called_once()
+
+        viewer_on = network_viewer(4, edges, edge_scores=scores)
+        viewer_on.slider_cutoff_active = True
+        viewer_on.current_slider_threshold = 0.5
+        succeeded_on, failed_on, output_on = run_command(cluster, viewer_on, ["mcl", "2.0", "1"])
+        failed_on.assert_not_called()
+        succeeded_on.assert_called_once()
+        self.assertIn("Using active slider cutoff:", output_on)
+
+    def test_zero_edge_active_cutoff_is_safe_across_all_three_modes(self):
+        edges = np.array([[0, 1], [1, 2]], dtype=np.int32)
+        scores = np.array([0.5, 0.4], dtype=np.float32)
+        for mode in ("jaccard", "mcl", "leiden"):
+            for min_sz, expected_unique in (("1", [1, 2, 3]), ("2", [-1])):
+                with self.subTest(mode=mode, min_sz=min_sz):
+                    viewer = network_viewer(3, edges, edge_scores=scores)
+                    viewer.slider_cutoff_active = True
+                    viewer.current_slider_threshold = 1.0  # keeps 0 edges
+                    succeeded, failed, _out = run_command(cluster, viewer, [mode, "2.0" if mode == "mcl" else "0.5", min_sz])
+                    failed.assert_not_called()
+                    succeeded.assert_called_once()
+                    self.assertEqual(sorted(np.unique(viewer.cluster_labels).tolist()), expected_unique)
+                    self.assertEqual(viewer.last_cluster_cutoff["effective_edge_count"], 0)
 
 
 if __name__ == "__main__":

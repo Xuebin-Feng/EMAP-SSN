@@ -12,6 +12,8 @@ follows the slider and moves it. The slider gives up the room the buttons take,
 and the window is kept wide enough that nothing in the row overlaps.
 """
 
+import io
+from contextlib import redirect_stdout
 import itertools
 import os
 from pathlib import Path
@@ -221,13 +223,39 @@ class SliderOverlayTests(unittest.TestCase):
 
     def test_the_buttons_start_the_threshold_slider(self):
         viewer = self.make_viewer()
-        self.assertEqual(self.row_widgets(viewer),
-                         [viewer.controls_button, viewer.console_button, viewer.threshold_box, viewer.slider])
+        self.assertEqual(
+            self.row_widgets(viewer),
+            [
+                viewer.controls_button,
+                viewer.console_button,
+                viewer.threshold_box,
+                viewer.cutoff_mode_button,
+                viewer.slider,
+            ],
+        )
         button = viewer.controls_button
         self.assertIsInstance(button, ControlsButton)
         self.assertEqual(button.toolTip(), "Session and controls")
         self.assertTrue(button.text_source.startswith("[ENTER] Command | "))
         self.assertEqual(viewer.threshold_box.text(), "3.740")
+        self.assertFalse(viewer.slider_cutoff_active)
+        self.assertFalse(viewer.cutoff_mode_button.isChecked())
+
+        # In UMAP / PaCMAP (manifold) mode, the Apply switch is omitted and stays off.
+        with mock.patch.object(EMAPSSN_Viewer.cfg, "UMAP_MODE", True, create=True):
+            umap_viewer = self.make_viewer()
+            self.assertIsNone(umap_viewer.cutoff_mode_button)
+            self.assertEqual(
+                self.row_widgets(umap_viewer),
+                [
+                    umap_viewer.controls_button,
+                    umap_viewer.console_button,
+                    umap_viewer.threshold_box,
+                    umap_viewer.slider,
+                ],
+            )
+            self.assertFalse(umap_viewer.set_slider_cutoff_active(True))
+            self.assertFalse(umap_viewer.slider_cutoff_active)
 
     @staticmethod
     def keys_as_on(platform):
@@ -330,7 +358,10 @@ class SliderOverlayTests(unittest.TestCase):
         viewer.position_slider_overlay()
         overlay = viewer.slider_overlay
         overlay.layout().activate()
-        parts = [viewer.controls_button, viewer.console_button, viewer.threshold_box, viewer.slider]
+        parts = [viewer.controls_button, viewer.console_button, viewer.threshold_box]
+        if getattr(viewer, "cutoff_mode_button", None) is not None:
+            parts.append(viewer.cutoff_mode_button)
+        parts.append(viewer.slider)
         rects = [part.geometry() for part in parts]
         for left, right in zip(rects, rects[1:]):
             self.assertLess(left.right(), right.left(), (left, right))
@@ -645,13 +676,98 @@ class SliderOverlayTests(unittest.TestCase):
     def test_the_viewers_overview_reads_the_edge_layers_count_and_the_settings_paths(self):
         viewer = self.make_card_viewer()
         overview = viewer._session_overview()
-        self.assertEqual({key: value for key, value in overview.items()
-                          if key not in ("inputs", "directories", "project_root")},
-                         {"node_count": 5, "visible_node_count": 5, "edge_count": 6, "shown_edge_count": 6})
+        self.assertEqual(
+            {key: value for key, value in overview.items()
+             if key not in ("inputs", "directories", "project_root")},
+            {
+                "node_count": 5,
+                "visible_node_count": 5,
+                "edge_count": 6,
+                "shown_edge_count": 6,
+                "slider_cutoff_active": False,
+                "effective_edge_count": 6,
+                "last_cluster_cutoff": None,
+            },
+        )
         self.assertEqual(overview["inputs"]["node_fasta"], "set.fasta")
         # Before the Viewer builds its inspection service, the card builds one on demand.
         del viewer.viewer_inspection
         self.assertEqual(viewer._session_overview()["node_count"], 5)
+
+    def test_cutoff_mode_button_toggle_styles_threshold_box_and_keeps_layout_fixed(self):
+        viewer = self.make_window_viewer()
+        viewer.edges = np.array([[0, 1], [1, 2], [2, 3]], dtype=np.int32)
+        viewer.edge_scores = np.array([3.8, 5.0, 8.0], dtype=np.float32)
+        layout = viewer.slider_overlay.layout()
+        layout.activate()
+        box = viewer.threshold_box
+        btn = viewer.cutoff_mode_button
+        slider = viewer.slider
+        self.assertIsNotNone(btn)
+        self.assertEqual(btn.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertEqual(btn.height(), SLIDER_BOX_HEIGHT)
+
+        box_geom_off = box.geometry()
+        btn_geom_off = btn.geometry()
+        slider_geom_off = slider.geometry()
+        self.assertLess(box_geom_off.right(), btn_geom_off.left())
+        self.assertLess(btn_geom_off.right(), slider_geom_off.left())
+        self.assertEqual(box.property("cutoffActive"), "false")
+
+        # Toggle Apply ON at minimum threshold (no pruning yet -> border remains neutral).
+        btn.click()
+        self.app.processEvents()
+        self.assertTrue(viewer.slider_cutoff_active)
+        self.assertTrue(btn.isChecked())
+        self.assertEqual(box.geometry(), box_geom_off)
+        self.assertEqual(btn.geometry(), btn_geom_off)
+        self.assertEqual(slider.geometry(), slider_geom_off)
+        self.assertEqual(box.property("cutoffActive"), "false")
+
+        # Raise threshold so edges are pruned -> border highlights with cutoffActive="true".
+        viewer._set_threshold_from_box(4.5)
+        self.app.processEvents()
+        self.assertEqual(box.property("cutoffActive"), "true")
+
+        # ThresholdDragReadout placed above threshold_box does not overlap cutoff_mode_button.
+        viewer.slider.setSliderDown(True)
+        viewer._on_slider_pressed()
+        readout = viewer.threshold_drag_readout
+        self.assertTrue(readout.isVisible())
+        btn_in_canvas = QRect(
+            btn.mapTo(viewer.canvas.native, QPoint(0, 0)),
+            btn.size(),
+        )
+        self.assertFalse(readout.geometry().intersects(btn_in_canvas))
+        viewer.slider.setSliderDown(False)
+        viewer._on_slider_released()
+
+        # Toggle Apply OFF -> border returns to neutral and geometries stay fixed.
+        btn.click()
+        self.app.processEvents()
+        self.assertFalse(viewer.slider_cutoff_active)
+        self.assertEqual(box.property("cutoffActive"), "false")
+        self.assertEqual(box.geometry(), box_geom_off)
+        self.assertEqual(btn.geometry(), btn_geom_off)
+        self.assertEqual(slider.geometry(), slider_geom_off)
+
+    def test_saved_slider_state_restores_cutoff_switch_and_threshold_in_ssn_mode(self):
+        viewer = self.make_viewer()
+        viewer.edges = np.array([[0, 1], [1, 2], [2, 3]], dtype=np.int32)
+        viewer.edge_scores = np.array([3.8, 5.0, 8.0], dtype=np.float32)
+        viewer._saved_slider_state = {
+            "active": True,
+            "threshold": 5.0,
+            "percent": None,
+        }
+        stdout_buf = io.StringIO()
+        with redirect_stdout(stdout_buf):
+            viewer._build_slider_overlay()
+        self.assertTrue(viewer.slider_cutoff_active)
+        self.assertTrue(viewer.cutoff_mode_button.isChecked())
+        self.assertAlmostEqual(viewer.current_slider_threshold, 5.0, places=2)
+        self.assertEqual(viewer.threshold_box.property("cutoffActive"), "true")
+        self.assertIn("Restored active slider cutoff:", stdout_buf.getvalue())
 
     # ---- the pick buttons, through the Viewer's own commands ----
 

@@ -678,6 +678,74 @@ class KernelSimulationTests(unittest.TestCase):
         np.testing.assert_array_equal(pos_single, pos_batch)
         self.assertEqual(rmsd_single, r_part1 + r_part2)
 
+    def test_ranked_springs_capacity_repulsion_in_place_update_and_step_clamp_on_gpu(self):
+        rng = np.random.default_rng(777)
+        n = 300
+        pos = rng.uniform(-30.0, 30.0, (n, 2)).astype(np.float32)
+        # Create two dense subgraphs (0..149) and (150..299) linked by trailing low-rank edges.
+        e1 = np.column_stack((rng.integers(0, 150, 400), rng.integers(0, 150, 400)))
+        e2 = np.column_stack((rng.integers(150, 300, 400), rng.integers(150, 300, 400)))
+        bridges = np.array([[0, 150], [1, 151], [2, 152]], dtype=np.int32)
+        full_edges = np.vstack((e1, e2, bridges)).astype(np.int32)
+        comp_full = np.zeros(n, dtype=np.int32)
+        active_full = np.ones(n, dtype=np.bool_)
+        limits = np.full(n, 80.0, dtype=np.float32)
+        params = {
+            "DT": 0.01, "DAMPING": 0.85, "SPRING_K": 2.0,
+            "COULOMB_K": 10.0, "COULOMB_CUTOFF": 15.0,
+            "MAX_FORCE_LIMIT": 20.0, "MAX_TOTAL_REPULSION_FORCE": 15.0,
+        }
+
+        sim = ssn_engine.SSNSimulationGPU(
+            pos.copy(), full_edges, comp_full, limits, params, active_full,
+            device=torch.device("cuda:0"), build_ranked=True, active_edge_limit=len(full_edges),
+        )
+        self.assertTrue(sim.uses_kernels)
+        # Capture preallocated buffer pointers before topology updates.
+        run_node_ptr = sim._repulsion._run_node_cap.data_ptr()
+        run_pos_ptr = sim._repulsion._run_pos_cap.data_ptr()
+        rep_buf_ptr = sim._stepper._rep_buf.data_ptr()
+        active_ptr = sim.active_mask.data_ptr()
+        limits_ptr = sim.box_limits.data_ptr()
+
+        # Drop bridges -> split into 2 components; also deactivate nodes 250..299.
+        k_sub = 800
+        comp_split = np.zeros(n, dtype=np.int32)
+        comp_split[150:250] = 1
+        comp_split[250:] = -1
+        active_split = np.ones(n, dtype=np.bool_)
+        active_split[250:] = False
+
+        sim.update_topology_in_place(
+            full_edges, comp_split, active_split, limits,
+            active_edge_limit=k_sub,
+        )
+        # Zero GPU reallocations on capacity-backed tensors.
+        self.assertEqual(sim._repulsion.run_node.data_ptr(), run_node_ptr)
+        self.assertEqual(sim._repulsion.run_pos.data_ptr(), run_pos_ptr)
+        self.assertEqual(sim._stepper._rep_buf.data_ptr(), rep_buf_ptr)
+        self.assertEqual(sim.active_mask.data_ptr(), active_ptr)
+        self.assertEqual(sim.box_limits.data_ptr(), limits_ptr)
+
+        # Fresh simulation on the exact same subset edges[:k_sub] and split components must match!
+        sim_ref = ssn_engine.SSNSimulationGPU(
+            pos.copy(), full_edges[:k_sub], comp_split, limits, params, active_split,
+            device=torch.device("cuda:0"), build_ranked=False,
+        )
+        r_ranked = sim.step_batch(0, 5)
+        r_ref = sim_ref.step_batch(0, 5)
+        np.testing.assert_allclose(sim.get_pos(), sim_ref.get_pos(), rtol=1e-5, atol=1e-5)
+        np.testing.assert_allclose(r_ranked, r_ref, rtol=1e-5, atol=1e-5)
+
+        # Verify max_step_disp clamps displacement norm cleanly.
+        sim.set_max_step_disp(0.05)
+        before = sim.get_pos().copy()
+        sim.step_batch(5, 1)
+        after = sim.get_pos()
+        step_norms = np.linalg.norm(after - before, axis=1)
+        self.assertLessEqual(float(step_norms.max()), 0.0501)
+        sim.set_max_step_disp(0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

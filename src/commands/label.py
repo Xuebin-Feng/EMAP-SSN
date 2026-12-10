@@ -20,6 +20,7 @@ import math
 import datetime
 import numpy as np
 from collections import Counter
+from copy import deepcopy
 from dataclasses import dataclass
 from types import SimpleNamespace
 import matplotlib
@@ -48,6 +49,7 @@ except ImportError:
     import cluster as cluster_cmd
     import logo as logo_cmd
 from desktop.Command_Metadata import argument, choice, entry, HELP_DESCRIPTION
+from desktop.Viewer_State import format_cutoff_summary
 
 # --- What this command declares about itself ---
 # Writes a report file; `label reset` only clears the cluster labels in memory.
@@ -1403,6 +1405,13 @@ def _run_label_artifact(viewer, args):
             ws_meta.append(["Metadata Field", "Value"])
             ws_meta.append(["Cluster Mode", cluster_mode])
             ws_meta.append(["Cluster Parameters", cluster_params])
+            if (
+                forced_target in {"all", "clusters"}
+                and getattr(viewer, 'last_cluster_cutoff', None)
+            ):
+                cutoff_summary = format_cutoff_summary(viewer.last_cluster_cutoff)
+                if cutoff_summary:
+                    ws_meta.append(["Cluster Edge Cutoff", cutoff_summary])
             ws_meta.append(["Network Topology", topology_str])
             ws_meta.append(["Fasta Name", fasta_name])
             ws_meta.append(["Network Name", network_name])
@@ -1970,6 +1979,7 @@ def run(viewer, args):
             if getattr(viewer, "last_cluster_params", None)
             else None
         ),
+        last_cluster_cutoff=deepcopy(getattr(viewer, "last_cluster_cutoff", None)),
         console_text=SimpleNamespace(text=""),
         _label_settings=settings,
         _label_offset_display=format_alignment_offset_display(

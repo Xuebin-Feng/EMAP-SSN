@@ -94,6 +94,7 @@ class SSNSimulationCPU:
     def __init__(self, pos, springs, comp_labels, box_limit, params, active_mask=None):
         self.pos = pos.astype(np.float32)
         self.vel = np.zeros_like(pos)
+        self._full_springs = springs
         self.springs = springs
         self.comp_labels = np.asarray(comp_labels, dtype=np.int32)
         self.active_mask = _normalize_active_mask(active_mask, len(self.pos))
@@ -101,6 +102,7 @@ class SSNSimulationCPU:
         self.box_limits = _normalize_box_limits(box_limit, len(self.pos))
         self.params = params
         self.cutoff = float(self.params.get('COULOMB_CUTOFF', 15.0))
+        self._max_step_disp = 0.0
         # Dimensionality is carried by the position array itself, so the
         # simulation-object protocol is unchanged for 2D callers.
         self.dimensions = int(self.pos.shape[1])
@@ -111,6 +113,11 @@ class SSNSimulationCPU:
             )
         self._precomputed_kernel = precomputed_kernel
         self._precomputed_pinned_kernel = _PRECOMPUTED_PINNED_PHYSICS_KERNELS[self.dimensions]
+        self._clamped_2d_kernel = (
+            _cpu_kernels.run_physics_kernel_precomputed_clamped_2d
+            if self.dimensions == 2
+            else None
+        )
         self.pinned_mask = np.zeros(len(self.pos), dtype=np.bool_)
         self._has_pinned = False
         self._members, self._run_starts, self._run_ends = _group_active_nodes(
@@ -118,8 +125,63 @@ class SSNSimulationCPU:
         )
         self._acc = np.empty_like(self.pos)
         self._repulsion = np.empty_like(self.pos)
-        self._run_pos = np.empty((self._members.shape[0], self.dimensions), dtype=self.pos.dtype)
+        self._run_pos_cap = np.empty((len(self.pos), self.dimensions), dtype=self.pos.dtype)
+        self._run_pos = self._run_pos_cap[:self._members.shape[0]]
         self.threads = Numba_Threads.default_thread_count()
+
+    def set_active_edge_limit(self, limit, full_edges=None):
+        """Slice the descending-sorted spring array in-place with zero copy."""
+        if full_edges is not None:
+            self._full_springs = full_edges
+        if limit is None or int(limit) < 0:
+            self.springs = self._full_springs
+        else:
+            k = max(0, min(int(limit), len(self._full_springs)))
+            self.springs = self._full_springs[:k]
+
+    def set_max_step_disp(self, value):
+        """Set optional per-step displacement clamp for merge-settle damping (0 disables)."""
+        self._max_step_disp = max(0.0, float(value or 0.0))
+
+    def update_topology_in_place(
+        self,
+        springs,
+        comp_labels,
+        active_mask,
+        box_limits,
+        *,
+        active_edge_limit=None,
+        new_local_pos=None,
+        pos_changed_mask=None,
+        zero_vel_mask=None,
+    ):
+        """Update component runs, masks, origins, and spring prefix in place."""
+        n_nodes = len(self.pos)
+        self.comp_labels[:] = np.asarray(comp_labels, dtype=np.int32).reshape(-1)
+        self.active_mask[:] = _normalize_active_mask(active_mask, n_nodes)
+        self.active_nodes = np.flatnonzero(self.active_mask).astype(np.int32)
+        self.box_limits[:] = _normalize_box_limits(box_limits, n_nodes)
+        if new_local_pos is not None:
+            local = np.asarray(new_local_pos, dtype=np.float32)
+            if pos_changed_mask is not None:
+                mask = np.asarray(pos_changed_mask, dtype=np.bool_)
+                if np.any(mask):
+                    self.pos[mask] = local[mask]
+            else:
+                self.pos[:] = local
+        if zero_vel_mask is not None:
+            zmask = np.asarray(zero_vel_mask, dtype=np.bool_)
+            if np.any(zmask):
+                self.vel[zmask] = 0.0
+        if active_edge_limit is not None:
+            self.set_active_edge_limit(active_edge_limit, springs)
+        elif springs is not None:
+            self._full_springs = springs
+            self.springs = springs
+        self._members, self._run_starts, self._run_ends = _group_active_nodes(
+            self.comp_labels, self.active_nodes
+        )
+        self._run_pos = self._run_pos_cap[:self._members.shape[0]]
 
     def set_pinned(self, indices, positions=None):
         """Pin `indices` so they keep their position while still exerting forces on neighbors."""
@@ -153,6 +215,24 @@ class SSNSimulationCPU:
             self.box_limits[idx] = np.maximum(self.box_limits[idx], limit)
 
     def _run_one_step(self, n_threads):
+        if self.active_nodes.size == 0:
+            return 0.0
+        if self._max_step_disp > 0.0 and self._clamped_2d_kernel is not None:
+            return self._clamped_2d_kernel(
+                self.pos, self.vel, self.springs,
+                self.active_mask, self.pinned_mask, self._has_pinned,
+                self.active_nodes, self.box_limits,
+                self._members, self._run_starts, self._run_ends,
+                self._acc, self._repulsion, self._run_pos, n_threads,
+                self.params.get('DT', 0.1),
+                self.params.get('DAMPING', 0.5),
+                self.params.get('SPRING_K', 0.1),
+                self.params.get('COULOMB_K', 50.0),
+                self.params.get('MAX_FORCE_LIMIT', 20.0),
+                self.params.get('MAX_TOTAL_REPULSION_FORCE', 0.0),
+                self.cutoff,
+                self._max_step_disp,
+            )
         if self._has_pinned:
             return self._precomputed_pinned_kernel(
                 self.pos, self.vel, self.springs,
@@ -207,7 +287,19 @@ if HAS_TORCH:
         evaluate the same formulas with PyTorch in row blocks of bounded size.
         """
 
-        def __init__(self, pos, springs, comp_labels, box_limit, params, active_mask=None, *, device=None):
+        def __init__(
+            self,
+            pos,
+            springs,
+            comp_labels,
+            box_limit,
+            params,
+            active_mask=None,
+            *,
+            device=None,
+            build_ranked=False,
+            active_edge_limit=None,
+        ):
             # Production callers always pass an explicit candidate. CPU is a
             # safe compatibility default for direct/unit-test construction.
             self.device = torch.device("cpu") if device is None else torch.device(device)
@@ -220,6 +312,7 @@ if HAS_TORCH:
             self._active_mask_cpu = active.copy()
             self.active_mask = torch.tensor(active, dtype=torch.bool, device=self.device)
             self.pinned_mask = torch.zeros(node_count, dtype=torch.bool, device=self.device)
+            self._pinned_indices_cpu = np.zeros(0, dtype=np.int64)
             self.box_limits = torch.tensor(
                 _normalize_box_limits(box_limit, node_count),
                 dtype=torch.float32,
@@ -227,6 +320,8 @@ if HAS_TORCH:
             )
             self.params = params
             self.cutoff = float(self.params.get('COULOMB_CUTOFF', 15.0))
+            self._build_ranked = bool(build_ranked)
+            self._max_step_disp = 0.0
             self._active_count = int(active.sum())
             self._movable_count = self._active_count
             self._has_pinned = False
@@ -234,8 +329,20 @@ if HAS_TORCH:
             self._limits = self.box_limits.unsqueeze(1)
             kernels = Layout_GPU_Kernels.layout_kernels(self.device, dimensions)
             if kernels is not None:
-                self._repulsion = kernels.repulsion_plan(labels, active, node_count)
-                self._springs = kernels.spring_plan(springs, active, node_count)
+                if self._build_ranked:
+                    self._repulsion = kernels.repulsion_plan(
+                        labels, active, node_count, capacity=node_count
+                    )
+                    self._springs = kernels.spring_plan(
+                        springs,
+                        active,
+                        node_count,
+                        build_ranked=True,
+                        active_edge_limit=active_edge_limit,
+                    )
+                else:
+                    self._repulsion = kernels.repulsion_plan(labels, active, node_count)
+                    self._springs = kernels.spring_plan(springs, active, node_count)
                 self._stepper = kernels.step_plan(
                     self._repulsion, self._springs,
                     self.active_mask, self.box_limits, node_count, self._active_count,
@@ -245,9 +352,97 @@ if HAS_TORCH:
                 self._repulsion = Layout_GPU_Kernels.TorchRepulsion(
                     self.comp_labels, self.active_mask
                 )
-                self._springs = Layout_GPU_Kernels.TorchSprings(springs, active, self.device)
+                self._springs = Layout_GPU_Kernels.TorchSprings(
+                    springs,
+                    active,
+                    self.device,
+                    build_ranked=self._build_ranked,
+                    active_edge_limit=active_edge_limit,
+                )
                 self._stepper = None
             self.uses_kernels = kernels is not None
+
+        @torch.inference_mode()
+        def set_active_edge_limit(self, limit, full_edges=None):
+            """Update the ranked spring CSR early-exit limit in place."""
+            if self._stepper is not None:
+                self._stepper.set_active_edge_limit(limit)
+            else:
+                self._springs.set_active_edge_limit(limit)
+
+        @torch.inference_mode()
+        def set_max_step_disp(self, value):
+            """Set optional per-step displacement clamp for merge-settle damping (0 disables)."""
+            self._max_step_disp = max(0.0, float(value or 0.0))
+            if self._stepper is not None:
+                self._stepper.set_max_step_disp(self._max_step_disp)
+
+        @torch.inference_mode()
+        def update_topology_in_place(
+            self,
+            springs,
+            comp_labels,
+            active_mask,
+            box_limits,
+            *,
+            active_edge_limit=None,
+            new_local_pos=None,
+            pos_changed_mask=None,
+            zero_vel_mask=None,
+        ):
+            """Rewrite component runs, masks, origins, and spring prefix without VRAM reallocs."""
+            node_count = self.pos.shape[0]
+            labels = np.asarray(comp_labels, dtype=np.int64).reshape(-1)
+            active = _normalize_active_mask(active_mask, node_count)
+            limits = _normalize_box_limits(box_limits, node_count)
+
+            self.comp_labels.copy_(torch.from_numpy(labels))
+            self._active_mask_cpu[:] = active
+            self.active_mask.copy_(torch.from_numpy(active))
+            self.box_limits.copy_(torch.from_numpy(limits))
+            self._active_count = int(active.sum())
+            if self._has_pinned and self._pinned_indices_cpu.size:
+                pinned_active = int(np.count_nonzero(self._active_mask_cpu[self._pinned_indices_cpu]))
+                self._movable_count = max(0, self._active_count - pinned_active)
+            else:
+                self._movable_count = self._active_count
+
+            if new_local_pos is not None:
+                local = np.ascontiguousarray(new_local_pos, dtype=np.float32)
+                if pos_changed_mask is not None:
+                    changed_idx = np.flatnonzero(pos_changed_mask)
+                    if changed_idx.size == node_count:
+                        self.pos.copy_(torch.from_numpy(local))
+                    elif changed_idx.size > 0:
+                        idx_t = torch.as_tensor(changed_idx, dtype=torch.long, device=self.device)
+                        vals_t = torch.as_tensor(
+                            np.ascontiguousarray(local[changed_idx], dtype=np.float32),
+                            dtype=torch.float32,
+                            device=self.device,
+                        )
+                        self.pos[idx_t] = vals_t
+                else:
+                    self.pos.copy_(torch.from_numpy(local))
+
+            if zero_vel_mask is not None:
+                zero_idx = np.flatnonzero(zero_vel_mask)
+                if zero_idx.size == node_count:
+                    self.vel.zero_()
+                elif zero_idx.size > 0:
+                    idx_t = torch.as_tensor(zero_idx, dtype=torch.long, device=self.device)
+                    self.vel[idx_t] = 0.0
+
+            if self._stepper is not None:
+                self._repulsion.update_runs_in_place(labels, active)
+                self._stepper.update_topology_in_place(
+                    self._active_count,
+                    self._movable_count,
+                    active_edge_limit=active_edge_limit,
+                )
+            else:
+                self._repulsion.update_runs_in_place(self.comp_labels, self.active_mask)
+                if active_edge_limit is not None:
+                    self._springs.set_active_edge_limit(active_edge_limit)
 
         @torch.inference_mode()
         def set_pinned(self, indices, positions=None):
@@ -255,6 +450,8 @@ if HAS_TORCH:
             self.pinned_mask.zero_()
             idx = np.asarray(indices, dtype=np.int64).reshape(-1)
             if idx.size:
+                uniq_idx = np.unique(idx)
+                self._pinned_indices_cpu = uniq_idx
                 idx_t = torch.as_tensor(idx, dtype=torch.long, device=self.device)
                 self.pinned_mask[idx_t] = True
                 self.vel[idx_t] = 0.0
@@ -266,10 +463,11 @@ if HAS_TORCH:
                     )
                     self.pos[idx_t] = pos_t
                 # Count unique active pinned nodes on CPU to avoid a device sync.
-                pinned_active = int(np.count_nonzero(self._active_mask_cpu[np.unique(idx)]))
+                pinned_active = int(np.count_nonzero(self._active_mask_cpu[uniq_idx]))
                 self._movable_count = max(0, self._active_count - pinned_active)
                 self._has_pinned = True
             else:
+                self._pinned_indices_cpu = np.zeros(0, dtype=np.int64)
                 self._movable_count = self._active_count
                 self._has_pinned = False
             if self._stepper is not None:
@@ -291,6 +489,7 @@ if HAS_TORCH:
                         )
                         self.pos[idx_t] = pos_t
             self.pinned_mask.zero_()
+            self._pinned_indices_cpu = np.zeros(0, dtype=np.int64)
             self._movable_count = self._active_count
             self._has_pinned = False
             if self._stepper is not None:
@@ -320,7 +519,15 @@ if HAS_TORCH:
                 self.vel.zero_()
                 return 0.0
             acc = self._repulsion.compute(self.pos, self.params)
-            self._springs.add(self.pos, acc, float(self.params.get('SPRING_K', 0.1)))
+            if self._build_ranked:
+                self._springs.add(
+                    self.pos,
+                    acc,
+                    float(self.params.get('SPRING_K', 0.1)),
+                    active_mask=self.active_mask,
+                )
+            else:
+                self._springs.add(self.pos, acc, float(self.params.get('SPRING_K', 0.1)))
 
             damping = self.params.get('DAMPING', 0.5)
             dt = self.params.get('DT', 0.1)
@@ -336,7 +543,13 @@ if HAS_TORCH:
             acc = torch.where(movable, acc, 0.0)
             self.vel = torch.where(movable, self.vel + acc * dt, 0.0)
             old = self.pos
-            moved = torch.where(movable, old + self.vel * dt, old)
+            step_disp = self.vel * dt
+            if self._max_step_disp > 0.0:
+                disp_norm = step_disp.norm(dim=1, keepdim=True)
+                clamp_scale = (self._max_step_disp / disp_norm.clamp(min=1e-12)).clamp(max=1.0)
+                step_disp = step_disp * clamp_scale
+                self.vel = self.vel * clamp_scale
+            moved = torch.where(movable, old + step_disp, old)
 
             # --- Boundary Collisions (Match CPU Bouncing) ---
             # Reverse and dampen the velocity on every axis that left the box,

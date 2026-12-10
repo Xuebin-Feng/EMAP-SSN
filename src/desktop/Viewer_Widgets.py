@@ -1522,6 +1522,115 @@ class ThresholdDragReadout(QLabel):
             self.setGeometry(target)
 
 
+class CutoffModeButton(QPushButton):
+    """Compact checkable Studio-Theme pill in the SSN slider bar (`Apply`).
+
+    OFF (default): muted outline pill — slider controls edge display only.
+    ON: filled ``TOKENS['accent']`` pill — slider cutoff applies to live SSN
+    simulation, ``hide single`` / ``hide free``, ``cluster``, ``subcluster``,
+    and connected-node highlighting.
+
+    Pre-measures its fixed width across unchecked (weight 400) and checked
+    (weight 600) states so toggling never shifts ``threshold_box`` or ``slider``.
+    Takes no keyboard focus so ``[ENTER]`` still opens the command line.
+    """
+
+    ICON_SIZE = 14
+    PADDING = 8
+    FONT_POINTS = 12
+
+    def __init__(self, text=None, tooltip=None, parent=None, *, toggled=None):
+        if text is None:
+            text = QtCore.QCoreApplication.translate("ViewerControls", "Apply")
+        if tooltip is None:
+            tooltip = QtCore.QCoreApplication.translate(
+                "ViewerControls",
+                "Apply the slider cutoff to live simulation, hide single/free, cluster, subcluster, and connected-node highlighting. When off, the slider controls edge display only.",
+            )
+        super().__init__(text, parent)
+        self.setObjectName("cutoffModeButton")
+        self.setCheckable(True)
+        self.setFixedHeight(SLIDER_BOX_HEIGHT)
+        self.setToolTip(tooltip)
+        self.setAccessibleName(text)
+        self.setAccessibleDescription(tooltip)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        t = TOKENS
+        self._icon_off = studio_icon("sliders-horizontal", t["text_muted"])
+        self._icon_on = studio_icon("sliders-horizontal", t["primary_text"])
+        self.setIcon(self._icon_off)
+        self.setIconSize(QSize(self.ICON_SIZE, self.ICON_SIZE))
+        self.setStyleSheet(f"""
+            QPushButton#cutoffModeButton {{
+                background: {t['surface']}; color: {t['text_soft']};
+                border: 1px solid {t['field_border']};
+                border-radius: {t['radius']}px; padding: 0px {self.PADDING}px;
+                min-height: {SLIDER_BOX_HEIGHT - 2}px; max-height: {SLIDER_BOX_HEIGHT - 2}px;
+                font-family: {UI_QSS_FONT_STACK}; font-size: {self.FONT_POINTS}pt;
+            }}
+            QPushButton#cutoffModeButton:hover {{
+                background: {t['tint_hover']}; border-color: {t['field_border_hover']};
+            }}
+            QPushButton#cutoffModeButton:pressed {{
+                background: {t['separator']}; border-color: {t['field_border_hover']};
+            }}
+            QPushButton#cutoffModeButton:checked {{
+                background: {t['accent']}; color: {t['primary_text']};
+                border: 1px solid {t['accent']}; font-weight: 600;
+            }}
+            QPushButton#cutoffModeButton:checked:hover {{
+                background: {t['primary_hover']}; border-color: {t['primary_hover']};
+            }}
+            QPushButton#cutoffModeButton:checked:pressed {{
+                background: {t['primary_pressed']}; border-color: {t['primary_pressed']};
+            }}
+        """)
+        self._lock_fixed_width()
+        self.toggled.connect(self._sync_icon)
+        if toggled is not None:
+            self.toggled.connect(toggled)
+
+    def _lock_fixed_width(self):
+        widths = []
+        blocked = self.blockSignals(True)
+        try:
+            for checked in (False, True):
+                self.setChecked(checked)
+                self.setIcon(self._icon_on if checked else self._icon_off)
+                self.style().unpolish(self)
+                self.style().polish(self)
+                self.ensurePolished()
+                widths.append(self.sizeHint().width())
+                metrics = self.fontMetrics()
+                widths.append(
+                    metrics.horizontalAdvance(self.text())
+                    + self.ICON_SIZE
+                    + 2 * self.PADDING
+                    + 10
+                )
+            self.setChecked(False)
+            self.setIcon(self._icon_off)
+            self.style().unpolish(self)
+            self.style().polish(self)
+        finally:
+            self.blockSignals(blocked)
+        self.setFixedWidth(max(widths) + 2)
+
+    def _sync_icon(self, checked):
+        self.setIcon(self._icon_on if checked else self._icon_off)
+
+    def show_active(self, active):
+        """Set checked state and icon programmatically without emitting toggled."""
+        active = bool(active)
+        blocked = self.blockSignals(True)
+        try:
+            self.setChecked(active)
+            self._sync_icon(active)
+        finally:
+            self.blockSignals(blocked)
+
+
 class ZoomBox(QWidget):
     """The translated "Zoom: {zoom}%", with a ZoomSpinBox for {zoom}.
 
@@ -1557,6 +1666,7 @@ __all__ = [
     "ConsoleButton",
     "ControlsButton",
     "ControlsCard",
+    "CutoffModeButton",
     "PERCENT_READOUT_SAMPLES",
     "PathField",
     "SESSION_FILES",

@@ -20,6 +20,8 @@ import uuid
 
 import numpy as np
 
+from desktop.Viewer_State import capture_cutoff_snapshot
+
 
 class ViewerInspectionError(ValueError):
     """Raised when a bounded Viewer query is invalid."""
@@ -184,11 +186,14 @@ class SnapshotStore:
                 data['alignment_data'] = frozen_alignment
             alignment = getattr(v, 'alignment', None)
             mapping = getattr(alignment, 'viewer_to_aln', ())
+            cutoff_snap = capture_cutoff_snapshot(v)
             data['overview'] = {'session_id': getattr(v, 'inspection_session_id', None),
                 'captured_at': datetime.now(timezone.utc).isoformat(), 'node_count': n,
                 'inputs': data.pop('inputs'), 'loaded_edge_count': len(getattr(v, 'edges', ())),
                 'window_title': english_window_title(v), 'window': service.window_state(),
                 'active_threshold': json_value(getattr(v, 'current_slider_threshold', getattr(service._configuration, 'SIMILARITY_THRESHOLD', None))),
+                'slider_cutoff_active': cutoff_snap.active,
+                'effective_edge_count': cutoff_snap.effective_edge_count,
                 'threshold_comparison': '>= on viewer edge_scores',
                 'visible_node_count': sum(bool(x) for x in data['visible']), 'selected_node_count': len(data['selected']),
                 'sequence_available': bool(getattr(v, 'sequences_map', None)),
@@ -200,6 +205,7 @@ class SnapshotStore:
                               'offset': getattr(v, 'alignment_offset', 0)},
                 'metadata_column_count': len(data['metadata']), 'provenance': {'status': 'unavailable'},
                 'clustering_parameters': json_value(getattr(v, 'last_cluster_params', None)),
+                'last_cluster_cutoff': json_value(getattr(v, 'last_cluster_cutoff', None)),
                 'network_settings': {k: json_value(getattr(service._configuration, k, None)) for k in ('ALIGNMENT_SCORE', 'NORM_MODE', 'INPUT_IS_EVALUE')},
                 'capabilities': ['describe_fields', 'create_subset', 'summarize_subset', 'query_nodes', 'read_value']}
             from Viewer_Visual_State import visual_overview
@@ -649,11 +655,15 @@ class ViewerInspectionService:
         lengths the Viewer already holds.
         """
         node_count = self._node_count()
+        cutoff_snap = capture_cutoff_snapshot(self._viewer)
         return {
             "node_count": node_count,
             "visible_node_count": self._visible_count(node_count),
             "edge_count": self._edge_count(),
             "shown_edge_count": self._shown_edge_count(),
+            "slider_cutoff_active": cutoff_snap.active,
+            "effective_edge_count": cutoff_snap.effective_edge_count,
+            "last_cluster_cutoff": json_value(getattr(self._viewer, "last_cluster_cutoff", None)),
             "inputs": self._input_paths(),
             "directories": self._base_directories(),
             "project_root": str(getattr(self._configuration, "PROJECT_ROOT", "") or ""),
@@ -685,6 +695,7 @@ class ViewerInspectionService:
         threshold = getattr(viewer, "current_slider_threshold", None)
         if threshold is None and self._configuration is not None:
             threshold = getattr(self._configuration, "SIMILARITY_THRESHOLD", None)
+        cutoff_snap = capture_cutoff_snapshot(viewer)
 
         return {
             "inputs": self._input_paths(),
@@ -697,6 +708,9 @@ class ViewerInspectionService:
             "visible_node_count": self._visible_count(node_count),
             "selected_node_count": len(selected),
             "active_threshold": json_value(threshold),
+            "slider_cutoff_active": cutoff_snap.active,
+            "effective_edge_count": cutoff_snap.effective_edge_count,
+            "last_cluster_cutoff": json_value(getattr(viewer, "last_cluster_cutoff", None)),
             "metadata_columns": [
                 {
                     "name": str(name),

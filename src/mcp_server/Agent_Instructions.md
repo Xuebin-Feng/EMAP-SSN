@@ -151,7 +151,9 @@ launch connects this transport; status="starting" means still loading: call
 `emapssn_viewer_control(action="wait_session")` with its launch_id, never relaunch.
 
 Inspect summary-first through `emapssn_viewer_data`: get_summary captures an
-immutable metadata/membership snapshot. Reuse its snapshot_id with describe_fields,
+immutable metadata/membership snapshot (including `slider_cutoff_active`,
+`effective_edge_count`, and `last_cluster_cutoff` when clustering ran under an
+active SSN slider cutoff). Reuse its snapshot_id with describe_fields,
 create_subset, summarize_subset, query_nodes, and read_value. create_subset requires all, visible, or selected scope; an optional
 header/metadata/label/selection expression intersects that scope. Empty selection
 stays empty. Residue predicates need an include_alignment=true snapshot; file

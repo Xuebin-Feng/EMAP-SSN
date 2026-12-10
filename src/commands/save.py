@@ -154,6 +154,27 @@ def run(viewer, args):
                                 ds.attrs["is_json"] = True
                 
             if getattr(viewer, 'last_cluster_params', None) is not None: hf.attrs["last_cluster_params"] = json.dumps(viewer.last_cluster_params)
+            last_cluster_cutoff = getattr(viewer, 'last_cluster_cutoff', None)
+            if isinstance(last_cluster_cutoff, dict):
+                hf.attrs["last_cluster_cutoff"] = json.dumps(last_cluster_cutoff)
+            if hasattr(viewer, 'slider_cutoff_active'):
+                hf.attrs["saved_slider_cutoff_active"] = bool(viewer.slider_cutoff_active)
+            saved_threshold = getattr(viewer, 'current_slider_threshold', None)
+            if saved_threshold is not None and not isinstance(saved_threshold, bool):
+                try:
+                    threshold_val = float(saved_threshold)
+                except (TypeError, ValueError):
+                    threshold_val = None
+                if threshold_val is not None and np.isfinite(threshold_val):
+                    hf.attrs["saved_slider_threshold"] = threshold_val
+            saved_percent = getattr(viewer, 'current_slider_percent', None)
+            if saved_percent is not None and not isinstance(saved_percent, bool):
+                try:
+                    percent_val = float(saved_percent)
+                except (TypeError, ValueError):
+                    percent_val = None
+                if percent_val is not None and np.isfinite(percent_val):
+                    hf.attrs["saved_slider_percent"] = percent_val
 
         replace_file(partial_save_path, final_save_path)
         Command_Engine.command_artifact(viewer, final_save_path)

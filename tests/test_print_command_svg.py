@@ -1319,5 +1319,53 @@ class PrintSvgDrawnSizesTests(unittest.TestCase):
         self.assertEqual(self.snapshot(viewer).sizes.tolist(), self.ASKED.tolist())
 
 
+class PrintSvgEffectiveCutoffOutlineTests(unittest.TestCase):
+    """Connected-node SVG outlines respect the SSN Apply cutoff switch."""
+
+    def test_connected_outlines_follow_active_cutoff_and_ignore_slider_when_off(self):
+        from EMAPSSN_Viewer import MainViewer
+        from desktop.Viewer_Edges import EdgeOrder
+
+        # Edges: (0,1) score 0.9, (1,2) score 0.95, (2,3) score 0.2, (3,0) score 0.1.
+        # Node 0 connects to node 1 (score 0.9) and node 3 (score 0.1).
+        viewer = square_network(current_slider_threshold=0.5, selected_indices=[0])
+        viewer.n_nodes = len(viewer.pos)
+        viewer.edge_layer = SimpleNamespace(order=EdgeOrder(viewer.edges, viewer.edge_scores))
+        # Bind real MainViewer neighbour lookup & outline rendering onto the test viewer.
+        viewer._ranked_adjacency_index = MainViewer._ranked_adjacency_index.__get__(viewer, MainViewer)
+        viewer._effective_edge_rank_limit = MainViewer._effective_edge_rank_limit.__get__(viewer, MainViewer)
+        viewer._connected_to_selected_indices = MainViewer._connected_to_selected_indices.__get__(viewer, MainViewer)
+        viewer._valid_node_indices = MainViewer._valid_node_indices.__get__(viewer, MainViewer)
+        viewer._selected_node_indices = MainViewer._selected_node_indices.__get__(viewer, MainViewer)
+        viewer._connected_node_identification_enabled = (
+            MainViewer._connected_node_identification_enabled.__get__(viewer, MainViewer)
+        )
+        viewer.node_outlines = MainViewer.node_outlines.__get__(viewer, MainViewer)
+
+        # Apply OFF: both node 1 and node 3 are connected to selected node 0.
+        viewer.slider_cutoff_active = False
+        svg_off = export_svg(
+            viewer,
+            IDENTIFY_CONNECTED_NODES=True,
+            CONNECTED_NODE_COLOR="red",
+            HOVER_COLOR="blue",
+            NODE_BOUNDARY_COLOR="black",
+        )
+        connected_off = [c for c in elements(svg_off, "circle") if 'stroke="rgb(255,0,0)"' in c]
+        self.assertEqual(len(connected_off), 2)
+
+        # Apply ON at threshold 0.5: only edge (0,1) passes -> only node 1 is connected to node 0!
+        viewer.slider_cutoff_active = True
+        svg_on = export_svg(
+            viewer,
+            IDENTIFY_CONNECTED_NODES=True,
+            CONNECTED_NODE_COLOR="red",
+            HOVER_COLOR="blue",
+            NODE_BOUNDARY_COLOR="black",
+        )
+        connected_on = [c for c in elements(svg_on, "circle") if 'stroke="rgb(255,0,0)"' in c]
+        self.assertEqual(len(connected_on), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

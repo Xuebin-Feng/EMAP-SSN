@@ -66,8 +66,44 @@ class ViewerInspectionTests(unittest.TestCase):
         overview = self.service.session_overview()
         self.assertEqual(
             {key: value for key, value in overview.items() if key not in ("inputs", "directories", "project_root")},
-            {"node_count": 4, "visible_node_count": 3, "edge_count": 2, "shown_edge_count": 0},
+            {
+                "node_count": 4,
+                "visible_node_count": 3,
+                "edge_count": 2,
+                "shown_edge_count": 0,
+                "slider_cutoff_active": False,
+                "effective_edge_count": 2,
+                "last_cluster_cutoff": None,
+            },
         )
+        # When Apply is ON, effective_edge_count and last_cluster_cutoff are reported accurately.
+        self.viewer.edge_scores = np.array([0.9, 0.2], dtype=np.float32)
+        self.viewer.slider_cutoff_active = True
+        self.viewer.current_slider_threshold = 0.5
+        self.viewer.last_cluster_cutoff = {
+            "active": True,
+            "threshold": 0.5,
+            "percent": None,
+            "loaded_edge_count": 2,
+            "effective_edge_count": 1,
+        }
+        active_overview = self.service.session_overview()
+        self.assertTrue(active_overview["slider_cutoff_active"])
+        self.assertEqual(active_overview["effective_edge_count"], 1)
+        self.assertEqual(active_overview["last_cluster_cutoff"]["threshold"], 0.5)
+        active_summary = self.service.get_summary()
+        self.assertTrue(active_summary["slider_cutoff_active"])
+        self.assertEqual(active_summary["effective_edge_count"], 1)
+        self.assertEqual(active_summary["last_cluster_cutoff"]["threshold"], 0.5)
+        sid = self.service.capture_snapshot()
+        snap_summary = self.service.snapshots.execute("get_summary", sid)
+        self.assertTrue(snap_summary["slider_cutoff_active"])
+        self.assertEqual(snap_summary["effective_edge_count"], 1)
+        self.assertEqual(snap_summary["last_cluster_cutoff"]["threshold"], 0.5)
+        # Restore viewer state for the remaining assertions below.
+        self.viewer.slider_cutoff_active = False
+        self.viewer.last_cluster_cutoff = None
+        del self.viewer.edge_scores
         # This configuration names no base folder and no project root.
         self.assertEqual((overview["directories"], overview["project_root"]), ({}, ""))
         self.assertEqual(overview["inputs"], {

@@ -16,6 +16,7 @@
 import Command_Engine
 import numpy as np
 import EMAPSSN_Config as cfg
+from desktop.Viewer_State import format_cutoff_summary, slice_edges_at_cutoff
 from utilities.Localization import JoinedMessage, Message
 from desktop.Command_Metadata import argument, choice, entry, EXPRESSION
 
@@ -24,7 +25,7 @@ from desktop.Command_Metadata import argument, choice, entry, EXPRESSION
 AGENT_POLICY = 'run'
 
 CATALOG_ENTRY = entry('Hide selected or matching visible nodes and their connected edges.',
-    argument('action', 'single hides nodes with no active edges at the current threshold; reset unhides all nodes. Without arguments, hide selected nodes. single, free and reset take no other arguments: a word after one is refused.', choice('single', 'free'), choice('reset')),
+    argument('action', 'single hides visible nodes with no remaining visible edges (using all loaded edges by default, or edges at or above the slider cutoff when the SSN Apply switch is ON); reset unhides all nodes. Without arguments, hide selected nodes. single, free and reset take no other arguments: a word after one is refused.', choice('single', 'free'), choice('reset')),
     argument('expression', EXPRESSION + ' Exactly one expression word: more are refused, so a quoted header with a space, as in "node 1", is refused rather than matching nothing.'))
 
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
@@ -32,7 +33,7 @@ AGENT_PROMPT_ORDER = 30
 AGENT_PROMPT = """
 `hide [EXPRESSION | single | free]`
 - With no argument, hides the current selection. With an expression, hides visible matching nodes and their connected edges. The expression is exactly one word without spaces: more words, such as a quoted header with a space (`"node 1"`), are refused.
-- `single` and `free` are aliases that hide visible nodes with no active edge at the current similarity threshold. They and `reset` take no other arguments: a word after one is refused.
+- `single` and `free` are aliases that hide visible nodes with no remaining visible edge. By default (`Apply` cutoff switch OFF), they use all loaded visible edges regardless of the similarity slider; when the SSN slider `Apply` switch is ON, they use only visible edges at or above the active slider cutoff. They and `reset` take no other arguments: a word after one is refused.
 - Use `reset hide` to make hidden nodes visible again.
 """
 
@@ -58,7 +59,9 @@ def run(viewer, args):
             Message("Usage: {syntax}", syntax="hide [EXPRESSION / single / free]"),
             "Description:\n"
             "  Without arguments: Immediately hides all currently selected nodes and their connected edges.\n"
-            "  With 'single' or 'free': Hides all visible nodes that have no active edges at the current similarity threshold.\n"
+            "  With 'single' or 'free': Hides all visible nodes that have no remaining visible edges\n"
+            "  (using all loaded edges by default, or edges at or above the active slider cutoff when\n"
+            "  the SSN slider Apply switch is ON).\n"
             "  With EXPRESSION: Hides all visible nodes matching the logical expression.\n"
             "  The expression is one word: do not use spaces inside it.\n"
             "  'single', 'free' and 'reset' take no other arguments.\n\n"
@@ -88,30 +91,49 @@ def run(viewer, args):
         return
 
     if args and args[0].lower() in ['single', 'free']:
-        current_slider_val = getattr(viewer, 'current_slider_threshold', getattr(cfg, 'SIMILARITY_THRESHOLD', 0.0))
-        
-        # Calculate which edges are active (visible endpoints and score >= threshold)
-        nodes_visible_mask = viewer.visible_mask[viewer.edges[:, 0]] & viewer.visible_mask[viewer.edges[:, 1]]
-        if hasattr(viewer, 'edge_scores') and len(viewer.edge_scores) > 0:
-            threshold_visible_mask = viewer.edge_scores >= current_slider_val
-            valid_edges_mask = nodes_visible_mask & threshold_visible_mask
+        snapshot = Command_Engine.command_cutoff(viewer)
+        if hasattr(viewer, 'effective_edges_and_scores'):
+            effective_edges, _scores = viewer.effective_edges_and_scores(snapshot)
         else:
-            valid_edges_mask = nodes_visible_mask
-            
-        active_edges = viewer.edges[valid_edges_mask]
-        
-        # Find which nodes are endpoints of active edges
+            raw_scores = viewer.edge_scores if hasattr(viewer, 'edge_scores') else None
+            edge_order = getattr(getattr(viewer, 'edge_layer', None), 'order', None)
+            effective_edges, _scores = slice_edges_at_cutoff(
+                viewer.edges,
+                raw_scores,
+                snapshot.active,
+                snapshot.threshold,
+                edge_order=edge_order,
+            )
+
+        cutoff_metadata = snapshot.to_metadata()
+        if cutoff_metadata is not None:
+            print(f"Using active slider cutoff: {format_cutoff_summary(cutoff_metadata)}.")
+
+        if len(effective_edges) > 0:
+            nodes_visible_mask = (
+                viewer.visible_mask[effective_edges[:, 0]]
+                & viewer.visible_mask[effective_edges[:, 1]]
+            )
+            active_edges = effective_edges[nodes_visible_mask]
+        else:
+            active_edges = effective_edges
+
+        # Find which nodes are endpoints of active visible edges
         has_active_edges = np.zeros(viewer.n_nodes, dtype=bool)
         if len(active_edges) > 0:
             has_active_edges[active_edges[:, 0]] = True
             has_active_edges[active_edges[:, 1]] = True
-            
+
         # Select currently visible nodes that have no active edges
         single_nodes_mask = viewer.visible_mask & ~has_active_edges
-        num_hidden = np.sum(single_nodes_mask)
-        
+        num_hidden = int(np.sum(single_nodes_mask))
+
         if num_hidden == 0:
-            msg = Message("No single/free nodes found to hide at the current edge threshold.")
+            msg = (
+                Message("No single/free nodes found to hide at the active edge cutoff.")
+                if snapshot.active
+                else Message("No single/free nodes found to hide.")
+            )
             Command_Engine.print_help(viewer, msg)
             Command_Engine.command_succeeded(viewer, msg)
             return

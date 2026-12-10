@@ -19,6 +19,7 @@ import re
 import EMAPSSN_Config as cfg
 import Cache_Manifest as cache_manifest
 from desktop.Desktop_App import open_in_file_manager
+from desktop.Viewer_State import format_cutoff_suffix
 from desktop.Viewer_Window import viewer_shows_windows
 from utilities.Localization import Message
 from utilities.Output_Names import (
@@ -291,6 +292,9 @@ def run(viewer, args):
                 lvl2_name = f"{lvl2_name_base}_{c_mode_param}_Min{c_min_param}"
             else:
                 lvl2_name = f"{c_mode_param}_Min{c_min_param}"
+            cutoff_suffix = format_cutoff_suffix(getattr(viewer, 'last_cluster_cutoff', None))
+            if cutoff_suffix:
+                lvl2_name = f"{lvl2_name}{cutoff_suffix}"
             if _refused_output_name(
                 viewer, lvl2_name,
                 Message("clustering parameters ({mode}, {minimum})", mode=c_mode_param, minimum=c_min_param),

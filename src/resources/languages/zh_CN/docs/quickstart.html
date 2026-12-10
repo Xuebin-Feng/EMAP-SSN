@@ -508,7 +508,7 @@
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="f8e92d992a81f3acd021b6b76e9f685d4117733898c0867419ee5ace5d746db4">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="d6d638d1b060ecda4cea014c4a7496bc55fd5ed791639b7f0a3b79f951e0226d">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -615,7 +615,7 @@
                             <tr>
                                 <td><strong>实时 SSN 模拟</strong></td>
                                 <td>画布右上角的<strong>播放 / 停止</strong>按钮（仅 SSN 模式，位于撤销与重做按钮左侧）</td>
-                                <td>从当前绘制的坐标出发，在缓存加载的全部边上实时运行 SSN 力导向求解器，保持独立连通分量隔离，忽略收敛上限与退火设置（时间步长稳定性保护仍保持开启）。模拟期间右上角按钮下方显示移动平均 RMSD；点击<strong>停止</strong>后会在控制台打印最终移动平均 RMSD，并将整次运行记录为一步撤销。模拟期间右键拖动选中节点会将其固定在指针处，同时未固定邻居实时响应弹簧与同分量斥力（按 <span class="kbd">Esc</span> 可将拖动节点复位并继续模拟）。模拟期间运行 <code>select</code>、<code>color</code>、<code>hide</code>、<code>save</code> 或 <code>print</code> 等命令会自动暂停模拟并在完成后保持动量无缝恢复；会更改节点位置的命令（如 <code>reset</code>、<code>undo</code> 或 <code>redo</code>）则会直接安全停止模拟。缺少物理参数的旧版 SSN 缓存仍可正常加载，但播放按钮会置灰禁用；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
+                                <td>从当前绘制的坐标出发，在缓存加载的全部边上实时运行 SSN 力导向求解器（当底部滑块的<strong>应用</strong>开关开启时，则仅在达到或高于当前滑块阈值的边上运行——拖动滑块即可实时更新弹簧与连通分量，过滤至 0 条边时自动静默待机直至调低阈值）。独立连通分量隔离与时间步长稳定性保护保持开启，渐进退火与步数上限被忽略。当布局缓存存有正值 <code>RMSD_THRESHOLD</code> 时，若完整移动平均窗口的 RMSD 低于该阈值且当前无固定节点，模拟会自动暂停以实现零 CPU/GPU 占用（RMSD 文本变淡，同时保持模拟会话处于待命状态），拖动节点或调整生效阈值后立即恢复运行。模拟期间右上角按钮下方显示移动平均 RMSD；点击<strong>停止</strong>后会在控制台打印最终移动平均 RMSD，并将整次运行记录为一步撤销。模拟期间右键拖动选中节点会将其固定在指针处，同时未固定邻居实时响应弹簧与同分量斥力（按 <span class="kbd">Esc</span> 可将拖动节点复位并继续模拟）。模拟期间运行 <code>select</code>、<code>color</code>、<code>hide</code>、<code>save</code> 或 <code>print</code> 等命令会自动暂停模拟并在完成后保持动量无缝恢复（已稳定暂停的模拟不会浪费额外计算步骤）；会更改节点位置的命令（如 <code>reset</code>、<code>undo</code> 或 <code>redo</code>）则会直接安全停止模拟。缺少物理参数的旧版 SSN 缓存仍可正常加载，但播放按钮会置灰禁用；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
                             </tr>
                             <tr>
                                 <td><strong>撤销与重做</strong></td>
@@ -639,6 +639,7 @@
                     <li>拖动滑块可动态调整边过滤：在得分阈值、UMAP 或 PaCMAP 布局中，滑块会增大或减小当前生效的相似性得分阈值（在 BLAST 网络上则为 -log10 期望值或 EFI 比对得分阈值）；在使用 <code>Top Edge %</code> 构建的 SSN 布局中，滑块和输入框按所有可能节点对的百分比线性调节，从最左侧的 <code>Top Edge %</code>（全部已加载的边）降至最右侧的 <code>0%</code>（不显示边）。</li>
                     <li>滑块前面的框显示当前生效的阈值（或带有 <code>%</code> 后缀的高分边百分比）。输入一个值并按 <span class="kbd">Enter</span>，或使用框的箭头、在其上滚动鼠标滚轮，或点击后按 <span class="kbd">Up</span>/<span class="kbd">Down</span>，都可以精确设置，滑块会随之移动。其步长是满足以下条件的最大的 10 的幂（不超过 1）：按此步长跨越当前范围时，仍能得到 1,000 步；显示的小数位数与该步长的小数位数相同。</li>
                     <li>拖动滑块手柄时，输入框正上方会浮现一个紧凑的对应读数——在得分模式下显示当前保留的边占所有可能节点对的百分比，在百分比模式下显示对应的得分阈值（<code>&gt; max</code> 表示 <code>0%</code>）——松开滑块后自动隐藏。</li>
+                    <li>默认情况下（<strong>应用</strong>开关关闭），滑块仅控制边的显示，而命令（<code>hide single</code>/<code>free</code>、<code>cluster</code>、<code>subcluster</code>）、相连节点高亮以及实时 SSN 模拟均使用已加载网络的全部边。在 SSN 模式下，点击阈值框旁的<strong>应用</strong>切换按钮即可将当前滑块阈值同时生效于这五项功能——当过滤掉部分边时阈值框边框高亮显示，并且在实时 SSN 模拟期间拖动滑块可即时拆分或合并连通分量。（UMAP 与 PaCMAP 模式下不显示<strong>应用</strong>开关。）</li>
                     <li>低于当前滑块阈值的边会立即从屏幕上消失，无需重新运行布局模拟！</li>
                     <li>随着阈值升高（或保留边的百分比降低），相互连接的超级簇会逐步分裂为不同的专门化子簇（subcluster），揭示精细的进化分歧。</li>
                 </ul>

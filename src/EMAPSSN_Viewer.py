@@ -204,6 +204,7 @@ from desktop.Viewer_Widgets import (
     PERCENT_READOUT_SAMPLES,
     ConsoleButton,
     ControlsButton,
+    CutoffModeButton,
     ThresholdDragReadout,
     ThresholdSpinBox,
     ZoomBox,
@@ -212,8 +213,12 @@ from desktop.Viewer_Widgets import (
     score_scale_decimals,
 )
 from desktop.Viewer_State import (
+    build_maximum_spanning_forest,
+    capture_cutoff_snapshot,
+    count_scores_at_or_above,
     edge_opacity_follows_score,
     fewer_edges_while_moving,
+    format_cutoff_summary,
     knn_topology_layout,
     low_resource_animations,
     low_resource_drawing,
@@ -222,6 +227,7 @@ from desktop.Viewer_State import (
     prepare_network,
     resolve_selected_cache,
     score_threshold_to_percent,
+    slice_edges_at_cutoff,
     top_edge_percent,
 )
 from desktop.Viewer_Inspection import ViewerInspectionService
@@ -518,25 +524,61 @@ class _Turn:
         self.shown = None
 
 
-def _build_adjacency_index(edges, node_count):
-    """Index an undirected edge list as CSR offsets and neighbour ids.
+def _build_adjacency_index(edges, node_count, edge_scores=None, edge_order=None):
+    """Index an undirected edge list as a rank-sorted CSR ``(indptr, indices, ranks, sorted_scores)``.
 
-    Neighbours of node ``i`` are ``indices[indptr[i]:indptr[i + 1]]``, so a
-    neighbour query costs the summed degree of the queried nodes instead of a
-    scan of every edge. Duplicate and out-of-range pairs are dropped, and each
-    node's neighbours come back ascending and unique.
+    Neighbours of node ``i`` are ``indices[indptr[i]:indptr[i + 1]]``. When edge
+    scores (or an ``EdgeOrder``) are provided, every row's entries are ordered
+    by non-decreasing score rank ``ranks[indptr[i]:indptr[i + 1]]`` (descending
+    edge score), so an active cutoff slices each selected node's prefix in
+    O(log degree) via binary search with zero full-graph CSR rebuild.
     """
-    from scipy import sparse
-
     node_count = max(int(node_count), 0)
-    pairs = np.asarray(
-        edges if edges is not None else (), dtype=np.int64
-    ).reshape(-1, 2)
-    if node_count == 0 or len(pairs) == 0:
-        return (
-            np.zeros(node_count + 1, dtype=np.int64),
-            np.empty(0, dtype=np.int32),
-        )
+    empty = (
+        np.zeros(node_count + 1, dtype=np.int64),
+        np.empty(0, dtype=np.int32),
+        None,
+        None,
+    )
+    if node_count == 0:
+        return empty
+
+    ranks_input = None
+    sorted_scores = None
+    if edge_order is not None and getattr(edge_order, 'scores', None) is not None:
+        pairs = np.asarray(edge_order.edges, dtype=np.int64).reshape(-1, 2)
+        sorted_scores = edge_order.scores
+        if len(pairs) > 0:
+            ranks_input = np.arange(len(pairs), dtype=np.int32)
+    else:
+        pairs = np.asarray(
+            edges if edges is not None else (), dtype=np.int64
+        ).reshape(-1, 2)
+        if len(pairs) == 0:
+            return empty
+        if edge_scores is not None and len(edge_scores) == len(pairs):
+            from desktop.Viewer_Edges import _descending_order
+            order_idx, ordered_scores = _descending_order(edge_scores)
+            n_valid = len(order_idx)
+            if n_valid == len(pairs):
+                pairs = pairs[order_idx]
+                sorted_scores = ordered_scores
+                ranks_input = np.arange(n_valid, dtype=np.int32)
+            else:
+                # Keep NaN-scored edges at rank == n_valid so display-only mode
+                # still sees every loaded edge while any active threshold excludes them.
+                valid_mask = np.zeros(len(pairs), dtype=bool)
+                valid_mask[order_idx] = True
+                invalid_idx = np.flatnonzero(~valid_mask)
+                combined = np.concatenate((order_idx, invalid_idx))
+                pairs = pairs[combined]
+                sorted_scores = ordered_scores
+                ranks_input = np.empty(len(pairs), dtype=np.int32)
+                ranks_input[:n_valid] = np.arange(n_valid, dtype=np.int32)
+                ranks_input[n_valid:] = n_valid
+
+    if len(pairs) == 0:
+        return empty
 
     in_range = (
         (pairs[:, 0] >= 0)
@@ -544,24 +586,39 @@ def _build_adjacency_index(edges, node_count):
         & (pairs[:, 1] >= 0)
         & (pairs[:, 1] < node_count)
     )
-    pairs = pairs[in_range]
+    if not in_range.all():
+        pairs = pairs[in_range]
+        if ranks_input is not None:
+            ranks_input = ranks_input[in_range]
     if len(pairs) == 0:
         return (
             np.zeros(node_count + 1, dtype=np.int64),
             np.empty(0, dtype=np.int32),
+            np.empty(0, dtype=np.int32) if ranks_input is not None else None,
+            sorted_scores,
         )
 
-    # Both directions, so an undirected edge is reachable from either endpoint.
-    rows = np.concatenate((pairs[:, 0], pairs[:, 1]))
-    columns = np.concatenate((pairs[:, 1], pairs[:, 0]))
-    matrix = sparse.csr_array(
-        (np.ones(len(rows), dtype=np.int8), (rows, columns)),
-        shape=(node_count, node_count),
-    )
-    return (
-        matrix.indptr.astype(np.int64, copy=False),
-        matrix.indices.astype(np.int32, copy=False),
-    )
+    m = len(pairs)
+    rows = np.empty(2 * m, dtype=np.int32)
+    cols = np.empty(2 * m, dtype=np.int32)
+    rows[0::2] = pairs[:, 0]
+    rows[1::2] = pairs[:, 1]
+    cols[0::2] = pairs[:, 1]
+    cols[1::2] = pairs[:, 0]
+
+    order = np.argsort(rows, kind='stable')
+    indices = np.ascontiguousarray(cols[order], dtype=np.int32)
+    if ranks_input is not None:
+        half_ranks = np.empty(2 * m, dtype=np.int32)
+        half_ranks[0::2] = ranks_input
+        half_ranks[1::2] = ranks_input
+        sorted_ranks = np.ascontiguousarray(half_ranks[order], dtype=np.int32)
+    else:
+        sorted_ranks = None
+
+    indptr = np.zeros(node_count + 1, dtype=np.int64)
+    indptr[1:] = np.cumsum(np.bincount(rows, minlength=node_count))
+    return indptr, indices, sorted_ranks, sorted_scores
 
 
 class _SelectionNeighbours:
@@ -570,21 +627,50 @@ class _SelectionNeighbours:
     Each node counts how many selected nodes it touches, so a change costs
     the summed degree of the nodes added and removed, not of the whole
     selection: a box selection growing over dense clusters pays per move
-    for what that move adds. The counts are exact integers and never drift.
+    for what that move adds. When an active edge-rank limit is supplied on a
+    rank-sorted CSR, each selected node's active prefix is sliced in O(log d)
+    via binary search without rebuilding the CSR. The counts are exact integers
+    and never drift.
     """
 
-    def __init__(self, indptr, indices, node_count):
+    def __init__(self, indptr, indices, node_count, ranks=None):
         self.indptr = indptr
         self.indices = indices
+        self.ranks = ranks
         self.degree = np.diff(indptr)
         self.selected = np.zeros(node_count, dtype=bool)
         self.touches = np.zeros(node_count, dtype=np.int64)
         self.neighbours = np.empty(0, dtype=np.int32)
+        self.active_limit = None
+
+    def _prefix_counts(self, nodes, starts):
+        """Return active-neighbour slice length for each node in ``nodes``."""
+        ends = self.indptr[nodes + 1]
+        limit = self.active_limit
+        ranks = self.ranks
+        if limit is None or ranks is None:
+            return ends - starts
+        limit_i = int(limit)
+        if limit_i <= 0:
+            return np.zeros(len(nodes), dtype=np.int64)
+        counts = np.empty(len(nodes), dtype=np.int64)
+        for idx in range(len(nodes)):
+            s = int(starts[idx])
+            e = int(ends[idx])
+            if s == e or ranks[s] >= limit_i:
+                counts[idx] = 0
+            elif ranks[e - 1] < limit_i:
+                counts[idx] = e - s
+            else:
+                counts[idx] = int(np.searchsorted(ranks[s:e], limit_i, side='left'))
+        return counts
 
     def _count(self, nodes, step):
-        """Add ``step`` to the count of every neighbour of ``nodes``."""
+        """Add ``step`` to the count of every active neighbour of ``nodes``."""
+        if len(nodes) == 0:
+            return
         starts = self.indptr[nodes]
-        counts = self.indptr[nodes + 1] - starts
+        counts = self._prefix_counts(nodes, starts)
         total = int(counts.sum())
         if total == 0:
             return
@@ -600,11 +686,22 @@ class _SelectionNeighbours:
         else:
             self.touches -= reached
 
-    def neighbours_of(self, nodes):
-        """Return the neighbours of ``nodes`` (unique, in range), ascending,
+    def neighbours_of(self, nodes, active_edge_limit=None):
+        """Return the active neighbours of ``nodes`` (unique, in range), ascending,
         leaving out ``nodes`` themselves."""
+        limit = None if (active_edge_limit is None or self.ranks is None) else int(active_edge_limit)
         selected = np.zeros(len(self.selected), dtype=bool)
         selected[nodes] = True
+        if limit != self.active_limit:
+            self.active_limit = limit
+            self.touches[:] = 0
+            self._count(nodes, 1)
+            self.selected = selected
+            self.neighbours = np.flatnonzero(
+                (self.touches > 0) & ~selected
+            ).astype(np.int32, copy=False)
+            return self.neighbours.copy()
+
         added = np.flatnonzero(selected & ~self.selected)
         removed = np.flatnonzero(self.selected & ~selected)
         if len(added) or len(removed):
@@ -1054,6 +1151,9 @@ class MainViewer:
 
         
         self.last_cluster_params = None
+        self.last_cluster_cutoff = None
+        self.slider_cutoff_active = False
+        self._saved_slider_state = None
         
         # Alignment Data 
         self.active_reference = cfg.ALIGNMENT_REFERENCE
@@ -1546,6 +1646,16 @@ class MainViewer:
         self._slider_percent_mode = top_percent is not None
         self._slider_sorted_scores_cache = None
 
+        self._slider_cutoff_allowed = not knn_topology_layout(cfg)
+        if not self._slider_cutoff_allowed:
+            self.slider_cutoff_active = False
+            self.cutoff_mode_button = None
+        else:
+            self.slider_cutoff_active = bool(getattr(self, 'slider_cutoff_active', False))
+            self.cutoff_mode_button = CutoffModeButton(
+                toggled=self.set_slider_cutoff_active,
+            )
+
         self.threshold_box = ThresholdSpinBox()
         self.threshold_box.setObjectName("thresholdBox")
         if self._slider_percent_mode:
@@ -1568,6 +1678,37 @@ class MainViewer:
             self.current_slider_percent = None
         positions = self.threshold_box.positions
 
+        # Restore saved slider cutoff position & switch state from HDF5 in SSN mode.
+        restored_active = False
+        saved_slider = getattr(self, '_saved_slider_state', None)
+        if self._slider_cutoff_allowed and isinstance(saved_slider, dict):
+            if self._slider_percent_mode:
+                saved_pct = saved_slider.get("percent")
+                saved_thr = saved_slider.get("threshold")
+                if saved_pct is not None and math.isfinite(float(saved_pct)):
+                    clamped_pct = max(0.0, min(float(top_percent), float(saved_pct)))
+                    start = self.threshold_box.position_of(clamped_pct)
+                elif saved_thr is not None and math.isfinite(float(saved_thr)):
+                    sorted_scores = self._sorted_edge_scores_for_slider()
+                    est_pct = score_threshold_to_percent(
+                        float(saved_thr), self._slider_node_count(), sorted_scores
+                    )
+                    clamped_pct = max(0.0, min(float(top_percent), float(est_pct)))
+                    start = self.threshold_box.position_of(clamped_pct)
+                self.current_slider_percent = self.threshold_box.value_at(start)
+                self.current_slider_threshold = self._threshold_for_edge_percent(self.current_slider_percent)
+            else:
+                saved_thr = saved_slider.get("threshold")
+                if saved_thr is not None and math.isfinite(float(saved_thr)):
+                    lo_val = self.threshold_box.value_at(0)
+                    hi_val = self.threshold_box.value_at(positions)
+                    clamped_thr = max(lo_val, min(hi_val, float(saved_thr)))
+                    start = self.threshold_box.position_of(clamped_thr)
+                    self.current_slider_threshold = self.threshold_box.value_at(start)
+            self.slider_cutoff_active = bool(saved_slider.get("active", False))
+            restored_active = self.slider_cutoff_active
+            self._saved_slider_state = None
+
         self.slider = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
         self.slider.setRange(0, positions)
         # The wheel over the slider and a click on its track still move it
@@ -1587,6 +1728,9 @@ class MainViewer:
         self.threshold_box.dismissed.connect(self._return_keyboard_to_canvas)
 
         overlay_layout.addWidget(self.threshold_box)
+        if self.cutoff_mode_button is not None:
+            self.cutoff_mode_button.show_active(self.slider_cutoff_active)
+            overlay_layout.addWidget(self.cutoff_mode_button)
         overlay_layout.addWidget(self.slider)
 
         # The slider and the box take the window theme, the box in the Zoom box's font.
@@ -1595,7 +1739,18 @@ class MainViewer:
                 background: transparent;
             }
             QDoubleSpinBox#thresholdBox { font-family: %(font)s; font-size: 12pt; }
-        """ % {"font": UI_QSS_FONT_STACK})
+            QDoubleSpinBox#thresholdBox[cutoffActive="true"] {
+                border: 1px solid %(accent)s;
+            }
+        """ % {"font": UI_QSS_FONT_STACK, "accent": TOKENS["accent"]})
+        self._update_threshold_box_cutoff_style()
+        if restored_active or saved_slider is not None:
+            if getattr(self, 'edge_layer', None) is not None:
+                self.update_edges()
+            if restored_active:
+                snap = capture_cutoff_snapshot(self)
+                summary = format_cutoff_summary(snap)
+                print(f"Restored active slider cutoff: {summary}.")
 
         # Counterpart readout floating directly above threshold_box while dragging
         # the slider: shows % of all possible pairs in score mode, or the
@@ -2238,6 +2393,38 @@ class MainViewer:
                             else:
                                 self.last_cluster_params = tuple(val)
 
+                        if "last_cluster_cutoff" in hf.attrs:
+                            raw_cut = hf.attrs["last_cluster_cutoff"]
+                            if isinstance(raw_cut, bytes):
+                                raw_cut = raw_cut.decode('utf-8')
+                            try:
+                                parsed_cut = json.loads(raw_cut) if isinstance(raw_cut, str) else raw_cut
+                                self.last_cluster_cutoff = parsed_cut if isinstance(parsed_cut, dict) else None
+                            except Exception:
+                                self.last_cluster_cutoff = None
+
+                        saved_slider_state = {}
+                        if "saved_slider_cutoff_active" in hf.attrs:
+                            try:
+                                saved_slider_state["active"] = bool(hf.attrs["saved_slider_cutoff_active"])
+                            except Exception:
+                                pass
+                        if "saved_slider_threshold" in hf.attrs:
+                            try:
+                                val = float(hf.attrs["saved_slider_threshold"])
+                                if math.isfinite(val):
+                                    saved_slider_state["threshold"] = val
+                            except (TypeError, ValueError):
+                                pass
+                        if "saved_slider_percent" in hf.attrs:
+                            try:
+                                val = float(hf.attrs["saved_slider_percent"])
+                                if math.isfinite(val):
+                                    saved_slider_state["percent"] = val
+                            except (TypeError, ValueError):
+                                pass
+                        self._saved_slider_state = saved_slider_state or None
+
                     self.edges = expected_edges.astype(np.int32, copy=False)
                     self.edge_scores = expected_edge_scores.astype(np.float32, copy=False)
 
@@ -2345,6 +2532,7 @@ class MainViewer:
             'clusters': _history_copy(self.cluster_labels, previous.get('clusters')) if getattr(self, 'cluster_labels', None) is not None else None,
             'groups': _GroupLabelsSnapshot.capture(self.group_labels, previous.get('groups')) if getattr(self, 'group_labels', None) is not None else None,
             'last_cluster_params': self.last_cluster_params if getattr(self, 'last_cluster_params', None) is not None else None,
+            'last_cluster_cutoff': dict(self.last_cluster_cutoff) if isinstance(getattr(self, 'last_cluster_cutoff', None), dict) else None,
             'metadata': {k: {'type': v['type'], 'values': _history_copy(v['values'], previous_values(k))} for k, v in self.metadata.items()} if getattr(self, 'metadata', None) else {},
             # Just the name of the property the metadata HUD displays, which `spectrum` and `meta show` set.
             'meta_display_prop': getattr(self, 'meta_display_prop', None),
@@ -2368,9 +2556,12 @@ class MainViewer:
         if state['clusters'] is not None: 
             self.cluster_labels = state['clusters'].copy()
             self.last_cluster_params = state.get('last_cluster_params')
+            saved_cutoff = state.get('last_cluster_cutoff')
+            self.last_cluster_cutoff = dict(saved_cutoff) if isinstance(saved_cutoff, dict) else None
         else:
             self.cluster_labels = None
             self.last_cluster_params = None
+            self.last_cluster_cutoff = None
 
         groups = state.get('groups')
         if isinstance(groups, _GroupLabelsSnapshot):
@@ -2866,6 +3057,103 @@ class MainViewer:
         readout.show()
         readout.raise_()
 
+    def _update_threshold_box_cutoff_style(self):
+        """Highlight threshold_box border in TOKENS['accent'] when Apply is ON and pruning edges."""
+        box = getattr(self, 'threshold_box', None)
+        if box is None or not hasattr(box, 'property') or not hasattr(box, 'setProperty'):
+            return
+        active = bool(getattr(self, 'slider_cutoff_active', False))
+        pruning = False
+        if active:
+            snap = capture_cutoff_snapshot(self)
+            pruning = snap.loaded_edge_count > 0 and snap.effective_edge_count < snap.loaded_edge_count
+        desired = "true" if pruning else "false"
+        if box.property("cutoffActive") != desired:
+            box.setProperty("cutoffActive", desired)
+            style = box.style()
+            if style is not None:
+                style.unpolish(box)
+                style.polish(box)
+
+    def _refresh_selection_highlights_for_cutoff(self):
+        """Refresh connected-node highlights when a selection exists and connected highlighting is on."""
+        selected = getattr(self, 'selected_indices', None)
+        if not selected:
+            return
+        if not self._connected_node_identification_enabled():
+            return
+        updater = getattr(self, 'update_nodes', None)
+        if callable(updater):
+            updater()
+
+    def _notify_cutoff_consumers(self):
+        """Notify live simulation (real-time, zero delay) and Play button availability."""
+        self._update_threshold_box_cutoff_style()
+        sim = getattr(self, 'live_sim', None)
+        if sim is not None:
+            if hasattr(sim, 'notify_cutoff_changed'):
+                sim.notify_cutoff_changed()
+            if not sim.running:
+                self._sync_simulate_button_availability()
+
+    def set_slider_cutoff_active(self, active):
+        """Toggle whether the bottom slider cutoff takes effect on analysis, highlights, and live simulation."""
+        allowed = getattr(self, '_slider_cutoff_allowed', True)
+        desired = bool(active) and bool(allowed)
+        prev = bool(getattr(self, 'slider_cutoff_active', False))
+        self.slider_cutoff_active = desired
+        button = getattr(self, 'cutoff_mode_button', None)
+        if button is not None:
+            button.show_active(desired)
+        if desired == prev:
+            self._update_threshold_box_cutoff_style()
+            return
+        self._notify_cutoff_consumers()
+        self._refresh_selection_highlights_for_cutoff()
+        self._refresh_session_card()
+
+    def effective_edges_and_scores(self, snapshot=None):
+        """Return effective ``(edges, edge_scores)`` under the given (or current) cutoff snapshot."""
+        if snapshot is None:
+            snapshot = capture_cutoff_snapshot(self)
+        edges = getattr(self, 'edges', None)
+        scores = getattr(self, 'edge_scores', None)
+        order = getattr(getattr(self, 'edge_layer', None), 'order', None)
+        if order is not None and edges is not None and len(order) > len(edges):
+            order = None
+        return slice_edges_at_cutoff(
+            edges,
+            scores,
+            snapshot.active,
+            snapshot.threshold,
+            edge_order=order,
+        )
+
+    def _get_or_build_msf(self):
+        """Return cached ``(edge_order, msf_edges, msf_scores)`` keyed by EdgeOrder/topology."""
+        from desktop.Viewer_Edges import EdgeOrder
+
+        edges = getattr(self, 'edges', None)
+        scores = getattr(self, 'edge_scores', None)
+        n_nodes = self._slider_node_count()
+        edge_order = getattr(getattr(self, 'edge_layer', None), 'order', None)
+        if edge_order is not None and edges is not None and len(edge_order) <= len(edges):
+            key = ("order", id(edge_order), len(edge_order), n_nodes)
+        else:
+            edge_order = None
+            key = ("raw", id(edges), id(scores), 0 if edges is None else len(edges), n_nodes)
+        cached = getattr(self, '_msf_cache', None)
+        if cached is not None and cached[0] == key:
+            return cached[1], cached[2], cached[3]
+        if edge_order is None:
+            edges_arr = np.empty((0, 2), dtype=np.int32) if edges is None else edges
+            edge_order = EdgeOrder(edges_arr, scores)
+        msf_edges, msf_scores = build_maximum_spanning_forest(
+            n_nodes, edge_order.edges, edge_order.scores
+        )
+        self._msf_cache = (key, edge_order, msf_edges, msf_scores)
+        return edge_order, msf_edges, msf_scores
+
     def on_slider_value_changed(self, value):
         if getattr(self, '_slider_percent_mode', False):
             percent = self.threshold_box.value_at(value)
@@ -2876,16 +3164,20 @@ class MainViewer:
             self.current_slider_threshold = self.threshold_box.value_at(value)
             self.threshold_box.show_value(self.current_slider_threshold)
         self._announce_threshold()
+        # Real-time live simulation cutoff & threshold-box accent border react immediately (no release wait).
+        self._notify_cutoff_consumers()
         slider = getattr(self, 'slider', None)
         dragging = slider is not None and slider.isSliderDown()
         if dragging:
             self._update_threshold_drag_readout()
         # Under Low Resource Mode's Update Colors After Mouse Release a drag shows the
-        # threshold as it goes and redraws the edges once, when let go
+        # threshold as it goes and redraws the edges (and active-cutoff highlights) once, when let go
         # (_on_slider_released).
         if low_resource_drawing(cfg) and dragging:
             return
         self.update_edges()
+        if getattr(self, 'slider_cutoff_active', False):
+            self._refresh_selection_highlights_for_cutoff()
 
     def _on_slider_released(self):
         """Hide the drag readout and, under Update Colors After Mouse Release, redraw the edges."""
@@ -2894,6 +3186,8 @@ class MainViewer:
             readout.hide()
         if low_resource_drawing(cfg):
             self.update_edges()
+            if getattr(self, 'slider_cutoff_active', False):
+                self._refresh_selection_highlights_for_cutoff()
 
     def _announce_threshold(self):
         """Tell the web pages what the threshold is now (the generic threshold_changed event; one per burst of changes)."""
@@ -2919,7 +3213,10 @@ class MainViewer:
             self.slider.blockSignals(blocked)
         self.threshold_box.show_value(shown)  # What Esc puts back.
         self._announce_threshold()
+        self._notify_cutoff_consumers()
         self.update_edges()
+        if getattr(self, 'slider_cutoff_active', False):
+            self._refresh_selection_highlights_for_cutoff()
 
     def update_edges(self):
         from Viewer_Visual_State import edge_stages, edges_follow_selection
@@ -3028,35 +3325,72 @@ class MainViewer:
             )
         return tuple(boundary_rgba) != tuple(connected_rgba)
 
-    def _adjacency_index(self):
-        """Return the CSR adjacency index over the complete topology.
+    def _ranked_adjacency_index(self):
+        """Return the cached rank-sorted CSR ``(indptr, indices, ranks, sorted_scores)``.
 
-        The index is built once per edge list. Holding the indexed array keeps
-        the identity test exact, so a replaced topology rebuilds and an
-        unchanged one never does.
+        Built once per topology (reusing ``edge_layer.order`` when available) so
+        cutoff changes slice neighbour prefixes in O(log degree) without ever
+        rebuilding the CSR.
         """
         edges = getattr(self, 'edges', None)
+        edge_scores = getattr(self, 'edge_scores', None)
+        edge_order = getattr(getattr(self, 'edge_layer', None), 'order', None)
+        if edge_order is not None and edges is not None and len(edge_order) > len(edges):
+            edge_order = None
         cached = getattr(self, '_adjacency_index_cache', None)
-        if cached is not None and cached[0] is edges:
-            return cached[1], cached[2]
-        indptr, indices = _build_adjacency_index(edges, self.n_nodes)
-        self._adjacency_index_cache = (edges, indptr, indices)
+        if (
+            cached is not None
+            and cached[0] is edges
+            and cached[1] is edge_scores
+            and cached[2] is edge_order
+        ):
+            return cached[3], cached[4], cached[5], cached[6]
+        indptr, indices, ranks, sorted_scores = _build_adjacency_index(
+            edges, self.n_nodes, edge_scores=edge_scores, edge_order=edge_order
+        )
+        self._adjacency_index_cache = (
+            edges, edge_scores, edge_order, indptr, indices, ranks, sorted_scores
+        )
+        return indptr, indices, ranks, sorted_scores
+
+    def _adjacency_index(self):
+        """Return the CSR adjacency index ``(indptr, indices)`` over the loaded topology."""
+        indptr, indices, _ranks, _scores = self._ranked_adjacency_index()
         return indptr, indices
 
-    def _connected_to_selected_indices(self, selected):
-        """Return nodes adjacent to selected nodes in the complete topology.
+    def _effective_edge_rank_limit(self):
+        """Active edge count in rank order when Apply is ON, or None in display-only mode."""
+        if not getattr(self, 'slider_cutoff_active', False):
+            return None
+        threshold = getattr(self, 'current_slider_threshold', None)
+        if threshold is None:
+            return None
+        edges = getattr(self, 'edges', None)
+        if edges is None or len(edges) == 0:
+            return 0
+        edge_order = getattr(getattr(self, 'edge_layer', None), 'order', None)
+        if edge_order is not None and getattr(edge_order, 'scores', None) is not None and len(edge_order) <= len(edges):
+            return int(edge_order.count_at_or_above(threshold))
+        _, _, _, sorted_scores = self._ranked_adjacency_index()
+        if sorted_scores is not None:
+            return int(count_scores_at_or_above(sorted_scores, threshold))
+        return len(edges)
 
-        The neighbour counts follow the selection from call to call
-        (_SelectionNeighbours), so each mouse move of a box selection costs
-        what it adds or removes. A new topology starts the counts afresh.
+    def _connected_to_selected_indices(self, selected):
+        """Return nodes adjacent to selected nodes under the effective topology.
+
+        When the SSN ``Apply`` cutoff switch is OFF (default), uses all loaded
+        edges; when ON, filters neighbours to edges with ``score >= threshold``
+        via O(log degree) prefix slicing on the rank-sorted CSR.
         """
         nodes = self._valid_node_indices(selected).astype(np.int64, copy=False)
-        indptr, indices = self._adjacency_index()
+        indptr, indices, ranks, _scores = self._ranked_adjacency_index()
         tracker = getattr(self, '_selection_neighbours', None)
-        if tracker is None or tracker.indices is not indices:
-            tracker = _SelectionNeighbours(indptr, indices, self.n_nodes)
+        if tracker is None or tracker.indices is not indices or tracker.ranks is not ranks:
+            tracker = _SelectionNeighbours(indptr, indices, self.n_nodes, ranks=ranks)
             self._selection_neighbours = tracker
-        return tracker.neighbours_of(nodes)
+        limit = self._effective_edge_rank_limit()
+        return tracker.neighbours_of(nodes, active_edge_limit=limit)
 
     def visible_node_render_order(self, identify_connected=None):
         """Return the effective low-to-high order for currently visible nodes."""

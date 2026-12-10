@@ -8,6 +8,44 @@ still change before version 1.0.0.
 
 ### Added
 
+- **Effective-Cutoff Slider Switch (`Apply`), Unified Default Cutoff, and Automatic RMSD-Threshold Auto-Pause in the desktop 2D Viewer.**
+  - **Unified display-only default (`Apply` OFF):** By default in the desktop Viewer, the bottom Edge
+    Visibility Slide Bar controls **display only** (drawn edges, `print svg` edges, and Tree View's
+    live cut line). All topology-dependent analyses and interactions — including `hide single` /
+    `hide free`, `cluster`, `subcluster`, connected-node highlighting, and real-time SSN simulation
+    — operate uniformly on the fixed loaded network edges.
+  - **SSN `Apply` cutoff switch (`Apply` ON):** In SSN mode (omitted in UMAP and PaCMAP), a compact
+    fixed-width **Apply** pill sits directly between the threshold spinbox and the slider handle
+    (accenting the spinbox border whenever active filtering is below 100% of loaded edges). When
+    toggled ON, the active slider cutoff (in either score mode or top-% mode, including `0%` / 0
+    edges) takes effect across:
+    1. **Real-time SSN simulation (60 FPS live cutoff updates):** Dragging the slider or toggling
+       `Apply` during live simulation immediately updates active springs (via a rank-sorted symmetric
+       CSR with per-edge early exit on GPU/CPU) and connected-component topology (via a cached
+       Maximum Spanning Forest with zero-reallocation GPU capacity buffers and incremental
+       component diffing: untouched components keep exact positions and velocities, splits re-center
+       smoothly, isolated nodes freeze in place, merges damp transients briefly, active drag pins
+       re-project cleanly, and reaching 0 edges idles cleanly at 0% CPU/GPU until the cutoff lowers).
+    2. **`hide single` / `hide free`**, **`cluster`** (recording `last_cluster_cutoff` provenance
+       in `label` `Meta Data`, `export` folder suffixes, and `save` snapshots while keeping
+       `last_cluster_params` a 2-tuple), **`subcluster`**, and **connected-node highlighting** (via
+       an $O(\log d)$ rank-sorted CSR prefix slice with zero full-graph rebuild, automatically
+       reflected in `print svg`).
+    3. **Command-queue snapshot isolation and optional state save/restore:** Queued commands capture
+       an immutable cutoff snapshot at dispatch time; `save` stores optional root HDF5 attributes
+       for `last_cluster_cutoff` and the slider/switch state without altering
+       `layout_compatibility_json` or `cache_manifest.json`, and reopening restores the saved switch
+       and slider position cleanly in SSN mode.
+  - **Automatic RMSD-threshold pause and instant wake-up in real-time SSN simulation:** Live SSN
+    simulation now reads the stored `RMSD_THRESHOLD` from `layout_compatibility_json` (scaled
+    consistently whenever the DT stability guard caps the timestep; disabled when `0` or omitted in
+    legacy caches). Once a full moving-average window settles below `RMSD_THRESHOLD` while no node
+    is pinned, the simulation automatically pauses at 0% CPU/GPU/GUI timer overhead (dimming the
+    RMSD pill text and logging a concise Console notice) while keeping the Play/Stop session armed.
+    Pin-and-dragging any node or changing the active edge cutoff wakes the simulation immediately
+    and lets it re-settle, while non-mutating queued commands (such as `select`, `color`, or `hide`)
+    leave a settled simulation paused without wasting extra steps.
+
 - **Right-click context menu on the desktop 2D Viewer canvas.**
   - Releasing a plain right-click (no modifier key held, moved less than 5 px from the press,
     not scrolled or cancelled by `Esc` / `Ctrl+Z`) opens a Studio-Theme popup menu at the

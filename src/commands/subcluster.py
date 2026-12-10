@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import Command_Engine
 import numpy as np
 from desktop.Node_Colors import NOISE_COLOR, declare_categories, subcluster_colors
+from desktop.Viewer_State import format_cutoff_summary, slice_edges_at_cutoff
 import re
 import os
 from utilities.Localization import JoinedMessage, Message
@@ -48,7 +49,7 @@ AGENT_PROMPT = """
 `subcluster <CLUSTER_NAME> [MODE] [PARAM_1] [MIN_SIZE] | subcluster clear`
 - Reclusters one existing topology cluster written `#cluster_N#` or the bare `cluster_N`, e.g. `subcluster #cluster_2#`, without leading zeros: `subcluster cluster_01` is refused with the canonical name; any other label or expression is refused. Main cluster labels remain unchanged; retained subcommunities are stored as overlapping custom groups named with the `subcluster_N_M` pattern and numbered by size, so `subcluster_N_1` is the largest. They describe the current clusters, so a later `cluster` run removes them.
 - Supports the same Leiden, MCL, and Jaccard parameters and defaults as `cluster`; MIN_SIZE defaults to `10`, and smaller subcommunities are treated as subcluster noise. A node with no edge inside the cluster is a singleton subcluster when MIN_SIZE is `1`, in every mode.
-- Requires existing main clusters and internal edges within the target cluster. A successful run recolors nodes in the target cluster by retained subcluster; nodes below MIN_SIZE are subcluster noise and become gray. The group and color changes participate in undo/redo. When no subcluster reaches MIN_SIZE, the run reports success but changes nothing: the cluster keeps its colors and its earlier subclusters, and no undo step is added. Arguments beyond those the command takes, or after `subcluster clear`, are refused with an error naming the first one, and nothing changes.
+- Requires existing main clusters and internal edges within the target cluster. By default (`Apply` cutoff switch OFF), subclustering uses every loaded edge inside the target cluster regardless of the threshold slider or hidden nodes; when the SSN slider `Apply` switch is ON, it uses only internal edges at or above the active slider cutoff. A successful run recolors nodes in the target cluster by retained subcluster; nodes below MIN_SIZE are subcluster noise and become gray. The group and color changes participate in undo/redo. When no subcluster reaches MIN_SIZE, the run reports success but changes nothing: the cluster keeps its colors and its earlier subclusters, and no undo step is added. Arguments beyond those the command takes, or after `subcluster clear`, are refused with an error naming the first one, and nothing changes.
 - `subcluster clear` removes only the generated `subcluster_N_M` groups; user-created lookalikes such as `subcluster_0_2` are kept. It does not restore the colors that subclustering applied; use `undo` when the previous combined state is still on the undo stack, or issue a separate color/reset action when appropriate.
 """
 
@@ -146,8 +147,11 @@ def print_help():
     names the first extra argument, and nothing changes.
 
     What is clustered:
-      - Subclustering uses every loaded edge between the cluster's own nodes,
-        regardless of the similarity slider and hidden nodes.
+      - By default (slider Apply switch OFF), subclustering uses every loaded
+        edge between the cluster's own nodes, regardless of the similarity
+        slider and hidden nodes.
+      - When the SSN slider Apply switch is ON, subclustering uses only
+        internal edges at or above the active slider cutoff.
       - Jaccard compares closed neighbourhoods (a node counts as its own
         neighbour). An edge whose endpoints have a and b neighbours, c of them
         shared, scores (c + 2) / (a + b - c), so an edge outside every triangle
@@ -410,9 +414,23 @@ def start(viewer, plan):
             Command_Engine.show_status(viewer, msg)
             return None
 
-    # The edges and scores never change while the Viewer runs, so the worker reads them as they are.
-    scores = viewer.edge_scores if hasattr(viewer, 'edge_scores') else None
-    return SubclusterInputs(plan, cluster_labels, viewer.edges, scores, cluster_cmd.alignment_inputs(viewer))
+    snapshot = Command_Engine.command_cutoff(viewer)
+    if hasattr(viewer, 'effective_edges_and_scores'):
+        edges, scores = viewer.effective_edges_and_scores(snapshot)
+    else:
+        raw_scores = viewer.edge_scores if hasattr(viewer, 'edge_scores') else None
+        edge_order = getattr(getattr(viewer, 'edge_layer', None), 'order', None)
+        edges, scores = slice_edges_at_cutoff(
+            viewer.edges,
+            raw_scores,
+            snapshot.active,
+            snapshot.threshold,
+            edge_order=edge_order,
+        )
+    cutoff_metadata = snapshot.to_metadata()
+    if cutoff_metadata is not None:
+        print(f"Using active slider cutoff: {format_cutoff_summary(cutoff_metadata)}.")
+    return SubclusterInputs(plan, cluster_labels, edges, scores, cluster_cmd.alignment_inputs(viewer))
 
 
 def compute(inputs, progress):

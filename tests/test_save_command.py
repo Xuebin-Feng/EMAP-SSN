@@ -589,6 +589,52 @@ class CustomDatasetLoadingTests(HeadlessSettingsFixture, unittest.TestCase):
                 declare_categories(again, "Colors", [("n0 -> blue", (0, 0, 1, 1))], [0], nodes=[0], extend=True)
                 self.assertEqual([layer["title"] for layer in key_state(again)["layers"]], ["Colors"])
 
+    def test_save_and_reload_cutoff_state_without_altering_manifest_or_compatibility(self):
+        compatibility = make_compatibility()
+        manifest = make_manifest(compatibility)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            folder = pathlib.Path(temp_dir) / "cache-folder"
+            Cache_Manifest.write_manifest_atomic(folder, manifest)
+            manifest_bytes_before = (folder / "cache_manifest.json").read_bytes()
+            provenance = make_provenance(manifest["manifest_id"])
+            compat_json_before = provenance["layout_compatibility_json"]
+            default_path = folder / "version_01.h5"
+
+            cutoff_meta = {
+                "threshold": 0.65,
+                "percent": 12.5,
+                "loaded_edge_count": 20,
+                "effective_edge_count": 8,
+            }
+            viewer = SimpleNamespace(
+                cache_manifest_id=manifest["manifest_id"],
+                _cache_provenance=provenance,
+                full_headers=["A", "B"],
+                pos=np.zeros((2, 2), dtype=np.float32),
+                last_cluster_params=("LEIDEN_1.0", 5),
+                last_cluster_cutoff=cutoff_meta,
+                slider_cutoff_active=True,
+                current_slider_threshold=0.65,
+                current_slider_percent=12.5,
+            )
+
+            with mock.patch.object(
+                save_command,
+                "resolve_selected_cache",
+                return_value=str(default_path),
+            ), mock.patch.object(save_command.Command_Engine, "print_help"):
+                save_command.run(viewer, ["version_01.h5"])
+
+            # cache_manifest.json and layout_compatibility_json are untouched.
+            self.assertEqual((folder / "cache_manifest.json").read_bytes(), manifest_bytes_before)
+            with h5py.File(default_path, "r") as cache:
+                self.assertEqual(cache.attrs["layout_compatibility_json"], compat_json_before)
+                self.assertEqual(json.loads(cache.attrs["last_cluster_params"]), ["LEIDEN_1.0", 5])
+                self.assertEqual(json.loads(cache.attrs["last_cluster_cutoff"]), cutoff_meta)
+                self.assertTrue(bool(cache.attrs["saved_slider_cutoff_active"]))
+                self.assertAlmostEqual(float(cache.attrs["saved_slider_threshold"]), 0.65)
+                self.assertAlmostEqual(float(cache.attrs["saved_slider_percent"]), 12.5)
+
 
 if __name__ == "__main__":
     unittest.main()

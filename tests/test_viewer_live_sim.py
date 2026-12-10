@@ -390,7 +390,7 @@ class PhysicsRulesAndPinningTests(unittest.TestCase):
         self._assert_pinning_behavior(ssn_engine.SSNSimulationGPU, device=torch.device("cuda"))
 
     def test_worker_ignores_convergence_and_annealing_and_respects_dt_guard(self):
-        # Deliberately unstable DT with very high SPRING_K, plus tiny MAX_STEPS / huge RMSD_THRESHOLD.
+        # Deliberately unstable DT with very high SPRING_K, plus tiny MAX_STEPS and RMSD_THRESHOLD=0 (auto-pause off).
         pos = np.array([
             [0.0, 0.0],
             [5.0, 0.0],
@@ -403,7 +403,7 @@ class PhysicsRulesAndPinningTests(unittest.TestCase):
             AUTO_DT=False,
             RMSD_WINDOW=5,
             MAX_STEPS=1,
-            RMSD_THRESHOLD=1e9,
+            RMSD_THRESHOLD=0.0,
             PERCENTAGE_DROP_THRESHOLD=100.0,
             ENABLE_PROGRESSIVE_SIMULATION=True,
         )
@@ -574,6 +574,8 @@ class RenderingFastPathTests(unittest.TestCase):
 class LiveSimUiAndWorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        from desktop.Desktop_App import configure_qt_application_fonts
+
         cls.app = QApplication.instance() or QApplication([])
         configure_qt_application_fonts(cls.app)
         apply_theme_for_class(cls, cls.app)
@@ -1181,6 +1183,270 @@ class RealGlOverlayTests(unittest.TestCase):
         self.assertEqual(values["shown"], 1, output)
         self.assertEqual(values["scene_is_blue"], 1, output)
         self.assertEqual(values["identical"], 1, output)
+
+
+class MsfAndRealTimeCutoffLiveSimTests(unittest.TestCase):
+    """MSF equivalence, real-time mid-run cutoff sweeps, and RMSD_THRESHOLD auto-pause/wake."""
+
+    @classmethod
+    def setUpClass(cls):
+        from desktop.Desktop_App import configure_qt_application_fonts
+
+        cls.app = QApplication.instance() or QApplication([])
+        configure_qt_application_fonts(cls.app)
+        apply_theme_for_class(cls, cls.app)
+
+    def test_msf_components_match_find_connected_components_across_ties_and_zero_edges(self):
+        from desktop.Viewer_Edges import EdgeOrder
+        from desktop.Viewer_State import build_maximum_spanning_forest, components_from_msf
+
+        rng = np.random.default_rng(2026)
+        n_nodes = 180
+        edges = rng.integers(0, n_nodes, size=(900, 2)).astype(np.int32)
+        # Deliberate score ties and self-loops.
+        scores = rng.choice([0.1, 0.25, 0.5, 0.75, 0.9], size=len(edges)).astype(np.float32)
+        order = EdgeOrder(edges, scores)
+        msf_edges, msf_scores = build_maximum_spanning_forest(n_nodes, order.edges, order.scores)
+        self.assertLessEqual(len(msf_edges), n_nodes - 1)
+
+        for threshold in (0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.5):
+            k_full = order.count_at_or_above(threshold)
+            k_msf = int(np.count_nonzero(msf_scores >= threshold))
+            labels_msf, active_msf, count_msf = components_from_msf(n_nodes, msf_edges, k_msf)
+
+            # Reference via Layout_Engine_SSN.find_connected_components
+            comps_ref = [
+                c for c in ssn_engine.find_connected_components(n_nodes, order.edges[:k_full])
+                if len(c) > 1
+            ]
+            labels_ref = np.full(n_nodes, -1, dtype=np.int32)
+            active_ref = np.zeros(n_nodes, dtype=np.bool_)
+            for cid, comp in enumerate(comps_ref):
+                labels_ref[comp] = cid
+                active_ref[comp] = True
+
+            with self.subTest(threshold=threshold):
+                self.assertEqual(count_msf, len(comps_ref))
+                np.testing.assert_array_equal(active_msf, active_ref)
+                np.testing.assert_array_equal(labels_msf, labels_ref)
+
+    def test_extract_ssn_physics_params_extracts_rmsd_threshold_or_defaults_zero(self):
+        params_with = _sample_physics_params(RMSD_THRESHOLD=0.005)
+        extracted, problem = extract_ssn_physics_params(_provenance_for(params_with))
+        self.assertIsNone(problem)
+        self.assertAlmostEqual(extracted["RMSD_THRESHOLD"], 0.005)
+        self.assertIn("RMSD_THRESHOLD", SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS)
+
+        # Legacy cache without RMSD_THRESHOLD defaults to 0.0 (auto-pause disabled).
+        params_without = _sample_physics_params()
+        params_without.pop("RMSD_THRESHOLD", None)
+        extracted_legacy, problem_legacy = extract_ssn_physics_params(_provenance_for(params_without))
+        self.assertIsNone(problem_legacy)
+        self.assertEqual(extracted_legacy["RMSD_THRESHOLD"], 0.0)
+
+        # Invalid negative or boolean RMSD_THRESHOLD is rejected.
+        for bad in (-0.1, True, float("nan")):
+            with self.subTest(bad=bad):
+                bad_params = _sample_physics_params(RMSD_THRESHOLD=bad)
+                res, err = extract_ssn_physics_params({"layout_compatibility": bad_params})
+                self.assertIsNone(res)
+                self.assertIsNotNone(err)
+
+    def test_worker_realtime_cutoff_sweep_split_zero_idle_merge_and_pin_across_topology(self):
+        from desktop.Viewer_Edges import EdgeOrder
+        from desktop.Viewer_State import build_maximum_spanning_forest
+
+        # Two triangles (0-1-2, 3-4-5) with score 0.9 linked by bridge (2, 3) with score 0.4.
+        pos = np.array([
+            [0.0, 0.0], [3.0, 0.0], [1.5, 2.5],
+            [15.0, 0.0], [18.0, 0.0], [16.5, 2.5],
+        ], dtype=np.float32)
+        edges = np.array([
+            [0, 1], [1, 2], [2, 0],
+            [3, 4], [4, 5], [5, 3],
+            [2, 3],
+        ], dtype=np.int32)
+        scores = np.array([0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.4], dtype=np.float32)
+        order = EdgeOrder(edges, scores)
+        msf_edges, msf_scores = build_maximum_spanning_forest(len(pos), order.edges, order.scores)
+        params = _sample_physics_params(RMSD_THRESHOLD=0.0, DT=0.05, SPRING_K=0.2, COULOMB_K=5.0)
+
+        worker = LiveSimWorker(
+            pos, order.edges, params,
+            edge_order=order, msf_edges=msf_edges, msf_scores=msf_scores,
+            initial_edge_limit=len(order.edges), initial_threshold=None,
+            force_cpu=True,
+        )
+        worker.start()
+        display = pos.copy()
+        try:
+            # 1. Start running with all 7 edges (1 connected component).
+            self.assertTrue(_wait_until(
+                self.app,
+                lambda: worker.take_frame(display)[1]["step_count"] >= 5,
+                timeout=5.0,
+            ))
+
+            # 2. Pin node 0 while splitting the bridge at threshold 0.6 (6 edges -> 2 components).
+            pin_target = np.array([[1.0, 1.0]], dtype=np.float32)
+            worker.set_pin(1, [0], pin_target)
+            worker.set_cutoff(1, 6, 0.6)
+            deadline = time.monotonic() + 5.0
+            split_seen = False
+            while time.monotonic() < deadline:
+                display, info = worker.take_frame(display)
+                if info["has_new"] and info["cutoff_gen"] >= 1 and info["pin_gen"] >= 1:
+                    self.assertTrue(np.isfinite(display).all())
+                    np.testing.assert_allclose(display[0], pin_target[0], atol=1e-4)
+                    split_seen = True
+                    break
+                time.sleep(0.01)
+            self.assertTrue(split_seen)
+            worker.clear_pin(2, [0], pin_target)
+
+            # 3. Raise cutoff to 1.5 (0 edges) -> zero-edge idle with RMSD 0.00000 and no error.
+            worker.set_cutoff(2, 0, 1.5)
+            deadline = time.monotonic() + 5.0
+            idle_seen = False
+            while time.monotonic() < deadline:
+                display, info = worker.take_frame(display)
+                if info["cutoff_gen"] >= 2 and info["zero_edge_idle"]:
+                    self.assertEqual(info["avg_rmsd"], 0.0)
+                    self.assertIsNone(info["error"])
+                    self.assertFalse(info["finished"])
+                    idle_seen = True
+                    break
+                time.sleep(0.01)
+            self.assertTrue(idle_seen)
+            frozen_steps = info["step_count"]
+            time.sleep(0.08)
+            display, info_later = worker.take_frame(display)
+            self.assertEqual(info_later["step_count"], frozen_steps)
+
+            # 4. Lower cutoff back to all 7 edges (merge with settle clamp) -> resumes cleanly & finite!
+            worker.set_cutoff(3, 7, None)
+            deadline = time.monotonic() + 5.0
+            resumed = False
+            while time.monotonic() < deadline:
+                display, info = worker.take_frame(display)
+                if info["cutoff_gen"] >= 3 and info["step_count"] > frozen_steps + 5:
+                    self.assertFalse(info["zero_edge_idle"])
+                    self.assertTrue(np.isfinite(display).all())
+                    resumed = True
+                    break
+                time.sleep(0.01)
+            self.assertTrue(resumed)
+        finally:
+            worker.join(timeout=5.0)
+        final = worker.final_state()
+        self.assertIsNone(final["error"])
+        self.assertTrue(np.isfinite(final["positions"]).all())
+
+    def test_rmsd_threshold_auto_pauses_wakes_on_pin_and_cutoff_and_stays_settled_on_select(self):
+        from desktop.Viewer_Edges import EdgeOrder
+
+        helper = LiveSimUiAndWorkflowTests()
+        helper.app = self.app
+        self.addCleanup(helper.doCleanups)
+        edges = np.array([[0, 1], [1, 2], [2, 0], [3, 4]], dtype=np.int32)
+        scores = np.array([0.9, 0.9, 0.9, 0.4], dtype=np.float32)
+        # Generous RMSD_THRESHOLD so the small 5-node network settles quickly.
+        params = _sample_physics_params(RMSD_WINDOW=5, RMSD_THRESHOLD=1.0, DT=0.05)
+        viewer = helper._build_viewer(edges=edges, provenance=_provenance_for(params))
+        viewer.edge_scores = scores
+        viewer.edge_layer.order = EdgeOrder(edges, scores)
+        viewer.slider_cutoff_active = False
+        viewer.current_slider_threshold = 0.0
+        sim = viewer.live_sim
+
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertTrue(sim.start())
+            self.assertTrue(_wait_until(self.app, lambda: sim.settled, timeout=5.0))
+
+        # Settled auto-pause: timer stopped, overlay dimmed, session stays armed, worker stops stepping.
+        self.assertTrue(sim.running)
+        self.assertTrue(sim.settled)
+        self.assertFalse(sim._timer.isActive())
+        self.assertEqual(viewer.live_sim_overlay.property("settled"), "true")
+        self.assertIn("Live SSN simulation paused (settled:", out.getvalue())
+        settled_steps = sim._last_step_count
+        time.sleep(0.1)
+        self.app.processEvents()
+        self.assertEqual(sim._worker.take_frame(sim._display_buf.copy())[1]["step_count"], settled_steps)
+
+        # Running a non-mutating ordered command (select) while settled leaves it settled with 0 extra steps.
+        with redirect_stdout(io.StringIO()):
+            sim.pause()
+            viewer.selected_indices = [0]
+            sim.resume()
+        self.assertTrue(sim.running)
+        self.assertTrue(sim.settled)
+        self.assertFalse(sim._timer.isActive())
+        time.sleep(0.08)
+        self.assertEqual(sim._worker.take_frame(sim._display_buf.copy())[1]["step_count"], settled_steps)
+
+        # Pin-and-drag wakes the settled simulation immediately and lets it re-settle after release.
+        drag_pos = np.array([[8.0, 8.0]], dtype=np.float32)
+        with redirect_stdout(io.StringIO()):
+            sim.begin_pin([0], drag_pos)
+            self.assertFalse(sim.settled)
+            self.assertTrue(sim._timer.isActive())
+            self.assertEqual(viewer.live_sim_overlay.property("settled"), "false")
+            self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count > settled_steps, timeout=5.0))
+            sim.end_pin([0], drag_pos)
+            self.assertTrue(_wait_until(self.app, lambda: sim.settled, timeout=5.0))
+        after_drag_steps = sim._last_step_count
+        self.assertGreater(after_drag_steps, settled_steps)
+
+        # Active cutoff change (toggling Apply ON at 0.6 removes edge (3,4)) wakes immediately and re-settles!
+        with redirect_stdout(io.StringIO()):
+            viewer.slider_cutoff_active = True
+            viewer.current_slider_threshold = 0.6
+            sim.notify_cutoff_changed()
+            self.assertFalse(sim.settled)
+            self.assertTrue(sim._timer.isActive())
+            self.assertTrue(_wait_until(self.app, lambda: sim.settled, timeout=5.0))
+        self.assertGreater(sim._last_step_count, after_drag_steps)
+
+        # Stopping while settled exits cleanly with zero hang.
+        stop_out = io.StringIO()
+        with redirect_stdout(stop_out):
+            summary = sim.stop()
+        self.assertFalse(sim.running)
+        self.assertFalse(sim.settled)
+        self.assertIsNone(summary["error"])
+        self.assertIn("Live SSN simulation stopped", stop_out.getvalue())
+
+    def test_zero_rmsd_threshold_disables_auto_pause_and_zero_cutoff_disables_play_when_idle(self):
+        from desktop.Viewer_Edges import EdgeOrder
+
+        helper = LiveSimUiAndWorkflowTests()
+        helper.app = self.app
+        self.addCleanup(helper.doCleanups)
+        edges = np.array([[0, 1], [1, 2]], dtype=np.int32)
+        scores = np.array([0.8, 0.4], dtype=np.float32)
+        params = _sample_physics_params(RMSD_WINDOW=3, RMSD_THRESHOLD=0.0, DT=0.05)
+        viewer = helper._build_viewer(edges=edges, provenance=_provenance_for(params))
+        viewer.edge_scores = scores
+        viewer.edge_layer.order = EdgeOrder(edges, scores)
+        sim = viewer.live_sim
+
+        # When Apply is ON and 0 edges pass while idle, Play is unavailable with clear reason.
+        viewer.slider_cutoff_active = True
+        viewer.current_slider_threshold = 1.0
+        self.assertFalse(sim.available)
+        self.assertIn("active cutoff", sim.unavailable_reason)
+
+        # Lowering threshold enables Play; with RMSD_THRESHOLD=0.0 it never auto-pauses.
+        viewer.current_slider_threshold = 0.5
+        self.assertTrue(sim.available)
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(sim.start())
+            self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 25, timeout=5.0))
+            self.assertFalse(sim.settled)
+            self.assertTrue(sim._timer.isActive())
+            sim.stop()
 
 
 if __name__ == "__main__":

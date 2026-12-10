@@ -171,6 +171,10 @@ class Job:
         self.previous = None
         self.selection_in = None
         self.selection_out = None
+        # The effective cutoff as it stood when the command was given, so a
+        # queued pipeline sees a consistent cutoff even if the slider moves later.
+        from desktop.Viewer_State import capture_cutoff_snapshot
+        self.cutoff_snapshot = capture_cutoff_snapshot(viewer)
 
     @property
     def viewer(self):

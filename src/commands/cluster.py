@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import Command_Engine
 import numpy as np
 from desktop.Node_Colors import NOISE_COLOR, cluster_colors, declare_categories
+from desktop.Viewer_State import format_cutoff_summary, slice_edges_at_cutoff
 from utilities.Localization import JoinedMessage, Message
 from utilities.Terminal_Colors import colours_enabled
 import importlib.util
@@ -46,7 +47,7 @@ AGENT_PROMPT = """
 - Clusters the current network topology and assigns mutually exclusive cluster labels. These are topology-derived candidate communities, not guaranteed functional families. Communities smaller than MIN_SIZE are labeled noise; MIN_SIZE is an integer of at least `1` and defaults to `10`. A node with no edge is its own community in all three modes: a singleton cluster when MIN_SIZE is `1`, noise when it is larger. Arguments beyond MODE, PARAM_1 and MIN_SIZE, or after `cluster list`, are refused with an error naming the first one, and nothing changes.
 - `leiden` is the default mode and uses resolution `1.0`; a higher resolution generally yields more communities. `mcl` uses inflation `2.0` in the range `1.1` to `10.0`; higher inflation generally yields tighter communities. `jaccard` uses shared-neighbor threshold `0.2` in the range `0.0` to `1.0`; higher thresholds discard more weakly supported edges. In `jaccard`, an edge outside every triangle still scores above `0`, and an isolated pair or any clique edge scores `1`.
 - Leiden and MCL use network edge scores as weights when available. MODE may be omitted for Leiden. Reclustering replaces prior cluster labels and applies cluster/noise colors; it also removes the generated `subcluster_N_M` groups of the previous clustering (custom groups with lookalike names such as `subcluster_0_2` are kept), and the change, including the removal, participates in undo/redo. `cluster list` prints current cluster sizes and proportions without reclustering.
-- Clustering uses every loaded edge and node regardless of the threshold slider or hidden nodes. Retained clusters are renumbered by size, so `cluster_1` is the largest.
+- By default (`Apply` cutoff switch OFF), clustering uses every loaded edge and node regardless of the threshold slider or hidden nodes. When the SSN slider `Apply` switch is ON, clustering uses only edges at or above the active slider cutoff (still including hidden nodes) and records the cutoff provenance. Retained clusters are renumbered by size, so `cluster_1` is the largest.
 """
 
 if sys.platform == 'win32' and not globals().get("_WINDOWS_ANSI_ENABLED", False):
@@ -467,8 +468,10 @@ def print_help():
       error that names the first extra argument, and nothing changes.
 
     What is clustered:
-      - Clustering uses every loaded edge and node, regardless of the similarity
-        slider and hidden nodes.
+      - By default (slider Apply switch OFF), clustering uses every loaded edge
+        and node, regardless of the similarity slider and hidden nodes.
+      - When the SSN slider Apply switch is ON, clustering uses only edges at
+        or above the active slider cutoff (still including all nodes).
       - Jaccard compares closed neighbourhoods (a node counts as its own
         neighbour). An edge whose endpoints have a and b neighbours, c of them
         shared, scores (c + 2) / (a + b - c), so an edge outside every triangle
@@ -544,6 +547,8 @@ class ClusterInputs:
     scores: object
     # The loaded MSA for the identity columns (alignment_inputs), or None.
     alignment: object = None
+    # Active slider cutoff metadata (dict) when Apply was ON, else None.
+    cutoff_metadata: object = None
 
 
 @dataclass(frozen=True)
@@ -557,6 +562,8 @@ class ClusterResult:
     centres: object = None
     # The table's identity columns (identity_columns).
     identity: object = None
+    # Active slider cutoff metadata carried from ClusterInputs, or None.
+    cutoff_metadata: object = None
 
 
 def plan(viewer, args):
@@ -689,7 +696,22 @@ def start(viewer, plan):
     mode, param1, min_sz = plan.mode, plan.param1, plan.min_size
     Command_Engine.show_status(viewer, Message("Clustering ({mode})...", mode=mode.upper()))
     print(f"Running {mode.upper()} Clustering (Param={param1}, MinSize={min_sz})...")
-    scores = viewer.edge_scores if hasattr(viewer, 'edge_scores') else None
+    snapshot = Command_Engine.command_cutoff(viewer)
+    if hasattr(viewer, 'effective_edges_and_scores'):
+        edges, scores = viewer.effective_edges_and_scores(snapshot)
+    else:
+        raw_scores = viewer.edge_scores if hasattr(viewer, 'edge_scores') else None
+        edge_order = getattr(getattr(viewer, 'edge_layer', None), 'order', None)
+        edges, scores = slice_edges_at_cutoff(
+            viewer.edges,
+            raw_scores,
+            snapshot.active,
+            snapshot.threshold,
+            edge_order=edge_order,
+        )
+    cutoff_metadata = snapshot.to_metadata()
+    if cutoff_metadata is not None:
+        print(f"Using active slider cutoff: {format_cutoff_summary(cutoff_metadata)}.")
 
     if mode == "mcl":
         if any(library_missing(name) for name in ("markov_clustering", "networkx", "scipy")):
@@ -714,7 +736,9 @@ def start(viewer, plan):
             return None
 
     # The edges and scores never change while the Viewer runs, so the worker reads them as they are.
-    return ClusterInputs(plan, viewer.n_nodes, viewer.edges, scores, alignment_inputs(viewer))
+    return ClusterInputs(
+        plan, viewer.n_nodes, edges, scores, alignment_inputs(viewer), cutoff_metadata=cutoff_metadata
+    )
 
 
 def compute(inputs, progress):
@@ -792,7 +816,8 @@ def compute(inputs, progress):
     unique_clusters = [k for k in unique_labels if k != -1]
     return ClusterResult(labels, unique_labels, label_slots, counts,
                          get_cluster_color_map(unique_clusters), centres,
-                         identity_columns(inputs.alignment, labels))
+                         identity_columns(inputs.alignment, labels),
+                         cutoff_metadata=inputs.cutoff_metadata)
 
 
 def removed_subclusters_message(removed):
@@ -823,8 +848,10 @@ def apply(viewer, plan, result):
     # The generated subcluster groups name nodes of the clusters just replaced.
     removed_subclusters = group_cmd.remove_generated_subcluster_groups(viewer)
 
-    # Store parameters as strings so external commands (align.py, etc.) know what was used
+    # Store parameters as strings so external commands (align.py, etc.) know what was used.
+    # Keep last_cluster_params strictly a 2-tuple; store optional cutoff provenance separately.
     viewer.last_cluster_params = (f"{mode.upper()}_{param1}", min_sz)
+    viewer.last_cluster_cutoff = result.cutoff_metadata
 
     # Apply Colors
     slot_colors = np.empty((len(unique_labels), 4))
@@ -940,6 +967,7 @@ def reset_changes_state(viewer, target):
     groups = getattr(viewer, 'group_labels', None) or []
     return (getattr(viewer, 'cluster_labels', None) is not None
             or getattr(viewer, 'last_cluster_params', None) is not None
+            or getattr(viewer, 'last_cluster_cutoff', None) is not None
             or any(group_cmd.is_generated_subcluster_name(g) for g_set in groups for g in g_set))
 
 
@@ -950,6 +978,7 @@ def reset(viewer, target):
     # The parameters belong to the clusters just cleared, and so do the groups
     # the subcluster command generated for them.
     viewer.last_cluster_params = None
+    viewer.last_cluster_cutoff = None
     removed_subclusters = group_cmd.remove_generated_subcluster_groups(viewer)
     group_cmd.clear_label_visuals(viewer)
     return ResetOutcome("clusters", note=removed_subclusters_message(removed_subclusters))

@@ -1327,5 +1327,46 @@ class SubclusterRefusalHasNoHelpPageTests(unittest.TestCase):
         self.assertNotIn("regardless of the similarity slider", output)
 
 
+class SubclusterEffectiveCutoffTests(unittest.TestCase):
+    """Subclustering uses all internal edges by default, and filters when Apply is ON."""
+
+    def test_apply_on_filters_internal_edges_and_refuses_when_none_remain(self):
+        edges = np.array([
+            [0, 1], [1, 2], [2, 0],
+            [3, 4], [4, 5], [5, 3],
+            [2, 3],
+        ], dtype=np.int32)
+        scores = np.array([0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.2], dtype=np.float32)
+
+        # Apply OFF: weak bridge stays; Jaccard 0.0 keeps 1 subcluster of all 6 nodes.
+        viewer_off = network_viewer(6, edges, edge_scores=scores, cluster_labels=[1] * 6)
+        viewer_off.slider_cutoff_active = False
+        viewer_off.current_slider_threshold = 0.5
+        succeeded, failed, output = run_command(subcluster_command, viewer_off, ["cluster_1", "jaccard", "0.0", "2"])
+        failed.assert_not_called()
+        succeeded.assert_called_once()
+        self.assertNotIn("Using active slider cutoff:", output)
+        self.assertEqual(set().union(*viewer_off.group_labels), {"subcluster_1_1"})
+
+        # Apply ON at 0.5: weak bridge dropped -> 2 subclusters inside cluster_1.
+        viewer_on = network_viewer(6, edges, edge_scores=scores, cluster_labels=[1] * 6)
+        viewer_on.slider_cutoff_active = True
+        viewer_on.current_slider_threshold = 0.5
+        succeeded, failed, output = run_command(subcluster_command, viewer_on, ["cluster_1", "jaccard", "0.0", "2"])
+        failed.assert_not_called()
+        succeeded.assert_called_once()
+        self.assertIn("Using active slider cutoff:", output)
+        self.assertEqual(set().union(*viewer_on.group_labels), {"subcluster_1_1", "subcluster_1_2"})
+
+        # Apply ON at 1.0: 0 internal edges remain -> clean refusal with no state mutation.
+        viewer_empty = network_viewer(6, edges, edge_scores=scores, cluster_labels=[1] * 6)
+        viewer_empty.slider_cutoff_active = True
+        viewer_empty.current_slider_threshold = 1.0
+        succeeded, failed, _output = run_command(subcluster_command, viewer_empty, ["cluster_1", "jaccard", "0.0", "2"])
+        succeeded.assert_not_called()
+        failed.assert_called_once()
+        self.assertIn("No edges exist within cluster_1", str(failed.call_args.args[1]))
+
+
 if __name__ == "__main__":
     unittest.main()

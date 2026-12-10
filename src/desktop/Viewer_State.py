@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import dataclass
 import json
 import math
 import os
@@ -446,8 +447,12 @@ SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS = (
     "BOX_SCALE",
 )
 # Keys guaranteed to be written by Layout_Cache_Generator for every SSN cache.
-# Older caches generated before AUTO_DT existed used a fixed DT and decode AUTO_DT as False.
-SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS = SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS + ("AUTO_DT",)
+# Older caches generated before AUTO_DT existed used a fixed DT and decode AUTO_DT as False;
+# caches omitting RMSD_THRESHOLD decode it as 0.0 (auto-pause disabled).
+SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS = SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS + (
+    "AUTO_DT",
+    "RMSD_THRESHOLD",
+)
 
 
 def extract_ssn_physics_params(provenance):
@@ -512,6 +517,19 @@ def extract_ssn_physics_params(provenance):
     if not isinstance(auto_dt, bool):
         return None, "Cache physics parameter AUTO_DT must be a boolean."
     params["AUTO_DT"] = auto_dt
+
+    rmsd_thresh = raw.get("RMSD_THRESHOLD", None)
+    if rmsd_thresh is None:
+        params["RMSD_THRESHOLD"] = 0.0
+    else:
+        if isinstance(rmsd_thresh, bool) or not isinstance(rmsd_thresh, (int, float)):
+            return None, "Cache physics parameter RMSD_THRESHOLD is not a number."
+        rmsd_val = float(rmsd_thresh)
+        if not math.isfinite(rmsd_val):
+            return None, "Cache physics parameter RMSD_THRESHOLD is not finite."
+        if rmsd_val < 0.0:
+            return None, "Cache physics parameter RMSD_THRESHOLD cannot be negative."
+        params["RMSD_THRESHOLD"] = rmsd_val
 
     device_sel = raw.get("LAYOUT_DEVICE_SELECTION", "auto")
     if isinstance(device_sel, str) and device_sel.strip():
@@ -1163,6 +1181,208 @@ def score_threshold_to_percent(threshold, node_count, sorted_scores=None, *, qua
     return min(100.0, (count / max_pairs) * 100.0)
 
 
+@dataclass(frozen=True)
+class CutoffSnapshot:
+    """Immutable effective-cutoff state captured at command dispatch or inspection time.
+
+    - ``active``: whether the SSN bottom slider ``Apply`` switch is ON.
+    - ``threshold``: canonical score threshold (``score >= threshold``), or None.
+    - ``percent``: top-% slider value when operating in top-% mode, else None.
+    - ``loaded_edge_count``: total number of loaded edges in the Viewer.
+    - ``effective_edge_count``: number of edges active under this cutoff.
+    """
+
+    active: bool
+    threshold: float | None
+    percent: float | None
+    loaded_edge_count: int
+    effective_edge_count: int
+
+    def to_metadata(self):
+        """JSON-serializable cutoff provenance dict when active, or None in display-only mode."""
+        if not self.active:
+            return None
+        data = {
+            "threshold": None if self.threshold is None else float(self.threshold),
+            "loaded_edge_count": int(self.loaded_edge_count),
+            "effective_edge_count": int(self.effective_edge_count),
+        }
+        if self.percent is not None:
+            data["percent"] = float(self.percent)
+        return data
+
+
+def format_cutoff_suffix(cutoff_info):
+    """Compact filename-safe folder suffix for an active clustering cutoff (e.g. ``_Cut0.6`` / ``_Top1.25Pct``)."""
+    if not isinstance(cutoff_info, dict):
+        return ""
+    percent = cutoff_info.get("percent")
+    if percent is not None:
+        try:
+            val = float(percent)
+            if math.isfinite(val):
+                return f"_Top{val:g}Pct"
+        except (TypeError, ValueError):
+            pass
+    threshold = cutoff_info.get("threshold")
+    if threshold is not None:
+        try:
+            val = float(threshold)
+            if math.isfinite(val):
+                return f"_Cut{val:g}"
+        except (TypeError, ValueError):
+            pass
+    return ""
+
+
+def format_cutoff_summary(cutoff_info):
+    """Human-readable summary of an active cutoff dict or ``CutoffSnapshot`` for reports and logs."""
+    if isinstance(cutoff_info, CutoffSnapshot):
+        cutoff_info = cutoff_info.to_metadata()
+    if not isinstance(cutoff_info, dict):
+        return None
+    threshold = cutoff_info.get("threshold")
+    percent = cutoff_info.get("percent")
+    eff = cutoff_info.get("effective_edge_count")
+    loaded = cutoff_info.get("loaded_edge_count")
+    parts = []
+    if percent is not None:
+        parts.append(f"Top {float(percent):g}%")
+    if threshold is not None:
+        parts.append(f"score >= {float(threshold):g}")
+    text = " (".join(parts) + (")" if len(parts) > 1 else "") if parts else "Active slider cutoff"
+    if eff is not None and loaded is not None:
+        text += f" [{int(eff):,} / {int(loaded):,} edges]"
+    return text
+
+
+def capture_cutoff_snapshot(viewer):
+    """Capture an immutable ``CutoffSnapshot`` from ``viewer`` without scanning edges when EdgeOrder exists."""
+    edges = getattr(viewer, "edges", None)
+    loaded_edge_count = 0 if edges is None else len(edges)
+    active = bool(getattr(viewer, "slider_cutoff_active", False))
+    threshold = getattr(viewer, "current_slider_threshold", None)
+    if threshold is not None:
+        try:
+            threshold = float(threshold)
+        except (TypeError, ValueError):
+            threshold = None
+    percent = getattr(viewer, "current_slider_percent", None)
+    if percent is not None:
+        try:
+            percent = float(percent)
+        except (TypeError, ValueError):
+            percent = None
+
+    if not active or threshold is None or loaded_edge_count == 0:
+        effective_edge_count = loaded_edge_count
+    else:
+        edge_order = getattr(getattr(viewer, "edge_layer", None), "order", None)
+        if edge_order is not None and getattr(edge_order, "scores", None) is not None:
+            effective_edge_count = int(edge_order.count_at_or_above(threshold))
+        else:
+            scores = getattr(viewer, "edge_scores", None)
+            if scores is not None and len(scores) == loaded_edge_count:
+                effective_edge_count = int(np.count_nonzero(np.asarray(scores) >= threshold))
+            else:
+                effective_edge_count = loaded_edge_count
+
+    return CutoffSnapshot(
+        active=active,
+        threshold=threshold,
+        percent=percent,
+        loaded_edge_count=loaded_edge_count,
+        effective_edge_count=effective_edge_count,
+    )
+
+
+def slice_edges_at_cutoff(edges, edge_scores, cutoff_active, threshold, edge_order=None):
+    """Return effective ``(edges, edge_scores)`` under the given cutoff state.
+
+    When ``cutoff_active`` is False (or ``threshold`` is None or edges have no
+    scores), returns the full loaded arrays unchanged. When active and an
+    ``EdgeOrder`` is supplied, returns zero-copy prefix views
+    ``(edge_order.edges[:k], edge_order.scores[:k])`` where
+    ``k = edge_order.count_at_or_above(threshold)``; otherwise filters with a
+    boolean mask ``edge_scores >= threshold``.
+    """
+    edges_arr = (
+        np.empty((0, 2), dtype=np.int32)
+        if edges is None
+        else np.asarray(edges).reshape(-1, 2)
+    )
+    if edge_scores is None:
+        scores_arr = None
+    else:
+        raw_scores = np.asarray(edge_scores)
+        if len(raw_scores) == 0 and len(edges_arr) > 0:
+            scores_arr = None
+        else:
+            scores_arr = raw_scores
+
+    if not cutoff_active or threshold is None or len(edges_arr) == 0:
+        return edges_arr, scores_arr
+
+    if edge_order is not None and getattr(edge_order, "scores", None) is not None:
+        k = int(edge_order.count_at_or_above(threshold))
+        return edge_order.edges[:k], edge_order.scores[:k]
+
+    if scores_arr is None:
+        return edges_arr, None
+
+    mask = scores_arr >= threshold
+    return edges_arr[mask], scores_arr[mask]
+
+
+def build_maximum_spanning_forest(n_nodes, sorted_edges, sorted_scores=None):
+    """Build a Maximum Spanning Forest over descending-sorted edges via Kruskal DSU.
+
+    Returns ``(msf_edges, msf_scores)`` with at most ``max(n_nodes - 1, 0)`` edges.
+    By the cycle property of maximum spanning forests, for every threshold ``t``,
+    the connected components and active-node set of ``sorted_edges[sorted_scores >= t]``
+    are identical to those of ``msf_edges[msf_scores >= t]``.
+    """
+    from utilities import Layout_CPU_Kernels as cpu_kernels
+
+    n = max(int(n_nodes), 0)
+    edges_arr = np.ascontiguousarray(sorted_edges, dtype=np.int32).reshape(-1, 2)
+    if n <= 1 or len(edges_arr) == 0:
+        empty_edges = np.empty((0, 2), dtype=np.int32)
+        empty_scores = None if sorted_scores is None else np.empty(0, dtype=np.asarray(sorted_scores).dtype)
+        return empty_edges, empty_scores
+
+    if sorted_scores is None:
+        msf_edges = cpu_kernels.build_msf_unweighted_kernel(n, edges_arr)
+        return msf_edges, None
+
+    scores_arr = np.ascontiguousarray(sorted_scores)
+    if len(scores_arr) != len(edges_arr):
+        raise ValueError(
+            f"sorted_scores length ({len(scores_arr)}) must match sorted_edges ({len(edges_arr)})."
+        )
+    return cpu_kernels.build_msf_kernel(n, edges_arr, scores_arr)
+
+
+def components_from_msf(n_nodes, msf_edges, msf_k):
+    """Compute ``(comp_labels, active_mask, component_count)`` from ``msf_edges[:msf_k]``.
+
+    Components with size >= 2 receive labels ``0 .. component_count - 1`` ordered
+    by smallest member node index; isolated nodes receive label ``-1`` and
+    ``active_mask[i] = False``.
+    """
+    from utilities import Layout_CPU_Kernels as cpu_kernels
+
+    n = max(int(n_nodes), 0)
+    if n == 0:
+        return np.empty(0, dtype=np.int32), np.empty(0, dtype=np.bool_), 0
+    k = max(0, int(msf_k))
+    edges_arr = np.ascontiguousarray(msf_edges, dtype=np.int32).reshape(-1, 2)
+    if k == 0 or len(edges_arr) == 0:
+        return np.full(n, -1, dtype=np.int32), np.zeros(n, dtype=np.bool_), 0
+    labels, active_mask, count = cpu_kernels.components_from_msf_kernel(n, edges_arr, k)
+    return labels, active_mask, int(count)
+
+
 def prepare_network(data, *, settings, selected_fasta_headers, with_pair_source=None, pair_scan=None):
     """Return filtered ``(headers, edges, scores)`` for an open network file.
 
@@ -1369,5 +1589,12 @@ __all__ = [
     "count_scores_at_or_above",
     "percent_to_score_threshold",
     "score_threshold_to_percent",
+    "CutoffSnapshot",
+    "capture_cutoff_snapshot",
+    "slice_edges_at_cutoff",
+    "format_cutoff_suffix",
+    "format_cutoff_summary",
+    "build_maximum_spanning_forest",
+    "components_from_msf",
     "prepare_network",
 ]

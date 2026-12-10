@@ -2059,13 +2059,40 @@ def neighbours_of_nodes(viewer, nodes):
     index = getattr(viewer, "_adjacency_index", None)
     if not nodes.size or not callable(index):
         return np.empty(0, dtype=np.int32)
-    indptr, indices = index()
+    ranks = None
+    active_limit = None
+    if getattr(viewer, "slider_cutoff_active", False):
+        ranked_index = getattr(viewer, "_ranked_adjacency_index", None)
+        limit_fn = getattr(viewer, "_effective_edge_rank_limit", None)
+        if callable(ranked_index) and callable(limit_fn):
+            indptr, indices, ranks, _scores = ranked_index()
+            active_limit = limit_fn()
+        else:
+            indptr, indices = index()
+    else:
+        indptr, indices = index()
     count = len(indptr) - 1
     nodes = nodes[(nodes >= 0) & (nodes < count)]
     if not nodes.size:
         return np.empty(0, dtype=np.int32)
     starts = indptr[nodes]
-    degrees = indptr[nodes + 1] - starts
+    if active_limit is not None and ranks is not None:
+        limit_i = int(active_limit)
+        if limit_i <= 0:
+            return np.empty(0, dtype=np.int32)
+        raw_ends = indptr[nodes + 1]
+        degrees = np.empty(len(nodes), dtype=np.int64)
+        for idx in range(len(nodes)):
+            s = int(starts[idx])
+            e = int(raw_ends[idx])
+            if s == e or ranks[s] >= limit_i:
+                degrees[idx] = 0
+            elif ranks[e - 1] < limit_i:
+                degrees[idx] = e - s
+            else:
+                degrees[idx] = int(np.searchsorted(ranks[s:e], limit_i, side="left"))
+    else:
+        degrees = indptr[nodes + 1] - starts
     ends = np.cumsum(degrees)
     reached = np.zeros(count, dtype=bool)
     first = 0
