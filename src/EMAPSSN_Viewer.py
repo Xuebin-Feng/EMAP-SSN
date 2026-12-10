@@ -216,6 +216,7 @@ from desktop.Viewer_Widgets import (
 from desktop.Viewer_State import (
     build_maximum_spanning_forest,
     capture_cutoff_snapshot,
+    connected_component_nodes,
     count_scores_at_or_above,
     edge_opacity_follows_score,
     fewer_edges_while_moving,
@@ -4791,6 +4792,78 @@ class MainViewer:
         self.broadcast_event({"type": "selection_changed", "indices": self.selected_indices})
         self._show_selection_status(had_selection)
 
+    def select_connected_component(self, node):
+        """Select every visible node in the connected component containing ``node``.
+
+        Uses the active cutoff edges (respecting the bottom slider's lightning switch when ON,
+        or all loaded edges when OFF). When every node is visible, traverses the cached Maximum
+        Spanning Forest (at most ``N - 1`` edges, exact same connected components at every cutoff);
+        when any node is hidden, traverses visible effective edges so paths never tunnel through
+        hidden nodes.
+        """
+        n_nodes = int(getattr(self, 'n_nodes', len(getattr(self, 'pos', ()))))
+        if not (0 <= int(node) < n_nodes):
+            return []
+        visible_mask = getattr(self, 'visible_mask', None)
+        all_visible = visible_mask is None or bool(np.all(visible_mask))
+        if all_visible and hasattr(self, '_get_or_build_msf'):
+            snap = capture_cutoff_snapshot(self)
+            _order, msf_edges, msf_scores = self._get_or_build_msf()
+            if snap.active and len(msf_edges) and msf_scores is not None:
+                active_edges = msf_edges[msf_scores >= snap.threshold]
+            else:
+                active_edges = msf_edges
+            component = connected_component_nodes(n_nodes, active_edges, node, visible_mask=None)
+        else:
+            if hasattr(self, 'effective_edges_and_scores'):
+                active_edges, _scores = self.effective_edges_and_scores()
+            else:
+                active_edges = getattr(self, 'edges', None)
+            component = connected_component_nodes(n_nodes, active_edges, node, visible_mask=visible_mask)
+        if component:
+            self.select_by_hand(component)
+        return component
+
+    def flip_selected_nodes(self, pivot_node, axis):
+        """Mirror the currently selected nodes horizontally (``axis=0``) or vertically (``axis=1``)
+        around ``pivot_node`` (keeping ``pivot_node`` anchored in place).
+
+        No-op in UMAP/PaCMAP mode, when fewer than 2 nodes are selected, or when every selected
+        node already lies on the mirror axis. Records one undo step (or syncs directly with the
+        running live-simulation worker without splitting the Play..Stop undo step).
+        """
+        if axis not in (0, 1) or knn_topology_layout(cfg):
+            return False
+        _finalize_viewer_repack(self, snap_camera=False)
+        self._end_wheel_turn()
+        pos = getattr(self, 'pos', None)
+        selected = list(getattr(self, 'selected_indices', None) or ())
+        if pos is None or len(selected) < 2 or not (0 <= int(pivot_node) < len(pos)):
+            return False
+        pivot_node = int(pivot_node)
+        indices = np.asarray(selected, dtype=np.intp)
+        pivot_val = pos[pivot_node, axis]
+        pivot_coord = float(pivot_val)
+        new_col = (2.0 * pivot_coord - pos[indices, axis].astype(np.float64)).astype(pos.dtype)
+        pivot_slots = np.flatnonzero(indices == pivot_node)
+        if pivot_slots.size:
+            new_col[pivot_slots] = pivot_val
+        if np.array_equal(new_col, pos[indices, axis]):
+            return False
+        if _viewer_live_sim_running(self):
+            pos[indices, axis] = new_col
+            self.live_sim.end_pin(indices, pos[indices, :2])
+            self._apply_live_positions_fast()
+        else:
+            self._save_state()
+            pos[indices, axis] = new_col
+            self.update_selection_visual(broadcast=False)
+        if axis == 0:
+            self._show_click_status(Message("Flipped %n node(s) horizontally.", n=len(indices)))
+        else:
+            self._show_click_status(Message("Flipped %n node(s) vertically.", n=len(indices)))
+        return True
+
     def _on_background_jobs_changed(self):
         """A lane or a running job changed: the badge counts again and an open card lists them again."""
         self._refresh_jobs_badge()
@@ -5384,6 +5457,8 @@ class MainViewer:
                 self._drag_in_click = False
                 self._remove_on_click = None
                 self._ensure_live_sim_drag_pin()
+                if getattr(self, '_drag_turn', None) is not None:
+                    self._clear_hover()
             turn = getattr(self, '_drag_turn', None)
             if turn is not None:
                 self._turn_by_drag(turn, event, mouse_world, tr)
@@ -5404,6 +5479,7 @@ class MainViewer:
                     return
                 self._box_in_click = False
                 self._add_on_click = None
+                self._clear_hover()
                 self.selection_box.visible = True
             x0, y0 = self.drag_start_mouse
             x1, y1 = mouse_world
@@ -5536,6 +5612,7 @@ class MainViewer:
             return False
         self._menu_press = None
         self._drag_cancelled = True
+        self._clear_hover()
         self.canvas.update()
         self._resume_command_queue()
         return True
@@ -5581,8 +5658,11 @@ class MainViewer:
     def open_context_menu(self, canvas_position=None, node=None):
         """Pop up the node context menu (desktop.Viewer_Context_Menu) about ``node``, and return it.
 
-        Returns ``None`` without opening anything when ``node`` is ``None`` (blank space), when the
-        Viewer shows no windows, or when there is no canvas widget.
+        Clears any active node hover highlight before opening the popup (since the popup grabs mouse
+        events and would otherwise freeze the hover tint until the menu closes and the mouse moves),
+        and re-syncs hover with the pointer once the menu hides. Returns ``None`` without opening
+        anything when ``node`` is ``None`` (blank space), when the Viewer shows no windows, or when
+        there is no canvas widget.
         """
         native = getattr(getattr(self, 'canvas', None), 'native', None)
         if native is None or not self.shows_windows():
@@ -5590,15 +5670,20 @@ class MainViewer:
         items = viewer_menu_items(self, node)
         if not items:
             return None
+        self._clear_hover()
         if canvas_position is None:
             point = native.rect().center()
         else:
             point = QtCore.QPoint(int(round(canvas_position[0])), int(round(canvas_position[1])))
-        return popup_menu(items, native, native.mapToGlobal(point))
+        menu = popup_menu(items, native, native.mapToGlobal(point))
+        about_to_hide = getattr(menu, 'aboutToHide', None)
+        if about_to_hide is not None and hasattr(about_to_hide, 'connect'):
+            about_to_hide.connect(lambda: QtCore.QTimer.singleShot(0, self._sync_hover_from_cursor))
+        return menu
 
     def _build_context_menu_keys(self):
-        """Keep Qt from sending native context-menu events to the canvas."""
-        self._context_menu_keys = CanvasMenuKeys(parent=self.canvas.native)
+        """Keep Qt from sending native context-menu events to the canvas and clear hover on leave."""
+        self._context_menu_keys = CanvasMenuKeys(parent=self.canvas.native, on_leave=self._clear_hover)
         self.canvas.native.installEventFilter(self._context_menu_keys)
 
     def _remove_if_clicked(self, event):
@@ -5685,6 +5770,53 @@ class MainViewer:
             return picker.pick_live(markers.transforms, cursor, self.canvas.pixel_scale, self.pos)
         return picker.pick(markers.transforms, cursor, self.canvas.pixel_scale)
 
+    def _clear_hover(self):
+        """Clear any active node hover highlight and restore the node's real color."""
+        previous = getattr(self, 'hovered_node_idx', None)
+        if previous is not None:
+            self.hovered_node_idx = None
+            self._show_hover_change(previous)
+
+    def _refresh_stale_hover(self, pos):
+        """Re-evaluate an active hover highlight at canvas position ``pos`` once a button gesture ends."""
+        previous = getattr(self, 'hovered_node_idx', None)
+        if previous is None:
+            return
+        if pos is None:
+            self._clear_hover()
+            return
+        hovered = self.pick_hovered_node(pos)
+        if hovered != previous:
+            self.hovered_node_idx = hovered
+            self._show_hover_change(previous)
+
+    def _sync_hover_from_cursor(self):
+        """Sync ``hovered_node_idx`` with the pointer's current screen position (e.g. after a popup menu closes)."""
+        native = getattr(getattr(self, 'canvas', None), 'native', None)
+        if native is None:
+            self._clear_hover()
+            return
+        try:
+            visible = native.isVisible()
+        except RuntimeError:
+            return
+        if not visible or QtWidgets.QApplication.activePopupWidget() is not None:
+            self._clear_hover()
+            return
+        global_pos = QtGui.QCursor.pos()
+        if QtWidgets.QApplication.widgetAt(global_pos) is not native:
+            self._clear_hover()
+            return
+        local = native.mapFromGlobal(global_pos)
+        if not native.rect().contains(local):
+            self._clear_hover()
+            return
+        hovered = self.pick_hovered_node((float(local.x()), float(local.y())))
+        previous = getattr(self, 'hovered_node_idx', None)
+        if hovered != previous:
+            self.hovered_node_idx = hovered
+            self._show_hover_change(previous)
+
     def _show_hover_change(self, previous):
         """Show hovered_node_idx, the hover having left node previous.
 
@@ -5724,17 +5856,21 @@ class MainViewer:
     
     def on_mouse_release(self, event):
         # ---> -1. A RIGHT-CLICK OPENS THE CONTEXT MENU, ONCE THIS RELEASE HAS DONE THE REST <---
-        self._take_menu_click(event)
+        menu_opening = self._take_menu_click(event)
+        if menu_opening:
+            self._clear_hover()
 
         # ---> 0. THE RELEASE THAT ENDS A DRAG ESC CANCELLED <---
         # Nothing is left to do: not the box, nor the right-click's clearing of the selection.
         if getattr(self, '_drag_cancelled', False) and getattr(event, 'button', None) == 2:
             self._drag_cancelled = False
+            self._refresh_stale_hover(event.pos)
             event.handled = True
             return
 
         # ---> 0.5 LEFT RELEASE: COPY WHAT A SHIFT PRESS CHOSE <---
         if getattr(event, 'button', None) == 1 and self._copy_on_release(event):
+            self._refresh_stale_hover(event.pos)
             event.handled = True
             return
 
@@ -5774,11 +5910,15 @@ class MainViewer:
                 if removed or not was_in_click or getattr(self, '_drag_selection_unsent', False):
                     self.update_selection_visual(broadcast=removed or getattr(self, '_drag_selection_unsent', False))
                 self._drag_selection_unsent = False
+            if not menu_opening:
+                self._refresh_stale_hover(event.pos)
             self._resume_command_queue()
             event.handled = True
             return
         if removed:  # nothing could be dragged (the kNN layout), but the click removed the node
             self.update_selection_visual()
+            if not menu_opening:
+                self._refresh_stale_hover(event.pos)
             event.handled = True
             return
             
@@ -5855,10 +5995,14 @@ class MainViewer:
                     self.broadcast_event({"type": "selection_changed", "indices": self.selected_indices})
                 self._show_selection_status(had_selection)
 
+            if not menu_opening:
+                self._refresh_stale_hover(event.pos)
             self._resume_command_queue()
                 
             event.handled = True
             return
+        if not menu_opening:
+            self._refresh_stale_hover(event.pos)
         
 if __name__ == '__main__':
     from utilities.Console_Capture import install_qt_message_handler

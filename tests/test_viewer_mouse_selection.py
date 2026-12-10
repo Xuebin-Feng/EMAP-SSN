@@ -1385,6 +1385,46 @@ class RightButtonDeadZoneAndOptionBTests(GestureTestCase):
                 self.release(viewer, 90, 10)
                 self.assertEqual(sorted(viewer.selected_indices), [1, 2])
 
+    def test_box_drag_ctrl_rotate_esc_and_slipped_click_clear_stale_hover(self):
+        # 1. Right-dragging a box from a hovered unselected node clears hover on crossing 10 px.
+        viewer = self.make_viewer(selected=[1])
+        self.move(viewer, *NODE[3], buttons=())
+        self.assertEqual(viewer.hovered_node_idx, 3)
+        self.press(viewer, *NODE[3])
+        self.move(viewer, 170, 20)
+        self.assertIsNone(viewer.hovered_node_idx)
+        self.release(viewer, 170, 20)
+        self.assertIsNone(viewer.hovered_node_idx)
+
+        # 2. Ctrl + right-drag rotation from a hovered selected node clears hover on crossing 10 px.
+        viewer = self.make_viewer(selected=[1, 2])
+        self.move(viewer, *NODE[1], buttons=())
+        self.assertEqual(viewer.hovered_node_idx, 1)
+        self.press(viewer, *NODE[1], modifiers=CTRL)
+        self.move(viewer, NODE[1][0] + 40, NODE[1][1] + 40, modifiers=CTRL)
+        self.assertIsNone(viewer.hovered_node_idx)
+        self.release(viewer, NODE[1][0] + 40, NODE[1][1] + 40, modifiers=CTRL)
+        self.assertIsNone(viewer.hovered_node_idx)
+
+        # 3. Esc cancelling a right-press clears hover immediately.
+        viewer = self.make_viewer(selected=[1])
+        self.move(viewer, *NODE[1], buttons=())
+        self.assertEqual(viewer.hovered_node_idx, 1)
+        self.press(viewer, *NODE[1])
+        self.esc(viewer)
+        self.assertIsNone(viewer.hovered_node_idx)
+        self.release(viewer, 200, 100)
+        self.assertIsNone(viewer.hovered_node_idx)
+
+        # 4. Shift + right-click that slips off the node within the 10 px dead zone clears hover on release.
+        viewer = self.make_viewer(selected=[1])
+        self.move(viewer, *NODE[3], buttons=())
+        self.assertEqual(viewer.hovered_node_idx, 3)
+        self.press(viewer, *NODE[3], modifiers=SHIFT)
+        self.release(viewer, NODE[3][0] + 8, NODE[3][1] + 4, modifiers=SHIFT)  # ~8.9 px (< 10 px), outside 5 px radius
+        self.assertEqual(viewer.selected_indices, [1, 3])
+        self.assertIsNone(viewer.hovered_node_idx)
+
 
 class QtDoubleClickTests(unittest.TestCase):
     SCRIPT = """

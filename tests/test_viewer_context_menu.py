@@ -118,7 +118,7 @@ class RightClickOpensTheMenuTests(GestureTestCase):
         self.release(viewer, *NODE[1])
         self.fire_menu_timer(viewer)
         self.assertEqual(viewer.position_history, [])
-        self.assertEqual(seen, [["copy_header", "copy_sequence", None, "deselect_node"]])
+        self.assertEqual(seen, [["copy_header", "copy_sequence", "deselect_node", None, "flip_horizontal", "flip_vertical"]])
 
     def test_a_press_a_little_short_of_the_click_distance_is_still_a_click(self):
         near = CLICK_DISTANCE_PIXELS - 1.0
@@ -333,6 +333,56 @@ class RightClickOpensTheMenuTests(GestureTestCase):
         self.release(viewer, *moved_pos)
         self.assert_no_menu(viewer)
 
+    def test_a_right_click_on_a_hovered_node_clears_its_hover_color_immediately(self):
+        import matplotlib.colors as mcolors
+        import EMAPSSN_Config as cfg
+        for selected in ([], [2]):
+            with self.subTest(selected=selected):
+                viewer = self.make_viewer(selected=selected)
+                self.move(viewer, *NODE[2], buttons=())
+                self.assertEqual(viewer.hovered_node_idx, 2)
+                slot = int(np.flatnonzero(viewer._submitted_marker_node_order == 2)[0])
+                np.testing.assert_allclose(
+                    viewer.markers._data["a_bg_color"][slot],
+                    mcolors.to_rgba(cfg.HOVER_COLOR),
+                    atol=1e-5,
+                )
+                self.press(viewer, *NODE[2])
+                self.release(viewer, *NODE[2])
+                self.assertIsNone(viewer.hovered_node_idx)
+                np.testing.assert_allclose(
+                    viewer.markers._data["a_bg_color"][slot],
+                    viewer.current_colors[2],
+                    atol=1e-5,
+                )
+                self.assertTrue(self.fire_menu_timer(viewer))
+
+    def test_a_right_click_on_a_hovered_node_during_live_sim_clears_hover_in_place(self):
+        import matplotlib.colors as mcolors
+        import EMAPSSN_Config as cfg
+        viewer = self.make_viewer(selected=[2])
+        viewer._apply_live_positions_fast = mock.Mock()
+        viewer.live_sim = SimpleNamespace(
+            running=True, available=True,
+            begin_pin=mock.Mock(), update_pin=mock.Mock(), end_pin=mock.Mock(), stop=mock.Mock(),
+        )
+        self.move(viewer, *NODE[2], buttons=())
+        self.assertEqual(viewer.hovered_node_idx, 2)
+        slot = int(np.flatnonzero(viewer._submitted_marker_node_order == 2)[0])
+        np.testing.assert_allclose(
+            viewer.markers._data["a_bg_color"][slot],
+            mcolors.to_rgba(cfg.HOVER_COLOR),
+            atol=1e-5,
+        )
+        self.press(viewer, *NODE[2])
+        self.release(viewer, *NODE[2])
+        self.assertIsNone(viewer.hovered_node_idx)
+        np.testing.assert_allclose(
+            viewer.markers._data["a_bg_color"][slot],
+            viewer.current_colors[2],
+            atol=1e-5,
+        )
+
 
 # =====================================================================
 # What the menu holds and what its items do
@@ -346,6 +396,8 @@ def menu_viewer(**overrides):
         _copy_node_header=mock.Mock(),
         _copy_node_sequence=mock.Mock(),
         select_by_hand=mock.Mock(),
+        select_connected_component=mock.Mock(),
+        flip_selected_nodes=mock.Mock(),
     )
     for name, value in overrides.items():
         setattr(viewer, name, value)
@@ -362,51 +414,86 @@ def run_item(item):
 
 
 class MenuItemsTests(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(Viewer_Context_Menu, "knn_topology_layout", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_over_blank_space_or_invalid_node_the_menu_is_empty(self):
         for node in (None, 3, -1):
             with self.subTest(node=node):
                 self.assertEqual(viewer_menu_items(menu_viewer(), node), [])
         self.assertEqual(viewer_menu_items(menu_viewer(full_headers=None), 0), [])
 
-    def test_unselected_node_with_empty_selection_shows_copy_and_select_node(self):
+    def test_unselected_node_with_empty_selection_shows_copy_select_node_and_connected_component(self):
         viewer = menu_viewer(selected_indices=[])
         items = viewer_menu_items(viewer, 1)
         keys = [None if item is SEPARATOR else item.key for item in items]
-        self.assertEqual(keys, ["copy_header", "copy_sequence", None, "select_node"])
-        run_item(by_key(items)["select_node"])
+        self.assertEqual(keys, ["copy_header", "copy_sequence", None, "select_node", "select_connected"])
+        mapped = by_key(items)
+        run_item(mapped["select_node"])
         viewer.select_by_hand.assert_called_once_with([1])
+        run_item(mapped["select_connected"])
+        viewer.select_connected_component.assert_called_once_with(1)
 
-    def test_unselected_node_with_existing_selection_offers_add_and_select_only(self):
+    def test_unselected_node_with_existing_selection_offers_add_select_only_and_connected_component(self):
         viewer = menu_viewer(selected_indices=[0, 2])
         items = viewer_menu_items(viewer, 1)
         keys = [None if item is SEPARATOR else item.key for item in items]
-        self.assertEqual(keys, ["copy_header", "copy_sequence", None, "add_to_selection", "select_only_node"])
+        self.assertEqual(keys, [
+            "copy_header", "copy_sequence", None,
+            "add_to_selection", "select_only_node", "select_connected",
+        ])
         mapped = by_key(items)
         run_item(mapped["add_to_selection"])
         viewer.select_by_hand.assert_called_once_with([0, 2, 1])
         viewer.select_by_hand.reset_mock()
         run_item(mapped["select_only_node"])
         viewer.select_by_hand.assert_called_once_with([1])
+        run_item(mapped["select_connected"])
+        viewer.select_connected_component.assert_called_once_with(1)
 
-    def test_single_selected_node_offers_remove_from_selection_only(self):
+    def test_single_selected_node_shows_two_sections_with_flips_disabled(self):
         viewer = menu_viewer(selected_indices=[1])
         items = viewer_menu_items(viewer, 1)
         keys = [None if item is SEPARATOR else item.key for item in items]
-        self.assertEqual(keys, ["copy_header", "copy_sequence", None, "deselect_node"])
-        run_item(by_key(items)["deselect_node"])
+        self.assertEqual(keys, [
+            "copy_header", "copy_sequence", "deselect_node", None,
+            "flip_horizontal", "flip_vertical",
+        ])
+        mapped = by_key(items)
+        self.assertFalse(mapped["flip_horizontal"].enabled)
+        self.assertFalse(mapped["flip_vertical"].enabled)
+        run_item(mapped["deselect_node"])
         viewer.select_by_hand.assert_called_once_with([])
 
-    def test_multi_selected_node_offers_remove_and_select_only(self):
+    def test_multi_selected_node_shows_two_sections_with_enabled_group_flips(self):
         viewer = menu_viewer(selected_indices=[0, 1, 2])
         items = viewer_menu_items(viewer, 1)
         keys = [None if item is SEPARATOR else item.key for item in items]
-        self.assertEqual(keys, ["copy_header", "copy_sequence", None, "deselect_node", "select_only_node"])
+        self.assertEqual(keys, [
+            "copy_header", "copy_sequence", "deselect_node", "select_only_node", None,
+            "flip_horizontal", "flip_vertical",
+        ])
         mapped = by_key(items)
+        self.assertTrue(mapped["flip_horizontal"].enabled)
+        self.assertTrue(mapped["flip_vertical"].enabled)
         run_item(mapped["deselect_node"])
         viewer.select_by_hand.assert_called_once_with([0, 2])
         viewer.select_by_hand.reset_mock()
         run_item(mapped["select_only_node"])
         viewer.select_by_hand.assert_called_once_with([1])
+        run_item(mapped["flip_horizontal"])
+        viewer.flip_selected_nodes.assert_called_once_with(1, 0)
+        viewer.flip_selected_nodes.reset_mock()
+        run_item(mapped["flip_vertical"])
+        viewer.flip_selected_nodes.assert_called_once_with(1, 1)
+
+    def test_manifold_mode_omits_group_flip_section_on_selected_nodes(self):
+        with mock.patch.object(Viewer_Context_Menu, "knn_topology_layout", return_value=True):
+            items = viewer_menu_items(menu_viewer(selected_indices=[0, 1, 2]), 1)
+        keys = [None if item is SEPARATOR else item.key for item in items]
+        self.assertEqual(keys, ["copy_header", "copy_sequence", "deselect_node", "select_only_node"])
 
     def test_global_toolbar_controls_are_not_duplicated_in_the_node_menu(self):
         items = by_key(viewer_menu_items(menu_viewer(selected_indices=[0, 1]), 1))
@@ -427,14 +514,20 @@ class MenuItemsTests(unittest.TestCase):
     def test_actions_on_a_node_the_network_no_longer_has_do_nothing(self):
         viewer = menu_viewer(selected_indices=[0, 2])
         items = by_key(viewer_menu_items(viewer, 2))
+        unselected_items = by_key(viewer_menu_items(menu_viewer(selected_indices=[0]), 2))
         viewer.full_headers = ["A"]                     # another network was loaded while the menu was open
-        run_item(items["copy_header"])
-        run_item(items["copy_sequence"])
-        run_item(items["deselect_node"])
-        run_item(items["select_only_node"])
+        for key in ("copy_header", "copy_sequence", "deselect_node", "select_only_node", "flip_horizontal", "flip_vertical"):
+            run_item(items[key])
         viewer._copy_node_header.assert_not_called()
         viewer._copy_node_sequence.assert_not_called()
         viewer.select_by_hand.assert_not_called()
+        viewer.flip_selected_nodes.assert_not_called()
+
+        unselected_viewer = menu_viewer(selected_indices=[0])
+        unselected_items = by_key(viewer_menu_items(unselected_viewer, 2))
+        unselected_viewer.full_headers = ["A"]
+        run_item(unselected_items["select_connected"])
+        unselected_viewer.select_connected_component.assert_not_called()
 
     def test_the_texts_are_translated_in_the_menus_own_context(self):
         def pseudo(context, text, disambiguation=None, n=-1):
@@ -449,18 +542,22 @@ class MenuItemsTests(unittest.TestCase):
             "copy_header": "ViewerContextMenu:Copy header",
             "copy_sequence": "ViewerContextMenu:Copy sequence",
             "select_node": "ViewerContextMenu:Select node",
+            "select_connected": "ViewerContextMenu:Select connected component",
         })
         self.assertEqual({key: item.text for key, item in other_sel.items()}, {
             "copy_header": "ViewerContextMenu:Copy header",
             "copy_sequence": "ViewerContextMenu:Copy sequence",
             "add_to_selection": "ViewerContextMenu:Add to selection",
             "select_only_node": "ViewerContextMenu:Select only this node",
+            "select_connected": "ViewerContextMenu:Select connected component",
         })
         self.assertEqual({key: item.text for key, item in multi_sel.items()}, {
             "copy_header": "ViewerContextMenu:Copy header",
             "copy_sequence": "ViewerContextMenu:Copy sequence",
             "deselect_node": "ViewerContextMenu:Remove from selection",
             "select_only_node": "ViewerContextMenu:Select only this node",
+            "flip_horizontal": "ViewerContextMenu:Flip group horizontally",
+            "flip_vertical": "ViewerContextMenu:Flip group vertically",
         })
 
     def test_every_viewer_menu_item_assigns_a_bundled_lucide_icon(self):
@@ -474,11 +571,156 @@ class MenuItemsTests(unittest.TestCase):
             "select_node": "mouse-pointer",
             "add_to_selection": "plus",
             "select_only_node": "mouse-pointer",
+            "select_connected": "waypoints",
             "deselect_node": "x",
+            "flip_horizontal": "flip-horizontal",
+            "flip_vertical": "flip-vertical",
         })
         bundled = {path.stem for path in LUCIDE_DIR.glob("*.svg")}
         for icon_name in (*icons.values(), "check"):
             self.assertIn(icon_name, bundled, icon_name)
+
+
+class ConnectedComponentAndFlipTests(GestureTestCase):
+    """Select connected component (with cutoff and hidden-node awareness) and horizontal/vertical group flips."""
+
+    def make_graph_viewer(self, *, edges, scores, positions=None, selected=(), visible_mask=None):
+        viewer = self.make_viewer(selected=selected)
+        viewer.edges = np.asarray(edges, dtype=np.int32).reshape(-1, 2)
+        viewer.edge_scores = np.asarray(scores, dtype=np.float32)
+        if positions is not None:
+            viewer.pos = np.asarray(positions, dtype=np.float32)
+        if visible_mask is not None:
+            viewer.visible_mask = np.asarray(visible_mask, dtype=bool)
+        viewer.slider_cutoff_active = False
+        viewer.current_slider_threshold = 0.0
+        viewer._msf_cache = None
+        viewer.update_nodes()
+        return viewer
+
+    def test_select_connected_component_selects_full_component_and_isolated_singleton(self):
+        # Component A: 0-1-2, Component B: 3-4, Isolated: 5
+        viewer = self.make_graph_viewer(
+            edges=[[0, 1], [1, 2], [3, 4]],
+            scores=[10.0, 8.0, 9.0],
+        )
+        self.assertEqual(viewer.select_connected_component(1), [0, 1, 2])
+        self.assertEqual(viewer.selected_indices, [0, 1, 2])
+        self.assertEqual(viewer.select_connected_component(4), [3, 4])
+        self.assertEqual(viewer.selected_indices, [3, 4])
+        self.assertEqual(viewer.select_connected_component(5), [5])
+        self.assertEqual(viewer.selected_indices, [5])
+
+    def test_select_connected_component_respects_slider_cutoff_switch(self):
+        # Edge 1-2 has score 5.0; edge 0-1 has score 10.0.
+        viewer = self.make_graph_viewer(
+            edges=[[0, 1], [1, 2]],
+            scores=[10.0, 5.0],
+        )
+        # Switch OFF: full loaded component [0, 1, 2].
+        viewer.current_slider_threshold = 7.0
+        viewer.slider_cutoff_active = False
+        self.assertEqual(viewer.select_connected_component(0), [0, 1, 2])
+
+        # Switch ON at threshold 7.0: 1-2 is cut, leaving [0, 1] and [2].
+        viewer.slider_cutoff_active = True
+        self.assertEqual(viewer.select_connected_component(0), [0, 1])
+        self.assertEqual(viewer.selected_indices, [0, 1])
+        self.assertEqual(viewer.select_connected_component(2), [2])
+        self.assertEqual(viewer.selected_indices, [2])
+
+    def test_select_connected_component_never_selects_or_tunnels_through_hidden_nodes(self):
+        # Chain 0 - 1 - 2 where bridge node 1 is hidden.
+        viewer = self.make_graph_viewer(
+            edges=[[0, 1], [1, 2], [2, 3]],
+            scores=[10.0, 10.0, 10.0],
+            visible_mask=[True, False, True, True, True, True],
+        )
+        self.assertEqual(viewer.select_connected_component(0), [0])
+        self.assertEqual(viewer.selected_indices, [0])
+        self.assertEqual(viewer.select_connected_component(2), [2, 3])
+        self.assertEqual(viewer.selected_indices, [2, 3])
+
+    def test_flip_selected_nodes_mirrors_horizontally_and_vertically_around_clicked_node_with_undo(self):
+        positions = [
+            [0.0, 0.0],
+            [10.0, 20.0],   # pivot
+            [30.0, 50.0],   # dx=+20, dy=+30 from pivot -> horiz: (-10, 50), vert: (30, -10)
+            [5.0, -10.0],   # dx=-5, dy=-30 from pivot  -> horiz: (15, -10), vert: (5, 50)
+            [100.0, 100.0], # unselected: must not move
+            [200.0, 200.0],
+        ]
+        viewer = self.make_graph_viewer(
+            edges=[[1, 2], [1, 3]],
+            scores=[10.0, 10.0],
+            positions=positions,
+            selected=[1, 2, 3],
+        )
+        start = viewer.pos.copy()
+
+        # Horizontal flip around node 1.
+        self.assertTrue(viewer.flip_selected_nodes(1, 0))
+        np.testing.assert_allclose(viewer.pos[1], [10.0, 20.0])     # pivot anchored
+        np.testing.assert_allclose(viewer.pos[2], [-10.0, 50.0])
+        np.testing.assert_allclose(viewer.pos[3], [15.0, -10.0])
+        np.testing.assert_allclose(viewer.pos[4], [100.0, 100.0])   # unselected untouched
+        self.assertEqual(len(viewer.position_history), 1)
+        self.assertEqual(self.status(viewer)[-1], "Flipped 3 nodes horizontally.")
+
+        # Undo restores original positions cleanly.
+        self.assertTrue(viewer._do_undo(announce=False))
+        np.testing.assert_array_equal(viewer.pos, start)
+
+        # Vertical flip around node 1.
+        self.assertTrue(viewer.flip_selected_nodes(1, 1))
+        np.testing.assert_allclose(viewer.pos[1], [10.0, 20.0])     # pivot anchored
+        np.testing.assert_allclose(viewer.pos[2], [30.0, -10.0])
+        np.testing.assert_allclose(viewer.pos[3], [5.0, 50.0])
+        np.testing.assert_allclose(viewer.pos[4], [100.0, 100.0])
+        self.assertEqual(self.status(viewer)[-1], "Flipped 3 nodes vertically.")
+
+    def test_flip_selected_nodes_noops_on_single_node_collinear_axis_or_manifold_mode(self):
+        viewer = self.make_graph_viewer(
+            edges=[[0, 1]],
+            scores=[10.0],
+            positions=[[0, 0], [40, 0], [80, 0], [120, 0], [160, 0], [200, 0]],
+            selected=[1],
+        )
+        # Single selected node: no-op, no undo step.
+        self.assertFalse(viewer.flip_selected_nodes(1, 0))
+        self.assertEqual(viewer.position_history, [])
+
+        # All selected nodes on y=0: vertical flip changes no bits -> no-op, no undo step.
+        viewer.selected_indices = [1, 2, 3]
+        self.assertFalse(viewer.flip_selected_nodes(1, 1))
+        self.assertEqual(viewer.position_history, [])
+
+        # Manifold (UMAP/PaCMAP) mode: horizontal flip refused.
+        with mock.patch.object(EMAPSSN_Viewer, "knn_topology_layout", return_value=True):
+            self.assertFalse(viewer.flip_selected_nodes(1, 0))
+        self.assertEqual(viewer.position_history, [])
+
+    def test_flip_selected_nodes_during_live_sim_syncs_worker_without_separate_undo_step(self):
+        viewer = self.make_graph_viewer(
+            edges=[[1, 2]],
+            scores=[10.0],
+            positions=[[0, 0], [10, 20], [30, 50], [120, 0], [160, 0], [200, 0]],
+            selected=[1, 2],
+        )
+        viewer._apply_live_positions_fast = mock.Mock()
+        viewer.live_sim = SimpleNamespace(
+            running=True, available=True,
+            end_pin=mock.Mock(),
+        )
+        self.assertTrue(viewer.flip_selected_nodes(1, 0))
+        np.testing.assert_allclose(viewer.pos[1], [10.0, 20.0])
+        np.testing.assert_allclose(viewer.pos[2], [-10.0, 50.0])
+        viewer.live_sim.end_pin.assert_called_once()
+        pushed_idx, pushed_pos = viewer.live_sim.end_pin.call_args.args
+        np.testing.assert_array_equal(pushed_idx, [1, 2])
+        np.testing.assert_allclose(pushed_pos, [[10.0, 20.0], [-10.0, 50.0]])
+        viewer._apply_live_positions_fast.assert_called_once_with()
+        self.assertEqual(viewer.position_history, [])
 
 
 # =====================================================================
@@ -883,7 +1125,8 @@ class MenuKeysTests(unittest.TestCase):
         self.widget = RecordingWidget()
         self.addCleanup(self.widget.deleteLater)
         self.opened = mock.Mock()
-        self.keys = CanvasMenuKeys(self.opened, self.widget)
+        self.left = mock.Mock()
+        self.keys = CanvasMenuKeys(self.opened, self.widget, on_leave=self.left)
         self.widget.installEventFilter(self.keys)
 
     def key(self, key, modifiers=Qt.KeyboardModifier.NoModifier, repeat=False, kind=QEvent.Type.KeyPress):
@@ -909,6 +1152,10 @@ class MenuKeysTests(unittest.TestCase):
             self.assertTrue(event.isAccepted())
         self.assertEqual(self.widget.context_menus, 0)
         self.opened.assert_not_called()
+
+    def test_canvas_leave_event_invokes_on_leave_callback(self):
+        APP.sendEvent(self.widget, QEvent(QEvent.Type.Leave))
+        self.left.assert_called_once_with()
 
 
 # =====================================================================
@@ -970,6 +1217,8 @@ class ViewerOpensTheMenuTests(unittest.TestCase):
         viewer = self.make_viewer()
         viewer.canvas.native = RecordingWidget()
         self.addCleanup(viewer.canvas.native.deleteLater)
+        viewer.hovered_node_idx = 2
+        viewer._show_hover_change = mock.Mock()
         viewer._build_context_menu_keys()
         native = viewer.canvas.native
         self.assertIs(viewer._context_menu_keys.parent(), native)
@@ -978,6 +1227,59 @@ class ViewerOpensTheMenuTests(unittest.TestCase):
         APP.sendEvent(native, event)
         self.assertTrue(event.isAccepted())
         self.assertEqual(native.context_menus, 0)
+        # Moving the pointer off the canvas widget clears any active hover highlight immediately.
+        APP.sendEvent(native, QEvent(QEvent.Type.Leave))
+        self.assertIsNone(viewer.hovered_node_idx)
+        viewer._show_hover_change.assert_called_once_with(2)
+
+    def test_open_context_menu_clears_hover_and_resyncs_from_cursor_on_close(self):
+        viewer = self.make_viewer()
+        native = viewer.canvas.native
+        native.show()
+        flush()
+        viewer.hovered_node_idx = 2
+        viewer._show_hover_change = mock.Mock()
+        viewer.pick_hovered_node = mock.Mock(return_value=None)
+
+        # Opening the real popup clears hover immediately before showing the menu.
+        menu = viewer.open_context_menu((50, 60), 2)
+        self.assertIsInstance(menu, StudioContextMenu)
+        self.assertIsNone(viewer.hovered_node_idx)
+        viewer._show_hover_change.assert_called_once_with(2)
+
+        # Closing when the pointer moved onto empty canvas keeps hover cleared.
+        viewer._show_hover_change.reset_mock()
+        inside_global = native.mapToGlobal(QPoint(120, 90))
+        with mock.patch.object(QtGui.QCursor, "pos", return_value=inside_global), \
+                mock.patch.object(QtWidgets.QApplication, "widgetAt", return_value=native):
+            menu.hide()
+            flush()
+        self.assertIsNone(viewer.hovered_node_idx)
+        viewer._show_hover_change.assert_not_called()
+
+        # Closing when the pointer sits directly over another node immediately hovers it.
+        viewer.pick_hovered_node.return_value = 4
+        menu2 = viewer.open_context_menu((50, 60), 2)
+        with mock.patch.object(QtGui.QCursor, "pos", return_value=inside_global), \
+                mock.patch.object(QtWidgets.QApplication, "widgetAt", return_value=native):
+            menu2.hide()
+            flush()
+        self.assertEqual(viewer.hovered_node_idx, 4)
+        viewer._show_hover_change.assert_called_once_with(None)
+
+        # Closing when the pointer is over an overlay widget (not canvas.native) keeps hover cleared.
+        viewer._show_hover_change.reset_mock()
+        overlay = QtWidgets.QWidget(native)
+        self.addCleanup(overlay.deleteLater)
+        menu3 = viewer.open_context_menu((50, 60), 2)
+        self.assertIsNone(viewer.hovered_node_idx)
+        viewer._show_hover_change.reset_mock()
+        with mock.patch.object(QtGui.QCursor, "pos", return_value=inside_global), \
+                mock.patch.object(QtWidgets.QApplication, "widgetAt", return_value=overlay):
+            menu3.hide()
+            flush()
+        self.assertIsNone(viewer.hovered_node_idx)
+        viewer._show_hover_change.assert_not_called()
 
     def test_the_command_line_item_gives_the_canvas_the_keyboard_and_opens_the_command_line_as_enter_does(self):
         viewer = self.make_viewer()

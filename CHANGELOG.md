@@ -71,11 +71,22 @@ still change before version 1.0.0.
     dragging `≥ 10 px` from an unselected node starts a box selection instead of moving it, while
     `Shift + Right-Click` toggles individual nodes in/out of selection and dragging `≥ 10 px` from
     an already-selected node moves the selection.
-  - **Trimmed node-only Studio-Theme menu:** Removed blank-space context menus, removed redundant
-    global controls that already have dedicated on-screen buttons, and removed the unused
-    `Shift+F10` / `Menu` keyboard trigger. Right-clicking a node opens a Studio-Theme rounded card
-    offering **Copy header**, **Copy sequence**, and context-aware single-node selection actions
-    (**Select node** / **Add to selection** / **Select only this node** / **Remove from selection**).
+  - **Two-mode node-only Studio-Theme context menu:** Removed blank-space context menus, removed
+    redundant global controls that already have dedicated on-screen buttons, and removed the unused
+    `Shift+F10` / `Menu` keyboard trigger. Right-clicking an **unselected node** opens a Studio-Theme
+    rounded card offering **Copy header**, **Copy sequence**, selection actions (**Select node**, or
+    **Add to selection** and **Select only this node**), and **Select connected component** (using
+    effective cutoff edges and respecting `visible_mask`). Right-clicking a **selected node** opens
+    a two-section card separating actions on the clicked node (**Copy header**, **Copy sequence**,
+    **Remove from selection**, and **Select only this node** when multiple nodes are selected) from
+    group actions on all selected nodes (**Flip group horizontally** and **Flip group vertically**
+    around the clicked node; SSN mode only, disabled for single-node selections, undoable, and live
+    simulation compatible).
+  - **Immediate hover-highlight fade:** Fixed sticky node hover coloring when right-clicking a
+    hovered node, moving the cursor into the context menu or off the canvas onto HUD widgets
+    (`QEvent.Type.Leave`), box-dragging, rotating, or cancelling a drag with `Esc`; hover clears
+    immediately when the context menu opens and re-syncs to the pointer's current position when the
+    menu closes.
   - Updated the Viewer controls card, Quick Start documentation, and Simplified Chinese (`zh_CN`)
     translations.
 

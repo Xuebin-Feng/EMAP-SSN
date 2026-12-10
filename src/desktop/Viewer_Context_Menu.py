@@ -12,10 +12,15 @@ When it opens:
 * A right-click with Shift, Ctrl, Alt or Cmd held keeps its own meaning and opens nothing; so does every right-drag
   (a box selection, a move or a turn of nodes), a press the wheel turned nodes in, and a press Esc cancelled.
 
-What it holds (viewer_menu_items): node-focused Viewer actions only, naming no command (the commands are plug-ins:
-Command_Declarations) and avoiding duplicating global buttons already on screen. Over a node it offers Copy header and
-Copy sequence, plus single-node selection actions (Select node / Add to selection / Select only this node / Remove from
-selection) routed through ``MainViewer.select_by_hand``. Over empty space (``node is None``) it returns no items.
+What it holds (viewer_menu_items): two node-focused menu layouts (neither naming a command nor duplicating
+on-screen buttons), and nothing over empty space (``node is None`` returns ``[]``):
+
+* **Unselected node:** Copy header, Copy sequence, separator, then selection actions (Select node or Add to
+  selection / Select only this node, plus Select connected component).
+* **Selected node:** two unnamed sections separated by a hairline divider — Section 1 for the clicked node
+  (Copy header, Copy sequence, Remove from selection, and Select only this node when more than one node is
+  selected) and Section 2 for all selected nodes (Flip group horizontally and Flip group vertically around
+  the clicked node; SSN mode only, disabled when only one node is selected).
 
 Its look (StudioContextMenu) matches the Viewer's Studio-Theme cards (ControlsCard, LegendCard): a frameless,
 translucent rounded card (12 px radius, 1 px hairline border, soft multi-layer drop shadow), Lucide icons on every
@@ -39,6 +44,8 @@ from PySide6.QtWidgets import QMenu, QProxyStyle, QStyle, QStyleOptionMenuItem
 import shiboken6
 
 from desktop.Desktop_App import UI_QSS_FONT_STACK, translate
+from desktop.Viewer_State import knn_topology_layout
+import EMAPSSN_Config as cfg
 from desktop.Studio_Theme import (
     KEY_CAP_BORDER,
     KEY_CAP_BOTTOM,
@@ -638,12 +645,47 @@ def viewer_menu_items(viewer, node=None):
     """The items of the Viewer's node context menu for ``node`` (an index of the network's nodes).
 
     Returns an empty list when ``node`` is ``None`` or out of range (blank space opens no context menu).
-    Every item does what a built-in Viewer action does already: the menu names no command and does not
-    duplicate global controls that already have on-screen buttons.
+    Two layouts are built depending on whether ``node`` is already selected:
+
+    * **Unselected node:** Copy header, Copy sequence, separator, selection actions (``Select node`` or
+      ``Add to selection`` + ``Select only this node``, plus ``Select connected component``).
+    * **Selected node:** Two sections separated by one divider — Section 1 for the clicked node
+      (``Copy header``, ``Copy sequence``, ``Remove from selection``, and ``Select only this node`` when
+      ``len(selected) > 1``) and Section 2 for the whole selection (``Flip group horizontally`` and
+      ``Flip group vertically`` around the clicked node; SSN mode only, disabled when only 1 node is selected).
     """
     headers = getattr(viewer, 'full_headers', None)
     if node is None or headers is None or not (0 <= node < len(headers)):
         return []
+    selected = list(getattr(viewer, 'selected_indices', None) or ())
+    if node in selected:
+        # Section 1: actions on the clicked node.
+        items = [
+            MenuItem("copy_header", translate("ViewerContextMenu", "Copy header"),
+                     lambda: _on_node(viewer, node, viewer._copy_node_header), icon="copy"),
+            MenuItem("copy_sequence", translate("ViewerContextMenu", "Copy sequence"),
+                     lambda: _on_node(viewer, node, viewer._copy_node_sequence), icon="dna"),
+            MenuItem("deselect_node", translate("ViewerContextMenu", "Remove from selection"),
+                     lambda: _select_node(viewer, node, "remove"), icon="x"),
+        ]
+        if len(selected) > 1:
+            items.append(
+                MenuItem("select_only_node", translate("ViewerContextMenu", "Select only this node"),
+                         lambda: _select_node(viewer, node, "only"), icon="mouse-pointer")
+            )
+        # Section 2: actions on all selected nodes (SSN mode only; UMAP/PaCMAP keep fixed layout positions).
+        if not knn_topology_layout(cfg):
+            can_flip = len(selected) > 1
+            items.extend([
+                SEPARATOR,
+                MenuItem("flip_horizontal", translate("ViewerContextMenu", "Flip group horizontally"),
+                         lambda: _flip_group(viewer, node, 0), enabled=can_flip, icon="flip-horizontal"),
+                MenuItem("flip_vertical", translate("ViewerContextMenu", "Flip group vertically"),
+                         lambda: _flip_group(viewer, node, 1), enabled=can_flip, icon="flip-vertical"),
+            ])
+        return items
+
+    # Unselected node menu.
     items = [
         MenuItem("copy_header", translate("ViewerContextMenu", "Copy header"),
                  lambda: _on_node(viewer, node, viewer._copy_node_header), icon="copy"),
@@ -651,32 +693,24 @@ def viewer_menu_items(viewer, node=None):
                  lambda: _on_node(viewer, node, viewer._copy_node_sequence), icon="dna"),
         SEPARATOR,
     ]
-    selected = list(getattr(viewer, 'selected_indices', None) or ())
-    if node in selected:
+    if selected:
         items.append(
-            MenuItem("deselect_node", translate("ViewerContextMenu", "Remove from selection"),
-                     lambda: _select_node(viewer, node, "remove"), icon="x")
+            MenuItem("add_to_selection", translate("ViewerContextMenu", "Add to selection"),
+                     lambda: _select_node(viewer, node, "add"), icon="plus")
         )
-        if len(selected) > 1:
-            items.append(
-                MenuItem("select_only_node", translate("ViewerContextMenu", "Select only this node"),
-                         lambda: _select_node(viewer, node, "only"), icon="mouse-pointer")
-            )
+        items.append(
+            MenuItem("select_only_node", translate("ViewerContextMenu", "Select only this node"),
+                     lambda: _select_node(viewer, node, "only"), icon="mouse-pointer")
+        )
     else:
-        if selected:
-            items.append(
-                MenuItem("add_to_selection", translate("ViewerContextMenu", "Add to selection"),
-                         lambda: _select_node(viewer, node, "add"), icon="plus")
-            )
-            items.append(
-                MenuItem("select_only_node", translate("ViewerContextMenu", "Select only this node"),
-                         lambda: _select_node(viewer, node, "only"), icon="mouse-pointer")
-            )
-        else:
-            items.append(
-                MenuItem("select_node", translate("ViewerContextMenu", "Select node"),
-                         lambda: _select_node(viewer, node, "only"), icon="mouse-pointer")
-            )
+        items.append(
+            MenuItem("select_node", translate("ViewerContextMenu", "Select node"),
+                     lambda: _select_node(viewer, node, "only"), icon="mouse-pointer")
+        )
+    items.append(
+        MenuItem("select_connected", translate("ViewerContextMenu", "Select connected component"),
+                 lambda: _select_connected(viewer, node), icon="waypoints")
+    )
     return items
 
 
@@ -706,20 +740,47 @@ def _select_node(viewer, node, mode):
         select(target)
 
 
+def _select_connected(viewer, node):
+    """Select the entire visible connected component containing ``node``."""
+    headers = getattr(viewer, 'full_headers', None)
+    if headers is None or not (0 <= node < len(headers)):
+        return
+    action = getattr(viewer, 'select_connected_component', None)
+    if callable(action):
+        action(node)
+
+
+def _flip_group(viewer, pivot_node, axis):
+    """Flip the currently selected nodes horizontally (axis=0) or vertically (axis=1) around ``pivot_node``."""
+    headers = getattr(viewer, 'full_headers', None)
+    if headers is None or not (0 <= pivot_node < len(headers)):
+        return
+    action = getattr(viewer, 'flip_selected_nodes', None)
+    if callable(action):
+        action(pivot_node, axis)
+
+
 class CanvasMenuKeys(QObject):
-    """An event filter for the canvas's widget that suppresses Qt's native ContextMenu events.
+    """An event filter for the canvas's widget that suppresses Qt's native ContextMenu events
+    and clears hover highlights whenever the pointer leaves the canvas widget.
 
     The Viewer opens its node context menu itself on right-button release (once the 10 px click dead zone
     confirms a plain right-click on a node), so Qt's native ``QEvent.Type.ContextMenu`` is accepted and
-    dropped here to prevent duplicate or platform-native menus.
+    dropped here to prevent duplicate or platform-native menus. When the pointer leaves the canvas (for
+    example into a popup menu, a floating HUD overlay, or outside the window), ``on_leave`` runs so any
+    active node hover highlight fades immediately.
     """
 
-    def __init__(self, open_menu=None, parent=None):
+    def __init__(self, open_menu=None, parent=None, on_leave=None):
         super().__init__(parent)
         self.open_menu = open_menu
+        self._on_leave = on_leave
 
     def eventFilter(self, watched, event):
-        if event.type() == QEvent.Type.ContextMenu:
+        kind = event.type()
+        if kind == QEvent.Type.ContextMenu:
             event.accept()
             return True
+        if kind == QEvent.Type.Leave and callable(self._on_leave):
+            self._on_leave()
         return False

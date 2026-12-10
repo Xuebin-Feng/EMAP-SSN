@@ -5663,6 +5663,18 @@ The whole output is in {log}.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
+        <source>Flipped %n node(s) horizontally.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Flipped %n node(s) vertically.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Selected %n node(s).</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -12342,11 +12354,23 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Flip group horizontally</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Flip group vertically</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Add to selection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Select node</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select connected component</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

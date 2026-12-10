@@ -722,7 +722,10 @@ class ClicksWhileTypingTests(unittest.TestCase):
 
     # Each gesture is a list of (handler, event); the box ends with the release.
     GESTURES = {
-        "right-click a node": [("on_mouse_press", mouse(50, 0, button=2))],
+        "right-click a node": [
+            ("on_mouse_press", mouse(50, 0, button=2, modifiers=["Shift"])),
+            ("on_mouse_release", mouse(50, 0, button=2, modifiers=["Shift"])),
+        ],
         "right-drag a box": [
             ("on_mouse_press", mouse(-30, -30, button=2)),
             ("on_mouse_move", mouse(60, 10, buttons=[2])),
@@ -792,7 +795,7 @@ class ClicksWhileTypingTests(unittest.TestCase):
     def test_the_gestures_do_something(self):
         # Without this, a gesture that did nothing either way would pass above.
         expected = {
-            "right-click a node": ({"selected": [1], "dragging": True, "snapshots": 1}, "Selected 1 node."),
+            "right-click a node": ({"selected": [1]}, "Selected 1 node."),
             "right-drag a box": ({"selected": [0, 1]}, "Selected 2 nodes."),
             "right-click empty space": ({"selected": []}, "Selection cleared."),
             "shift-click a node": ({"copied": [mock.call("A first")]}, "Copied: A first"),
@@ -851,13 +854,12 @@ class ClicksWhileTypingTests(unittest.TestCase):
                 selections = [event for event in sent if event["type"] == "selection_changed"]
                 if click:
                     removal = {"type": "selection_changed", "indices": []}
-                    self.assertEqual(selections, [removal] if webserver
-                                     else [{"type": "selection_changed", "indices": [1]}, removal])
-                    self.assertEqual(at_press, 0 if webserver else 1)
+                    self.assertEqual(selections, [removal])
+                    self.assertEqual(at_press, 0)
                     self.assertEqual(viewer.pos[1, 0], 50.0)  # The node did not move.
                 else:
-                    self.assertEqual(selections, [{"type": "selection_changed", "indices": [1]}])
-                    self.assertEqual(at_press, 0 if webserver else 1)
+                    self.assertEqual(selections, [])
+                    self.assertEqual(at_press, 0)
                     self.assertNotEqual(viewer.pos[1, 0], 50.0)  # The node did move.
 
     def test_the_next_key_shows_the_command_alone_and_enter_runs_it(self):

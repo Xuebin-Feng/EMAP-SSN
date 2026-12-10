@@ -7717,7 +7717,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">{key} 的颜色值无效：{value}</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+1924"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+1925"/>
         <source>Cmd: {command}</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
@@ -7799,7 +7799,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">智能体界面</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+751"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+823"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
@@ -7821,12 +7821,26 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="-601"/>
+        <location line="-673"/>
         <source>Clicked: {node}</source>
         <translation type="unfinished">已点击：{node}</translation>
     </message>
+    <message numerus="yes">
+        <location line="+644"/>
+        <source>Flipped %n node(s) horizontally.</source>
+        <translation type="unfinished">
+            <numerusform>已水平翻转 %n 个节点。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>Flipped %n node(s) vertically.</source>
+        <translation type="unfinished">
+            <numerusform>已垂直翻转 %n 个节点。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+603"/>
+        <location line="+29"/>
         <source>Selection cleared.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
@@ -17771,7 +17785,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3228"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3300"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -18003,28 +18017,40 @@ Fedora / RHEL：
 <context>
     <name>ViewerContextMenu</name>
     <message>
-        <location filename="../../../desktop/Viewer_Context_Menu.py" line="+648"/>
+        <location filename="../../../desktop/Viewer_Context_Menu.py" line="+664"/>
+        <location line="+26"/>
         <source>Copy header</source>
         <translation type="unfinished">复制标题</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-24"/>
+        <location line="+26"/>
         <source>Copy sequence</source>
         <translation type="unfinished">复制序列</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-24"/>
         <source>Remove from selection</source>
         <translation type="unfinished">从选择中移除</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+10"/>
+        <location line="+29"/>
         <source>Select only this node</source>
         <translation type="unfinished">仅选中此节点</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-21"/>
+        <source>Flip group horizontally</source>
+        <translation type="unfinished">水平翻转所选组</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Flip group vertically</source>
+        <translation type="unfinished">垂直翻转所选组</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>Add to selection</source>
         <translation type="unfinished">添加到选择</translation>
     </message>
@@ -18032,6 +18058,11 @@ Fedora / RHEL：
         <location line="+9"/>
         <source>Select node</source>
         <translation type="unfinished">选中节点</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Select connected component</source>
+        <translation type="unfinished">选择连通分量</translation>
     </message>
     <message>
         <source>Undo</source>
