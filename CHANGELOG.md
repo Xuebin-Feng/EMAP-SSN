@@ -8,6 +8,22 @@ still change before version 1.0.0.
 
 ### Added
 
+- **Top-% Edge Slider Mode and live counterpart drag readout in the desktop 2D Viewer.**
+  - When an SSN layout was created with `TOP_EDGE_PERCENT`, the bottom Edge Visibility Slide Bar
+    and its threshold box now display and operate linearly in **% of all possible node pairs**
+    ($N(N-1)/2$), running from `TOP_EDGE_PERCENT%` at the left (showing all loaded edges,
+    including score ties at the cutoff) down to `0%` at the right (showing 0 edges). Typing or
+    stepping percentages (`%` suffix with automatic power-of-10 step scaling) moves the slider
+    linearly and maps to the corresponding descending-sorted score cutoff
+    (`current_slider_threshold`), keeping `ViewerEdges`, `edge_stages`, Tree View's threshold
+    line, `hide`, `print`, and Low Resource Mode (`Update Colors After Mouse Release`) fully in
+    sync while leaving score-cutoff, UMAP, and PaCMAP modes unchanged.
+  - While dragging the slider handle, a compact fixed-width Studio-Theme readout floats directly
+    above the threshold box showing the live counterpart value — the `%` of all possible node
+    pairs kept (via $O(\log E)$ binary search) in score mode, or the corresponding score cutoff
+    (`> max_score` at `0%` / 0 edges) in top-% mode. It updates smoothly during drags (including
+    under Low Resource Mode), hides on release, and is excluded from `canvas.render()` captures.
+
 - **Real-time SSN simulation in the Viewer (Play / Stop with live pin-and-drag).** When the
   Viewer is in SSN mode, a **Play** button sits beside **Undo** and **Redo** in the top-right
   row (`[Legend] [Play/Stop] [Undo] [Redo]`, omitted in UMAP and PaCMAP modes). Pressing Play

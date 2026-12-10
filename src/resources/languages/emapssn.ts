@@ -12199,6 +12199,14 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Top percentage of all possible node pairs to display (from {top}% down to 0%). Type a percentage, or use the arrows or the mouse wheel over the box.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Minimum edge score to display. Type a threshold, or use the arrows or the mouse wheel over the box.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Zoom: {zoom}%</source>
         <translation type="unfinished"></translation>
     </message>

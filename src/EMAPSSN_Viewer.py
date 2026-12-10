@@ -201,7 +201,15 @@ from desktop.Desktop_App import (
 from desktop.Studio_Theme import TOKENS
 from desktop.Viewer_Zoom import SmoothWheelZoom
 from desktop.Viewer_Widgets import (
-    ConsoleButton, ControlsButton, ThresholdSpinBox, ZoomBox,
+    PERCENT_READOUT_SAMPLES,
+    ConsoleButton,
+    ControlsButton,
+    ThresholdDragReadout,
+    ThresholdSpinBox,
+    ZoomBox,
+    format_edge_percent,
+    score_readout_samples,
+    score_scale_decimals,
 )
 from desktop.Viewer_State import (
     edge_opacity_follows_score,
@@ -210,8 +218,11 @@ from desktop.Viewer_State import (
     low_resource_animations,
     low_resource_drawing,
     low_resource_webserver,
+    percent_to_score_threshold,
     prepare_network,
     resolve_selected_cache,
+    score_threshold_to_percent,
+    top_edge_percent,
 )
 from desktop.Viewer_Inspection import ViewerInspectionService
 from desktop.Viewer_Threshold_Events import ThresholdAnnouncer
@@ -1525,9 +1536,34 @@ class MainViewer:
 
         # The threshold, to read and to set, then the slider: each number of
         # the box is one of the slider's positions, so each follows the other.
+        # When the layout was built with TOP_EDGE_PERCENT (in SSN mode), the box
+        # and slider operate linearly in % of all possible node pairs from
+        # TOP_EDGE_PERCENT% (left, all loaded edges) down to 0% (right, 0 edges).
+        top_percent = top_edge_percent(cfg)
+        self._slider_top_edge_percent = top_percent
+        self._slider_percent_mode = top_percent is not None
+        self._slider_sorted_scores_cache = None
+
         self.threshold_box = ThresholdSpinBox()
         self.threshold_box.setObjectName("thresholdBox")
-        self.threshold_box.set_scale(self.min_threshold, self.max_threshold)
+        if self._slider_percent_mode:
+            self.threshold_box.set_percent_scale(top_percent)
+            self.threshold_box.setToolTip(translate(
+                "Viewer",
+                "Top percentage of all possible node pairs to display (from {top}% down to 0%). "
+                "Type a percentage, or use the arrows or the mouse wheel over the box.",
+            ).format(top=f"{top_percent:g}"))
+            start = 0
+            self.current_slider_percent = self.threshold_box.value_at(start)
+        else:
+            self.threshold_box.set_scale(self.min_threshold, self.max_threshold)
+            self.threshold_box.setToolTip(translate(
+                "Viewer",
+                "Minimum edge score to display. "
+                "Type a threshold, or use the arrows or the mouse wheel over the box.",
+            ))
+            start = self.threshold_box.position_of(self.current_slider_threshold)
+            self.current_slider_percent = None
         positions = self.threshold_box.positions
 
         self.slider = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
@@ -1536,12 +1572,12 @@ class MainViewer:
         # about a thousandth and a hundredth of the way, however many positions it has.
         self.slider.setSingleStep(max(1, positions // 1000))
         self.slider.setPageStep(max(1, positions // 100))
-        start = self.threshold_box.position_of(self.current_slider_threshold)
         self.slider.setValue(start)
         self.threshold_box.show_value(self.threshold_box.value_at(start))
         self.slider.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
         # The slider is what gives up room to the buttons and the boxes.
         self.slider.setMinimumWidth(SLIDER_MIN_WIDTH)
+        self.slider.sliderPressed.connect(self._on_slider_pressed)
         self.slider.valueChanged.connect(self.on_slider_value_changed)
         self.slider.sliderReleased.connect(self._on_slider_released)
         self.threshold_box.valueChanged.connect(self._set_threshold_from_box)
@@ -1558,6 +1594,23 @@ class MainViewer:
             }
             QDoubleSpinBox#thresholdBox { font-family: %(font)s; font-size: 12pt; }
         """ % {"font": UI_QSS_FONT_STACK})
+
+        # Counterpart readout floating directly above threshold_box while dragging
+        # the slider: shows % of all possible pairs in score mode, or the
+        # corresponding score cutoff in top-% mode. Pre-measured fixed width so
+        # text updates during a drag never move or resize the widget.
+        self._score_readout_decimals = score_scale_decimals(self.min_threshold, self.max_threshold)
+        self.threshold_drag_readout = ThresholdDragReadout(self.canvas.native)
+        self.threshold_box.ensurePolished()
+        if self._slider_percent_mode:
+            readout_samples = score_readout_samples(
+                self.min_threshold, self.max_threshold, self._score_readout_decimals,
+            )
+        else:
+            readout_samples = PERCENT_READOUT_SAMPLES
+        self.threshold_drag_readout.configure_width(
+            readout_samples, min_width=self.threshold_box.sizeHint().width(),
+        )
 
         # The view's zoom, to read and to set as `zoom` does, at the row's
         # right; its text keeps the HUD's text colour, as the slider's value does.
@@ -2702,26 +2755,141 @@ class MainViewer:
             overlay_w = max(100, round(right - box_room - SLIDER_ROW_LEFT))
             overlay_y = canvas_h - SLIDER_ROW_HEIGHT - SLIDER_ROW_BOTTOM
             self.slider_overlay.setGeometry(SLIDER_ROW_LEFT, overlay_y, overlay_w, SLIDER_ROW_HEIGHT)
+            self._place_threshold_drag_readout()
             # The info card, if open, stays above its button inside the canvas.
             button = getattr(self, 'controls_button', None)
             if button is not None and button.card_is_open():
                 self.slider_overlay.layout().activate()
                 button.place_card()
 
+    def _slider_node_count(self):
+        """Number of nodes in the loaded network, for theoretical max pairs N*(N-1)/2."""
+        count = getattr(self, 'n_nodes', None)
+        if count is not None:
+            return int(count)
+        headers = getattr(self, 'full_headers', None)
+        if headers is not None:
+            return len(headers)
+        positions = getattr(self, 'pos', None)
+        return len(positions) if positions is not None else 0
+
+    def _sorted_edge_scores_for_slider(self):
+        """Descending-sorted non-NaN edge scores, reusing ViewerEdges.order.scores when available."""
+        order = getattr(getattr(self, 'edge_layer', None), 'order', None)
+        order_scores = getattr(order, 'scores', None)
+        if order_scores is not None:
+            return order_scores
+        raw = getattr(self, 'edge_scores', None)
+        if raw is None or len(raw) == 0:
+            return np.empty(0, dtype=np.float32)
+        key = (id(raw), len(raw))
+        cached = getattr(self, '_slider_sorted_scores_cache', None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        from desktop.Viewer_Edges import _descending_order
+        _, ordered = _descending_order(raw)
+        self._slider_sorted_scores_cache = (key, ordered)
+        return ordered
+
+    def _threshold_for_edge_percent(self, percent):
+        """Map a top-% value to the corresponding similarity/E-value score cutoff."""
+        sorted_scores = self._sorted_edge_scores_for_slider()
+        return percent_to_score_threshold(
+            percent,
+            self._slider_top_edge_percent,
+            self._slider_node_count(),
+            sorted_scores,
+            self.min_threshold,
+            self.max_threshold,
+        )
+
+    def _threshold_drag_readout_text(self):
+        """Counterpart value displayed above threshold_box while dragging the slider."""
+        threshold = getattr(self, 'current_slider_threshold', self.min_threshold)
+        sorted_scores = self._sorted_edge_scores_for_slider()
+        if getattr(self, '_slider_percent_mode', False):
+            decimals = getattr(
+                self, '_score_readout_decimals',
+                score_scale_decimals(self.min_threshold, self.max_threshold),
+            )
+            percent = getattr(self, 'current_slider_percent', None)
+            if len(sorted_scores) > 0:
+                max_score = float(sorted_scores[0])
+                if (percent is not None and percent <= 0.0) or not (sorted_scores[0] >= threshold):
+                    return f"> {max_score:.{decimals}f}"
+                return f"{float(threshold):.{decimals}f}"
+            max_ref = float(self.max_threshold)
+            if (percent is not None and percent <= 0.0) or threshold > max_ref:
+                return f"> {max_ref:.{decimals}f}"
+            return f"{float(threshold):.{decimals}f}"
+        order = getattr(getattr(self, 'edge_layer', None), 'order', None)
+        qualified = (
+            order.count_at_or_above(threshold)
+            if getattr(order, 'scores', None) is not None
+            else None
+        )
+        pct = score_threshold_to_percent(
+            threshold,
+            self._slider_node_count(),
+            sorted_scores,
+            qualified_count=qualified,
+        )
+        return format_edge_percent(pct)
+
+    def _place_threshold_drag_readout(self):
+        """Place the drag readout centered directly above threshold_box inside the canvas."""
+        readout = getattr(self, 'threshold_drag_readout', None)
+        box = getattr(self, 'threshold_box', None)
+        overlay = getattr(self, 'slider_overlay', None)
+        canvas = getattr(self, 'canvas', None)
+        if readout is None or box is None or overlay is None or canvas is None:
+            return
+        overlay.layout().activate()
+        readout.place_above(box, canvas.size[0])
+
+    def _update_threshold_drag_readout(self):
+        """Refresh the drag readout text in place without moving or resizing."""
+        readout = getattr(self, 'threshold_drag_readout', None)
+        if readout is None:
+            return
+        readout.show_text(self._threshold_drag_readout_text())
+
+    def _on_slider_pressed(self):
+        """Show the counterpart readout above threshold_box when a slider drag begins."""
+        readout = getattr(self, 'threshold_drag_readout', None)
+        if readout is None:
+            return
+        self._update_threshold_drag_readout()
+        self._place_threshold_drag_readout()
+        readout.show()
+        readout.raise_()
+
     def on_slider_value_changed(self, value):
-        self.current_slider_threshold = self.threshold_box.value_at(value)
-        self.threshold_box.show_value(self.current_slider_threshold)
+        if getattr(self, '_slider_percent_mode', False):
+            percent = self.threshold_box.value_at(value)
+            self.current_slider_percent = percent
+            self.current_slider_threshold = self._threshold_for_edge_percent(percent)
+            self.threshold_box.show_value(percent)
+        else:
+            self.current_slider_threshold = self.threshold_box.value_at(value)
+            self.threshold_box.show_value(self.current_slider_threshold)
         self._announce_threshold()
+        slider = getattr(self, 'slider', None)
+        dragging = slider is not None and slider.isSliderDown()
+        if dragging:
+            self._update_threshold_drag_readout()
         # Under Low Resource Mode's Update Colors After Mouse Release a drag shows the
         # threshold as it goes and redraws the edges once, when let go
         # (_on_slider_released).
-        slider = getattr(self, 'slider', None)
-        if low_resource_drawing(cfg) and slider is not None and slider.isSliderDown():
+        if low_resource_drawing(cfg) and dragging:
             return
         self.update_edges()
 
     def _on_slider_released(self):
-        """Redraw the edges for the threshold a slider drag under Update Colors After Mouse Release ended on."""
+        """Hide the drag readout and, under Update Colors After Mouse Release, redraw the edges."""
+        readout = getattr(self, 'threshold_drag_readout', None)
+        if readout is not None:
+            readout.hide()
         if low_resource_drawing(cfg):
             self.update_edges()
 
@@ -2733,14 +2901,21 @@ class MainViewer:
         announcer.changed(self.current_slider_threshold)
 
     def _set_threshold_from_box(self, threshold):
-        """Draw the edges for a threshold set in the box, and move the slider to it."""
-        self.current_slider_threshold = threshold
+        """Draw the edges for a threshold (or top-%) set in the box, and move the slider to it."""
+        if getattr(self, '_slider_percent_mode', False):
+            percent = float(threshold)
+            self.current_slider_percent = percent
+            self.current_slider_threshold = self._threshold_for_edge_percent(percent)
+            shown = percent
+        else:
+            self.current_slider_threshold = threshold
+            shown = threshold
         blocked = self.slider.blockSignals(True)
         try:
-            self.slider.setValue(self.threshold_box.position_of(threshold))
+            self.slider.setValue(self.threshold_box.position_of(shown))
         finally:
             self.slider.blockSignals(blocked)
-        self.threshold_box.show_value(threshold)  # What Esc puts back.
+        self.threshold_box.show_value(shown)  # What Esc puts back.
         self._announce_threshold()
         self.update_edges()
 

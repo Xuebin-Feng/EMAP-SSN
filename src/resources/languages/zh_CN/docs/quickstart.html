@@ -508,7 +508,7 @@
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="5b4a035f00569c48da25006049541a70346c0e3e7051b4ea785bd1d85d8c059a">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="c105210918ddc13fb4c5e04ec37f79d858a05832af1e6182e8c38b482c0528e1">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -631,10 +631,11 @@
                     位于视口左下角（图 4）的<strong>边可见性滑块</strong>可实现即时的拓扑过滤：
                 </p>
                 <ul>
-                    <li>拖动滑块可动态增大或减小当前生效的相似性得分阈值（在 BLAST 网络上则为 -log10 期望值或 EFI 比对得分阈值）。</li>
-                    <li>滑块前面的框显示当前生效的阈值。输入一个值并按 <span class="kbd">Enter</span>，或使用框的箭头、在其上滚动鼠标滚轮，或点击后按 <span class="kbd">Up</span>/<span class="kbd">Down</span>，都可以精确设置，滑块会随之移动。其步长是满足以下条件的最大的 10 的幂（不超过 1）：按此步长跨越网络的得分范围时，仍能得到 1,000 步；显示的小数位数与该步长的小数位数相同。</li>
+                    <li>拖动滑块可动态调整边过滤：在得分阈值、UMAP 或 PaCMAP 布局中，滑块会增大或减小当前生效的相似性得分阈值（在 BLAST 网络上则为 -log10 期望值或 EFI 比对得分阈值）；在使用 <code>Top Edge %</code> 构建的 SSN 布局中，滑块和输入框按所有可能节点对的百分比线性调节，从最左侧的 <code>Top Edge %</code>（全部已加载的边）降至最右侧的 <code>0%</code>（不显示边）。</li>
+                    <li>滑块前面的框显示当前生效的阈值（或带有 <code>%</code> 后缀的高分边百分比）。输入一个值并按 <span class="kbd">Enter</span>，或使用框的箭头、在其上滚动鼠标滚轮，或点击后按 <span class="kbd">Up</span>/<span class="kbd">Down</span>，都可以精确设置，滑块会随之移动。其步长是满足以下条件的最大的 10 的幂（不超过 1）：按此步长跨越当前范围时，仍能得到 1,000 步；显示的小数位数与该步长的小数位数相同。</li>
+                    <li>拖动滑块手柄时，输入框正上方会浮现一个紧凑的对应读数——在得分模式下显示当前保留的边占所有可能节点对的百分比，在百分比模式下显示对应的得分阈值（<code>&gt; max</code> 表示 <code>0%</code>）——松开滑块后自动隐藏。</li>
                     <li>低于当前滑块阈值的边会立即从屏幕上消失，无需重新运行布局模拟！</li>
-                    <li>随着阈值升高，相互连接的超级簇会逐步分裂为不同的专门化子簇（subcluster），揭示精细的进化分歧。</li>
+                    <li>随着阈值升高（或保留边的百分比降低），相互连接的超级簇会逐步分裂为不同的专门化子簇（subcluster），揭示精细的进化分歧。</li>
                 </ul>
 
                 <h3>3. 平视显示（HUD）命令控制台</h3>

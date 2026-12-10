@@ -51,6 +51,7 @@ from desktop.Desktop_App import clipped_button_text  # noqa: E402
 from desktop.Studio_Theme import TOKENS, key_cap_qss, studio_icon  # noqa: E402
 from desktop.Viewer_Widgets import (  # noqa: E402
     FIXED_NOTE,
+    PERCENT_READOUT_SAMPLES,
     PICK_TOOLTIPS,
     SESSION_FILES,
     ConsoleButton,
@@ -58,7 +59,9 @@ from desktop.Viewer_Widgets import (  # noqa: E402
     ControlsCard,
     PathField,
     SLIDER_BOX_HEIGHT,
+    THRESHOLD_READOUT_GAP,
     THRESHOLD_STEPS,
+    ThresholdDragReadout,
     ThresholdSpinBox,
     ZOOM_LABEL_GAP,
     ZOOM_ROOM,
@@ -68,6 +71,9 @@ from desktop.Viewer_Widgets import (  # noqa: E402
     ZoomSpinBox,
     controls_rows,
     display_path,
+    format_edge_percent,
+    score_readout_samples,
+    score_scale_decimals,
     shown_zoom,
     zoom_decimals,
 )
@@ -1425,7 +1431,11 @@ class ControlsCardLanguageTests(unittest.TestCase):
                 ("ViewerControls", "Open the list of commands in your web browser"),
                 ("ViewerControls", "The list of commands is not installed: docs/list_of_commands.html is missing."),
                 ("Viewer", "Console"),
-                ("Viewer", "Show everything this Viewer has printed: progress, warnings and errors")):
+                ("Viewer", "Show everything this Viewer has printed: progress, warnings and errors"),
+                ("Viewer", "Top percentage of all possible node pairs to display (from {top}% down to 0%). "
+                           "Type a percentage, or use the arrows or the mouse wheel over the box."),
+                ("Viewer", "Minimum edge score to display. "
+                           "Type a threshold, or use the arrows or the mouse wheel over the box.")):
             with self.subTest(source=source):
                 self.assertTrue(drafted.get((context, source)), (context, source))
 
@@ -1853,6 +1863,178 @@ class ThresholdBoxTests(unittest.TestCase):
         box = self.make_box(0.0, 9.6)
         self.assertEqual(box.sizeHint().height(), SLIDER_BOX_HEIGHT)
         self.assertGreaterEqual(box.sizeHint().width(), QFontMetrics(box.font()).horizontalAdvance("9.600"))
+
+    def make_percent_box(self, top_percent):
+        box = ThresholdSpinBox()
+        self.addCleanup(box.deleteLater)
+        box.set_percent_scale(top_percent)
+        return box
+
+    def test_percent_scale_steps_decimals_and_descending_linear_mapping(self):
+        for top_percent, step, decimals, positions in (
+                (100.0, 0.1, 1, 1000),
+                (99.95, 0.01, 2, 9995),
+                (50.0, 0.01, 2, 5000),
+                (12.35, 0.01, 2, 1235),
+                (10.0, 0.01, 2, 1000),
+                (5.0, 0.001, 3, 5000),
+                (1.0, 0.001, 3, 1000),
+                (0.5, 0.0001, 4, 5000),
+                (0.05, 0.00001, 5, 5000),
+                (0.01, 0.00001, 5, 1000),
+                (0.001, 0.000001, 6, 1000)):
+            with self.subTest(top_percent=top_percent):
+                box = self.make_percent_box(top_percent)
+                self.assertTrue(box.descending)
+                self.assertEqual(box.suffix(), "%")
+                self.assertEqual((box.singleStep(), box.decimals()), (step, decimals))
+                self.assertEqual((box.minimum(), box.maximum()), (0.0, top_percent))
+                self.assertEqual(box.positions, positions)
+                self.assertGreaterEqual(box.positions, THRESHOLD_STEPS)
+                # Leftmost (0) is top_percent%, rightmost (positions) is 0%.
+                self.assertAlmostEqual(box.value_at(0), top_percent, places=decimals + 2)
+                self.assertEqual(box.value_at(positions), 0.0)
+                self.assertEqual(box.position_of(top_percent), 0)
+                self.assertEqual(box.position_of(0.0), positions)
+                # Linear interpolation across positions and exact bijection.
+                for pos in (0, 1, positions // 4, positions // 2, positions - 1, positions):
+                    val = box.value_at(pos)
+                    expected = top_percent * (positions - pos) / positions
+                    self.assertAlmostEqual(val, expected, places=decimals + 4)
+                    self.assertEqual(box.position_of(val), pos)
+                # Out-of-range values clamp cleanly.
+                self.assertEqual(box.position_of(top_percent * 2.0), 0)
+                self.assertEqual(box.position_of(-5.0), positions)
+
+    def test_percent_scale_typing_stepping_esc_and_reset_to_score_mode(self):
+        box = self.make_percent_box(5.0)
+        sets, dismissed = [], []
+        box.valueChanged.connect(sets.append)
+        box.dismissed.connect(lambda: dismissed.append(True))
+        box.show_value(5.0)
+        self.assertEqual((box.text(), sets), ("5.000%", []))
+        # Typing a percentage with or without '%' (and with space before '%') commits on Enter.
+        for typed, expected_val, expected_text in (
+                ("2.5", 2.5, "2.500%"),
+                ("1.25%", 1.25, "1.250%"),
+                ("3.0 %", 3.0, "3.000%"),
+                ("0", 0.0, "0.000%")):
+            box.lineEdit().selectAll()
+            QTest.keyClicks(box, typed)
+            QTest.keyClick(box, Qt.Key.Key_Return)
+            with self.subTest(typed=typed):
+                self.assertEqual(sets[-1], expected_val)
+                self.assertEqual(box.text(), expected_text)
+        # Up arrow increases %, Down arrow decreases %.
+        box.show_value(2.5)
+        sets.clear()
+        box.stepBy(1)
+        self.assertAlmostEqual(sets[-1], 2.501, places=6)
+        box.stepBy(-1)
+        self.assertAlmostEqual(sets[-1], 2.5, places=6)
+        # Esc reverts to the last committed value.
+        box.lineEdit().selectAll()
+        QTest.keyClicks(box, "4.2")
+        QTest.keyClick(box, Qt.Key.Key_Escape)
+        self.assertEqual((box.text(), dismissed), ("2.500%", [True]))
+        # Switching back to score scale clears suffix and descending flag.
+        box.set_scale(0.0, 9.6)
+        self.assertFalse(box.descending)
+        self.assertEqual(box.suffix(), "")
+
+    def test_percent_scale_size_hint_fits_suffix_without_clipping(self):
+        for top_percent in (100.0, 5.0, 0.05, 0.001):
+            with self.subTest(top_percent=top_percent):
+                box = self.make_percent_box(top_percent)
+                box.show_value(top_percent)
+                self.assertEqual(box.sizeHint().height(), SLIDER_BOX_HEIGHT)
+                self.assertGreaterEqual(
+                    box.sizeHint().width(),
+                    QFontMetrics(box.font()).horizontalAdvance(box.text()),
+                )
+
+
+class ThresholdDragReadoutTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        apply_theme_for_class(cls, cls.app)
+
+    def test_format_edge_percent_covers_zero_hundred_normal_tiny_and_scientific(self):
+        cases = (
+            (0.0, "0%"),
+            (-0.5, "0%"),
+            (float("nan"), "0%"),
+            (100.0, "100%"),
+            (105.0, "100%"),
+            (50.0, "50.00%"),
+            (12.345, "12.35%"),
+            (1.25, "1.25%"),
+            (0.5, "0.500%"),
+            (0.045, "0.0450%"),
+            (0.0045, "0.00450%"),
+            (0.00045, "0.000450%"),
+            (5e-5, "5.00e-05%"),
+        )
+        for value, expected in cases:
+            with self.subTest(value=value):
+                self.assertEqual(format_edge_percent(value), expected)
+
+    def test_drag_readout_styling_focus_mouse_transparency_and_fixed_width(self):
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        host.resize(600, 300)
+        readout = ThresholdDragReadout(host)
+        self.assertEqual(readout.objectName(), "thresholdDragReadout")
+        self.assertTrue(readout.isHidden())
+        self.assertTrue(readout.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+        self.assertEqual(readout.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertEqual(readout.alignment(), Qt.AlignmentFlag.AlignCenter)
+        self.assertEqual(readout.height(), SLIDER_BOX_HEIGHT)
+        sheet = " ".join(readout.styleSheet().split())
+        self.assertIn(f"background: {TOKENS['tint']};", sheet)
+        self.assertIn(f"color: {TOKENS['text_muted']};", sheet)
+        self.assertIn(f"border-radius: {TOKENS['radius']}px;", sheet)
+
+        width = readout.configure_width(PERCENT_READOUT_SAMPLES, min_width=90)
+        self.assertGreaterEqual(width, 90)
+        anchor = QWidget(host)
+        anchor.setGeometry(140, 240, 100, SLIDER_BOX_HEIGHT)
+        readout.place_above(anchor, host.width())
+        readout.show()
+        initial_geometry = QRect(readout.geometry())
+        # Text updates across short and wide strings never move or resize the widget.
+        for sample in ("0%", "1.25%", "0.000888%", "8.88e-08%", "100%"):
+            readout.show_text(sample)
+            self.assertEqual(readout.text(), sample)
+            self.assertEqual(readout.geometry(), initial_geometry)
+
+    def test_place_above_centers_on_anchor_and_clamps_inside_canvas(self):
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        host.resize(400, 300)
+        readout = ThresholdDragReadout(host)
+        decimals = score_scale_decimals(0.0, 9.6)
+        self.assertEqual(decimals, 3)
+        readout.configure_width(score_readout_samples(0.0, 9.6, decimals), min_width=100)
+
+        # Centered anchor: readout centers horizontally and sits THRESHOLD_READOUT_GAP above.
+        anchor = QWidget(host)
+        anchor.setGeometry(150, 220, 100, SLIDER_BOX_HEIGHT)
+        readout.place_above(anchor, host.width())
+        rect = readout.geometry()
+        self.assertAlmostEqual(rect.x() + rect.width() / 2.0, 200.0, delta=0.5)
+        self.assertEqual(anchor.geometry().top() - (rect.bottom() + 1), THRESHOLD_READOUT_GAP)
+
+        # Anchor near left edge: clamped to EDGE_MARGIN.
+        anchor.setGeometry(2, 220, 40, SLIDER_BOX_HEIGHT)
+        readout.place_above(anchor, host.width())
+        self.assertEqual(readout.geometry().x(), ThresholdDragReadout.EDGE_MARGIN)
+
+        # Anchor near right edge: clamped inside canvas width.
+        anchor.setGeometry(380, 220, 18, SLIDER_BOX_HEIGHT)
+        readout.place_above(anchor, host.width())
+        self.assertLessEqual(readout.geometry().right() + 1, host.width() - ThresholdDragReadout.EDGE_MARGIN)
 
 
 if __name__ == "__main__":

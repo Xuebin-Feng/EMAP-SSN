@@ -71,7 +71,12 @@ from PySide6.QtWidgets import (
 )
 
 from Command_Declarations import session_file_pickers
-from desktop.Desktop_App import UI_QSS_FONT_STACK, fit_buttons_to_text, installed_language
+from desktop.Desktop_App import (
+    UI_QSS_FONT_STACK,
+    fit_buttons_to_text,
+    installed_language,
+    qt_monospace_font,
+)
 from desktop.Studio_Theme import TOKENS, icon_button, key_cap_qss, studio_icon
 from desktop.Viewer_Jobs_Card import JobsSection, section_qss
 from desktop.Viewer_State import alias_form
@@ -1056,6 +1061,20 @@ ZOOM_DECIMALS = 6
 # highest: the slider's 1000 positions before the box came, so it is never
 # coarser than the slider was.
 THRESHOLD_STEPS = 1000
+# Vertical gap in px between the slider's counterpart drag readout and the
+# threshold box beneath it.
+THRESHOLD_READOUT_GAP = 6
+# Widest percentage strings used once to fix the drag readout width in score mode.
+PERCENT_READOUT_SAMPLES = (
+    "0%",
+    "100%",
+    "99.99%",
+    "0.888%",
+    "0.0888%",
+    "0.00888%",
+    "0.000888%",
+    "8.88e-08%",
+)
 # Slack for a number a hair under a whole count of steps, as 0.57 * 100 is.
 _STEP_SLACK = 1e-9
 
@@ -1183,48 +1202,207 @@ class ZoomSpinBox(CanvasSpinBox):
         self.show_value(shown_zoom(percent))
 
 
-class ThresholdSpinBox(CanvasSpinBox):
-    """The edge threshold: edges scoring at least it are drawn.
+def score_scale_decimals(lowest, highest):
+    """Number of decimal places ThresholdSpinBox.set_scale(lowest, highest) displays."""
+    span = float(highest) - float(lowest)
+    if not math.isfinite(span) or span <= 0.0:
+        span = 1.0
+    return -min(0, math.floor(math.log10(span / THRESHOLD_STEPS)))
 
-    set_scale() fits it to the scores. Its step, the smallest change it
-    makes, is the largest power of ten that still gives THRESHOLD_STEPS steps
-    between the lowest score and the highest, and no more than 1, so every
-    number it takes is on a step; it shows as many decimals as the step has.
-    Its numbers run from the multiple of the step at or under the lowest
-    score, which still draws every edge, to the one at or under the highest,
-    which still draws the best. The threshold slider has one position for
-    each number: value_at() and position_of() go between them.
+
+def format_edge_percent(percent):
+    """Format a percentage of all possible node pairs for the slider's drag readout.
+
+    Shows ``0%`` at zero, ``100%`` at 100%, two decimals from 1% up to 100%
+    (e.g. ``1.25%``), at least three significant figures down to 0.0001%, and
+    scientific notation below 0.0001% so positive edge counts never round to ``0%``.
+    """
+    value = float(percent)
+    if not math.isfinite(value) or value <= 0.0:
+        return "0%"
+    if value >= 100.0:
+        return "100%"
+    if value >= 1.0:
+        return f"{value:.2f}%"
+    if value >= 0.1:
+        return f"{value:.3f}%"
+    if value >= 0.01:
+        return f"{value:.4f}%"
+    if value >= 0.001:
+        return f"{value:.5f}%"
+    if value >= 0.0001:
+        return f"{value:.6f}%"
+    return f"{value:.2e}%"
+
+
+def score_readout_samples(lowest, highest, decimals):
+    """Widest score and ``> max`` strings for pre-measuring ThresholdDragReadout."""
+    def widen(text):
+        return re.sub(r"[0-9]", "8", text)
+
+    lo = float(lowest) if math.isfinite(float(lowest)) else 0.0
+    hi = float(highest) if math.isfinite(float(highest)) else 1.0
+    samples = [
+        f"{lo:.{decimals}f}",
+        f"{hi:.{decimals}f}",
+        f"> {hi:.{decimals}f}",
+    ]
+    return samples + [widen(text) for text in samples]
+
+
+class ThresholdSpinBox(CanvasSpinBox):
+    """The edge threshold: edges scoring at least it (or the top % of pairs) are drawn.
+
+    set_scale() fits it to raw scores (ascending: slider 0 is lowest, slider max is
+    highest). Its step, the smallest change it makes, is the largest power of ten
+    that still gives THRESHOLD_STEPS steps between the lowest score and the highest,
+    and no more than 1, so every number it takes is on a step; it shows as many
+    decimals as the step has. Its numbers run from the multiple of the step at or
+    under the lowest score, which still draws every edge, to the one at or under
+    the highest, which still draws the best.
+
+    set_percent_scale() fits it to top-% edge cutoffs (descending: slider 0 is
+    top_percent% showing all loaded edges, slider max is 0% showing no edges),
+    with a ``%`` suffix and the same power-of-10 step scaling over 0..top_percent.
+    The threshold slider has one position for each number: value_at() and
+    position_of() go between them.
     """
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.descending = False
         self.set_scale(0.0, 1.0)
 
     def set_scale(self, lowest, highest):
         """Fit the box to scores from lowest to highest, without a signal."""
-        self._exponent = min(0, math.floor(math.log10((highest - lowest) / THRESHOLD_STEPS)))
+        self.descending = False
+        self._exponent = -score_scale_decimals(lowest, highest)
         self._first = math.floor(self._in_steps(lowest) + _STEP_SLACK)
         self.positions = max(1, math.floor(self._in_steps(highest) + _STEP_SLACK) - self._first)
         blocked = self.blockSignals(True)
         try:
+            self.setSuffix("")
             self.setDecimals(-self._exponent)
             self.setSingleStep(10.0 ** self._exponent)
             self.setRange(self.value_at(0), self.value_at(self.positions))
         finally:
             self.blockSignals(blocked)
 
+    def set_percent_scale(self, top_percent):
+        """Fit the box to top-% edge cutoffs from top_percent% (left) down to 0% (right), without a signal."""
+        top = float(top_percent)
+        if not math.isfinite(top) or top <= 0.0:
+            top = 1.0
+        self.descending = True
+        self._exponent = -score_scale_decimals(0.0, top)
+        self._first = 0
+        self.positions = max(1, math.ceil(self._in_steps(top) - _STEP_SLACK))
+        blocked = self.blockSignals(True)
+        try:
+            self.setSuffix("%")
+            self.setDecimals(-self._exponent)
+            self.setSingleStep(10.0 ** self._exponent)
+            self.setRange(0.0, self.value_at(0))
+        finally:
+            self.blockSignals(blocked)
+
+    def validate(self, text, pos):
+        if self.descending:
+            stripped = text.rstrip()
+            if stripped.endswith("%"):
+                cleaned = stripped[:-1].rstrip() + "%"
+                if cleaned != text:
+                    return super().validate(cleaned, min(pos, len(cleaned)))
+        return super().validate(text, pos)
+
     def _in_steps(self, value):
         """value counted in steps, a whole number when it is on one."""
         return value * 10 ** -self._exponent
 
     def value_at(self, position):
-        """The threshold at a slider position."""
-        return (self._first + position) / 10 ** -self._exponent
+        """The threshold (or percentage in descending mode) at a slider position."""
+        scale = 10 ** -self._exponent
+        if self.descending:
+            return (self.positions - position) / scale
+        return (self._first + position) / scale
 
     def position_of(self, value):
-        """The slider position of the highest number at or under value."""
+        """The slider position of value (clamped to 0..positions)."""
+        if self.descending:
+            steps = math.ceil(self._in_steps(value) - _STEP_SLACK)
+            return min(max(self.positions - steps, 0), self.positions)
         steps = math.floor(self._in_steps(value) + _STEP_SLACK) - self._first
         return min(max(steps, 0), self.positions)
+
+
+class ThresholdDragReadout(QLabel):
+    """Compact counterpart readout placed directly above ``threshold_box`` while
+    dragging the edge-visibility slider.
+
+    A Studio-Theme monospace QLabel on ``canvas.native`` (not a VisPy visual, so
+    ``canvas.render()`` never captures it), transparent to mouse events, taking no
+    keyboard focus, and locked to a pre-measured fixed width so updating its text
+    during a drag never moves or resizes the widget.
+    """
+
+    EDGE_MARGIN = 4
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("thresholdDragReadout")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setFont(qt_monospace_font(self.font()))
+        self.setFixedHeight(SLIDER_BOX_HEIGHT)
+        t = TOKENS
+        self.setStyleSheet(f"""
+            QLabel#thresholdDragReadout {{
+                background: {t['tint']}; color: {t['text_muted']};
+                border: 1px solid {t['tint']}; border-radius: {t['radius']}px;
+                padding: 0px 8px;
+            }}
+        """)
+        self._fixed_width = 0
+        self.hide()
+
+    def configure_width(self, samples, min_width=0):
+        """Pre-measure and lock the readout width across ``samples`` (at least ``min_width``)."""
+        probe = QLabel()
+        probe.setObjectName(self.objectName())
+        probe.setFont(self.font())
+        probe.setStyleSheet(self.styleSheet())
+        widths = [int(min_width)]
+        for text in samples:
+            probe.setText(str(text))
+            probe.ensurePolished()
+            widths.append(probe.sizeHint().width() + 4)
+        probe.deleteLater()
+        self._fixed_width = max(1, max(widths))
+        self.setFixedWidth(self._fixed_width)
+        return self._fixed_width
+
+    def show_text(self, text):
+        """Update the readout text in place without moving or resizing."""
+        if text != self.text():
+            self.setText(text)
+
+    def place_above(self, anchor, canvas_width, gap=THRESHOLD_READOUT_GAP):
+        """Center directly above ``anchor`` in the parent canvas, clamped inside ``canvas_width``."""
+        host = self.parentWidget()
+        if host is None or anchor is None:
+            return
+        origin = anchor.mapTo(host, QtCore.QPoint(0, 0))
+        width = self._fixed_width or self.width()
+        height = SLIDER_BOX_HEIGHT
+        center_x = origin.x() + anchor.width() / 2.0
+        x = round(center_x - width / 2.0)
+        max_x = max(self.EDGE_MARGIN, int(round(canvas_width)) - width - self.EDGE_MARGIN)
+        x = max(self.EDGE_MARGIN, min(x, max_x))
+        y = max(self.EDGE_MARGIN, origin.y() - gap - height)
+        target = QRect(x, y, width, height)
+        if self.geometry() != target:
+            self.setGeometry(target)
 
 
 class ZoomBox(QWidget):
@@ -1262,10 +1440,13 @@ __all__ = [
     "ConsoleButton",
     "ControlsButton",
     "ControlsCard",
+    "PERCENT_READOUT_SAMPLES",
     "PathField",
     "SESSION_FILES",
     "SLIDER_BOX_HEIGHT",
+    "THRESHOLD_READOUT_GAP",
     "THRESHOLD_STEPS",
+    "ThresholdDragReadout",
     "ThresholdSpinBox",
     "ZOOM_LABEL_GAP",
     "ZOOM_ROOM",
@@ -1275,6 +1456,9 @@ __all__ = [
     "ZoomSpinBox",
     "controls_rows",
     "display_path",
+    "format_edge_percent",
+    "score_readout_samples",
+    "score_scale_decimals",
     "shown_zoom",
     "zoom_decimals",
 ]

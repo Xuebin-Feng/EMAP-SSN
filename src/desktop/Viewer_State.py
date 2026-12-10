@@ -1042,6 +1042,127 @@ def strongest_edge_limit(configuration):
     return int(getattr(configuration, "UMAP_NEIGHBORS", INPUT_PROFILE_DEFAULTS["UMAP_NEIGHBORS"]))
 
 
+def top_edge_percent(configuration):
+    """The configured top-% edge cutoff (a finite percentage > 0), or None.
+
+    Applies only to non-manifold layouts (where ``knn_topology_layout`` is false)
+    with ``TOP_EDGE_PERCENT`` set to a finite positive percentage. Returns None
+    for UMAP/PaCMAP layouts or when raw similarity-score thresholding is active.
+    """
+    if knn_topology_layout(configuration):
+        return None
+    raw = getattr(configuration, "TOP_EDGE_PERCENT", None)
+    if raw is None or raw == "None" or isinstance(raw, bool):
+        return None
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(value) or value <= 0.0:
+        return None
+    return value
+
+
+def theoretical_max_edges(node_count):
+    """Maximum number of undirected edges among ``node_count`` nodes: N*(N-1)/2."""
+    count = int(node_count) if node_count is not None else 0
+    if count < 2:
+        return 0.0
+    return (count * (count - 1)) / 2.0
+
+
+def threshold_above_max(sorted_scores, max_threshold=0.0):
+    """Return a finite float strictly above the highest score in ``sorted_scores``.
+
+    Steps by one ULP of ``sorted_scores.dtype`` when floating-point so NumPy
+    comparisons under NEP 50 weak-scalar promotion (e.g. float32 arrays against
+    a Python float) evaluate ``score >= threshold`` as False for every edge in
+    both ``ViewerEdges.order.count_at_or_above`` and ``Viewer_Visual_State.edge_stages``.
+    """
+    if sorted_scores is not None and len(sorted_scores) > 0:
+        top = sorted_scores[0]
+        if np.issubdtype(sorted_scores.dtype, np.floating):
+            above = float(np.nextafter(top, sorted_scores.dtype.type(np.inf)))
+            if math.isfinite(above):
+                return above
+            return float(top)
+        above = math.nextafter(float(top), math.inf)
+        return above if not (top >= above) else float(top) + 1.0
+    fallback = float(max_threshold)
+    if math.isfinite(fallback):
+        above = float(np.nextafter(np.float32(fallback), np.float32(np.inf)))
+        if math.isfinite(above):
+            return above
+    return fallback
+
+
+def count_scores_at_or_above(sorted_scores, threshold):
+    """Count leading elements of descending-sorted ``sorted_scores`` with ``score >= threshold``.
+
+    Uses O(log E) binary search with the same NumPy scalar comparison semantics
+    as ``EdgeOrder.count_at_or_above`` and ``Viewer_Visual_State.edge_stages``.
+    """
+    if sorted_scores is None or len(sorted_scores) == 0:
+        return 0
+    low, high = 0, len(sorted_scores)
+    while low < high:
+        middle = (low + high) // 2
+        if sorted_scores[middle] >= threshold:
+            low = middle + 1
+        else:
+            high = middle
+    return low
+
+
+def percent_to_score_threshold(
+    percent,
+    top_percent,
+    node_count,
+    sorted_scores,
+    min_threshold,
+    max_threshold,
+):
+    """Map a top-% edge cutoff (percentage of all possible node pairs) to a score threshold.
+
+    - At ``percent >= top_percent``: returns ``min_threshold`` so all loaded edges
+      remain visible, even when score ties at the cutoff exceed the nominal count.
+    - At ``percent <= 0`` (or when ``target_count <= 0``): returns a threshold
+      strictly above the highest loaded score so 0 edges pass ``score >= threshold``.
+    - In between: selects the ``target_count``-th highest loaded score, where
+      ``target_count = int(theoretical_max_edges(node_count) * (percent / 100.0))``.
+    """
+    pct = float(percent)
+    top = float(top_percent)
+    if pct <= 0.0:
+        return threshold_above_max(sorted_scores, max_threshold)
+    if pct >= top * (1.0 - 1e-12):
+        return float(min_threshold)
+    max_pairs = theoretical_max_edges(node_count)
+    if max_pairs <= 0.0 or sorted_scores is None or len(sorted_scores) == 0:
+        return threshold_above_max(sorted_scores, max_threshold)
+    target_count = int(max_pairs * (pct / 100.0))
+    if target_count <= 0:
+        return threshold_above_max(sorted_scores, max_threshold)
+    if target_count >= len(sorted_scores):
+        return float(min_threshold)
+    return float(sorted_scores[target_count - 1])
+
+
+def score_threshold_to_percent(threshold, node_count, sorted_scores=None, *, qualified_count=None):
+    """Return the percentage of all possible node pairs whose loaded edge has ``score >= threshold``."""
+    max_pairs = theoretical_max_edges(node_count)
+    if max_pairs <= 0.0:
+        return 0.0
+    count = (
+        count_scores_at_or_above(sorted_scores, threshold)
+        if qualified_count is None
+        else int(qualified_count)
+    )
+    if count <= 0:
+        return 0.0
+    return min(100.0, (count / max_pairs) * 100.0)
+
+
 def prepare_network(data, *, settings, selected_fasta_headers, with_pair_source=None, pair_scan=None):
     """Return filtered ``(headers, edges, scores)`` for an open network file.
 
@@ -1242,5 +1363,11 @@ __all__ = [
     "layout_method",
     "knn_topology_layout",
     "strongest_edge_limit",
+    "top_edge_percent",
+    "theoretical_max_edges",
+    "threshold_above_max",
+    "count_scores_at_or_above",
+    "percent_to_score_threshold",
+    "score_threshold_to_percent",
     "prepare_network",
 ]

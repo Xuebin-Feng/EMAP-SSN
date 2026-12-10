@@ -639,10 +639,11 @@
                     Located at the bottom-left of the viewport (Figure 4), the <strong>Edge Visibility Slide Bar</strong> enables instant topological filtering:
                 </p>
                 <ul>
-                    <li>Dragging the slider dynamically increases or decreases the active similarity score cutoff (on a BLAST network, the -log10 E-value or EFI alignment score threshold).</li>
-                    <li>The box before the slider shows the active threshold. Type one and press <span class="kbd">Enter</span>, or use its arrows, the wheel over it or <span class="kbd">Up</span>/<span class="kbd">Down</span> once clicked, to set it exactly; the slider moves with it. Its step is the largest power of ten, at most 1, that still gives 1,000 steps across the network's score range, and it shows as many decimals as that step has.</li>
+                    <li>Dragging the slider dynamically adjusts edge filtering: in score-cutoff, UMAP, or PaCMAP layouts it raises or lowers the active similarity score cutoff (on a BLAST network, the -log10 E-value or EFI alignment score threshold); in SSN layouts built with <code>Top Edge %</code>, the slider and box operate linearly in percentage of all possible node pairs from <code>Top Edge %</code> on the left (all loaded edges) down to <code>0%</code> on the right (no edges).</li>
+                    <li>The box before the slider shows the active threshold (or top percentage, with a <code>%</code> suffix). Type a value and press <span class="kbd">Enter</span>, or use its arrows, the wheel over it or <span class="kbd">Up</span>/<span class="kbd">Down</span> once clicked, to set it exactly; the slider moves with it. Its step is the largest power of ten, at most 1, that still gives 1,000 steps across the active range, and it shows as many decimals as that step has.</li>
+                    <li>While dragging the slider handle, a compact readout floats directly above the box showing the live counterpart value&mdash;the percentage of all possible node pairs kept in score mode, or the corresponding score cutoff (<code>&gt; max</code> at <code>0%</code>) in top-percentage mode&mdash;and hides automatically when you release the slider.</li>
                     <li>Edges below the active slider threshold instantly disappear from the screen without requiring you to re-run the layout simulation!</li>
-                    <li>As the threshold rises, interconnected super-clusters progressively fragment into distinct, specialized sub-clusters, revealing fine-grained evolutionary divergence.</li>
+                    <li>As the threshold rises (or the kept edge percentage falls), interconnected super-clusters progressively fragment into distinct, specialized sub-clusters, revealing fine-grained evolutionary divergence.</li>
                 </ul>
 
                 <h3>3. Heads-Up Display (HUD) Command Console</h3>

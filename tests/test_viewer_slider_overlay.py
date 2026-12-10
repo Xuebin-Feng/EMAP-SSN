@@ -47,8 +47,10 @@ from vispy.util import keys as vispy_keys  # noqa: E402
 
 from desktop.Viewer_Widgets import (  # noqa: E402
     SLIDER_BOX_HEIGHT,
+    THRESHOLD_READOUT_GAP,
     ConsoleButton,
     ControlsButton,
+    ThresholdDragReadout,
     controls_rows,
 )
 from utilities.Platform_Keys import platform_key_text  # noqa: E402
@@ -947,6 +949,466 @@ class CommandRefreshesInfoCardTests(unittest.TestCase):
         for _ in range(100):
             viewer._refresh_session_card()
         viewer._session_overview.assert_not_called()
+
+
+class TopEdgePercentSliderTests(unittest.TestCase):
+    """Top-% edge slider mode (when TOP_EDGE_PERCENT is set on an SSN layout)
+    and the slider's counterpart drag readout in both score mode and top-% mode."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        apply_theme_for_class(cls, cls.app)
+
+    def make_network_viewer(
+        self,
+        *,
+        n_nodes=20,
+        scores=None,
+        min_threshold=None,
+        max_threshold=None,
+        top_edge_percent=None,
+        umap_mode=False,
+        layout_method="umap",
+        real_edges=True,
+        mock_update_edges=False,
+    ):
+        import EMAPSSN_Config as cfg
+        from tests.viewer_fixtures import recording_layer
+
+        if scores is None:
+            # 19 descending float32 scores (= 10% of 190 possible pairs among 20 nodes).
+            scores = np.linspace(9.6, 4.2, 19, dtype=np.float32)
+        else:
+            scores = np.asarray(scores, dtype=np.float32)
+
+        n_edges = len(scores)
+        edges = np.zeros((n_edges, 2), dtype=np.int32)
+        if n_nodes >= 2 and n_edges > 0:
+            # Assign valid distinct undirected pairs within n_nodes.
+            idx = 0
+            for i in range(n_nodes):
+                for j in range(i + 1, n_nodes):
+                    if idx >= n_edges:
+                        break
+                    edges[idx] = (i, j)
+                    idx += 1
+                if idx >= n_edges:
+                    break
+
+        positions = np.zeros((max(n_nodes, 0), 2), dtype=np.float32)
+        viewer = MainViewer.__new__(MainViewer)
+        viewer.canvas = SimpleNamespace(native=QWidget(), size=CANVAS_SIZE)
+        self.addCleanup(viewer.canvas.native.deleteLater)
+        viewer.hud_layout = {"status_x_offset": 10.0, "status_line_spacing": 38.0}
+        viewer._hud_timer = mock.Mock()
+        viewer.n_nodes = n_nodes
+        viewer.full_headers = [f"seq_{i}" for i in range(n_nodes)]
+        viewer.pos = positions
+        viewer.visible_mask = np.ones(n_nodes, dtype=bool)
+        viewer.selected_indices = []
+        viewer.edges = edges
+        viewer.edge_scores = scores
+        if real_edges and n_edges > 0:
+            viewer.edge_layer = recording_layer(edges, scores, positions)
+        else:
+            viewer.edge_layer = None
+
+        if min_threshold is None:
+            min_threshold = float(np.min(scores)) if n_edges > 0 else 0.0
+        if max_threshold is None:
+            max_threshold = float(np.max(scores)) if n_edges > 0 else min_threshold + 1.0
+        if min_threshold >= max_threshold:
+            max_threshold = min_threshold + 1.0
+        viewer.min_threshold = float(min_threshold)
+        viewer.max_threshold = float(max_threshold)
+        viewer.current_slider_threshold = viewer.min_threshold
+        viewer._refresh_session_card = mock.Mock()
+        if mock_update_edges:
+            viewer.update_edges = mock.Mock()
+
+        patcher = mock.patch.multiple(
+            cfg,
+            create=True,
+            TOP_EDGE_PERCENT=top_edge_percent,
+            UMAP_MODE=umap_mode,
+            LAYOUT_METHOD=layout_method,
+            LOW_RESOURCE_DRAWING=False,
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        if not mock_update_edges:
+            viewer.update_edges()
+        viewer._build_slider_overlay()
+        return viewer
+
+    def test_top_edge_percent_helper_respects_manifold_mode_and_invalid_values(self):
+        from desktop.Viewer_State import top_edge_percent
+
+        self.assertEqual(top_edge_percent(SimpleNamespace(UMAP_MODE=False, TOP_EDGE_PERCENT=5.0)), 5.0)
+        self.assertEqual(top_edge_percent(SimpleNamespace(UMAP_MODE=False, TOP_EDGE_PERCENT="0.25")), 0.25)
+        self.assertIsNone(top_edge_percent(SimpleNamespace(UMAP_MODE=True, TOP_EDGE_PERCENT=5.0)))
+        self.assertIsNone(top_edge_percent(SimpleNamespace(UMAP_MODE=True, LAYOUT_METHOD="pacmap", TOP_EDGE_PERCENT=5.0)))
+        for bad in (None, "None", 0.0, -2.0, float("nan"), float("inf"), True, "abc"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(top_edge_percent(SimpleNamespace(UMAP_MODE=False, TOP_EDGE_PERCENT=bad)))
+
+    def test_linear_slider_mapping_and_downstream_consistency_in_top_percent_mode(self):
+        import queue
+        import threading
+
+        import EMAPSSN_Config as cfg
+        from Viewer_Visual_State import edge_stages
+        from desktop.Viewer_Threshold_Events import ThresholdAnnouncer
+
+        # 20 nodes -> 190 possible pairs; TOP_EDGE_PERCENT = 10% -> 19 edges loaded.
+        scores = np.linspace(9.6, 4.2, 19, dtype=np.float32)
+        viewer = self.make_network_viewer(n_nodes=20, scores=scores, top_edge_percent=10.0)
+        events = queue.Queue()
+        viewer.web_server = SimpleNamespace(queues_lock=threading.Lock(), event_queues=[events])
+        viewer._threshold_announcer = ThresholdAnnouncer(viewer, delay=0.01)
+
+        box, slider = viewer.threshold_box, viewer.slider
+        self.assertTrue(viewer._slider_percent_mode)
+        self.assertEqual(box.suffix(), "%")
+        # Starts leftmost at TOP_EDGE_PERCENT% showing all 19 loaded edges.
+        self.assertEqual(slider.value(), 0)
+        self.assertEqual(box.text(), "10.00%")
+        self.assertAlmostEqual(viewer.current_slider_percent, 10.0)
+        self.assertAlmostEqual(viewer.current_slider_threshold, viewer.min_threshold)
+        self.assertEqual(viewer.edge_layer.drawn_edge_count, 19)
+        self.assertEqual(edge_stages(viewer, cfg)[1]["rendered_edge_count"], 19)
+
+        # Mid-slider -> 5.00% -> int(190 * 0.05) = 9 edges -> threshold == sorted_scores[8].
+        mid = box.positions // 2
+        slider.setValue(mid)
+        self.assertEqual(box.text(), "5.00%")
+        self.assertAlmostEqual(viewer.current_slider_percent, 5.0)
+        expected_mid_threshold = float(viewer.edge_layer.order.scores[8])
+        self.assertEqual(viewer.current_slider_threshold, expected_mid_threshold)
+        self.assertEqual(viewer.edge_layer.drawn_edge_count, 9)
+        self.assertEqual(edge_stages(viewer, cfg)[1]["rendered_edge_count"], 9)
+
+        # Rightmost -> 0.00% -> strictly above max float32 score -> 0 edges in BOTH ViewerEdges and edge_stages!
+        slider.setValue(box.positions)
+        self.assertEqual(box.text(), "0.00%")
+        self.assertEqual(viewer.current_slider_percent, 0.0)
+        self.assertGreater(viewer.current_slider_threshold, float(np.max(scores)))
+        self.assertEqual(viewer.edge_layer.drawn_edge_count, 0)
+        self.assertFalse(viewer.edge_layer.visible)
+        self.assertEqual(edge_stages(viewer, cfg)[1]["rendered_edge_count"], 0)
+        self.assertEqual(edge_stages(viewer, cfg)[1]["threshold_qualified_edge_count"], 0)
+
+        # ThresholdAnnouncer broadcasts the real float score cutoff.
+        time.sleep(0.08)
+        announced = []
+        while not events.empty():
+            announced.append(events.get_nowait())
+        self.assertEqual(len(announced), 1)
+        self.assertEqual(announced[0]["type"], "threshold_changed")
+        self.assertEqual(announced[0]["value"], viewer.current_slider_threshold)
+
+        # Returning to leftmost (0) restores all 19 loaded edges.
+        slider.setValue(0)
+        self.assertEqual(box.text(), "10.00%")
+        self.assertEqual(viewer.current_slider_threshold, viewer.min_threshold)
+        self.assertEqual(viewer.edge_layer.drawn_edge_count, 19)
+        self.assertTrue(viewer.edge_layer.visible)
+
+    def test_score_ties_at_cutoff_and_intermediate_percent_agree_across_engines(self):
+        import EMAPSSN_Config as cfg
+        from Viewer_Visual_State import edge_stages
+
+        # 20 nodes -> 190 pairs. 10% nominally = 19 edges, but ties at 4.0 keep 22 loaded edges!
+        scores = np.array(
+            [9.0, 8.0, 7.0, 7.0, 7.0, 6.0, 5.0] + [4.0] * 15,
+            dtype=np.float32,
+        )
+        viewer = self.make_network_viewer(
+            n_nodes=20, scores=scores, min_threshold=4.0, top_edge_percent=10.0,
+        )
+        # At leftmost (10%): min_threshold shows ALL 22 loaded edges including ties.
+        self.assertEqual(viewer.edge_layer.drawn_edge_count, 22)
+        self.assertEqual(edge_stages(viewer, cfg)[1]["rendered_edge_count"], 22)
+
+        # Move away and back to leftmost: still shows all 22 loaded edges.
+        # At 2.00% -> int(190 * 0.02) = 3 -> sorted_scores[2] == 7.0 (tied across indices 2, 3, 4 -> 5 edges).
+        viewer.slider.setValue(viewer.threshold_box.position_of(2.0))
+        self.assertEqual(viewer.current_slider_threshold, 7.0)
+        self.assertEqual(viewer.edge_layer.drawn_edge_count, 5)
+        self.assertEqual(edge_stages(viewer, cfg)[1]["rendered_edge_count"], 5)
+
+        viewer.slider.setValue(0)
+        self.assertEqual(viewer.current_slider_threshold, 4.0)
+        self.assertEqual(viewer.edge_layer.drawn_edge_count, 22)
+        self.assertEqual(edge_stages(viewer, cfg)[1]["rendered_edge_count"], 22)
+
+    def test_small_top_edge_percent_scaling_and_zero_target_count(self):
+        import EMAPSSN_Config as cfg
+        from Viewer_Visual_State import edge_stages
+
+        # 1000 nodes -> 499,500 possible pairs; TOP_EDGE_PERCENT = 0.05% -> 249 edges.
+        scores = np.linspace(10.0, 5.0, 249, dtype=np.float32)
+        viewer = self.make_network_viewer(n_nodes=1000, scores=scores, top_edge_percent=0.05)
+        box, slider = viewer.threshold_box, viewer.slider
+        self.assertEqual(box.decimals(), 5)
+        self.assertEqual(box.singleStep(), 0.00001)
+        self.assertEqual(box.text(), "0.05000%")
+        # Midpoint -> 0.02500% -> int(499500 * 0.00025) = 124 edges.
+        slider.setValue(box.positions // 2)
+        self.assertEqual(box.text(), "0.02500%")
+        self.assertEqual(viewer.edge_layer.drawn_edge_count, 124)
+        self.assertEqual(edge_stages(viewer, cfg)[1]["rendered_edge_count"], 124)
+        # Tiny positive % where int(499500 * 0.0000001) == 0 -> draws 0 edges cleanly.
+        slider.setValue(box.positions - 1)  # 0.00001% -> 0.04995 -> target_count 0
+        self.assertEqual(box.text(), "0.00001%")
+        self.assertEqual(viewer.edge_layer.drawn_edge_count, 0)
+        self.assertEqual(edge_stages(viewer, cfg)[1]["rendered_edge_count"], 0)
+
+    def test_empty_edges_and_fewer_than_two_nodes_never_crash(self):
+        for n_nodes in (0, 1, 10):
+            with self.subTest(n_nodes=n_nodes):
+                viewer = self.make_network_viewer(
+                    n_nodes=n_nodes, scores=np.empty(0, dtype=np.float32),
+                    min_threshold=0.0, max_threshold=1.0, top_edge_percent=5.0,
+                )
+                slider, box = viewer.slider, viewer.threshold_box
+                self.assertEqual(box.text(), "5.000%")
+                for pos in (0, box.positions // 2, box.positions):
+                    slider.setValue(pos)
+                box.setValue(2.5)
+                self.assertEqual(slider.value(), box.position_of(2.5))
+
+    def test_typing_stepping_and_esc_revert_in_percent_mode(self):
+        scores = np.linspace(9.6, 4.2, 19, dtype=np.float32)
+        viewer = self.make_network_viewer(n_nodes=20, scores=scores, top_edge_percent=10.0)
+        box, slider = viewer.threshold_box, viewer.slider
+
+        # Typing 5.0 + Enter moves slider linearly to midpoint and updates edges immediately.
+        box.lineEdit().selectAll()
+        QTest.keyClicks(box, "5.0")
+        QTest.keyClick(box, Qt.Key.Key_Return)
+        self.assertEqual(box.text(), "5.00%")
+        self.assertEqual(slider.value(), box.positions // 2)
+        self.assertEqual(viewer.edge_layer.drawn_edge_count, 9)
+
+        # Up arrow increases % -> moves slider LEFT (lower integer position).
+        before_pos = slider.value()
+        box.stepBy(1)
+        self.assertEqual(box.text(), "5.01%")
+        self.assertEqual(slider.value(), before_pos - 1)
+
+        # Down arrow decreases % -> moves slider RIGHT (higher integer position).
+        box.stepBy(-2)
+        self.assertEqual(box.text(), "4.99%")
+        self.assertEqual(slider.value(), before_pos + 1)
+
+        # Esc reverts unsaved typing without changing slider or threshold.
+        saved_threshold = viewer.current_slider_threshold
+        saved_pos = slider.value()
+        box.lineEdit().selectAll()
+        QTest.keyClicks(box, "1.0")
+        QTest.keyClick(box, Qt.Key.Key_Escape)
+        self.assertEqual(box.text(), "4.99%")
+        self.assertEqual(slider.value(), saved_pos)
+        self.assertEqual(viewer.current_slider_threshold, saved_threshold)
+
+    def test_low_resource_mode_drag_and_release_in_percent_mode(self):
+        import EMAPSSN_Config as cfg
+
+        for low_resource in (False, True):
+            with self.subTest(low_resource=low_resource):
+                viewer = self.make_network_viewer(
+                    n_nodes=20, top_edge_percent=10.0, mock_update_edges=True,
+                )
+                slider, box = viewer.slider, viewer.threshold_box
+                with mock.patch.object(cfg, "LOW_RESOURCE_DRAWING", low_resource):
+                    slider.setSliderDown(True)
+                    for pos in (200, 500, 700):
+                        slider.setValue(pos)
+                    self.assertEqual(box.text(), "3.00%")
+                    self.assertAlmostEqual(viewer.current_slider_percent, 3.0)
+                    self.assertEqual(viewer.update_edges.call_count, 0 if low_resource else 3)
+                    slider.setSliderDown(False)
+                    self.assertEqual(viewer.update_edges.call_count, 1 if low_resource else 3)
+                    # Non-drag move redraws immediately in both modes.
+                    viewer.update_edges.reset_mock()
+                    slider.setValue(400)
+                    viewer.update_edges.assert_called_once_with()
+
+    def test_percent_mode_slider_row_fits_minimum_window_width_without_clipping(self):
+        helper = SliderOverlayTests("test_the_window_is_kept_wide_enough_for_the_row")
+        for top_percent in (100.0, 5.0, 0.001):
+            with self.subTest(top_percent=top_percent):
+                viewer = self.make_network_viewer(
+                    n_nodes=200, top_edge_percent=top_percent, mock_update_edges=True,
+                )
+                viewer._build_main_window()
+                self.addCleanup(viewer.main_window.deleteLater)
+                self.addCleanup(viewer.main_window.close)
+                viewer._update_hud_elements = lambda: None
+                viewer.main_window.show()
+                self.app.processEvents()
+                least = viewer.main_window.minimumWidth()
+                self.assertEqual(least, viewer._slider_row_width())
+                helper.assert_row_fits(viewer, least)
+                self.assertEqual(viewer.slider.width(), SLIDER_MIN_WIDTH)
+
+    def test_score_mode_and_manifold_modes_remain_unchanged(self):
+        for label, kwargs in (
+            ("score_mode", {"top_edge_percent": None, "umap_mode": False}),
+            ("umap_ignores_top_percent", {"top_edge_percent": 5.0, "umap_mode": True, "layout_method": "umap"}),
+            ("pacmap_ignores_top_percent", {"top_edge_percent": 5.0, "umap_mode": True, "layout_method": "pacmap"}),
+        ):
+            with self.subTest(case=label):
+                viewer = self.make_network_viewer(n_nodes=20, **kwargs)
+                self.assertFalse(viewer._slider_percent_mode)
+                self.assertIsNone(viewer.current_slider_percent)
+                self.assertFalse(viewer.threshold_box.descending)
+                self.assertEqual(viewer.threshold_box.suffix(), "")
+
+    # ---- secondary counterpart drag readout ----
+
+    def test_drag_readout_in_score_mode_shows_percent_only_while_dragging_with_fixed_geometry(self):
+        # 41 nodes -> 820 possible pairs; 41 loaded edges = 5.00% max; 10 edges above 7.5 = 1.2195% -> "1.22%".
+        scores = np.concatenate([
+            np.linspace(9.6, 7.6, 10, dtype=np.float32),
+            np.linspace(7.0, 1.0, 31, dtype=np.float32),
+        ])
+        viewer = self.make_network_viewer(
+            n_nodes=41, scores=scores, min_threshold=0.0, max_threshold=9.6, top_edge_percent=None,
+        )
+        viewer.canvas.native.resize(*CANVAS_SIZE)
+        viewer.position_slider_overlay()
+
+        readout = viewer.threshold_drag_readout
+        slider, box = viewer.slider, viewer.threshold_box
+        self.assertIsInstance(readout, ThresholdDragReadout)
+        self.assertIs(readout.parentWidget(), viewer.canvas.native)
+        self.assertTrue(readout.isHidden())
+        self.assertGreaterEqual(readout.width(), box.sizeHint().width())
+
+        # Non-drag move (track click) keeps readout hidden.
+        slider.setValue(box.position_of(5.0))
+        self.assertTrue(readout.isHidden())
+
+        # Pressing slider shows readout directly above threshold_box with exact % readout.
+        slider.setSliderDown(True)
+        self.assertFalse(readout.isHidden())
+        initial_rect = QRect(readout.geometry())
+        box_origin = box.mapTo(viewer.canvas.native, QPoint(0, 0))
+        self.assertAlmostEqual(
+            initial_rect.x() + initial_rect.width() / 2.0,
+            box_origin.x() + box.width() / 2.0,
+            delta=1.0,
+        )
+        self.assertEqual(box_origin.y() - (initial_rect.bottom() + 1), THRESHOLD_READOUT_GAP)
+
+        # Drag to 0.0 -> all 41 / 820 = 5.00%.
+        slider.setValue(box.position_of(0.0))
+        self.assertEqual(readout.text(), "5.00%")
+        self.assertEqual(readout.geometry(), initial_rect)
+
+        # Drag to 7.5 -> 10 / 820 = 1.2195...% -> "1.22%".
+        slider.setValue(box.position_of(7.5))
+        self.assertEqual(readout.text(), "1.22%")
+        self.assertEqual(readout.geometry(), initial_rect)
+
+        # Drag to 9.6 -> 1 / 820 = 0.12195...% -> "0.122%".
+        slider.setValue(box.position_of(9.6))
+        self.assertEqual(readout.text(), "0.122%")
+        self.assertEqual(readout.geometry(), initial_rect)
+
+        # Releasing slider hides readout.
+        slider.setSliderDown(False)
+        self.assertTrue(readout.isHidden())
+
+    def test_drag_readout_in_top_percent_mode_shows_score_and_gt_max_at_zero(self):
+        # 20 nodes -> 190 pairs; TOP_EDGE_PERCENT = 10% -> 19 edges from 9.600 down to 4.200.
+        scores = np.linspace(9.6, 4.2, 19, dtype=np.float32)
+        viewer = self.make_network_viewer(
+            n_nodes=20, scores=scores, min_threshold=4.2, max_threshold=9.6, top_edge_percent=10.0,
+        )
+        viewer.canvas.native.resize(*CANVAS_SIZE)
+        viewer.position_slider_overlay()
+
+        readout = viewer.threshold_drag_readout
+        slider, box = viewer.slider, viewer.threshold_box
+        self.assertTrue(readout.isHidden())
+
+        # Start drag at leftmost (10.00%) -> readout shows min_threshold formatted to score scale decimals (3).
+        slider.setSliderDown(True)
+        self.assertFalse(readout.isHidden())
+        initial_rect = QRect(readout.geometry())
+        self.assertEqual(readout.text(), "4.200")
+
+        # Drag to midpoint (5.00% -> 9 edges -> sorted_scores[8]).
+        slider.setValue(box.positions // 2)
+        expected_mid = f"{float(viewer.edge_layer.order.scores[8]):.3f}"
+        self.assertEqual(readout.text(), expected_mid)
+        self.assertEqual(readout.geometry(), initial_rect)
+
+        # Drag to rightmost (0.00% -> 0 edges) -> "> 9.600".
+        slider.setValue(box.positions)
+        self.assertEqual(readout.text(), "> 9.600")
+        self.assertEqual(readout.geometry(), initial_rect)
+
+        # Tiny positive % with target_count == 0 (0.10% -> int(0.19) == 0 edges) -> also "> 9.600".
+        slider.setValue(box.position_of(0.1))
+        self.assertEqual(readout.text(), "> 9.600")
+        self.assertEqual(readout.geometry(), initial_rect)
+
+        # Release hides readout.
+        slider.setSliderDown(False)
+        self.assertTrue(readout.isHidden())
+
+    def test_drag_readout_updates_during_low_resource_mode_drag_in_both_modes(self):
+        import EMAPSSN_Config as cfg
+
+        scores = np.linspace(9.6, 4.2, 19, dtype=np.float32)
+        for top_percent, target_pos, expected_text in (
+            (None, 5000, "5.26%"),   # score mode: 10/190 = 5.263% (at ~6.900)
+            (10.0, 500, f"{float(scores[8]):.3f}"),  # percent mode: 5.00% -> 9 edges -> scores[8]
+        ):
+            with self.subTest(top_percent=top_percent):
+                viewer = self.make_network_viewer(
+                    n_nodes=20, scores=scores, min_threshold=4.2, max_threshold=9.6,
+                    top_edge_percent=top_percent, mock_update_edges=True,
+                )
+                slider, readout = viewer.slider, viewer.threshold_drag_readout
+                with mock.patch.object(cfg, "LOW_RESOURCE_DRAWING", True):
+                    slider.setSliderDown(True)
+                    self.assertFalse(readout.isHidden())
+                    if top_percent is None:
+                        pos = viewer.threshold_box.position_of(float(scores[9]))
+                    else:
+                        pos = target_pos
+                    slider.setValue(pos)
+                    # Edges wait for mouse release, while the drag readout updates live!
+                    viewer.update_edges.assert_not_called()
+                    self.assertEqual(readout.text(), expected_text)
+                    slider.setSliderDown(False)
+                    self.assertTrue(readout.isHidden())
+                    viewer.update_edges.assert_called_once_with()
+
+    def test_drag_readout_repositions_above_threshold_box_when_canvas_resizes(self):
+        viewer = self.make_network_viewer(n_nodes=20, top_edge_percent=10.0)
+        readout, box = viewer.threshold_drag_readout, viewer.threshold_box
+        for width in (1200, 900, 720):
+            with self.subTest(width=width):
+                viewer.canvas.size = (width, 800)
+                viewer.position_slider_overlay()
+                rect = readout.geometry()
+                box_origin = box.mapTo(viewer.canvas.native, QPoint(0, 0))
+                self.assertAlmostEqual(
+                    rect.x() + rect.width() / 2.0,
+                    box_origin.x() + box.width() / 2.0,
+                    delta=1.0,
+                )
+                self.assertEqual(box_origin.y() - (rect.bottom() + 1), THRESHOLD_READOUT_GAP)
+                self.assertGreaterEqual(rect.x(), ThresholdDragReadout.EDGE_MARGIN)
+                self.assertLessEqual(rect.right() + 1, width - ThresholdDragReadout.EDGE_MARGIN)
 
 
 if __name__ == "__main__":
