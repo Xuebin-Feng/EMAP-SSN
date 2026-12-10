@@ -205,6 +205,7 @@ from desktop.Viewer_Widgets import (
     ConsoleButton,
     ControlsButton,
     CutoffModeButton,
+    HiddenNodesOverlay,
     ThresholdDragReadout,
     ThresholdSpinBox,
     ZoomBox,
@@ -1770,21 +1771,29 @@ class MainViewer:
         )
 
         # The view's zoom, to read and to set as `zoom` does, at the row's
-        # right; its text keeps the HUD's text colour, as the slider's value does.
+        # right; a borderless magnifier icon precedes the spin box, and both
+        # the icon and trailing unit keep the HUD's text colour.
         from desktop.Viewer_Zoom import ZOOM_100_PERCENT_WIDTH
-        self.zoom_box = ZoomBox(translate("Viewer", "Zoom: {zoom}%"), self.canvas.native)
+        self.zoom_box = ZoomBox(
+            translate("Viewer", "{zoom}%"),
+            self.canvas.native,
+            icon="search",
+            icon_color=cfg.TEXT_COLOR,
+            accessible_name=translate("Viewer", "Zoom"),
+        )
         self.zoom_box.setToolTip(translate(
             "Viewer",
             "A bigger zoom is closer: 100% is a view {width} layout units wide. "
             "Type a percentage, or use the arrows or the mouse wheel over the box.",
         ).format(width=f"{ZOOM_100_PERCENT_WIDTH:g}"))
         self.zoom_box.setStyleSheet("""
-            QWidget#zoomBox { background: transparent; }
+            QWidget#zoomBox { background: transparent; border: none; }
             QWidget#zoomBox QLabel {
                 font-family: %(font)s;
                 font-size: 12pt;
                 color: %(text_color)s;
                 background: transparent;
+                border: none;
             }
             QWidget#zoomBox QDoubleSpinBox { font-family: %(font)s; font-size: 12pt; }
         """ % {"font": UI_QSS_FONT_STACK, "text_color": cfg.TEXT_COLOR})
@@ -3698,18 +3707,30 @@ class MainViewer:
         self.background_job_status_text.visible = False
 
         # The view's zoom shows in the Zoom box, by the threshold slider
-        # (_build_slider_overlay); Hidden Nodes sits above it.
-        self.hidden_text = scene.visuals.Text(
-            text="", 
-            bold=False, 
-            face=self.vispy_ui_face,
-            font_size=hud_font_size,
-            color=cfg.TEXT_COLOR,
-            pos=self._status_hud_position(0),
-            anchor_y=cfg_hud["status_anchor_y"],
-            anchor_x=cfg_hud["status_anchor_x"],
-            parent=self.canvas.scene
-        )
+        # (_build_slider_overlay); Hidden Nodes sits above it with a borderless
+        # eye-off icon on Qt canvases, falling back to VisPy Text on minimal
+        # headless test stubs without a QWidget canvas.
+        native = getattr(self.canvas, 'native', None)
+        if isinstance(native, QtWidgets.QWidget):
+            self.hidden_text = HiddenNodesOverlay(
+                native,
+                color=cfg.TEXT_COLOR,
+                pos=self._status_hud_position(0),
+                font_size=hud_font_size,
+            )
+            self.hidden_text.show()
+        else:
+            self.hidden_text = scene.visuals.Text(
+                text="",
+                bold=False,
+                face=self.vispy_ui_face,
+                font_size=hud_font_size,
+                color=cfg.TEXT_COLOR,
+                pos=self._status_hud_position(0),
+                anchor_y=cfg_hud["status_anchor_y"],
+                anchor_x=cfg_hud["status_anchor_x"],
+                parent=self.canvas.scene,
+            )
 
     def process_command(self, cmd_str, record_history=True, silent=False):
         from Viewer_Command_Portal import bind

@@ -249,16 +249,11 @@ class LiveSimOverlay(QLabel):
         self.setFont(qt_monospace_font(self.font()))
         self.setFixedHeight(RMSD_HEIGHT)
         t = TOKENS
-        self._settled = False
-        self.setProperty("settled", "false")
         self.setStyleSheet(f"""
             QLabel#liveSimRmsdOverlay {{
                 background: {t['tint']}; color: {t['text_muted']};
                 border: 1px solid {t['tint']}; border-radius: {t['radius']}px;
                 padding: 0px 6px;
-            }}
-            QLabel#liveSimRmsdOverlay[settled="true"] {{
-                color: {t['text_disabled']};
             }}
         """)
         measured = self._measure_fixed_width()
@@ -291,22 +286,8 @@ class LiveSimOverlay(QLabel):
         if text != self.text():
             self.setText(text)
 
-    def show_settled(self, settled):
-        """Dim text subtly while auto-paused below RMSD_THRESHOLD without resizing."""
-        state = bool(settled)
-        if state == self._settled:
-            return
-        self._settled = state
-        self.setProperty("settled", "true" if state else "false")
-        style = self.style()
-        if style is not None:
-            style.unpolish(self)
-            style.polish(self)
-        self.update()
-
     def show_running(self, running):
         """Show the readout while simulating and hide it when stopped."""
-        self.show_settled(False)
         if running:
             self.show_rmsd(None)
             self.show()
@@ -382,8 +363,6 @@ class LiveSimWorker:
         self._latest_step_rmsd = None
         self._step_count = 0
         self._rmsd_window = max(1, int(self._physics_params.get("RMSD_WINDOW", 50)))
-        self._rmsd_threshold = max(0.0, float(self._physics_params.get("RMSD_THRESHOLD", 0.0)))
-        self._settled = False
         self._zero_edge_idle = False
         self._used_device_spec = None
         self._error_message = None
@@ -413,11 +392,6 @@ class LiveSimWorker:
     def rmsd_window(self):
         with self._lock:
             return self._rmsd_window
-
-    @property
-    def settled(self):
-        with self._lock:
-            return self._settled
 
     def start(self):
         self._thread.start()
@@ -492,8 +466,7 @@ class LiveSimWorker:
 
         Returns ``(new_display_buf, info)`` where ``info`` is a dict holding
         ``has_new``, ``avg_rmsd``, ``step_rmsd``, ``step_count``, ``pin_gen``,
-        ``cutoff_gen``, ``settled``, ``zero_edge_idle``, ``rmsd_threshold``,
-        ``error``, and ``finished``.
+        ``cutoff_gen``, ``zero_edge_idle``, ``error``, and ``finished``.
         """
         with self._lock:
             has_new = self._ready_seq > self._consumed_seq
@@ -507,10 +480,8 @@ class LiveSimWorker:
                 "step_rmsd": self._latest_step_rmsd,
                 "step_count": self._step_count,
                 "rmsd_window": self._rmsd_window,
-                "rmsd_threshold": self._rmsd_threshold,
                 "pin_gen": self._ready_pin_gen,
                 "cutoff_gen": self._ready_cutoff_gen,
-                "settled": self._settled,
                 "zero_edge_idle": self._zero_edge_idle,
                 "error": self._error_message,
                 "finished": self._finished,
@@ -526,8 +497,6 @@ class LiveSimWorker:
                 "step_rmsd": self._latest_step_rmsd,
                 "step_count": self._step_count,
                 "rmsd_window": self._rmsd_window,
-                "rmsd_threshold": self._rmsd_threshold,
-                "settled": self._settled,
                 "error": self._error_message,
                 "device_spec": self._used_device_spec,
             }
@@ -691,17 +660,15 @@ class LiveSimWorker:
                     self._finished = True
                 return
 
-            # Compute DT, RMSD_WINDOW, and scaled RMSD_THRESHOLD ONCE from the full
-            # loaded network so every subgraph stays unconditionally stable with no
-            # RMSD window jumps or Console spam during slider drags.
+            # Compute DT and RMSD_WINDOW ONCE from the full loaded network so
+            # every subgraph stays unconditionally stable with no RMSD window
+            # jumps or Console spam during slider drags.
             stage_params = ssn_engine._stage_params(
                 self._n_nodes, full_edges, self._physics_params
             )
             rmsd_window = max(1, int(stage_params.get("RMSD_WINDOW", 50)))
-            rmsd_threshold = max(0.0, float(stage_params.get("RMSD_THRESHOLD", 0.0)))
             with self._lock:
                 self._rmsd_window = rmsd_window
-                self._rmsd_threshold = rmsd_threshold
 
             if self._stop_event.is_set():
                 return
@@ -732,7 +699,6 @@ class LiveSimWorker:
             applied_cutoff_gen = 0
             ema_ms_per_step = None
             last_rmsd = None
-            is_settled = False
             zero_edge_idle = False
             merge_settle_steps = 0
 
@@ -861,19 +827,12 @@ class LiveSimWorker:
                 if pin_applied is not None:
                     new_pin_gen, pin_kind = pin_applied
                     applied_pin_gen = new_pin_gen
-                    if is_settled or pin_kind == "clear":
-                        is_settled = False
+                    if pin_kind == "clear":
                         rmsd_buffer.clear()
-                        with self._lock:
-                            self._settled = False
 
                 if cutoff_changed:
                     rmsd_buffer.clear()
                     last_rmsd = None
-                    if is_settled:
-                        is_settled = False
-                        with self._lock:
-                            self._settled = False
 
                 # Zero-edge idling: freeze nodes cleanly with 0% CPU/GPU usage until cutoff lowers.
                 if frame["active_count"] == 0:
@@ -887,7 +846,6 @@ class LiveSimWorker:
                         else:
                             np.add(sim.get_pos(), frame["node_origins"], out=self._write_buf)
                         zero_edge_idle = True
-                        is_settled = False
                         with self._lock:
                             self._write_buf, self._ready_buf = self._ready_buf, self._write_buf
                             self._ready_seq += 1
@@ -896,7 +854,6 @@ class LiveSimWorker:
                             self._latest_avg_rmsd = 0.0
                             self._latest_step_rmsd = 0.0
                             self._step_count = step
-                            self._settled = False
                             self._zero_edge_idle = True
                             self._frame_consumed.clear()
                     _wait_for_wake()
@@ -906,11 +863,6 @@ class LiveSimWorker:
                     zero_edge_idle = False
                     with self._lock:
                         self._zero_edge_idle = False
-
-                # Settled auto-pause: 0% CPU/GPU sleep until user drags a node or changes active cutoff.
-                if is_settled:
-                    _wait_for_wake()
-                    continue
 
                 # Yield briefly if the GUI has not yet consumed the last published frame,
                 # keeping GPU scheduling balanced between CUDA and OpenGL under WDDM.
@@ -981,16 +933,6 @@ class LiveSimWorker:
                 step += len(batch_rmsds)
                 avg_rmsd = sum(rmsd_buffer) / len(rmsd_buffer)
 
-                if (
-                    rmsd_threshold > 0.0
-                    and not self._has_pinned
-                    and merge_settle_steps == 0
-                    and frame["active_count"] > 0
-                    and len(rmsd_buffer) >= rmsd_window
-                    and avg_rmsd < rmsd_threshold
-                ):
-                    is_settled = True
-
                 with self._lock:
                     self._write_buf, self._ready_buf = self._ready_buf, self._write_buf
                     self._ready_seq += 1
@@ -999,7 +941,6 @@ class LiveSimWorker:
                     self._latest_avg_rmsd = avg_rmsd
                     self._latest_step_rmsd = last_rmsd
                     self._step_count = step
-                    self._settled = is_settled
                     self._zero_edge_idle = False
                     self._frame_consumed.clear()
         except Exception as error:
@@ -1029,7 +970,6 @@ class LiveSimController(QtCore.QObject):
         self._force_cpu = bool(force_cpu)
         self._running = False
         self._paused = False
-        self._settled_idle = False
         self._paused_pos = None
         self._paused_slice = None
         self._worker = None
@@ -1071,10 +1011,6 @@ class LiveSimController(QtCore.QObject):
     @property
     def paused(self):
         return self._running and self._paused
-
-    @property
-    def settled(self):
-        return self._running and self._settled_idle
 
     @property
     def available(self):
@@ -1136,7 +1072,6 @@ class LiveSimController(QtCore.QObject):
         self._active_elapsed = 0.0
         self._segment_started_at = now
         self._paused = False
-        self._settled_idle = False
         self._paused_pos = None
         self._paused_slice = None
         self._last_rmsd_ui_at = 0.0
@@ -1185,37 +1120,6 @@ class LiveSimController(QtCore.QObject):
         self._timer.start()
         return True
 
-    def _wake_from_settled(self):
-        if not self._settled_idle:
-            return
-        self._settled_idle = False
-        if self.overlay is not None:
-            self.overlay.show_settled(False)
-        if self._running and not self._paused:
-            self._segment_started_at = time.monotonic()
-            if not self._timer.isActive():
-                self._timer.start()
-
-    def _enter_settled_idle(self, info, now):
-        if self._settled_idle:
-            return
-        self._settled_idle = True
-        if self._segment_started_at > 0.0:
-            self._active_elapsed += max(0.0, now - self._segment_started_at)
-            self._segment_started_at = 0.0
-        self._timer.stop()
-        if self.overlay is not None:
-            if info["avg_rmsd"] is not None:
-                self.overlay.show_rmsd(info["avg_rmsd"])
-                self._last_rmsd_ui_at = now
-            self.overlay.show_settled(True)
-        rmsd_str = format_rmsd(info["avg_rmsd"]) if info["avg_rmsd"] is not None else "0.00000"
-        thresh_str = format_rmsd(info["rmsd_threshold"])
-        print(
-            f"Live SSN simulation paused (settled: RMSD {rmsd_str} < {thresh_str}); "
-            "drag nodes or adjust the active cutoff to resume."
-        )
-
     def notify_cutoff_changed(self):
         """Push the Viewer's current effective cutoff to a running simulation immediately."""
         if not self._running or self._worker is None:
@@ -1233,7 +1137,6 @@ class LiveSimController(QtCore.QObject):
         self._last_notified_threshold = threshold
         if edge_count_changed:
             self._cutoff_generation += 1
-            self._wake_from_settled()
             self._worker.set_cutoff(self._cutoff_generation, edge_count, threshold)
 
     # --- Live interactive pin & drag ------------------------------------
@@ -1251,7 +1154,6 @@ class LiveSimController(QtCore.QObject):
         self._active_pin_world = pos.copy()
         self._recent_release_indices = None
         self._recent_release_world = None
-        self._wake_from_settled()
         self._worker.set_pin(self._pin_generation, idx, pos)
 
     def update_pin(self, indices, world_positions):
@@ -1267,7 +1169,6 @@ class LiveSimController(QtCore.QObject):
         self._active_pin_world = pos.copy()
         if self._paused and self._paused_pos is not None:
             self._paused_pos[idx, :2] = pos
-        self._wake_from_settled()
         self._worker.set_pin(self._pin_generation, idx, pos)
 
     def end_pin(self, indices=None, world_positions=None):
@@ -1276,7 +1177,6 @@ class LiveSimController(QtCore.QObject):
             self._active_pin_indices = None
             self._active_pin_world = None
             return
-        had_pin = self._active_pin_indices is not None
         idx = self._active_pin_indices if indices is None else np.asarray(indices, dtype=np.int64).reshape(-1).copy()
         pos = self._active_pin_world if world_positions is None else np.asarray(world_positions, dtype=np.float32).reshape(-1, 2).copy()
         self._pin_generation += 1
@@ -1287,8 +1187,6 @@ class LiveSimController(QtCore.QObject):
         self._recent_release_world = pos
         if self._paused and self._paused_pos is not None and idx is not None and pos is not None and idx.size:
             self._paused_pos[idx, :2] = pos
-        if had_pin or (idx is not None and idx.size):
-            self._wake_from_settled()
         self._worker.clear_pin(self._pin_generation, idx, pos)
 
     def _apply_pin_override(self, buf, worker_pin_gen):
@@ -1320,7 +1218,7 @@ class LiveSimController(QtCore.QObject):
             self._viewer._apply_live_positions_fast()
 
         now = time.monotonic()
-        force_rmsd_update = bool(info["settled"] or info["zero_edge_idle"])
+        force_rmsd_update = bool(info["zero_edge_idle"])
         if (
             self.overlay is not None
             and info["avg_rmsd"] is not None
@@ -1334,14 +1232,6 @@ class LiveSimController(QtCore.QObject):
 
         if info["error"] is not None or info["finished"]:
             self.stop(reason=info["error"])
-            return
-
-        if (
-            info["settled"]
-            and info["pin_gen"] >= self._pin_generation
-            and info["cutoff_gen"] >= self._cutoff_generation
-        ):
-            self._enter_settled_idle(info, now)
 
     def _commit_pos_slice(self, start_ref):
         """Append one undo entry recording only the position move from ``start_ref``."""
@@ -1387,12 +1277,6 @@ class LiveSimController(QtCore.QObject):
                     self.overlay.show_rmsd(info["avg_rmsd"])
                     self._last_rmsd_ui_at = now
                 self._viewer._apply_live_positions_fast()
-            if (
-                info["settled"]
-                and info["pin_gen"] >= self._pin_generation
-                and info["cutoff_gen"] >= self._cutoff_generation
-            ):
-                self._enter_settled_idle(info, now)
 
         viewer = self._viewer
         self._paused_pos = viewer.pos.copy()
@@ -1461,9 +1345,8 @@ class LiveSimController(QtCore.QObject):
             self._worker.resume()
         if hasattr(viewer, "_refresh_history_buttons"):
             viewer._refresh_history_buttons()
-        if not self._settled_idle:
-            self._segment_started_at = time.monotonic()
-            self._timer.start()
+        self._segment_started_at = time.monotonic()
+        self._timer.start()
         return True
 
     # --- Stop & teardown ------------------------------------------------
@@ -1474,7 +1357,6 @@ class LiveSimController(QtCore.QObject):
             return None
         self._running = False
         self._paused = False
-        self._settled_idle = False
         self._last_notified_edge_count = None
         self._last_notified_threshold = None
         self._paused_pos = None

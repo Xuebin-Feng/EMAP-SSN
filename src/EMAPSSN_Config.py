@@ -182,7 +182,7 @@ DT = 0.005
 AUTO_DT = False
 BOX_SCALE = 2.0
 MAX_STEPS = 10000           
-RMSD_THRESHOLD = 0.005 
+RMSD_THRESHOLD = 0.0001 
 PERCENTAGE_DROP_THRESHOLD = 0.1    
 RMSD_WINDOW = 50
 ENABLE_PROGRESSIVE_SIMULATION = False
@@ -4743,7 +4743,7 @@ if __name__ == "__main__":
             convergence_grid.addWidget(le_steps, 0, 6)
 
             lbl_rmsd = QLabel(translate("Config", "RMSD Threshold:"))
-            le_rmsd = QLineEdit(str(globals().get("RMSD_THRESHOLD", 0.005)))
+            le_rmsd = QLineEdit(str(globals().get("RMSD_THRESHOLD", 0.0001)))
             self.inputs["RMSD_THRESHOLD"] = le_rmsd
             self.labels["RMSD_THRESHOLD"] = lbl_rmsd
 

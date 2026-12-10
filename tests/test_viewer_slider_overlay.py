@@ -128,12 +128,15 @@ class SliderOverlayTests(unittest.TestCase):
                 meta = viewer._status_hud_position(1, room_size)[1]
                 self.assertAlmostEqual((box.y() + box.height() / 2) - hidden, hidden - meta, delta=0.5)
                 self.assertGreaterEqual(hidden - meta, 30)
-        self.assertEqual(viewer.zoom_box.before.text(), "Zoom:")
+        self.assertIsNotNone(viewer.zoom_box.icon_label)
+        self.assertEqual(viewer.zoom_box.icon_label.icon_name, "search")
+        self.assertFalse(viewer.zoom_box.before.isVisibleTo(viewer.zoom_box))
+        self.assertEqual(viewer.zoom_box.accessibleName(), "Zoom")
         self.assertEqual(viewer.zoom_box.after.text(), "%")
         self.assertTrue(viewer.zoom_box.after.isVisibleTo(viewer.zoom_box))
 
     def test_the_percent_sign_after_the_zoom_box_matches_the_label_and_lines_up_with_the_number(self):
-        from desktop.Viewer_Widgets import ZOOM_UNIT_GAP
+        from desktop.Viewer_Widgets import ZOOM_ICON_GAP, ZOOM_UNIT_GAP
 
         viewer = self.make_viewer()
         box = viewer.zoom_box
@@ -141,21 +144,24 @@ class SliderOverlayTests(unittest.TestCase):
         viewer.position_slider_overlay()
         box.layout().activate()
         self.app.processEvents()
-        spin, before, after = box.spin_box, box.before, box.after
-        # Zoom: [ 230 ] %, in that order, the sign just after the box and outside it.
-        self.assertLess(before.geometry().right(), spin.geometry().left())
+        spin, icon_label, after = box.spin_box, box.icon_label, box.after
+        # [magnifier] [ 230 ] %, in that order, the sign just after the box and outside it.
+        self.assertIsNotNone(icon_label)
+        self.assertEqual(spin.geometry().left() - (icon_label.geometry().right() + 1), ZOOM_ICON_GAP)
         self.assertEqual(after.geometry().left() + after.contentsMargins().left() - spin.geometry().right() - 1,
                          ZOOM_UNIT_GAP)
         self.assertEqual(spin.suffix(), "")
         self.assertFalse(after.geometry().intersects(spin.geometry()))
-        # The same font and colour as "Zoom:", from the box's stylesheet.
-        self.assertEqual(after.font(), before.font())
-        self.assertEqual(after.palette().color(after.foregroundRole()), before.palette().color(before.foregroundRole()))
-        # As tall as the number's box and centred in it, as "Zoom:" is, so the text baselines agree.
-        for label in (before, after):
-            self.assertEqual((label.geometry().top(), label.geometry().height()),
-                             (spin.geometry().top(), spin.geometry().height()))
-            self.assertTrue(label.alignment() & Qt.AlignmentFlag.AlignVCenter)
+        self.assertFalse(icon_label.geometry().intersects(spin.geometry()))
+        # Icon is vertically centered on the spin box; '%' matches spin height and aligns vertically.
+        self.assertAlmostEqual(
+            icon_label.geometry().y() + icon_label.geometry().height() / 2.0,
+            spin.geometry().y() + spin.geometry().height() / 2.0,
+            delta=0.5,
+        )
+        self.assertEqual((after.geometry().top(), after.geometry().height()),
+                         (spin.geometry().top(), spin.geometry().height()))
+        self.assertTrue(after.alignment() & Qt.AlignmentFlag.AlignVCenter)
         # The box still ends the slider row, level with the slider, with the sign inside it.
         row = viewer.slider_overlay.geometry()
         self.assertEqual(box.geometry().right() + 1, CANVAS_SIZE[0] - 10)

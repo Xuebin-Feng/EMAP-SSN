@@ -219,7 +219,7 @@ class LayoutGenerationSettings:
             "DT": 0.005,
             "AUTO_DT": False,
             "MAX_STEPS": 10000,
-            "RMSD_THRESHOLD": 0.005,
+            "RMSD_THRESHOLD": 0.0001,
             "PERCENTAGE_DROP_THRESHOLD": 0.1,
             "RMSD_WINDOW": 50,
             "ENABLE_PROGRESSIVE_SIMULATION": False,

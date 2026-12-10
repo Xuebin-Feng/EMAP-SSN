@@ -31,9 +31,14 @@
   (ControlsCard.eventFilter); every other key, and those two while the
   command line is open, go on to the canvas as before.
 * The view's zoom. ZoomBox, at the canvas's bottom right level with the
-  threshold slider, is the translated "Zoom: {zoom}%" with a ZoomSpinBox in
-  place of {zoom}: it shows the view's zoom, a percentage, and sets it. The
+  threshold slider, shows a ZoomSpinBox in place of {zoom} in its template
+  (optionally preceded by a borderless icon such as the magnifier instead of
+  leading text): it shows the view's zoom, a percentage, and sets it. The
   percent sign is the text after the box, not part of it.
+* Hidden nodes. HiddenNodesOverlay sits above ZoomBox on the canvas's bottom
+  right, showing a borderless eye-off icon before the translated "Hidden Nodes:
+  {count}" text with the same VisPy-compatible properties (.text, .color, .pos,
+  .visible, .font_size).
 * The threshold. ThresholdSpinBox, before the threshold slider, shows the
   edge threshold and sets it. Each of its numbers is one of the slider's
   positions, so the two follow each other.
@@ -52,6 +57,7 @@ from PySide6 import QtCore
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import (
     QColor,
+    QIcon,
     QKeySequence,
     QPainter,
     QPalette,
@@ -66,18 +72,21 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QStyle,
+    QStyleOptionButton,
     QVBoxLayout,
     QWidget,
 )
 
 from Command_Declarations import session_file_pickers
 from desktop.Desktop_App import (
+    BUTTON_ICON_SPACING,
     UI_QSS_FONT_STACK,
     fit_buttons_to_text,
     installed_language,
     qt_monospace_font,
 )
-from desktop.Studio_Theme import TOKENS, icon_button, key_cap_qss, studio_icon
+from desktop.Studio_Theme import IconLabel, TOKENS, icon_button, key_cap_qss, studio_icon
 from desktop.Viewer_Jobs_Card import JobsSection, section_qss
 from desktop.Viewer_State import alias_form
 from desktop.Viewer_Zoom import MAX_ZOOM_PERCENT
@@ -1115,6 +1124,7 @@ class ConsoleButton(QPushButton):
     """
 
     ICON_SIZE = 16
+    ICON_GAP = 8       # breathing room between the terminal icon and the label
     PADDING = 10       # between the icon or the text and the button's ends
     FONT_POINTS = 12   # the row's text size, as its number boxes have
 
@@ -1145,8 +1155,42 @@ class ConsoleButton(QPushButton):
             }}
         """)
         fit_buttons_to_text(self, padding=self.PADDING)
+        extra_gap = max(0, self.ICON_GAP - BUTTON_ICON_SPACING)
+        if extra_gap and text:
+            self.setFixedWidth(self.width() + extra_gap)
         if opened is not None:
             self.clicked.connect(opened)
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        icon = self.icon()
+        text = self.text()
+        option.icon = QIcon()
+        option.text = ""
+        self.style().drawControl(QStyle.ControlElement.CE_PushButtonBevel, option, painter, self)
+        icon_w = self.ICON_SIZE if not icon.isNull() else 0
+        text_w = self.fontMetrics().horizontalAdvance(text) if text else 0
+        gap = self.ICON_GAP if (icon_w and text_w) else 0
+        total_w = icon_w + gap + text_w
+        x = round((self.width() - total_w) / 2.0)
+        if icon_w:
+            icon_y = round((self.height() - self.ICON_SIZE) / 2.0)
+            mode = QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled
+            icon.paint(painter, QRect(x, icon_y, self.ICON_SIZE, self.ICON_SIZE),
+                       Qt.AlignmentFlag.AlignCenter, mode)
+            x += icon_w + gap
+        if text:
+            painter.setFont(self.font())
+            painter.setPen(option.palette.color(QPalette.ColorRole.ButtonText))
+            painter.drawText(
+                QRect(x, 0, max(0, self.width() - x), self.height()),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                text,
+            )
+        painter.end()
 
 
 # A step of the Zoom box's arrows, of the wheel over it or of Up/Down zooms in
@@ -1158,6 +1202,12 @@ ZOOM_STEP = 1.25
 SLIDER_BOX_HEIGHT = 28
 # Between the box and the text either side of it, in px.
 ZOOM_LABEL_GAP = 12
+# Size of and gap after the borderless icon shown before the Zoom spin box.
+ZOOM_ICON_SIZE = 16
+ZOOM_ICON_GAP = 6
+# Size of and gap after the borderless eye-off icon before "Hidden Nodes: N".
+HIDDEN_ICON_SIZE = 16
+HIDDEN_ICON_GAP = 6
 # Between the box and a percent sign after it, in px: the sign is the box's unit,
 # so it sits close.
 ZOOM_UNIT_GAP = 4
@@ -1523,21 +1573,20 @@ class ThresholdDragReadout(QLabel):
 
 
 class CutoffModeButton(QPushButton):
-    """Compact checkable Studio-Theme pill in the SSN slider bar (`Apply`).
+    """Icon-only checkable Studio-Theme lightning button in the SSN slider bar.
 
-    OFF (default): muted outline pill — slider controls edge display only.
-    ON: filled ``TOKENS['accent']`` pill — slider cutoff applies to live SSN
+    OFF (default): muted outline square — slider controls edge display only.
+    ON: filled ``TOKENS['accent']`` square — slider cutoff applies to live SSN
     simulation, ``hide single`` / ``hide free``, ``cluster``, ``subcluster``,
     and connected-node highlighting.
 
-    Pre-measures its fixed width across unchecked (weight 400) and checked
-    (weight 600) states so toggling never shifts ``threshold_box`` or ``slider``.
-    Takes no keyboard focus so ``[ENTER]`` still opens the command line.
+    Fixed square geometry (``SLIDER_BOX_HEIGHT``) so toggling never shifts
+    ``threshold_box`` or ``slider``. Takes no keyboard focus so ``[ENTER]``
+    still opens the command line.
     """
 
-    ICON_SIZE = 14
-    PADDING = 8
-    FONT_POINTS = 12
+    SIZE = SLIDER_BOX_HEIGHT
+    ICON_SIZE = 16
 
     def __init__(self, text=None, tooltip=None, parent=None, *, toggled=None):
         if text is None:
@@ -1547,27 +1596,26 @@ class CutoffModeButton(QPushButton):
                 "ViewerControls",
                 "Apply the slider cutoff to live simulation, hide single/free, cluster, subcluster, and connected-node highlighting. When off, the slider controls edge display only.",
             )
-        super().__init__(text, parent)
+        super().__init__("", parent)
         self.setObjectName("cutoffModeButton")
         self.setCheckable(True)
-        self.setFixedHeight(SLIDER_BOX_HEIGHT)
+        self.setFixedSize(self.SIZE, self.SIZE)
         self.setToolTip(tooltip)
         self.setAccessibleName(text)
         self.setAccessibleDescription(tooltip)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         t = TOKENS
-        self._icon_off = studio_icon("sliders-horizontal", t["text_muted"])
-        self._icon_on = studio_icon("sliders-horizontal", t["primary_text"])
+        self._icon_off = studio_icon("zap", t["text_muted"])
+        self._icon_on = studio_icon("zap", t["primary_text"])
         self.setIcon(self._icon_off)
         self.setIconSize(QSize(self.ICON_SIZE, self.ICON_SIZE))
         self.setStyleSheet(f"""
             QPushButton#cutoffModeButton {{
                 background: {t['surface']}; color: {t['text_soft']};
                 border: 1px solid {t['field_border']};
-                border-radius: {t['radius']}px; padding: 0px {self.PADDING}px;
-                min-height: {SLIDER_BOX_HEIGHT - 2}px; max-height: {SLIDER_BOX_HEIGHT - 2}px;
-                font-family: {UI_QSS_FONT_STACK}; font-size: {self.FONT_POINTS}pt;
+                border-radius: {t['radius']}px; padding: 0px;
+                min-height: {self.SIZE - 2}px; max-height: {self.SIZE - 2}px;
             }}
             QPushButton#cutoffModeButton:hover {{
                 background: {t['tint_hover']}; border-color: {t['field_border_hover']};
@@ -1577,7 +1625,7 @@ class CutoffModeButton(QPushButton):
             }}
             QPushButton#cutoffModeButton:checked {{
                 background: {t['accent']}; color: {t['primary_text']};
-                border: 1px solid {t['accent']}; font-weight: 600;
+                border: 1px solid {t['accent']};
             }}
             QPushButton#cutoffModeButton:checked:hover {{
                 background: {t['primary_hover']}; border-color: {t['primary_hover']};
@@ -1586,36 +1634,9 @@ class CutoffModeButton(QPushButton):
                 background: {t['primary_pressed']}; border-color: {t['primary_pressed']};
             }}
         """)
-        self._lock_fixed_width()
         self.toggled.connect(self._sync_icon)
         if toggled is not None:
             self.toggled.connect(toggled)
-
-    def _lock_fixed_width(self):
-        widths = []
-        blocked = self.blockSignals(True)
-        try:
-            for checked in (False, True):
-                self.setChecked(checked)
-                self.setIcon(self._icon_on if checked else self._icon_off)
-                self.style().unpolish(self)
-                self.style().polish(self)
-                self.ensurePolished()
-                widths.append(self.sizeHint().width())
-                metrics = self.fontMetrics()
-                widths.append(
-                    metrics.horizontalAdvance(self.text())
-                    + self.ICON_SIZE
-                    + 2 * self.PADDING
-                    + 10
-                )
-            self.setChecked(False)
-            self.setIcon(self._icon_off)
-            self.style().unpolish(self)
-            self.style().polish(self)
-        finally:
-            self.blockSignals(blocked)
-        self.setFixedWidth(max(widths) + 2)
 
     def _sync_icon(self, checked):
         self.setIcon(self._icon_on if checked else self._icon_off)
@@ -1632,23 +1653,33 @@ class CutoffModeButton(QPushButton):
 
 
 class ZoomBox(QWidget):
-    """The translated "Zoom: {zoom}%", with a ZoomSpinBox for {zoom}.
+    """The view's zoom widget, with a ZoomSpinBox for ``{zoom}``.
 
-    The text either side of {zoom} goes either side of the box, so a
-    language that puts the number first, or the % sign before it, keeps its
-    order. A percent sign after the box sits ZOOM_UNIT_GAP from it, as the
-    box's unit; any other text keeps ZOOM_LABEL_GAP clear of it. The labels
-    take the stylesheet's font and colour and are as tall as the box, their text
-    centred in it as the number is, so the baselines agree.
+    The text either side of ``{zoom}`` goes either side of the box, so a
+    language that puts the number first, or the ``%`` sign before it, keeps its
+    order. When ``icon`` is given (e.g. ``"search"``), a borderless Lucide icon
+    is placed before the box instead of leading text. A percent sign after the
+    box sits ``ZOOM_UNIT_GAP`` from it, as the box's unit; any other text keeps
+    ``ZOOM_LABEL_GAP`` clear of it. The labels take the stylesheet's font and
+    colour and are as tall as the box, their text centred in it as the number
+    is, so the baselines agree.
     """
 
-    def __init__(self, template, parent=None):
+    def __init__(self, template, parent=None, *, icon=None, icon_size=ZOOM_ICON_SIZE,
+                 icon_color=None, accessible_name=None):
         super().__init__(parent)
         self.setObjectName("zoomBox")
         before, _field, after = template.partition("{zoom}")
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
+        self.icon_label = None
+        if icon:
+            self.icon_label = IconLabel(icon, size=icon_size, color=icon_color, parent=self)
+            self.icon_label.setObjectName("zoomIcon")
+            self.icon_label.setStyleSheet("background: transparent; border: none;")
+            layout.addWidget(self.icon_label, 0, Qt.AlignmentFlag.AlignVCenter)
+            layout.addSpacing(ZOOM_ICON_GAP)
         self.before = QLabel(before.strip())
         self.spin_box = ZoomSpinBox()
         self.after = QLabel(after.strip())
@@ -1657,8 +1688,137 @@ class ZoomBox(QWidget):
         self.after.setContentsMargins(ZOOM_UNIT_GAP if unit else ZOOM_LABEL_GAP, 2 * ZOOM_LABEL_DROP, 0, 0)
         for widget in (self.before, self.spin_box, self.after):
             layout.addWidget(widget)
-        self.before.setVisible(bool(self.before.text()))
+        self.before.setVisible(bool(self.before.text()) and self.icon_label is None)
         self.after.setVisible(bool(self.after.text()))
+        if accessible_name:
+            self.setAccessibleName(accessible_name)
+            self.spin_box.setAccessibleName(accessible_name)
+
+
+def _normalize_css_color(color):
+    """Return a CSS/SVG color string from a color name, hex string, or QColor."""
+    if isinstance(color, QColor):
+        return color.name()
+    return str(color) if color is not None else TOKENS["text"]
+
+
+class HiddenNodesOverlay(QWidget):
+    """Borderless canvas overlay showing an eye-off icon before the Hidden Nodes count.
+
+    Exposes the same ``.text``, ``.color``, ``.pos`` (right-aligned, vertically
+    centred), ``.visible`` and ``.font_size`` attributes as the VisPy Text
+    visual it replaces, so HUD updates, DPI scaling and ``print`` captures work
+    unchanged. Mouse and keyboard input pass straight through to the canvas.
+    """
+
+    def __init__(self, parent=None, *, text="", color="black", pos=None,
+                 font_size=12.0, icon="eye-off", icon_size=HIDDEN_ICON_SIZE):
+        super().__init__(parent)
+        self.setObjectName("hiddenNodesOverlay")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+        self._text = ""
+        self._color = None
+        self._pos = None
+        self._font_size = float(font_size)
+        self._icon_name = icon
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(HIDDEN_ICON_GAP)
+
+        self.icon_label = IconLabel(icon, size=icon_size, color=_normalize_css_color(color), parent=self)
+        self.icon_label.setObjectName("hiddenNodesIcon")
+        self.icon_label.setStyleSheet("background: transparent; border: none;")
+        self.icon_label.setVisible(bool(text))
+
+        self.text_label = QLabel("", self)
+        self.text_label.setObjectName("hiddenNodesLabel")
+        self.text_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.text_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+
+        layout.addWidget(self.icon_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.text_label, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        self.color = color
+        self.text = text
+        if pos is not None:
+            self.pos = pos
+
+    def _sync_geometry(self):
+        self.ensurePolished()
+        self.layout().invalidate()
+        size = self.sizeHint()
+        self.resize(size)
+        self.layout().activate()
+        if self._pos is not None:
+            right_x, center_y = self._pos
+            self.move(round(right_x - size.width()), round(center_y - size.height() / 2.0))
+
+    @property
+    def text(self):
+        return self._text
+
+    @text.setter
+    def text(self, value):
+        new_text = "" if value is None else str(value)
+        if new_text == self._text and self.text_label.text() == new_text:
+            return
+        self._text = new_text
+        self.text_label.setText(new_text)
+        self.icon_label.setVisible(bool(new_text))
+        self._sync_geometry()
+
+    @property
+    def color(self):
+        return self._color
+
+    @color.setter
+    def color(self, value):
+        if value == self._color:
+            return
+        self._color = value
+        css_color = _normalize_css_color(value)
+        self.icon_label.set_icon(self._icon_name, css_color)
+        self.setStyleSheet(f"""
+            QWidget#hiddenNodesOverlay {{ background: transparent; border: none; }}
+            QWidget#hiddenNodesOverlay QLabel#hiddenNodesLabel {{
+                font-family: {UI_QSS_FONT_STACK};
+                font-size: 12pt;
+                color: {css_color};
+                background: transparent;
+                border: none;
+            }}
+        """)
+
+    @property
+    def pos(self):
+        return self._pos
+
+    @pos.setter
+    def pos(self, value):
+        new_pos = (float(value[0]), float(value[1]))
+        if new_pos == self._pos:
+            return
+        self._pos = new_pos
+        self._sync_geometry()
+
+    @property
+    def visible(self):
+        return not self.isHidden()
+
+    @visible.setter
+    def visible(self, value):
+        self.setVisible(bool(value))
+
+    @property
+    def font_size(self):
+        return self._font_size
+
+    @font_size.setter
+    def font_size(self, value):
+        self._font_size = float(value)
 
 
 __all__ = [
@@ -1667,6 +1827,9 @@ __all__ = [
     "ControlsButton",
     "ControlsCard",
     "CutoffModeButton",
+    "HIDDEN_ICON_GAP",
+    "HIDDEN_ICON_SIZE",
+    "HiddenNodesOverlay",
     "PERCENT_READOUT_SAMPLES",
     "PathField",
     "SESSION_FILES",
@@ -1675,6 +1838,8 @@ __all__ = [
     "THRESHOLD_STEPS",
     "ThresholdDragReadout",
     "ThresholdSpinBox",
+    "ZOOM_ICON_GAP",
+    "ZOOM_ICON_SIZE",
     "ZOOM_LABEL_GAP",
     "ZOOM_ROOM",
     "ZOOM_STEP",

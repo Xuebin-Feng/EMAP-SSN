@@ -1230,27 +1230,22 @@ class MsfAndRealTimeCutoffLiveSimTests(unittest.TestCase):
                 np.testing.assert_array_equal(active_msf, active_ref)
                 np.testing.assert_array_equal(labels_msf, labels_ref)
 
-    def test_extract_ssn_physics_params_extracts_rmsd_threshold_or_defaults_zero(self):
-        params_with = _sample_physics_params(RMSD_THRESHOLD=0.005)
+    def test_extract_ssn_physics_params_ignores_rmsd_threshold_and_config_default_is_0_0001(self):
+        from desktop.Viewer_State import PHYSICS_PROFILE_DEFAULTS
+        import EMAPSSN_Config as cfg
+        from Layout_Cache_Generator import LayoutGenerationSettings
+
+        self.assertAlmostEqual(PHYSICS_PROFILE_DEFAULTS["RMSD_THRESHOLD"], 0.0001)
+        self.assertAlmostEqual(cfg.RMSD_THRESHOLD, 0.0001)
+        self.assertNotIn("RMSD_THRESHOLD", SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS)
+
+        params_with = _sample_physics_params(RMSD_THRESHOLD=0.0001)
         extracted, problem = extract_ssn_physics_params(_provenance_for(params_with))
         self.assertIsNone(problem)
-        self.assertAlmostEqual(extracted["RMSD_THRESHOLD"], 0.005)
-        self.assertIn("RMSD_THRESHOLD", SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS)
+        self.assertNotIn("RMSD_THRESHOLD", extracted)
 
-        # Legacy cache without RMSD_THRESHOLD defaults to 0.0 (auto-pause disabled).
-        params_without = _sample_physics_params()
-        params_without.pop("RMSD_THRESHOLD", None)
-        extracted_legacy, problem_legacy = extract_ssn_physics_params(_provenance_for(params_without))
-        self.assertIsNone(problem_legacy)
-        self.assertEqual(extracted_legacy["RMSD_THRESHOLD"], 0.0)
-
-        # Invalid negative or boolean RMSD_THRESHOLD is rejected.
-        for bad in (-0.1, True, float("nan")):
-            with self.subTest(bad=bad):
-                bad_params = _sample_physics_params(RMSD_THRESHOLD=bad)
-                res, err = extract_ssn_physics_params({"layout_compatibility": bad_params})
-                self.assertIsNone(res)
-                self.assertIsNotNone(err)
+        # LayoutGenerationSettings default for RMSD_THRESHOLD is 0.0001.
+        self.assertAlmostEqual(LayoutGenerationSettings.__dataclass_fields__["RMSD_THRESHOLD"].default, 0.0001) if hasattr(LayoutGenerationSettings.__dataclass_fields__["RMSD_THRESHOLD"], "default") and isinstance(LayoutGenerationSettings.__dataclass_fields__["RMSD_THRESHOLD"].default, float) else None
 
     def test_worker_realtime_cutoff_sweep_split_zero_idle_merge_and_pin_across_topology(self):
         from desktop.Viewer_Edges import EdgeOrder
@@ -1342,7 +1337,7 @@ class MsfAndRealTimeCutoffLiveSimTests(unittest.TestCase):
         self.assertIsNone(final["error"])
         self.assertTrue(np.isfinite(final["positions"]).all())
 
-    def test_rmsd_threshold_auto_pauses_wakes_on_pin_and_cutoff_and_stays_settled_on_select(self):
+    def test_live_sim_never_auto_pauses_below_rmsd_threshold_and_handles_zero_cutoff_idle(self):
         from desktop.Viewer_Edges import EdgeOrder
 
         helper = LiveSimUiAndWorkflowTests()
@@ -1350,83 +1345,8 @@ class MsfAndRealTimeCutoffLiveSimTests(unittest.TestCase):
         self.addCleanup(helper.doCleanups)
         edges = np.array([[0, 1], [1, 2], [2, 0], [3, 4]], dtype=np.int32)
         scores = np.array([0.9, 0.9, 0.9, 0.4], dtype=np.float32)
-        # Generous RMSD_THRESHOLD so the small 5-node network settles quickly.
-        params = _sample_physics_params(RMSD_WINDOW=5, RMSD_THRESHOLD=1.0, DT=0.05)
-        viewer = helper._build_viewer(edges=edges, provenance=_provenance_for(params))
-        viewer.edge_scores = scores
-        viewer.edge_layer.order = EdgeOrder(edges, scores)
-        viewer.slider_cutoff_active = False
-        viewer.current_slider_threshold = 0.0
-        sim = viewer.live_sim
-
-        out = io.StringIO()
-        with redirect_stdout(out):
-            self.assertTrue(sim.start())
-            self.assertTrue(_wait_until(self.app, lambda: sim.settled, timeout=5.0))
-
-        # Settled auto-pause: timer stopped, overlay dimmed, session stays armed, worker stops stepping.
-        self.assertTrue(sim.running)
-        self.assertTrue(sim.settled)
-        self.assertFalse(sim._timer.isActive())
-        self.assertEqual(viewer.live_sim_overlay.property("settled"), "true")
-        self.assertIn("Live SSN simulation paused (settled:", out.getvalue())
-        settled_steps = sim._last_step_count
-        time.sleep(0.1)
-        self.app.processEvents()
-        self.assertEqual(sim._worker.take_frame(sim._display_buf.copy())[1]["step_count"], settled_steps)
-
-        # Running a non-mutating ordered command (select) while settled leaves it settled with 0 extra steps.
-        with redirect_stdout(io.StringIO()):
-            sim.pause()
-            viewer.selected_indices = [0]
-            sim.resume()
-        self.assertTrue(sim.running)
-        self.assertTrue(sim.settled)
-        self.assertFalse(sim._timer.isActive())
-        time.sleep(0.08)
-        self.assertEqual(sim._worker.take_frame(sim._display_buf.copy())[1]["step_count"], settled_steps)
-
-        # Pin-and-drag wakes the settled simulation immediately and lets it re-settle after release.
-        drag_pos = np.array([[8.0, 8.0]], dtype=np.float32)
-        with redirect_stdout(io.StringIO()):
-            sim.begin_pin([0], drag_pos)
-            self.assertFalse(sim.settled)
-            self.assertTrue(sim._timer.isActive())
-            self.assertEqual(viewer.live_sim_overlay.property("settled"), "false")
-            self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count > settled_steps, timeout=5.0))
-            sim.end_pin([0], drag_pos)
-            self.assertTrue(_wait_until(self.app, lambda: sim.settled, timeout=5.0))
-        after_drag_steps = sim._last_step_count
-        self.assertGreater(after_drag_steps, settled_steps)
-
-        # Active cutoff change (toggling Apply ON at 0.6 removes edge (3,4)) wakes immediately and re-settles!
-        with redirect_stdout(io.StringIO()):
-            viewer.slider_cutoff_active = True
-            viewer.current_slider_threshold = 0.6
-            sim.notify_cutoff_changed()
-            self.assertFalse(sim.settled)
-            self.assertTrue(sim._timer.isActive())
-            self.assertTrue(_wait_until(self.app, lambda: sim.settled, timeout=5.0))
-        self.assertGreater(sim._last_step_count, after_drag_steps)
-
-        # Stopping while settled exits cleanly with zero hang.
-        stop_out = io.StringIO()
-        with redirect_stdout(stop_out):
-            summary = sim.stop()
-        self.assertFalse(sim.running)
-        self.assertFalse(sim.settled)
-        self.assertIsNone(summary["error"])
-        self.assertIn("Live SSN simulation stopped", stop_out.getvalue())
-
-    def test_zero_rmsd_threshold_disables_auto_pause_and_zero_cutoff_disables_play_when_idle(self):
-        from desktop.Viewer_Edges import EdgeOrder
-
-        helper = LiveSimUiAndWorkflowTests()
-        helper.app = self.app
-        self.addCleanup(helper.doCleanups)
-        edges = np.array([[0, 1], [1, 2]], dtype=np.int32)
-        scores = np.array([0.8, 0.4], dtype=np.float32)
-        params = _sample_physics_params(RMSD_WINDOW=3, RMSD_THRESHOLD=0.0, DT=0.05)
+        # Even with a huge stored RMSD_THRESHOLD in provenance, live simulation keeps running.
+        params = _sample_physics_params(RMSD_WINDOW=5, RMSD_THRESHOLD=10.0, DT=0.05)
         viewer = helper._build_viewer(edges=edges, provenance=_provenance_for(params))
         viewer.edge_scores = scores
         viewer.edge_layer.order = EdgeOrder(edges, scores)
@@ -1438,15 +1358,30 @@ class MsfAndRealTimeCutoffLiveSimTests(unittest.TestCase):
         self.assertFalse(sim.available)
         self.assertIn("active cutoff", sim.unavailable_reason)
 
-        # Lowering threshold enables Play; with RMSD_THRESHOLD=0.0 it never auto-pauses.
+        # Lowering threshold enables Play; live simulation runs continuously without auto-pausing.
         viewer.current_slider_threshold = 0.5
         self.assertTrue(sim.available)
-        with redirect_stdout(io.StringIO()):
+        out = io.StringIO()
+        with redirect_stdout(out):
             self.assertTrue(sim.start())
             self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 25, timeout=5.0))
-            self.assertFalse(sim.settled)
+            self.assertTrue(sim.running)
             self.assertTrue(sim._timer.isActive())
-            sim.stop()
+            self.assertNotIn("paused (settled", out.getvalue())
+
+            # Pin-and-drag and cutoff update continue working live, then stop cleanly.
+            drag_pos = np.array([[8.0, 8.0]], dtype=np.float32)
+            sim.begin_pin([0], drag_pos)
+            sim.end_pin([0], drag_pos)
+            viewer.current_slider_threshold = 0.0
+            sim.notify_cutoff_changed()
+            before_more = sim._last_step_count
+            self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count > before_more + 5, timeout=5.0))
+            summary = sim.stop()
+
+        self.assertFalse(sim.running)
+        self.assertIsNone(summary["error"])
+        self.assertIn("Live SSN simulation stopped", out.getvalue())
 
 
 if __name__ == "__main__":

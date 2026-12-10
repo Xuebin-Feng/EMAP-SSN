@@ -51,6 +51,8 @@ from desktop.Desktop_App import clipped_button_text  # noqa: E402
 from desktop.Studio_Theme import TOKENS, key_cap_qss, studio_icon  # noqa: E402
 from desktop.Viewer_Widgets import (  # noqa: E402
     FIXED_NOTE,
+    HIDDEN_ICON_GAP,
+    HIDDEN_ICON_SIZE,
     PERCENT_READOUT_SAMPLES,
     PICK_TOOLTIPS,
     SESSION_FILES,
@@ -58,12 +60,15 @@ from desktop.Viewer_Widgets import (  # noqa: E402
     ControlsButton,
     ControlsCard,
     CutoffModeButton,
+    HiddenNodesOverlay,
     PathField,
     SLIDER_BOX_HEIGHT,
     THRESHOLD_READOUT_GAP,
     THRESHOLD_STEPS,
     ThresholdDragReadout,
     ThresholdSpinBox,
+    ZOOM_ICON_GAP,
+    ZOOM_ICON_SIZE,
     ZOOM_LABEL_GAP,
     ZOOM_ROOM,
     ZOOM_STEP,
@@ -2044,6 +2049,78 @@ class ZoomBoxTests(unittest.TestCase):
         self.assertLess(ZOOM_UNIT_GAP, ZOOM_LABEL_GAP)
         self.assertEqual(close.layout().spacing(), 0)  # The gaps are the labels' own.
 
+    def test_icon_replaces_before_text_and_stays_borderless(self):
+        box = ZoomBox("{zoom}%", icon="search", icon_color="#222222", accessible_name="Zoom")
+        self.addCleanup(box.deleteLater)
+        self.assertIsNotNone(box.icon_label)
+        self.assertEqual(box.icon_label.icon_name, "search")
+        self.assertEqual(box.icon_label.icon_color, "#222222")
+        self.assertEqual(box.icon_label.size(), QSize(ZOOM_ICON_SIZE, ZOOM_ICON_SIZE))
+        self.assertFalse(box.before.isVisibleTo(box))
+        self.assertEqual(box.after.text(), "%")
+        self.assertEqual(box.accessibleName(), "Zoom")
+        self.assertEqual(box.spin_box.accessibleName(), "Zoom")
+        self.assertIn("border: none", box.icon_label.styleSheet())
+        self.assertIn("background: transparent", box.icon_label.styleSheet())
+
+        # Icon precedes spin_box with ZOOM_ICON_GAP spacing.
+        box.show()
+        box.layout().activate()
+        self.app.processEvents()
+        self.assertEqual(
+            box.spin_box.geometry().left() - (box.icon_label.geometry().right() + 1),
+            ZOOM_ICON_GAP,
+        )
+
+
+class HiddenNodesOverlayTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        apply_theme_for_class(cls, cls.app)
+
+    def test_eye_off_icon_borderless_alignment_color_and_vispy_interface(self):
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        host.resize(500, 300)
+        overlay = HiddenNodesOverlay(host, color="#112233", pos=(490.0, 220.0))
+        self.assertEqual(overlay.objectName(), "hiddenNodesOverlay")
+        self.assertEqual(overlay.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertTrue(overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+        self.assertEqual(overlay.icon_label.icon_name, "eye-off")
+        self.assertEqual(overlay.icon_label.size(), QSize(HIDDEN_ICON_SIZE, HIDDEN_ICON_SIZE))
+        self.assertFalse(overlay.icon_label.isVisibleTo(overlay))
+
+        overlay.text = "Hidden Nodes: 0"
+        overlay.show()
+        self.app.processEvents()
+        self.assertTrue(overlay.icon_label.isVisibleTo(overlay))
+        self.assertEqual(overlay.text, "Hidden Nodes: 0")
+        self.assertEqual(overlay.text_label.text(), "Hidden Nodes: 0")
+        self.assertEqual(overlay.icon_label.icon_color, "#112233")
+        # Right edge aligns to pos[0], vertically centered on pos[1].
+        self.assertEqual(overlay.geometry().right() + 1, 490)
+        self.assertAlmostEqual(
+            overlay.geometry().y() + overlay.geometry().height() / 2.0, 220.0, delta=0.5,
+        )
+        # Eye-off icon sits left of the text with HIDDEN_ICON_GAP spacing.
+        self.assertEqual(
+            overlay.text_label.geometry().left() - (overlay.icon_label.geometry().right() + 1),
+            HIDDEN_ICON_GAP,
+        )
+
+        # Updating color updates both icon and label together; visible toggles cleanly.
+        overlay.color = "#5b5bd6"
+        self.assertEqual(overlay.icon_label.icon_color, "#5b5bd6")
+        self.assertIn("color: #5b5bd6;", overlay.styleSheet())
+        self.assertTrue(overlay.visible)
+        overlay.visible = False
+        self.assertFalse(overlay.visible)
+        overlay.visible = True
+        self.assertTrue(overlay.visible)
+        overlay.font_size = 14.0
+        self.assertEqual(overlay.font_size, 14.0)
+
 
 
 class ThresholdBoxTests(unittest.TestCase):
@@ -2315,7 +2392,7 @@ class CutoffModeButtonTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         apply_theme_for_class(cls, cls.app)
 
-    def test_cutoff_mode_button_has_fixed_width_no_focus_and_translates(self):
+    def test_cutoff_mode_button_is_square_lightning_icon_only_with_no_focus(self):
         host = QWidget()
         self.addCleanup(host.deleteLater)
         toggled = []
@@ -2324,22 +2401,31 @@ class CutoffModeButtonTests(unittest.TestCase):
         self.assertTrue(btn.isCheckable())
         self.assertFalse(btn.isChecked())
         self.assertEqual(btn.focusPolicy(), Qt.FocusPolicy.NoFocus)
-        self.assertEqual(btn.height(), SLIDER_BOX_HEIGHT)
-        self.assertEqual(btn.text(), "Apply")
+        self.assertEqual(btn.size(), QSize(SLIDER_BOX_HEIGHT, SLIDER_BOX_HEIGHT))
+        self.assertEqual(btn.text(), "")
+        self.assertEqual(btn.accessibleName(), "Apply")
         self.assertIn("slider cutoff", btn.toolTip())
-        fixed_width = btn.width()
-        self.assertEqual(btn.minimumWidth(), fixed_width)
-        self.assertEqual(btn.maximumWidth(), fixed_width)
+        self.assertFalse(btn.icon().isNull())
 
         btn.click()
         self.assertTrue(btn.isChecked())
         self.assertEqual(toggled, [True])
-        self.assertEqual(btn.width(), fixed_width)
+        self.assertEqual(btn.size(), QSize(SLIDER_BOX_HEIGHT, SLIDER_BOX_HEIGHT))
 
         btn.show_active(False)
         self.assertFalse(btn.isChecked())
         self.assertEqual(toggled, [True])  # show_active does not re-emit toggled
-        self.assertEqual(btn.width(), fixed_width)
+        self.assertEqual(btn.size(), QSize(SLIDER_BOX_HEIGHT, SLIDER_BOX_HEIGHT))
+
+    def test_console_button_adds_padding_between_icon_and_text(self):
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        btn = ConsoleButton("Console", "Open Console", parent=host, opened=lambda: None)
+        self.assertEqual(btn.text(), "Console")
+        self.assertFalse(btn.icon().isNull())
+        self.assertGreater(ConsoleButton.ICON_GAP, 4)
+        text_w = QFontMetrics(btn.font()).horizontalAdvance(btn.text())
+        self.assertGreaterEqual(btn.width(), btn.iconSize().width() + ConsoleButton.ICON_GAP + text_w)
 
 
 if __name__ == "__main__":

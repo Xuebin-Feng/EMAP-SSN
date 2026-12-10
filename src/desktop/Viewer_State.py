@@ -161,7 +161,7 @@ PHYSICS_PROFILE_DEFAULTS = {
     "DT": 0.005,
     "AUTO_DT": False,
     "MAX_STEPS": 10000,
-    "RMSD_THRESHOLD": 0.005,
+    "RMSD_THRESHOLD": 0.0001,
     "PERCENTAGE_DROP_THRESHOLD": 0.1,
     "RMSD_WINDOW": 50,
     "ENABLE_PROGRESSIVE_SIMULATION": False,
@@ -447,12 +447,8 @@ SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS = (
     "BOX_SCALE",
 )
 # Keys guaranteed to be written by Layout_Cache_Generator for every SSN cache.
-# Older caches generated before AUTO_DT existed used a fixed DT and decode AUTO_DT as False;
-# caches omitting RMSD_THRESHOLD decode it as 0.0 (auto-pause disabled).
-SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS = SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS + (
-    "AUTO_DT",
-    "RMSD_THRESHOLD",
-)
+# Older caches generated before AUTO_DT existed used a fixed DT and decode AUTO_DT as False.
+SSN_LIVE_SIM_WRITTEN_PHYSICS_KEYS = SSN_LIVE_SIM_REQUIRED_PHYSICS_KEYS + ("AUTO_DT",)
 
 
 def extract_ssn_physics_params(provenance):
@@ -517,19 +513,6 @@ def extract_ssn_physics_params(provenance):
     if not isinstance(auto_dt, bool):
         return None, "Cache physics parameter AUTO_DT must be a boolean."
     params["AUTO_DT"] = auto_dt
-
-    rmsd_thresh = raw.get("RMSD_THRESHOLD", None)
-    if rmsd_thresh is None:
-        params["RMSD_THRESHOLD"] = 0.0
-    else:
-        if isinstance(rmsd_thresh, bool) or not isinstance(rmsd_thresh, (int, float)):
-            return None, "Cache physics parameter RMSD_THRESHOLD is not a number."
-        rmsd_val = float(rmsd_thresh)
-        if not math.isfinite(rmsd_val):
-            return None, "Cache physics parameter RMSD_THRESHOLD is not finite."
-        if rmsd_val < 0.0:
-            return None, "Cache physics parameter RMSD_THRESHOLD cannot be negative."
-        params["RMSD_THRESHOLD"] = rmsd_val
 
     device_sel = raw.get("LAYOUT_DEVICE_SELECTION", "auto")
     if isinstance(device_sel, str) and device_sel.strip():

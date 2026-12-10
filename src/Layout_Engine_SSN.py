@@ -1557,7 +1557,7 @@ def _stage_params(n_nodes, edges, params):
     stage['DT'] = stage_dt
     stage['MAX_STEPS'] = int(math.ceil(params.get('MAX_STEPS', 2000) * scale))
     stage['RMSD_WINDOW'] = int(math.ceil(params.get('RMSD_WINDOW', 50) * scale))
-    stage['RMSD_THRESHOLD'] = params.get('RMSD_THRESHOLD', 0.005) / scale
+    stage['RMSD_THRESHOLD'] = params.get('RMSD_THRESHOLD', 0.0001) / scale
     print(
         f"  > DT {user_dt:g} -> {stage_dt:g} for this stage so its springs stay "
         f"stable (MAX_STEPS {stage['MAX_STEPS']}, RMSD_WINDOW "
@@ -1617,7 +1617,7 @@ def _run_layout_stage(
     try:
         rmsd_window = params.get('RMSD_WINDOW', 50)
         max_steps = params.get('MAX_STEPS', 2000)
-        rmsd_threshold = params.get('RMSD_THRESHOLD', 0.005)
+        rmsd_threshold = params.get('RMSD_THRESHOLD', 0.0001)
         percentage_threshold = params.get('PERCENTAGE_DROP_THRESHOLD', 0.0)
         minimum_observation_steps = max_steps / 4.0
         trend_window = 10

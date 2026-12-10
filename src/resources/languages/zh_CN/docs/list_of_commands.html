@@ -347,7 +347,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-hide" data-source-sha256="88f77c38c247cc54cac4714250ca33c8e2fbb0eab308c038dc80e10fc3d7063e">
+            <section class="command-card" id="cmd-hide" data-source-sha256="4602a84078be78ad2170c163d76dcbd9513cbfe566ef539549dfb8bddd21ba62">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">hide</span>
@@ -363,7 +363,7 @@
                 <div class="subheading">参数与模式</div>
                 <ul>
                     <li><strong>不带参数：</strong>立即隐藏当前所有选中的节点及其相连的边。</li>
-                    <li><strong>带 <code>single</code> 或 <code>free</code>：</strong>隐藏不再有可见边相连的所有可见节点。默认情况下（滑块<strong>应用</strong>开关关闭），该操作使用已加载网络的全部可见边，不受相似性滑块影响；当 SSN 滑块的<strong>应用</strong>开关开启时，则仅使用达到或高于当前滑块阈值的可见边。与 <code>reset</code> 一样，它们不接受其他参数：后面再跟任何词都会被拒绝。</li>
+                    <li><strong>带 <code>single</code> 或 <code>free</code>：</strong>隐藏不再有可见边相连的所有可见节点。默认情况下（滑块闪电阈值开关关闭），该操作使用已加载网络的全部可见边，不受相似性滑块影响；当 SSN 滑块的闪电阈值开关开启时，则仅使用达到或高于当前滑块阈值的可见边。与 <code>reset</code> 一样，它们不接受其他参数：后面再跟任何词都会被拒绝。</li>
                     <li><strong>带 <code>expression</code>：</strong>隐藏匹配该逻辑表达式的所有可见节点（例如 <code>hide #noise#</code>）。表达式必须恰好是一个不含空格的词：多于一个词会被拒绝，因此带空格的带引号序列标题（<code>"node 1"</code>）会被拒绝，而不是什么都匹配不到。</li>
                 </ul>
                 <div class="callout callout-tip">
@@ -793,7 +793,7 @@
 
 <div class="section-divider" id="sec-analysis" data-source-sha256="11d08bd3b5ae42526bc455b04a25f732b753f4911885a431f6328f71cd362068">分析</div>
 
-            <section class="command-card" id="cmd-cluster" data-source-sha256="92a432f5a7ffb1d3b48c6a5f6befe87926202a51f45504d02e27b518a5234733">
+            <section class="command-card" id="cmd-cluster" data-source-sha256="32acebbef6a1ebbe906f72f7abdc5cfcbfd5bf51eede70b778a9854fec819158">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">cluster</span>
@@ -813,7 +813,7 @@
                     <li><strong>PARAMETER：</strong>所选算法的主要调节变量：Leiden 分辨率（resolution）、MCL inflation 或 Jaccard 阈值。</li>
                     <li><strong>MIN_SIZE：</strong>至少为 1 的整数，定义形成有效簇所需的最少节点数。更小的社区会被归为噪声（灰色），并被下游工具忽略。默认为 10。没有边的节点在三种模式下都自成一个社区：MIN_SIZE 为 1 时是单节点簇，更大时则为噪声。</li>
                     <li><strong>多余的参数：</strong>MODE、PARAMETER 和 MIN_SIZE 之后（或 <code>list</code> 之后）的任何内容都会被拒绝，错误信息会指出第一个多余的参数，且不做任何更改。</li>
-                    <li><strong>范围与编号：</strong>默认情况下（滑块<strong>应用</strong>开关关闭），聚类使用所有已加载的边和节点，不受相似性阈值滑块或隐藏节点的影响。当 SSN 滑块的<strong>应用</strong>开关开启时，聚类仅使用达到或高于当前滑块阈值的边（仍包含所有节点），并将该阈值记录在 <code>label</code> 元数据、<code>export</code> 簇文件夹名称以及 <code>save</code> 快照中。保留下来的簇按大小编号，因此 <code>cluster_1</code> 是最大的簇。</li>
+                    <li><strong>范围与编号：</strong>默认情况下（滑块闪电阈值开关关闭），聚类使用所有已加载的边和节点，不受相似性阈值滑块或隐藏节点的影响。当 SSN 滑块的闪电阈值开关开启时，聚类仅使用达到或高于当前滑块阈值的边（仍包含所有节点），并将该阈值记录在 <code>label</code> 元数据、<code>export</code> 簇文件夹名称以及 <code>save</code> 快照中。保留下来的簇按大小编号，因此 <code>cluster_1</code> 是最大的簇。</li>
                 </ul>
 
                 <div class="subheading">算法</div>
@@ -867,7 +867,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-subcluster" data-source-sha256="6b025c27d01c858c508fcafef68519afdc735cc3c13d43f8101272ce8774ab9b">
+            <section class="command-card" id="cmd-subcluster" data-source-sha256="384261de37c6ca8994328310552972bbfe1f6a93e9400f9611aab2ec16070697">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">subcluster</span>
@@ -911,7 +911,7 @@
 
                 <div class="subheading">重要说明</div>
                 <ul>
-                    <li>默认情况下（滑块<strong>应用</strong>开关关闭），子聚类使用目标簇节点之间已加载的全部边，不受相似性滑块或隐藏节点影响；当 SSN 滑块的<strong>应用</strong>开关开启时，则仅使用达到或高于当前滑块阈值的内部边。</li>
+                    <li>默认情况下（滑块闪电阈值开关关闭），子聚类使用目标簇节点之间已加载的全部边，不受相似性滑块或隐藏节点影响；当 SSN 滑块的闪电阈值开关开启时，则仅使用达到或高于当前滑块阈值的内部边。</li>
                     <li>子聚类会覆盖目标簇内的颜色，但保留其主簇标签。使用 <code>undo</code> 可恢复之前的状态。<code>subcluster clear</code> 只移除生成的标签，其 N 和 M 都是不带前导零的正整数。名称相似的自定义分组（如 <code>subcluster_0_2</code>、<code>subcluster_001_2</code> 和 <code>subcluster_2_002</code>）会保留，再次对 <code>cluster_2</code> 子聚类时只会替换它生成的标签。该操作不会改动颜色。</li>
                     <li>查看器节点与控制台统计报告均采用醒目的高彩度、兼顾色觉障碍（CVD）的 64 色基础子簇调色板：前 5 种为醒目核心色，随后 59 种为通过 CIEDE2000 最远点采样选取的高彩度颜色，其中前 8 种颜色（包含 5 种核心色）与主簇前 8 种颜色之间保持 CIEDE2000 &ge; 12 的色差，使子聚类后的社区在周围主簇中清晰凸显。超过 64 个子簇时，会在 CIEDE2000 感知色彩空间中动态扩展出更多颜色。</li>
                 </ul>

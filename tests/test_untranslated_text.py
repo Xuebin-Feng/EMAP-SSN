@@ -890,6 +890,7 @@ class ViewerCanvasTextTests(WindowTestCase):
 
         box = viewer.zoom_box
         box.spin_box.show_zoom(81.0, 80.0, 200000.0)
+        self.assert_translated(box.accessibleName())
         self.assert_translated(" ".join([box.before.text(), box.spin_box.text(), box.after.text()]), "81.0")
         self.assert_translated(box.toolTip(), "100", f"{ZOOM_100_PERCENT_WIDTH:g}")
         # The Console button beside the info button: its word, its tooltip and its accessible name.

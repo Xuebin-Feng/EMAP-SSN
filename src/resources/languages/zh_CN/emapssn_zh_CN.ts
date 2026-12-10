@@ -7717,7 +7717,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">{key} 的颜色值无效：{value}</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+1899"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+1908"/>
         <source>Cmd: {command}</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
@@ -7744,7 +7744,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可重做的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+958"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+970"/>
         <source>Continued: type the rest and press Enter.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
@@ -17755,7 +17755,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3197"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3217"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -17764,7 +17764,7 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [右键] 选择/清除 | [滚轮] 缩放 | [左键 + Shift/Ctrl] 复制节点标题/序列 | [左键 + 拖动] 平移 | [右键 + 拖动] 框选/移动节点</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Context_Menu.py" line="+187"/>
+        <location filename="../../../desktop/Viewer_Context_Menu.py" line="+695"/>
         <location filename="../../../EMAPSSN_Viewer.py" line="-4"/>
         <source>Session and controls</source>
         <translation type="unfinished">会话与操作</translation>
@@ -17774,13 +17774,12 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [右键] 选择/清除 | [滚轮] 缩放 | [左键 + Shift/Ctrl] 复制节点标题/序列 | [左键 + 拖动] 平移 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动 | [右键 + 拖动 + 滚轮] 旋转节点（Shift：精细） | [Esc] 取消拖动</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+164"/>
         <source>Zoom: {zoom}%</source>
-        <translation type="unfinished">缩放：{zoom}%</translation>
+        <translation type="obsolete">缩放：{zoom}%</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Context_Menu.py" line="-4"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-143"/>
+        <location line="-4"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+21"/>
         <source>Console</source>
         <translation type="unfinished">控制台</translation>
     </message>
@@ -17818,11 +17817,21 @@ Fedora / RHEL：
         <translation type="unfinished">显示的最低边得分阈值。可输入阈值，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
     <message>
+        <location line="+105"/>
+        <source>{zoom}%</source>
+        <translation type="unfinished">{zoom}%</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Zoom</source>
+        <translation type="unfinished">缩放</translation>
+    </message>
+    <message>
         <source>Zoom: {zoom}</source>
         <translation type="obsolete">缩放：{zoom}</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+2"/>
         <source>A bigger zoom is closer: 100% is a view {width} layout units wide. Type a percentage, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">缩放越大，视图越近：100% 对应宽 {width} 个布局单位的视图。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
@@ -17831,7 +17840,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2480"/>
+        <location line="+2493"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -17972,7 +17981,7 @@ Fedora / RHEL：
 <context>
     <name>ViewerContextMenu</name>
     <message>
-        <location filename="../../../desktop/Viewer_Context_Menu.py" line="-36"/>
+        <location filename="../../../desktop/Viewer_Context_Menu.py" line="-37"/>
         <source>Copy header</source>
         <translation type="unfinished">复制标题</translation>
     </message>
@@ -18002,7 +18011,7 @@ Fedora / RHEL：
         <translation type="unfinished">运行实时模拟</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Command line</source>
         <translation type="unfinished">命令行</translation>
     </message>
@@ -18010,7 +18019,7 @@ Fedora / RHEL：
 <context>
     <name>ViewerControls</name>
     <message>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+117"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+126"/>
         <source>Sequence Set:</source>
         <translation type="unfinished">序列集：</translation>
     </message>
@@ -18060,7 +18069,7 @@ Fedora / RHEL：
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="+620"/>
+        <location line="+657"/>
         <source>Apply</source>
         <translation type="unfinished">应用</translation>
     </message>
@@ -18070,7 +18079,7 @@ Fedora / RHEL：
         <translation type="unfinished">将滑块阈值应用于实时模拟、hide single/free、cluster、subcluster 以及相连节点高亮。关闭时，滑块仅控制边的显示。</translation>
     </message>
     <message>
-        <location line="-1216"/>
+        <location line="-1253"/>
         <source>Session</source>
         <translation type="unfinished">会话</translation>
     </message>
@@ -18377,12 +18386,12 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     </message>
     <message>
         <location filename="../../../desktop/Viewer_Live_Sim.py" line="+85"/>
-        <location line="+192"/>
+        <location line="+187"/>
         <source>RMSD: {value}</source>
         <translation type="unfinished">RMSD：{value}</translation>
     </message>
     <message>
-        <location line="+813"/>
+        <location line="+754"/>
         <source>Play unavailable: this layout cache does not contain SSN physics parameters.</source>
         <translation type="unfinished">无法播放：此布局缓存不包含 SSN 物理参数。</translation>
     </message>
