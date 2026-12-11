@@ -1538,6 +1538,40 @@ class TopEdgePercentSliderTests(unittest.TestCase):
                 self.assertGreaterEqual(rect.x(), ThresholdDragReadout.EDGE_MARGIN)
                 self.assertLessEqual(rect.right() + 1, width - ThresholdDragReadout.EDGE_MARGIN)
 
+    def test_threshold_spinbox_keeps_constant_width_across_focus_and_cutoff_active_transitions(self):
+        viewer = self.make_network_viewer(n_nodes=20, top_edge_percent=10.0)
+        box = viewer.threshold_box
+        viewer.set_slider_cutoff_active(True)
+        self.app.processEvents()
+        base_hint = box.sizeHint()
+        base_width = box.width()
+        self.assertEqual(box.property("cutoffActive"), "false")
+
+        # Focus the spinbox and step across the pruning boundary (10.00% -> 9.99% -> 10.00%).
+        box.setFocus()
+        self.app.processEvents()
+        self.assertEqual(box.sizeHint(), base_hint)
+        self.assertEqual(box.width(), base_width)
+
+        box.stepDown()
+        self.app.processEvents()
+        self.assertEqual(box.property("cutoffActive"), "true")
+        self.assertEqual(box.sizeHint(), base_hint)
+        self.assertEqual(box.width(), base_width)
+
+        box.stepUp()
+        self.app.processEvents()
+        self.assertEqual(box.property("cutoffActive"), "false")
+        self.assertEqual(box.sizeHint(), base_hint)
+        self.assertEqual(box.width(), base_width)
+
+        box.clearFocus()
+        box.stepDown()
+        self.app.processEvents()
+        self.assertEqual(box.property("cutoffActive"), "true")
+        self.assertEqual(box.sizeHint(), base_hint)
+        self.assertEqual(box.width(), base_width)
+
 
 if __name__ == "__main__":
     unittest.main()

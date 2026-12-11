@@ -345,8 +345,11 @@ QComboBox QAbstractItemView::item:hover, QComboBox QAbstractItemView::item:selec
 QComboBox QAbstractItemView::item:disabled {{ color: {t['text_disabled']}; }}
 /* The edit field already stops at the arrow buttons. Fusion adds about 3 px to a
    spin box's height; a QSS height sizes the content box, so 20 px of content plus
-   padding and border keep it at the 28 px of the other fields. */
-QSpinBox, QDoubleSpinBox {{ padding-right: 0px; max-height: 20px; }}
+   padding and border keep it at the 28 px of the other fields. Focus widens the
+   border from 1 px to 2 px, so padding-right shrinks 1 px -> 0 px to keep the
+   horizontal frame constant (as QComboBox does above). */
+QSpinBox, QDoubleSpinBox {{ padding-right: 1px; max-height: 20px; }}
+QSpinBox:focus, QDoubleSpinBox:focus {{ padding-right: 0px; }}
 QSpinBox::up-button, QDoubleSpinBox::up-button,
 QSpinBox::down-button, QDoubleSpinBox::down-button {{
     subcontrol-origin: border; width: 16px; border: none; background: transparent;

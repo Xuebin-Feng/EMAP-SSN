@@ -1757,8 +1757,9 @@ class MainViewer:
                 background: transparent;
             }
             QDoubleSpinBox#thresholdBox { font-family: %(font)s; font-size: 12pt; }
-            QDoubleSpinBox#thresholdBox[cutoffActive="true"] {
-                border: 1px solid %(accent)s;
+            QDoubleSpinBox#thresholdBox[cutoffActive="true"],
+            QDoubleSpinBox#thresholdBox[cutoffActive="true"]:hover {
+                border-color: %(accent)s;
             }
         """ % {"font": UI_QSS_FONT_STACK, "accent": TOKENS["accent"]})
         self._update_threshold_box_cutoff_style()
