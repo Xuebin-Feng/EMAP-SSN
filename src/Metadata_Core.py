@@ -501,6 +501,190 @@ def upload_metadata(viewer, file_paths):
     if successful_files and not failed_files:
         Command_Engine.command_succeeded(viewer, msg)
 
+
+METADATA_CONFLICT_POLICIES = ("fill_blanks", "overwrite", "skip")
+
+
+def apply_metadata_columns(
+    viewer,
+    columns,
+    *,
+    conflict_policy="fill_blanks",
+    broadcast=True,
+):
+    """Atomically merge normalized column updates into ``viewer.metadata``.
+
+    ``columns`` maps ``column_name -> {"type": "text"|"number", "values": {node_idx: value}}``.
+    Supported ``conflict_policy`` values:
+      - ``"fill_blanks"`` (default): add missing columns; in existing columns,
+        fill only empty/NaN cells without clobbering existing values.
+      - ``"overwrite"``: add missing columns; in existing columns, replace
+        matched rows with non-blank fetched values (leaving unmatched rows alone).
+      - ``"skip"``: leave existing columns untouched; only add new columns.
+
+    Records at most one undo snapshot before the first real mutation (no snapshot
+    is pushed if nothing changes), updates the metadata HUD when open, and
+    broadcasts the refreshed state to web pages when ``broadcast`` is True.
+    """
+    if conflict_policy not in METADATA_CONFLICT_POLICIES:
+        raise ValueError(
+            f"Unsupported conflict policy {conflict_policy!r}; "
+            f"expected one of {', '.join(METADATA_CONFLICT_POLICIES)}."
+        )
+    if not isinstance(columns, dict):
+        raise ValueError("Metadata columns must be supplied as a mapping.")
+
+    n_nodes = int(getattr(viewer, "n_nodes", len(getattr(viewer, "full_headers", ()))))
+    if not hasattr(viewer, "metadata") or viewer.metadata is None:
+        viewer.metadata = {}
+
+    validated = []
+    for raw_name, spec in columns.items():
+        name = str(raw_name).strip()
+        if not name or not re.match(r"^[a-zA-Z0-9_\-\.]+$", name):
+            raise ValueError(Message(
+                "Property names {names} contain illegal characters. "
+                "Allowed characters are: letters, numbers, underscores (_), hyphens (-), and periods (.)",
+                names=repr(name),
+            ))
+        if name in RESERVED_METADATA_COLUMN_NAMES:
+            raise ValueError(Message(
+                "Property names {names} are reserved for the metadata table's row index. "
+                "Rename the column and upload the file again.",
+                names=repr(name),
+            ))
+        col_type = str(spec.get("type", "text")).strip().lower()
+        col_type = "number" if col_type in NUMBER_TYPE_NAMES else "text"
+        raw_values = spec.get("values") or {}
+        validated.append((name, col_type, raw_values))
+
+    # Pre-plan changes so a no-op leaves undo history untouched.
+    planned_new = []
+    planned_updates = []
+    skipped_columns = []
+    for name, col_type, raw_values in validated:
+        exists = name in viewer.metadata
+        if exists and conflict_policy == "skip":
+            skipped_columns.append(name)
+            continue
+
+        # Parse & filter valid non-blank cell writes for this column.
+        target_type = viewer.metadata[name]["type"] if (exists and conflict_policy == "fill_blanks") else col_type
+        cell_writes = {}
+        for raw_idx, raw_val in raw_values.items():
+            node_idx = int(raw_idx)
+            if not (0 <= node_idx < n_nodes):
+                continue
+            if target_type == "number":
+                if raw_val is None or str(raw_val).strip() == "":
+                    continue
+                try:
+                    num = float(raw_val)
+                except (TypeError, ValueError):
+                    continue
+                if math.isnan(num) or not math.isfinite(num):
+                    continue
+                cell_writes[node_idx] = num
+            else:
+                if raw_val is None:
+                    continue
+                text = str(raw_val)
+                if text.strip() == "":
+                    continue
+                cell_writes[node_idx] = text
+
+        if not exists:
+            # Create the new column only when it holds at least one value.
+            if cell_writes:
+                planned_new.append((name, target_type, cell_writes))
+            continue
+
+        existing_entry = viewer.metadata[name]
+        existing_vals = existing_entry["values"]
+        effective_writes = {}
+        type_changes = (existing_entry["type"] != target_type)
+        for node_idx, new_val in cell_writes.items():
+            cur_val = existing_vals[node_idx]
+            if conflict_policy == "fill_blanks" and not _metadata_cell_is_blank(cur_val):
+                continue
+            if not type_changes and _metadata_values_equal(cur_val, new_val):
+                continue
+            effective_writes[node_idx] = new_val
+        if type_changes or effective_writes:
+            planned_updates.append((name, target_type, effective_writes, type_changes))
+
+    if not planned_new and not planned_updates:
+        return {
+            "added_columns": [],
+            "updated_columns": [],
+            "skipped_columns": skipped_columns,
+            "cells_written": 0,
+            "nodes_updated": 0,
+            "changed": False,
+        }
+
+    if hasattr(viewer, "_save_state"):
+        viewer._save_state()
+
+    added_columns = []
+    updated_columns = []
+    cells_written = 0
+    touched_nodes = set()
+
+    for name, col_type, cell_writes in planned_new:
+        if col_type == "number":
+            arr = np.full(n_nodes, np.nan, dtype=np.float64)
+        else:
+            arr = np.full(n_nodes, "", dtype=object)
+        for node_idx, val in cell_writes.items():
+            arr[node_idx] = val
+            cells_written += 1
+            touched_nodes.add(node_idx)
+        viewer.metadata[name] = {"type": col_type, "values": arr}
+        added_columns.append(name)
+
+    for name, target_type, effective_writes, type_changes in planned_updates:
+        entry = viewer.metadata[name]
+        if type_changes:
+            old_vals = entry["values"]
+            if target_type == "number":
+                new_arr = np.full(n_nodes, np.nan, dtype=np.float64)
+                for i in range(n_nodes):
+                    try:
+                        if str(old_vals[i]).strip():
+                            num = float(old_vals[i])
+                            if math.isfinite(num):
+                                new_arr[i] = num
+                    except (TypeError, ValueError):
+                        pass
+                entry["values"] = new_arr
+            else:
+                new_arr = np.full(n_nodes, "", dtype=object)
+                for i in range(n_nodes):
+                    if not _metadata_cell_is_blank(old_vals[i]):
+                        new_arr[i] = str(old_vals[i])
+                entry["values"] = new_arr
+            entry["type"] = target_type
+
+        arr = entry["values"]
+        for node_idx, val in effective_writes.items():
+            arr[node_idx] = val
+            cells_written += 1
+            touched_nodes.add(node_idx)
+        updated_columns.append(name)
+
+    if broadcast:
+        broadcast_metadata_state(viewer)
+
+    return {
+        "added_columns": added_columns,
+        "updated_columns": updated_columns,
+        "skipped_columns": skipped_columns,
+        "cells_written": cells_written,
+        "nodes_updated": len(touched_nodes),
+        "changed": True,
+    }
+
 def metadata_download_path(meta_dir, filename=""):
     """Return the file `meta download [filename]` writes in ``meta_dir``.
 

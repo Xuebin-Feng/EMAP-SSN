@@ -135,6 +135,7 @@ modules = [
     "test_agent_prompt",
     "test_biohub_api",
     "test_biohub_token_dialog",
+    "test_database_metadata",
     "test_esmc_6b_api",
     "test_esmfold_backend",
     "test_esmfold_command",

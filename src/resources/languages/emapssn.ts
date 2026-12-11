@@ -7098,6 +7098,44 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>No nodes are selected in the chosen scope.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No recognizable database IDs or local sequences were found for the target nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A database metadata fetch is already running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Database metadata fetched: matched {matched}/{total} nodes ({added} new column(s), {updated} updated). Data from UniProtKB/UniParc (CC BY 4.0) and NCBI (Public Domain).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Database metadata fetch cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Database metadata fetch failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting database metadata fetch...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Database Metadata</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Fetch database metadata (%n node(s))</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Agent UI</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7243,6 +7281,14 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Fetch Protein Annotations from UniProt / UniParc / NCBI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fetch from DB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Export Spreadsheet (CSV / Excel)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7344,6 +7390,150 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>The Viewer did not get this change: the page can&apos;t reach it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Core Identity &amp; Taxonomy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Full Taxonomic Lineage</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Function &amp; Pathways</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Domains &amp; Families</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Structure &amp; Quality</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UniRef Clusters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Match Provenance</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accession, Swiss-Prot/TrEMBL status, protein &amp; gene name, organism, superkingdom, phylum, EC number, Pfam</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Kingdom, Class, Order, Family, Genus, Species, and NCBI Taxon ID</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Gene Ontology (BP/MF/CC), pathways, catalytic activity, UniProt KEGG &amp; Rhea cross-reference IDs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>InterPro, Gene3D, SUPERFAMILY, and PROSITE identifiers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PDB IDs, AlphaFold DB ID, Fragment flag, UniProt annotation score (1–5), UniParc UPI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UniRef90 and UniRef50 sequence-identity cluster IDs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>How each node matched (header ID, UniParc MD5, NCBI fallback), length verification, and candidate hit count</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No metadata columns available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Resolvable: {ok}/{total}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UniProt: {n}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>RefSeq: {n}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>GenBank: {n}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exact Sequence MD5: {n}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UniParc: {n}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PDB: {n}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cached: {n}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unmatched: {n}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unmatched</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not compute preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Selected nodes only ({n})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All nodes ({n})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fetching database metadata...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not reach the Viewer to preview database IDs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select at least one metadata field group to fetch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting database metadata fetch...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopping fetch...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Matched {matched}/{total} nodes ({added} new, {updated} updated columns; {cached} cached). Undo with Ctrl+Z.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Database metadata fetch cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Database metadata fetch failed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7503,6 +7693,10 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>&lt;strong&gt;Fetch from DB:&lt;/strong&gt; Looks up EFI-EST-style annotations from UniProtKB, UniParc (exact sequence MD5 checksum, independent of header quality), and NCBI E-utilities in the background, adding selected column groups as one undoable step.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Interaction Rules</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7524,6 +7718,130 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>Got it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fetch Metadata from Databases</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enrich existing SSN nodes with UniProtKB, UniParc, and NCBI protein annotations. Identity resolution works from structured headers, an existing metadata column, a custom header pattern, or exact amino acid sequence MD5 checksums.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>1. Scope &amp;amp; Identity Resolution</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Target Nodes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All nodes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Selected nodes only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Identity Strategy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto (Header IDs → Exact Sequence MD5 fallback)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exact Sequence MD5 First (ignore headers)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Header IDs Only (no sequence checksums)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Existing Metadata Column</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom Header Delimiter / Regex</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Identifier Column</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delimiter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>| or _</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Token Index</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Or Regex (optional capture group)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>e.g. ([A-Z0-9]{6,10})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Resolved Query</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Namespace</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>2. Annotation Columns &amp;amp; Merge Policy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Existing Columns</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fill blank cells only (preserve edits)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Overwrite matched cells</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Skip existing columns</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use NCBI E-utilities fallback for unmapped RefSeq/GenBank IDs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Bypass local 30-day cache (refresh)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Data retrieved on demand from UniProtKB / UniParc (CC BY 4.0) and NCBI E-utilities (Public Domain). Exact-sequence lookup transmits one-way MD5 checksums only, never raw sequences.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel Fetch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fetch Annotations</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

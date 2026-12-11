@@ -5167,7 +5167,7 @@ Command-line usage:
         <location filename="../../../commands/reset.py" line="+25"/>
         <location filename="../../../commands/select.py" line="-196"/>
         <location filename="../../../web_ui/agent_backend.py" line="+373"/>
-        <location filename="../../../web_ui/meta_backend.py" line="+57"/>
+        <location filename="../../../web_ui/meta_backend.py" line="+63"/>
         <source>Error: {error}</source>
         <translation type="unfinished">错误：{error}</translation>
     </message>
@@ -7900,16 +7900,18 @@ The whole output is in {log}.</source>
     </message>
     <message>
         <location line="+4"/>
+        <location line="+207"/>
         <source>Property names {names} contain illegal characters. Allowed characters are: letters, numbers, underscores (_), hyphens (-), and periods (.)</source>
         <translation type="unfinished">属性名称 {names} 含有非法字符。允许的字符为：字母、数字、下划线 (_)、连字符 (-) 和句点 (.)</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-199"/>
+        <location line="+205"/>
         <source>Property names {names} are reserved for the metadata table&apos;s row index. Rename the column and upload the file again.</source>
         <translation type="unfinished">属性名称 {names} 保留给元数据表的行索引使用。请重命名该列，然后重新上传文件。</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="-153"/>
         <source>No matching sequence headers found. Enforced strict exact matching against full headers.</source>
         <translation type="unfinished">未找到匹配的序列标题。已对完整序列标题执行严格的精确匹配。</translation>
     </message>
@@ -7952,7 +7954,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+205"/>
         <source>Metadata can only be downloaded as .csv or .xlsx, not &apos;{extension}&apos;.</source>
         <translation type="unfinished">元数据只能下载为 .csv 或 .xlsx，不能是“{extension}”。</translation>
     </message>
@@ -9819,6 +9821,54 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">导出元数据需要打开文件对话框，而不显示任何窗口的查看器无法提供该对话框。</translation>
     </message>
     <message>
+        <location line="+384"/>
+        <source>No nodes are selected in the chosen scope.</source>
+        <translation type="unfinished">所选范围内没有选中任何节点。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>No recognizable database IDs or local sequences were found for the target nodes.</source>
+        <translation type="unfinished">目标节点中未找到可识别的数据库 ID 或本地序列。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>A database metadata fetch is already running.</source>
+        <translation type="unfinished">数据库元数据获取任务已在运行中。</translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>Database metadata fetched: matched {matched}/{total} nodes ({added} new column(s), {updated} updated). Data from UniProtKB/UniParc (CC BY 4.0) and NCBI (Public Domain).</source>
+        <translation type="unfinished">数据库元数据获取完成：已匹配 {matched}/{total} 个节点（新增 {added} 列，更新 {updated} 列）。数据来自 UniProtKB/UniParc（CC BY 4.0）和 NCBI（公有领域）。</translation>
+    </message>
+    <message>
+        <location line="+47"/>
+        <source>Database metadata fetch cancelled.</source>
+        <translation type="unfinished">已取消数据库元数据获取。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Database metadata fetch failed.</source>
+        <translation type="unfinished">数据库元数据获取失败。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Starting database metadata fetch...</source>
+        <translation type="unfinished">正在启动数据库元数据获取……</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+10"/>
+        <source>Database Metadata</source>
+        <translation type="unfinished">数据库元数据</translation>
+    </message>
+    <message numerus="yes">
+        <location line="-6"/>
+        <source>Fetch database metadata (%n node(s))</source>
+        <translation type="unfinished">
+            <numerusform>获取数据库元数据（%n 个节点）</numerusform>
+        </translation>
+    </message>
+    <message>
         <location filename="../../../web_ui/residue_layers.py" line="+81"/>
         <source>Very high (pLDDT &gt; 90)</source>
         <translation type="unfinished">极高（pLDDT &gt; 90）</translation>
@@ -10298,7 +10348,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">+ 导入</translation>
     </message>
     <message>
-        <location line="+888"/>
+        <location line="+1126"/>
         <source>Export Spreadsheet (CSV / Excel)</source>
         <translation type="unfinished">导出电子表格（CSV / Excel）</translation>
     </message>
@@ -10335,18 +10385,18 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+43"/>
-        <location line="+980"/>
+        <location line="+1301"/>
         <source>NUM</source>
         <translation type="unfinished">数值</translation>
     </message>
     <message>
-        <location line="-979"/>
-        <location line="+969"/>
+        <location line="-1300"/>
+        <location line="+1290"/>
         <source>TXT</source>
         <translation type="unfinished">文本</translation>
     </message>
     <message>
-        <location line="-866"/>
+        <location line="-1187"/>
         <location line="+1"/>
         <source>Delete metadata column {column}</source>
         <translation type="unfinished">删除元数据列 {column}</translation>
@@ -10359,11 +10409,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="+140"/>
         <location line="+1"/>
+        <location line="+1170"/>
         <source>Sequence Header</source>
         <translation type="unfinished">序列标题</translation>
     </message>
     <message>
-        <location line="+267"/>
+        <location line="-903"/>
         <source>Connected</source>
         <translation type="unfinished">已连接</translation>
     </message>
@@ -10378,7 +10429,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">元数据操作失败。</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+59"/>
         <source>No network data loaded</source>
         <translation type="unfinished">未加载网络数据</translation>
     </message>
@@ -10387,7 +10438,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">🔍 搜索过滤规则</translation>
     </message>
     <message>
-        <location line="-666"/>
+        <location line="-679"/>
         <source>EMAP-SSN Metadata Spreadsheet</source>
         <translation type="unfinished">EMAP-SSN 元数据电子表格</translation>
     </message>
@@ -10395,6 +10446,16 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+2"/>
         <source>Import</source>
         <translation type="unfinished">导入</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fetch Protein Annotations from UniProt / UniParc / NCBI</source>
+        <translation type="unfinished">从 UniProt / UniParc / NCBI 获取蛋白质注释</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Fetch from DB</source>
+        <translation type="unfinished">从数据库获取</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -10428,18 +10489,21 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
     <message>
-        <location line="+466"/>
+        <location line="+787"/>
         <source>Search Filter Rules</source>
         <translation type="unfinished">搜索过滤规则</translation>
     </message>
     <message>
         <location line="-5"/>
         <location line="+0"/>
+        <location line="+90"/>
+        <location line="+0"/>
+        <location line="+100"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="-875"/>
+        <location line="-1386"/>
         <source>Moved {column} to column {place} of {count}.</source>
         <translation type="unfinished">已将 {column} 移到第 {place} 列（共 {count} 列）。</translation>
     </message>
@@ -10453,7 +10517,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">筛选 {column}</translation>
     </message>
     <message>
-        <location line="+340"/>
+        <location line="+352"/>
         <source>Metadata table</source>
         <translation type="unfinished">元数据表格</translation>
     </message>
@@ -10463,7 +10527,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">此列只接受数字。请输入数字，或将单元格留空以清除其值；按 Esc 可取消编辑。</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+174"/>
         <source>The Viewer did not get this change: {reason}</source>
         <translation type="unfinished">查看器未收到此更改：{reason}</translation>
     </message>
@@ -10478,7 +10542,188 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">查看器未收到此更改：页面无法连接到查看器。</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+21"/>
+        <source>Core Identity &amp; Taxonomy</source>
+        <translation type="unfinished">核心标识与分类</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Full Taxonomic Lineage</source>
+        <translation type="unfinished">完整分类谱系</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Function &amp; Pathways</source>
+        <translation type="unfinished">功能与代谢通路</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Domains &amp; Families</source>
+        <translation type="unfinished">结构域与蛋白家族</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Structure &amp; Quality</source>
+        <translation type="unfinished">结构与质量信息</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>UniRef Clusters</source>
+        <translation type="unfinished">UniRef 聚类</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Match Provenance</source>
+        <translation type="unfinished">匹配来源信息</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Accession, Swiss-Prot/TrEMBL status, protein &amp; gene name, organism, superkingdom, phylum, EC number, Pfam</source>
+        <translation type="unfinished">登录号、Swiss-Prot/TrEMBL 状态、蛋白与基因名、物种、域/超界、门、EC 编号、Pfam</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Kingdom, Class, Order, Family, Genus, Species, and NCBI Taxon ID</source>
+        <translation type="unfinished">界、纲、目、科、属、种及 NCBI 分类 ID</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Gene Ontology (BP/MF/CC), pathways, catalytic activity, UniProt KEGG &amp; Rhea cross-reference IDs</source>
+        <translation type="unfinished">基因本体（BP/MF/CC）、代谢通路、催化活性、UniProt 的 KEGG 与 Rhea 交叉引用 ID</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>InterPro, Gene3D, SUPERFAMILY, and PROSITE identifiers</source>
+        <translation type="unfinished">InterPro、Gene3D、SUPERFAMILY 和 PROSITE 标识符</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>PDB IDs, AlphaFold DB ID, Fragment flag, UniProt annotation score (1–5), UniParc UPI</source>
+        <translation type="unfinished">PDB 编号、AlphaFold DB 编号、片段标记、UniProt 注释评分（1–5）、UniParc UPI</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>UniRef90 and UniRef50 sequence-identity cluster IDs</source>
+        <translation type="unfinished">UniRef90 和 UniRef50 序列一致性聚类 ID</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>How each node matched (header ID, UniParc MD5, NCBI fallback), length verification, and candidate hit count</source>
+        <translation type="unfinished">各节点的匹配方式（标题 ID、UniParc MD5、NCBI 回退）、长度校验与候选命中数</translation>
+    </message>
+    <message>
+        <location line="+94"/>
+        <source>No metadata columns available</source>
+        <translation type="unfinished">没有可用的元数据列</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Resolvable: {ok}/{total}</source>
+        <translation type="unfinished">可解析：{ok}/{total}</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>UniProt: {n}</source>
+        <translation type="unfinished">UniProt：{n}</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>RefSeq: {n}</source>
+        <translation type="unfinished">RefSeq：{n}</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>GenBank: {n}</source>
+        <translation type="unfinished">GenBank：{n}</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Exact Sequence MD5: {n}</source>
+        <translation type="unfinished">精确序列 MD5：{n}</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>UniParc: {n}</source>
+        <translation type="unfinished">UniParc：{n}</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>PDB: {n}</source>
+        <translation type="unfinished">PDB：{n}</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Cached: {n}</source>
+        <translation type="unfinished">已缓存：{n}</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unmatched: {n}</source>
+        <translation type="unfinished">未匹配：{n}</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Unmatched</source>
+        <translation type="unfinished">未匹配</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Could not compute preview.</source>
+        <translation type="unfinished">无法计算预览。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Selected nodes only ({n})</source>
+        <translation type="unfinished">仅所选节点（{n}）</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>All nodes ({n})</source>
+        <translation type="unfinished">全部节点（{n}）</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <location line="+50"/>
+        <source>Fetching database metadata...</source>
+        <translation type="unfinished">正在获取数据库元数据……</translation>
+    </message>
+    <message>
+        <location line="-45"/>
+        <source>Could not reach the Viewer to preview database IDs.</source>
+        <translation type="unfinished">无法连接查看器以预览数据库 ID。</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Select at least one metadata field group to fetch.</source>
+        <translation type="unfinished">请至少选择一个要获取的元数据字段组。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Starting database metadata fetch...</source>
+        <translation type="unfinished">正在启动数据库元数据获取……</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Stopping fetch...</source>
+        <translation type="unfinished">正在停止获取……</translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Matched {matched}/{total} nodes ({added} new, {updated} updated columns; {cached} cached). Undo with Ctrl+Z.</source>
+        <translation type="unfinished">已匹配 {matched}/{total} 个节点（新增 {added} 列，更新 {updated} 列；命中缓存 {cached} 条）。可按 Ctrl+Z 撤销。</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Database metadata fetch cancelled.</source>
+        <translation type="unfinished">已取消数据库元数据获取。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Database metadata fetch failed.</source>
+        <translation type="unfinished">数据库元数据获取失败。</translation>
+    </message>
+    <message>
+        <location line="+58"/>
         <source>Metadata Spreadsheet Help</source>
         <translation type="unfinished">元数据电子表格帮助</translation>
     </message>
@@ -10633,11 +10878,166 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">&lt;strong&gt;移动：&lt;/strong&gt;左右拖动元数据列的表头，或在列名上按 Alt+左方向键 或 Alt+右方向键。行号和序列标题列始终位于最前。</translation>
     </message>
     <message>
+        <location line="+33"/>
+        <source>Fetch Metadata from Databases</source>
+        <translation type="unfinished">从数据库获取元数据</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Enrich existing SSN nodes with UniProtKB, UniParc, and NCBI protein annotations. Identity resolution works from structured headers, an existing metadata column, a custom header pattern, or exact amino acid sequence MD5 checksums.</source>
+        <translation type="unfinished">使用 UniProtKB、UniParc 与 NCBI 的蛋白质注释丰富现有 SSN 节点。身份解析支持标准标题、现有元数据列、自定义标题模式，或精确氨基酸序列 MD5 校验和。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>1. Scope &amp;amp; Identity Resolution</source>
+        <translation type="unfinished">1. 范围与身份解析</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Target Nodes</source>
+        <translation type="unfinished">目标节点</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>All nodes</source>
+        <translation type="unfinished">全部节点</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Selected nodes only</source>
+        <translation type="unfinished">仅所选节点</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Identity Strategy</source>
+        <translation type="unfinished">身份解析策略</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Auto (Header IDs → Exact Sequence MD5 fallback)</source>
+        <translation type="unfinished">自动（优先标题 ID → 失败时回退至精确序列 MD5）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Exact Sequence MD5 First (ignore headers)</source>
+        <translation type="unfinished">优先精确序列 MD5（忽略标题）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Header IDs Only (no sequence checksums)</source>
+        <translation type="unfinished">仅使用标题 ID（不发送序列校验和）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Use Existing Metadata Column</source>
+        <translation type="unfinished">使用现有元数据列</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Custom Header Delimiter / Regex</source>
+        <translation type="unfinished">自定义标题分隔符 / 正则表达式</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Identifier Column</source>
+        <translation type="unfinished">标识符列</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Delimiter</source>
+        <translation type="unfinished">分隔符</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>| or _</source>
+        <translation type="unfinished">| 或 _</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Token Index</source>
+        <translation type="unfinished">字段索引</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Or Regex (optional capture group)</source>
+        <translation type="unfinished">或正则表达式（可选捕获组）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>e.g. ([A-Z0-9]{6,10})</source>
+        <translation type="unfinished">例如 ([A-Z0-9]{6,10})</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Resolved Query</source>
+        <translation type="unfinished">解析后的查询 ID</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Namespace</source>
+        <translation type="unfinished">命名空间</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Source</source>
+        <translation type="unfinished">来源</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>2. Annotation Columns &amp;amp; Merge Policy</source>
+        <translation type="unfinished">2. 注释列与合并策略</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Existing Columns</source>
+        <translation type="unfinished">已存在的列</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Fill blank cells only (preserve edits)</source>
+        <translation type="unfinished">仅填充空白单元格（保留已有编辑）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Overwrite matched cells</source>
+        <translation type="unfinished">覆盖已匹配的单元格</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Skip existing columns</source>
+        <translation type="unfinished">跳过已存在的列</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Use NCBI E-utilities fallback for unmapped RefSeq/GenBank IDs</source>
+        <translation type="unfinished">对未映射的 RefSeq/GenBank ID 使用 NCBI E-utilities 回退查询</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Bypass local 30-day cache (refresh)</source>
+        <translation type="unfinished">绕过本地 30 天缓存（重新获取）</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Data retrieved on demand from UniProtKB / UniParc (CC BY 4.0) and NCBI E-utilities (Public Domain). Exact-sequence lookup transmits one-way MD5 checksums only, never raw sequences.</source>
+        <translation type="unfinished">数据按需从 UniProtKB / UniParc（CC BY 4.0）和 NCBI E-utilities（公有领域）获取。精确序列匹配仅传输单向 MD5 校验和，绝不上传原始序列。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Cancel Fetch</source>
+        <translation type="unfinished">取消获取</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fetch Annotations</source>
+        <translation type="unfinished">获取注释</translation>
+    </message>
+    <message>
         <source>&lt;strong&gt;Move:&lt;/strong&gt; Drag a metadata column&apos;s header sideways. The row numbers and Sequence Header stay first.</source>
         <translation type="obsolete">&lt;strong&gt;移动：&lt;/strong&gt;左右拖动元数据列的表头。行号和序列标题列始终位于最前。</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-137"/>
         <source>&lt;strong&gt;Undo and Redo:&lt;/strong&gt; Ctrl+Z and Ctrl+Y, or the buttons above, step through the Viewer&apos;s history, which holds its commands as well as the edits made here.</source>
         <translation type="unfinished">&lt;strong&gt;撤销与重做：&lt;/strong&gt;Ctrl+Z 和 Ctrl+Y（或上方的按钮）在查看器的历史记录中前后移动，其中既有查看器的命令，也有在此所做的编辑。</translation>
     </message>
@@ -10665,6 +11065,11 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+1"/>
         <source>&lt;strong&gt;Export:&lt;/strong&gt; Saves the metadata of every node that has a value, as CSV or Excel, in the layout Import reads. The filters and the Viewer&apos;s selection don&apos;t limit it.</source>
         <translation type="unfinished">&lt;strong&gt;导出：&lt;/strong&gt;以 CSV 或 Excel 格式保存所有有值节点的元数据，格式与导入所读取的相同。不受过滤条件和查看器中选中节点的限制。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>&lt;strong&gt;Fetch from DB:&lt;/strong&gt; Looks up EFI-EST-style annotations from UniProtKB, UniParc (exact sequence MD5 checksum, independent of header quality), and NCBI E-utilities in the background, adding selected column groups as one undoable step.</source>
+        <translation type="unfinished">&lt;strong&gt;从数据库获取：&lt;/strong&gt;在后台从 UniProtKB、UniParc（不依赖标题格式的精确序列 MD5 校验和）与 NCBI E-utilities 查询类似 EFI-EST 的蛋白质注释，并将所选列组作为单个可撤销步骤加入表格。</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -17912,7 +18317,7 @@ Fedora / RHEL：
         <translation type="unfinished">打开 ESMFold 与 Mol* 结构查看器</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/meta_backend.py" line="-20"/>
+        <location filename="../../../web_ui/meta_backend.py" line="-526"/>
         <source>Import Metadata Spreadsheet</source>
         <translation type="unfinished">导入元数据电子表格</translation>
     </message>
@@ -17937,7 +18342,7 @@ Fedora / RHEL：
         <translation type="unfinished">Excel 文件 (*.xlsx)</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+602"/>
         <source>Meta Data</source>
         <translation type="unfinished">元数据</translation>
     </message>

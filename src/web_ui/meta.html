@@ -682,28 +682,43 @@
             border-right: 1px solid var(--accent) !important;
         }
 
-        /* Style selected rows to look exactly like the cell range selections */
+        /* Style selected rows to stay within existing columns with uniform borders */
         .tabulator-row.tabulator-selected {
+            width: fit-content;
+            white-space: nowrap;
             background-color: var(--selection) !important;
             color: inherit !important;
         }
         .tabulator-row.tabulator-selected .tabulator-cell {
             background-color: transparent !important;
-            border-top: 1px solid var(--accent) !important;
-            border-bottom: 1px solid var(--accent) !important;
         }
-        .tabulator-row.tabulator-selected .tabulator-cell:first-child {
-            border-left: 1px solid var(--accent) !important;
-        }
-        .tabulator-row.tabulator-selected .tabulator-cell:last-child {
-            border-right: 1px solid var(--accent) !important;
+        .tabulator-row.tabulator-selected::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border: 1px solid var(--accent);
+            box-sizing: border-box;
+            pointer-events: none;
+            z-index: 9;
         }
 
-        /* Row highlight style */
+        /* Row highlight style: bounded to existing columns with uniform 2px border on all sides */
         .tabulator-row.row-highlighted {
+            width: fit-content;
+            white-space: nowrap;
             background-color: var(--highlight-bg) !important;
-            outline: 2px solid var(--highlight-ring) !important;
-            outline-offset: -2px;
+        }
+        .tabulator-row.row-highlighted .tabulator-cell {
+            background-color: transparent !important;
+        }
+        .tabulator-row.row-highlighted::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border: 2px solid var(--highlight-ring);
+            box-sizing: border-box;
+            pointer-events: none;
+            z-index: 10;
         }
 
         /* Windows' contrast themes take off backgrounds and shadows and give
@@ -713,7 +728,8 @@
             .status-badge::before { background: ButtonText; }
             /* Not adjusted, or the browser draws a Canvas backplate behind the HighlightText text and hides it. */
             .tabulator-cell.tabulator-range-selected { forced-color-adjust: none; background-color: Highlight !important; color: HighlightText; }
-            .tabulator-row.tabulator-selected { outline: 2px solid Highlight; outline-offset: -2px; }
+            .tabulator-row.tabulator-selected::after { border: 2px solid Highlight; }
+            .tabulator-row.row-highlighted::after { border: 2px solid Highlight; }
             .tabulator-row .tabulator-cell.tabulator-editing { border-color: Highlight; }
             .tabulator-row .tabulator-cell.tabulator-validation-fail { border-style: dashed; border-width: 2px; }
             /* The sort arrows are triangles of clear and coloured borders,
@@ -860,8 +876,261 @@
             margin-top: 24px;
             display: flex;
             justify-content: flex-end;
+            gap: 8px;
         }
         .modal-footer .btn { min-height: 32px; padding: 0 16px; }
+
+        /* Database Metadata Fetch dialog controls */
+        .db-form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 12px;
+        }
+        .db-form-grid-3 {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1.4fr);
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .db-field {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .db-field label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-soft);
+        }
+        .db-input,
+        .db-select {
+            height: 32px;
+            padding: 0 10px;
+            font-family: var(--font-family);
+            font-size: 13px;
+            color: var(--text-primary);
+            background-color: var(--bg-card);
+            border: 1px solid var(--field-border);
+            border-radius: var(--radius);
+            box-sizing: border-box;
+        }
+        .db-input.mono {
+            font-family: var(--font-mono);
+            font-size: 12px;
+        }
+        .db-input:hover,
+        .db-select:hover {
+            border-color: var(--field-border-hover);
+        }
+        .db-input:focus-visible,
+        .db-select:focus-visible {
+            outline: 2px solid transparent;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 1px var(--accent);
+        }
+        .db-hidden {
+            display: none !important;
+        }
+        .db-preview-card {
+            margin-top: 12px;
+            padding: 12px 14px;
+            background-color: var(--bg-main);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+        }
+        .db-preview-summary {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        .db-chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            background-color: var(--bg-muted);
+            color: var(--text-soft);
+            border: 1px solid var(--border-color);
+            font-variant-numeric: tabular-nums;
+        }
+        .db-chip.ok {
+            background-color: var(--number-badge-bg);
+            border-color: var(--number-badge-border);
+            color: var(--number-badge-text);
+        }
+        .db-chip.accent {
+            background-color: var(--text-badge-bg);
+            border-color: var(--text-badge-border);
+            color: var(--text-badge-text);
+        }
+        .db-chip.warn {
+            background-color: var(--warning-soft);
+            border-color: var(--border-color);
+            color: var(--warning);
+        }
+        .db-preview-table-wrap {
+            margin-top: 10px;
+            max-height: 156px;
+            overflow: auto;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background-color: var(--bg-card);
+        }
+        .db-preview-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+        .db-preview-table th,
+        .db-preview-table td {
+            padding: 5px 8px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 220px;
+        }
+        .db-preview-table th {
+            position: sticky;
+            top: 0;
+            background-color: var(--bg-table-header);
+            font-weight: 600;
+            color: var(--text-soft);
+        }
+        .db-preview-table td.mono {
+            font-family: var(--font-mono);
+            font-size: 11px;
+        }
+        .db-groups-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 10px;
+        }
+        .db-group-card {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 8px 10px;
+            background-color: var(--bg-main);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            cursor: pointer;
+        }
+        .db-group-card:hover {
+            border-color: var(--field-border-hover);
+        }
+        .db-group-card input[type="checkbox"] {
+            margin-top: 2px;
+            accent-color: var(--accent);
+            flex-shrink: 0;
+        }
+        .db-group-title {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text-primary);
+            line-height: 1.3;
+        }
+        .db-group-desc {
+            margin-top: 2px;
+            font-size: 11.5px;
+            color: var(--text-secondary);
+            line-height: 1.4;
+        }
+        .db-options-row {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            align-items: center;
+            gap: 12px 20px;
+            margin-top: 12px;
+        }
+        .db-checkbox-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .db-checkbox-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12.5px;
+            color: var(--text-soft);
+            cursor: pointer;
+        }
+        .db-checkbox-label input[type="checkbox"] {
+            accent-color: var(--accent);
+        }
+        .db-status-box {
+            margin-top: 14px;
+            padding: 10px 12px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-main);
+            font-size: 12.5px;
+            color: var(--text-soft);
+        }
+        .db-status-box.ok {
+            background-color: var(--success-soft);
+            border-color: var(--number-badge-border);
+            color: var(--success);
+        }
+        .db-status-box.error {
+            background-color: var(--danger-soft);
+            border-color: var(--danger);
+            color: var(--danger);
+        }
+        .db-status-box.warn {
+            background-color: var(--warning-soft);
+            border-color: var(--warning);
+            color: var(--warning);
+        }
+        .db-status-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .db-status-pct {
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+        .db-progress-track {
+            margin-top: 8px;
+            height: 6px;
+            border-radius: 3px;
+            background-color: var(--bg-muted);
+            overflow: hidden;
+        }
+        .db-progress-fill {
+            height: 100%;
+            width: 0%;
+            background-color: var(--accent);
+            transition: width 0.25s ease-out;
+        }
+        .db-attribution {
+            margin-top: 12px;
+            font-size: 11.5px;
+            line-height: 1.5;
+            color: var(--text-subtle);
+        }
+        .btn-danger {
+            color: var(--danger);
+            border-color: var(--danger);
+        }
+        @media (max-width: 720px) {
+            .db-form-grid,
+            .db-form-grid-3,
+            .db-groups-grid,
+            .db-options-row { grid-template-columns: minmax(0, 1fr); }
+        }
 
         /* The slide-in is for those who have not asked for less motion. */
         @media (prefers-reduced-motion: no-preference) {
@@ -891,6 +1160,7 @@
     <svg class="icon-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
         <symbol id="i-chart-column" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
         <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+        <symbol id="i-database" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></symbol>
         <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></symbol>
         <symbol id="i-undo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
         <symbol id="i-redo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></symbol>
@@ -908,6 +1178,7 @@
         <h1><svg class="icon" aria-hidden="true"><use href="#i-chart-column"/></svg><span data-i18n>EMAP-SSN Metadata Spreadsheet</span></h1>
         <div class="header-actions">
             <button class="btn btn-primary" id="import-btn"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n>Import</span></button>
+            <button class="btn" id="db-fetch-btn" title="Fetch Protein Annotations from UniProt / UniParc / NCBI"><svg class="icon" aria-hidden="true"><use href="#i-database"/></svg><span data-i18n>Fetch from DB</span></button>
             <button class="btn" id="export-btn" title="Export Spreadsheet (CSV / Excel)"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span data-i18n>Export</span></button>
             <div class="btn-group">
                 <button class="btn" id="undo-btn" title="Undo (Ctrl+Z)" aria-keyshortcuts="Control+Z Meta+Z"><svg class="icon" aria-hidden="true"><use href="#i-undo-2"/></svg><span data-i18n>Undo</span></button>
@@ -1526,6 +1797,18 @@
                 case "metadata_error":
                     window.alert(event.message || t("Metadata operation failed."));
                     break;
+                case "db_fetch_progress":
+                    handleDbFetchProgress(event);
+                    break;
+                case "db_fetch_finished":
+                    handleDbFetchFinished(event);
+                    break;
+                case "db_fetch_cancelled":
+                    handleDbFetchCancelled(event);
+                    break;
+                case "db_fetch_error":
+                    handleDbFetchError(event);
+                    break;
             }
         }
 
@@ -1611,13 +1894,15 @@
                 const header = table.element.querySelector(".tabulator-header");
                 header.tabIndex = -1;
                 // A button in the header that takes the focus, off to the
-                // side, scrolls the header to show it; the rows follow, as
-                // Tabulator has them do for a filter, so each column's name
-                // stays over its cells.
+                // side, scrolls the header to show it; the rows follow on
+                // focus (as Tabulator does for a filter input) instead of on
+                // header scroll events, which would race with scrollbar drags
+                // on the body and oscillate back and forth.
                 const contents = header.querySelector(".tabulator-header-contents");
                 const holder = table.element.querySelector(".tabulator-tableholder");
-                contents.addEventListener("scroll", () => {
-                    if (holder.scrollLeft !== contents.scrollLeft) holder.scrollLeft = contents.scrollLeft;
+                header.addEventListener("focusin", () => {
+                    const left = contents.scrollLeft;
+                    if (holder.scrollLeft !== left) holder.scrollLeft = left;
                 });
             });
 
@@ -1743,8 +2028,12 @@
             // in it, closes it on Esc, and gives the focus back to the Help
             // button as it closes. Its buttons close it as a form's.
             const helpModal = document.getElementById("help-modal");
+            const dbFetchModal = document.getElementById("db-fetch-modal");
             document.getElementById("help-btn").addEventListener("click", () => {
                 helpModal.showModal();
+            });
+            document.getElementById("db-fetch-btn").addEventListener("click", () => {
+                openDbFetchModal();
             });
 
             // A click outside the help closes it; closedby="any" asks the
@@ -1752,23 +2041,27 @@
             // help's own padding is part of it, so where the press and the
             // release fall decides, not what they fall on.
             if (!("closedBy" in HTMLDialogElement.prototype)) {
-                const outside = (event) => {
-                    const box = helpModal.getBoundingClientRect();
-                    return event.clientX < box.left || event.clientX > box.right ||
-                        event.clientY < box.top || event.clientY > box.bottom;
-                };
-                let pressedOutside = false;
-                helpModal.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
-                helpModal.addEventListener("pointerup", (e) => {
-                    if (pressedOutside && outside(e)) helpModal.close();
+                [helpModal, dbFetchModal].forEach((modal) => {
+                    const outside = (event) => {
+                        const box = modal.getBoundingClientRect();
+                        return event.clientX < box.left || event.clientX > box.right ||
+                            event.clientY < box.top || event.clientY > box.bottom;
+                    };
+                    let pressedOutside = false;
+                    modal.addEventListener("pointerdown", (e) => { pressedOutside = outside(e); });
+                    modal.addEventListener("pointerup", (e) => {
+                        if (pressedOutside && outside(e)) modal.close();
+                    });
                 });
             }
 
+            setupDbFetchControls();
+
             document.addEventListener("keydown", (e) => {
                 // In a field, a column's filter or a cell being edited, the
-                // keys undo and redo its typing; behind the help they leave
+                // keys undo and redo its typing; behind a modal they leave
                 // the table alone.
-                if (helpModal.open || e.target.closest("input, textarea, select, [contenteditable]")) return;
+                if (helpModal.open || dbFetchModal.open || e.target.closest("input, textarea, select, [contenteditable]")) return;
                 if (e.ctrlKey || e.metaKey) {
                     if (e.key.toLowerCase() === "z") {
                         e.preventDefault();
@@ -1860,6 +2153,319 @@
                 actionFailure = failure;
                 if (message.textContent !== failure) message.textContent = failure;
             });
+        }
+
+        // ─── Database Metadata Fetch Dialog ───────────────────────────────────
+        let dbFetchRunning = false;
+        let dbFetchGroupsBuilt = false;
+        let dbFetchControlsReady = false;
+        let dbPreviewTimer = null;
+
+        function dbGroupLabel(group) {
+            const labels = {
+                core: t("Core Identity & Taxonomy"),
+                taxonomy: t("Full Taxonomic Lineage"),
+                function: t("Function & Pathways"),
+                domains: t("Domains & Families"),
+                structure: t("Structure & Quality"),
+                uniref: t("UniRef Clusters"),
+                provenance: t("Match Provenance"),
+            };
+            return labels[group.id] || group.label;
+        }
+
+        function dbGroupDescription(group) {
+            const descriptions = {
+                core: t("Accession, Swiss-Prot/TrEMBL status, protein & gene name, organism, superkingdom, phylum, EC number, Pfam"),
+                taxonomy: t("Kingdom, Class, Order, Family, Genus, Species, and NCBI Taxon ID"),
+                function: t("Gene Ontology (BP/MF/CC), pathways, catalytic activity, UniProt KEGG & Rhea cross-reference IDs"),
+                domains: t("InterPro, Gene3D, SUPERFAMILY, and PROSITE identifiers"),
+                structure: t("PDB IDs, AlphaFold DB ID, Fragment flag, UniProt annotation score (1–5), UniParc UPI"),
+                uniref: t("UniRef90 and UniRef50 sequence-identity cluster IDs"),
+                provenance: t("How each node matched (header ID, UniParc MD5, NCBI fallback), length verification, and candidate hit count"),
+            };
+            return descriptions[group.id] || group.description;
+        }
+
+        function buildDbFieldGroups(groups) {
+            const container = document.getElementById("db-groups-grid");
+            if (!container || dbFetchGroupsBuilt || !Array.isArray(groups)) return;
+            container.textContent = "";
+            groups.forEach((group) => {
+                const label = document.createElement("label");
+                label.className = "db-group-card";
+                const cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.name = "db-field-group";
+                cb.value = group.id;
+                cb.checked = Boolean(group.default_enabled);
+                const textWrap = document.createElement("div");
+                const title = document.createElement("div");
+                title.className = "db-group-title";
+                title.textContent = dbGroupLabel(group);
+                const desc = document.createElement("div");
+                desc.className = "db-group-desc";
+                desc.textContent = dbGroupDescription(group);
+                textWrap.appendChild(title);
+                textWrap.appendChild(desc);
+                label.appendChild(cb);
+                label.appendChild(textWrap);
+                container.appendChild(label);
+            });
+            dbFetchGroupsBuilt = true;
+        }
+
+        function updateDbModeVisibility() {
+            const mode = document.getElementById("db-mode-select").value;
+            document.getElementById("db-column-row").classList.toggle("db-hidden", mode !== "column");
+            document.getElementById("db-custom-row").classList.toggle("db-hidden", mode !== "custom");
+        }
+
+        function collectDbFetchPayload() {
+            const groups = Array.from(document.querySelectorAll('input[name="db-field-group"]:checked'))
+                .map(el => el.value);
+            return {
+                scope: document.getElementById("db-scope-select").value,
+                mode: document.getElementById("db-mode-select").value,
+                column_name: document.getElementById("db-column-select").value || null,
+                custom_delimiter: document.getElementById("db-custom-delim").value,
+                custom_token_index: parseInt(document.getElementById("db-custom-index").value || "0", 10) || 0,
+                custom_regex: document.getElementById("db-custom-regex").value.trim() || null,
+                field_groups: groups,
+                conflict_policy: document.getElementById("db-conflict-select").value,
+                use_ncbi_fallback: document.getElementById("db-ncbi-fallback").checked,
+                bypass_cache: document.getElementById("db-bypass-cache").checked,
+            };
+        }
+
+        function setDbStatusBox(kind, text, progressPct) {
+            const box = document.getElementById("db-status-box");
+            const msg = document.getElementById("db-status-text");
+            const pctEl = document.getElementById("db-status-pct");
+            const track = document.getElementById("db-progress-track");
+            const fill = document.getElementById("db-progress-fill");
+            if (!text) {
+                box.className = "db-status-box db-hidden";
+                return;
+            }
+            box.className = "db-status-box" + (kind ? " " + kind : "");
+            msg.textContent = text;
+            if (progressPct !== null && progressPct !== undefined) {
+                const clamped = Math.max(0, Math.min(100, Math.round(progressPct)));
+                track.classList.remove("db-hidden");
+                fill.style.width = clamped + "%";
+                if (pctEl) {
+                    pctEl.textContent = clamped + "%";
+                    pctEl.classList.remove("db-hidden");
+                }
+            } else {
+                track.classList.add("db-hidden");
+                if (pctEl) {
+                    pctEl.textContent = "";
+                    pctEl.classList.add("db-hidden");
+                }
+            }
+        }
+
+        function setDbFetchRunningUi(running) {
+            dbFetchRunning = Boolean(running);
+            const startBtn = document.getElementById("db-start-btn");
+            const cancelBtn = document.getElementById("db-cancel-btn");
+            startBtn.classList.toggle("db-hidden", dbFetchRunning);
+            cancelBtn.classList.toggle("db-hidden", !dbFetchRunning);
+            const formControls = document.querySelectorAll(
+                "#db-fetch-modal select, #db-fetch-modal input"
+            );
+            formControls.forEach((el) => { el.disabled = dbFetchRunning; });
+        }
+
+        function syncDbColumnsDropdown(availableColumns) {
+            const select = document.getElementById("db-column-select");
+            const current = select.value;
+            select.textContent = "";
+            if (!Array.isArray(availableColumns) || availableColumns.length === 0) {
+                const opt = document.createElement("option");
+                opt.value = "";
+                opt.textContent = t("No metadata columns available");
+                select.appendChild(opt);
+                return;
+            }
+            availableColumns.forEach((col) => {
+                const opt = document.createElement("option");
+                opt.value = col;
+                opt.textContent = col;
+                select.appendChild(opt);
+            });
+            if (current && availableColumns.includes(current)) {
+                select.value = current;
+            }
+        }
+
+        function renderDbPreview(preview) {
+            const summary = document.getElementById("db-preview-summary");
+            const tbody = document.getElementById("db-preview-tbody");
+            summary.textContent = "";
+            tbody.textContent = "";
+
+            const addChip = (text, cls) => {
+                const span = document.createElement("span");
+                span.className = "db-chip" + (cls ? " " + cls : "");
+                span.textContent = text;
+                summary.appendChild(span);
+            };
+
+            addChip(
+                t("Resolvable: {ok}/{total}", { ok: preview.resolvable_nodes, total: preview.total_target_nodes }),
+                preview.resolvable_nodes > 0 ? "ok" : "warn"
+            );
+            const ns = preview.counts_by_namespace || {};
+            if (ns["UniProtKB_AC-ID"]) addChip(t("UniProt: {n}", { n: ns["UniProtKB_AC-ID"] }), "accent");
+            if (ns["RefSeq_Protein"]) addChip(t("RefSeq: {n}", { n: ns["RefSeq_Protein"] }), "accent");
+            if (ns["EMBL-GenBank-DDBJ_CDS"]) addChip(t("GenBank: {n}", { n: ns["EMBL-GenBank-DDBJ_CDS"] }), "accent");
+            if (ns["UniParc_MD5"]) addChip(t("Exact Sequence MD5: {n}", { n: ns["UniParc_MD5"] }), "accent");
+            if (ns["UniParc"]) addChip(t("UniParc: {n}", { n: ns["UniParc"] }), "accent");
+            if (ns["PDB"]) addChip(t("PDB: {n}", { n: ns["PDB"] }), "accent");
+            if (preview.cached_queries > 0) addChip(t("Cached: {n}", { n: preview.cached_queries }), "ok");
+            if (preview.unmatched_nodes > 0) addChip(t("Unmatched: {n}", { n: preview.unmatched_nodes }), "warn");
+
+            (preview.samples || []).forEach((sample) => {
+                const tr = document.createElement("tr");
+                const tdHeader = document.createElement("td");
+                tdHeader.className = "mono";
+                tdHeader.title = sample.header;
+                tdHeader.textContent = sample.header;
+                const tdId = document.createElement("td");
+                tdId.className = "mono";
+                tdId.textContent = sample.query_id || "—";
+                const tdNs = document.createElement("td");
+                tdNs.textContent = sample.db_namespace === "None" ? t("Unmatched") : sample.db_namespace;
+                const tdSrc = document.createElement("td");
+                tdSrc.textContent = sample.source;
+                tr.appendChild(tdHeader);
+                tr.appendChild(tdId);
+                tr.appendChild(tdNs);
+                tr.appendChild(tdSrc);
+                tbody.appendChild(tr);
+            });
+        }
+
+        function requestDbPreview() {
+            updateDbModeVisibility();
+            const payload = collectDbFetchPayload();
+            fetch("/api/meta/db_preview", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            }).then(resp => resp.json().then(body => ({ ok: resp.ok, body })))
+            .then(({ ok, body }) => {
+                if (!ok) {
+                    setDbStatusBox("error", body.error || t("Could not compute preview."), null);
+                    return;
+                }
+                if (body.field_groups) buildDbFieldGroups(body.field_groups);
+                if (body.available_columns) syncDbColumnsDropdown(body.available_columns);
+                const selOpt = document.getElementById("db-scope-selected");
+                if (selOpt) {
+                    selOpt.textContent = t("Selected nodes only ({n})", { n: body.selected_count || 0 });
+                    selOpt.disabled = (body.selected_count || 0) === 0;
+                    if (selOpt.disabled && document.getElementById("db-scope-select").value === "selected") {
+                        document.getElementById("db-scope-select").value = "all";
+                    }
+                }
+                const allOpt = document.getElementById("db-scope-all");
+                if (allOpt) {
+                    allOpt.textContent = t("All nodes ({n})", { n: body.total_nodes || 0 });
+                }
+                if (body.preview) {
+                    renderDbPreview(body.preview);
+                }
+                if (body.status && body.status.running) {
+                    setDbFetchRunningUi(true);
+                    const pct = body.status.total > 0
+                        ? Math.max(2, Math.min(99, Math.round((body.status.completed / body.status.total) * 100)))
+                        : 2;
+                    setDbStatusBox("", body.status.message || t("Fetching database metadata..."), pct);
+                } else if (!dbFetchRunning) {
+                    setDbStatusBox("", "", null);
+                }
+            }).catch(() => {
+                setDbStatusBox("error", t("Could not reach the Viewer to preview database IDs."), null);
+            });
+        }
+
+        function scheduleDbPreview() {
+            clearTimeout(dbPreviewTimer);
+            dbPreviewTimer = setTimeout(requestDbPreview, 200);
+        }
+
+        function setupDbFetchControls() {
+            if (dbFetchControlsReady) return;
+            dbFetchControlsReady = true;
+            ["db-scope-select", "db-mode-select", "db-column-select", "db-bypass-cache"].forEach((id) => {
+                document.getElementById(id).addEventListener("change", requestDbPreview);
+            });
+            ["db-custom-delim", "db-custom-index", "db-custom-regex"].forEach((id) => {
+                document.getElementById(id).addEventListener("input", scheduleDbPreview);
+            });
+            document.getElementById("db-start-btn").addEventListener("click", () => {
+                const payload = collectDbFetchPayload();
+                if (!payload.field_groups.length) {
+                    setDbStatusBox("warn", t("Select at least one metadata field group to fetch."), null);
+                    return;
+                }
+                setDbFetchRunningUi(true);
+                setDbStatusBox("", t("Starting database metadata fetch..."), 2);
+                sendAction({ action: "start_database_fetch", ...payload });
+            });
+            document.getElementById("db-cancel-btn").addEventListener("click", () => {
+                setDbStatusBox("warn", t("Stopping fetch..."), null);
+                sendAction({ action: "cancel_database_fetch" });
+            });
+        }
+
+        function openDbFetchModal() {
+            const modal = document.getElementById("db-fetch-modal");
+            if (!modal.open) modal.showModal();
+            requestDbPreview();
+        }
+
+        function handleDbFetchProgress(event) {
+            setDbFetchRunningUi(true);
+            const total = Number(event.total) || 0;
+            const completed = Number(event.completed) || 0;
+            const pct = total > 0 ? Math.max(2, Math.min(99, Math.round((completed / total) * 100))) : 2;
+            setDbStatusBox("", event.message || t("Fetching database metadata..."), pct);
+        }
+
+        function handleDbFetchFinished(event) {
+            setDbFetchRunningUi(false);
+            const res = event.result || {};
+            const added = (res.added_columns || []).length;
+            const updated = (res.updated_columns || []).length;
+            let text = t(
+                "Matched {matched}/{total} nodes ({added} new, {updated} updated columns; {cached} cached). Undo with Ctrl+Z.",
+                {
+                    matched: res.matched_nodes || 0,
+                    total: res.total_target_nodes || 0,
+                    added: added,
+                    updated: updated,
+                    cached: res.cache_hits || 0,
+                }
+            );
+            if (Array.isArray(res.warnings) && res.warnings.length > 0) {
+                text += " " + res.warnings.join(" ");
+            }
+            setDbStatusBox(res.matched_nodes > 0 ? "ok" : "warn", text, 100);
+        }
+
+        function handleDbFetchCancelled(event) {
+            setDbFetchRunningUi(false);
+            setDbStatusBox("warn", event.message || t("Database metadata fetch cancelled."), null);
+        }
+
+        function handleDbFetchError(event) {
+            setDbFetchRunningUi(false);
+            setDbStatusBox("error", event.message || t("Database metadata fetch failed."), null);
         }
 
         // Clear selection when clicking empty workspace space
@@ -1986,6 +2592,7 @@
             <ul class="rules-grid">
                 <li data-i18n><strong>Import:</strong> Merges a CSV or Excel file into the table. Row 1 holds the column names (letters, digits, <code>_</code>, <code>-</code> and <code>.</code>), row 2 each column's type (<code>number</code> or <code>text</code>), and every later row a sequence header in column A followed by its values. A row whose header matches no node is skipped; <code>docs/metadata_template.xlsx</code> shows the layout.</li>
                 <li data-i18n><strong>Export:</strong> Saves the metadata of every node that has a value, as CSV or Excel, in the layout Import reads. The filters and the Viewer's selection don't limit it.</li>
+                <li class="wide" data-i18n><strong>Fetch from DB:</strong> Looks up EFI-EST-style annotations from UniProtKB, UniParc (exact sequence MD5 checksum, independent of header quality), and NCBI E-utilities in the background, adding selected column groups as one undoable step.</li>
             </ul>
         </section>
 
@@ -2002,6 +2609,122 @@
         <form method="dialog" class="modal-footer">
             <button class="btn btn-primary" id="close-modal-btn-ok" data-i18n>Got it</button>
         </form>
+    </dialog>
+
+    <!-- Fetch Database Metadata dialog -->
+    <dialog id="db-fetch-modal" class="modal-content" aria-labelledby="db-fetch-modal-title" closedby="any">
+        <h2 id="db-fetch-modal-title"><svg class="icon" aria-hidden="true"><use href="#i-database"/></svg><span data-i18n>Fetch Metadata from Databases</span></h2>
+        <form method="dialog">
+            <button id="db-close-btn" class="btn btn-ghost btn-icon modal-close" title="Close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </form>
+        <p class="modal-intro" data-i18n>Enrich existing SSN nodes with UniProtKB, UniParc, and NCBI protein annotations. Identity resolution works from structured headers, an existing metadata column, a custom header pattern, or exact amino acid sequence MD5 checksums.</p>
+
+        <section class="modal-section">
+            <h3><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n>1. Scope &amp; Identity Resolution</span></h3>
+            <div class="db-form-grid">
+                <div class="db-field">
+                    <label for="db-scope-select" data-i18n>Target Nodes</label>
+                    <select id="db-scope-select" class="db-select">
+                        <option id="db-scope-all" value="all" data-i18n>All nodes</option>
+                        <option id="db-scope-selected" value="selected" data-i18n>Selected nodes only</option>
+                    </select>
+                </div>
+                <div class="db-field">
+                    <label for="db-mode-select" data-i18n>Identity Strategy</label>
+                    <select id="db-mode-select" class="db-select">
+                        <option value="auto" data-i18n>Auto (Header IDs → Exact Sequence MD5 fallback)</option>
+                        <option value="sequence_first" data-i18n>Exact Sequence MD5 First (ignore headers)</option>
+                        <option value="header_only" data-i18n>Header IDs Only (no sequence checksums)</option>
+                        <option value="column" data-i18n>Use Existing Metadata Column</option>
+                        <option value="custom" data-i18n>Custom Header Delimiter / Regex</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="db-column-row" class="db-form-grid db-hidden">
+                <div class="db-field">
+                    <label for="db-column-select" data-i18n>Identifier Column</label>
+                    <select id="db-column-select" class="db-select"></select>
+                </div>
+            </div>
+
+            <div id="db-custom-row" class="db-form-grid-3 db-hidden">
+                <div class="db-field">
+                    <label for="db-custom-delim" data-i18n>Delimiter</label>
+                    <input id="db-custom-delim" class="db-input mono" type="text" placeholder="| or _" value="|">
+                </div>
+                <div class="db-field">
+                    <label for="db-custom-index" data-i18n>Token Index</label>
+                    <input id="db-custom-index" class="db-input mono" type="number" value="1">
+                </div>
+                <div class="db-field">
+                    <label for="db-custom-regex" data-i18n>Or Regex (optional capture group)</label>
+                    <input id="db-custom-regex" class="db-input mono" type="text" placeholder="e.g. ([A-Z0-9]{6,10})">
+                </div>
+            </div>
+
+            <div class="db-preview-card">
+                <div id="db-preview-summary" class="db-preview-summary"></div>
+                <div class="db-preview-table-wrap">
+                    <table class="db-preview-table">
+                        <thead>
+                            <tr>
+                                <th data-i18n>Sequence Header</th>
+                                <th data-i18n>Resolved Query</th>
+                                <th data-i18n>Namespace</th>
+                                <th data-i18n>Source</th>
+                            </tr>
+                        </thead>
+                        <tbody id="db-preview-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section class="modal-section">
+            <h3><svg class="icon" aria-hidden="true"><use href="#i-sheet"/></svg><span data-i18n>2. Annotation Columns &amp; Merge Policy</span></h3>
+            <div id="db-groups-grid" class="db-groups-grid"></div>
+            <div class="db-options-row">
+                <div class="db-field">
+                    <label for="db-conflict-select" data-i18n>Existing Columns</label>
+                    <select id="db-conflict-select" class="db-select">
+                        <option value="fill_blanks" data-i18n>Fill blank cells only (preserve edits)</option>
+                        <option value="overwrite" data-i18n>Overwrite matched cells</option>
+                        <option value="skip" data-i18n>Skip existing columns</option>
+                    </select>
+                </div>
+                <div class="db-checkbox-stack">
+                    <label class="db-checkbox-label">
+                        <input id="db-ncbi-fallback" type="checkbox" checked>
+                        <span data-i18n>Use NCBI E-utilities fallback for unmapped RefSeq/GenBank IDs</span>
+                    </label>
+                    <label class="db-checkbox-label">
+                        <input id="db-bypass-cache" type="checkbox">
+                        <span data-i18n>Bypass local 30-day cache (refresh)</span>
+                    </label>
+                </div>
+            </div>
+        </section>
+
+        <div id="db-status-box" class="db-status-box db-hidden" role="status" aria-live="polite">
+            <div class="db-status-head">
+                <span id="db-status-text"></span>
+                <span id="db-status-pct" class="db-status-pct db-hidden"></span>
+            </div>
+            <div id="db-progress-track" class="db-progress-track db-hidden">
+                <div id="db-progress-fill" class="db-progress-fill"></div>
+            </div>
+        </div>
+
+        <p class="db-attribution" data-i18n>Data retrieved on demand from UniProtKB / UniParc (CC BY 4.0) and NCBI E-utilities (Public Domain). Exact-sequence lookup transmits one-way MD5 checksums only, never raw sequences.</p>
+
+        <div class="modal-footer">
+            <form method="dialog">
+                <button class="btn" id="db-done-btn" data-i18n>Close</button>
+            </form>
+            <button class="btn btn-danger db-hidden" id="db-cancel-btn" type="button" data-i18n>Cancel Fetch</button>
+            <button class="btn btn-primary" id="db-start-btn" type="button" data-i18n>Fetch Annotations</button>
+        </div>
     </dialog>
 </body>
 </html>

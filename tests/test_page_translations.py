@@ -1461,6 +1461,41 @@ class MetadataPageTests(WebPageTestCase):
         self.js("table.getColumn('6').getElement().querySelector('.column-title-button').focus()")
         self.wait_for(f"(([header, rows]) => header > 0 && rows === header)({scrolled.removeprefix('JSON.stringify(')[:-1]})")
 
+    def test_horizontal_body_scroll_does_not_oscillate_against_header_scroll_events(self):
+        """A delayed scroll event on .tabulator-header-contents must never snap
+        .tabulator-tableholder back to an earlier scrollLeft while the user is
+        dragging the horizontal scrollbar across many columns."""
+        self.addCleanup(self.view.resize, 1200, 800)
+        self.view.resize(420, 400)
+        columns = ["Node ID", *map(str, range(1, 20))]
+        self.open({**self.TABLE, "columns": columns, "types": {name: "number" for name in columns[1:]},
+                   "rows": [{**row, **{name: 1000 * int(name) for name in columns[1:]}} for row in self.TABLE["rows"]]})
+        self.js("""(() => {
+            const holder = document.querySelector('.tabulator-tableholder');
+            window._scrollSnapDone = false;
+            window._minAfterAdvance = Infinity;
+            let advanced = false;
+            holder.addEventListener('scroll', () => {
+                if (!advanced && holder.scrollLeft === 100) {
+                    advanced = true;
+                    // Tabulator just synced contents.scrollLeft = 100 and queued a header scroll event.
+                    // Advance the body further before that header scroll event runs (as during a live drag).
+                    holder.scrollLeft = 250;
+                } else if (advanced) {
+                    window._minAfterAdvance = Math.min(window._minAfterAdvance, holder.scrollLeft);
+                }
+            });
+            holder.scrollLeft = 100;
+            setTimeout(() => { window._scrollSnapDone = true; }, 120);
+        })()""")
+        self.wait_for("window._scrollSnapDone")
+        final = json.loads(self.js(
+            "JSON.stringify([document.querySelector('.tabulator-header-contents').scrollLeft,"
+            " document.querySelector('.tabulator-tableholder').scrollLeft, window._minAfterAdvance])"
+        ))
+        self.assertEqual(final[:2], [250, 250])
+        self.assertGreaterEqual(final[2], 250)
+
     def test_the_table_the_help_and_the_buttons_have_names_levels_and_shortcuts(self):
         """The grid is named, the help's headings go h1, h2, h3 without a skip, its
         Close button has a name of its own, Undo and Redo list the keys the page
@@ -1479,7 +1514,7 @@ class MetadataPageTests(WebPageTestCase):
             reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
         })"""))
         self.assertTrue(found["grid"])
-        self.assertEqual(found["levels"], ["H1", "H2"] + ["H3"] * 4)
+        self.assertEqual(found["levels"], ["H1", "H2", *(["H3"] * 4), "H2", *(["H3"] * 2)])
         self.assertTrue(found["close"][0])
         self.assertEqual(found["close"][0], found["close"][1])
         self.assertEqual(found["undo"], "Control+Z Meta+Z")

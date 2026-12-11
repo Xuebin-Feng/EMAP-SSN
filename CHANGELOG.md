@@ -8,6 +8,38 @@ still change before version 1.0.0.
 
 ### Added
 
+- **One-Click Database Metadata Enrichment (`Fetch from DB`) in the Meta Data Web Server.**
+  - **EFI-EST-style protein annotations without hand-building spreadsheets:** A **Fetch from DB**
+    button in the Meta Data spreadsheet (`meta.html`) enriches existing SSN nodes (either all nodes
+    or the current selection) with selectable column groups: **Core Identity & Taxonomy**
+    (`DB_Accession`, `Reviewed`, `Protein_Name`, `Gene_Name`, `Organism`, `Superkingdom`, `Phylum`,
+    `EC_Number`, `Pfam`), **Full Taxonomic Lineage** (`Kingdom`..`Species`, `Taxon_ID`),
+    **Function & Pathways** (`GO_BP`/`MF`/`CC`, `Pathway`, `Catalytic_Activity`, passive UniProt
+    `KEGG_ID`/`Rhea_ID`), **Domains & Families** (`InterPro`, `Gene3D`, `SUPERFAMILY`, `PROSITE`),
+    **Structure & Quality** (`PDB`, `AlphaFold`, `Fragment`, `Annotation_Score`, `UniParc_ID`),
+    **UniRef Clusters** (`UniRef90`, `UniRef50`), and **Match Provenance** (`DB_Match_Method`,
+    `DB_Match_Status`, `DB_Hit_Count`). All column names follow EMAP-SSN's strict property-name
+    grammar for lossless `meta download`/`upload` round-trips and immediate use in `color`,
+    `select`, `label`, `spectrum`, and `tree`.
+  - **Header-decoupled 4-layer architecture (`Database_Identity`, `Database_Metadata_Client`,
+    `Database_Metadata_Normalize`, `Metadata_Core.apply_metadata_columns`):** Isolates identifier
+    extraction from HTTP fetching, normalization, and viewer state. Supports five resolution
+    strategies with a fast local dry-run preview before any network call: **Auto** (structured
+    header IDs with automatic fallback to **UniParc exact-sequence MD5 checksum**), **Exact
+    Sequence MD5 First** (ignores messy/custom headers completely), **Header IDs Only**,
+    **Existing Metadata Column**, and **Custom Header Delimiter / Regex** (plus automatic
+    domain-crop suffix stripping for `Embedding_Cropping.py` headers).
+  - **Zero new dependencies, polite background execution, caching, and atomic undo:** Implemented
+    100% with Python's standard library (`urllib.request`, `sqlite3`, `hashlib`, `gzip`), querying
+    UniProtKB ID Mapping, UniParc checksum search (CC BY 4.0), and optional NCBI E-utilities
+    protein/taxonomy fallback (Public Domain; never calls KEGG/BRENDA APIs directly and never
+    transmits raw sequences). Runs off the GUI thread on a cancellable `BackgroundJobScheduler`
+    lane (`database`) with monotonic live SSE progress (smaller namespace-tuned chunks with live
+    UniProt polling elapsed-time updates and percentage readout), incremental per-chunk persistence
+    to a bounded 30-day SQLite TTL cache (`Cache_Files/Database_Metadata/cache.sqlite3`) so partial
+    fetches survive cancellation or errors, configurable column merge policy (`Fill blanks`,
+    `Overwrite`, `Skip`), and atomic single-step Undo (`Ctrl+Z`).
+
 - **One-Click Animated SSN Re-Packing Button in the desktop 2D Viewer.**
   - **Top-right Repack button (`[Legend] [Play/Stop] [Repack] [Undo] [Redo]`):** In SSN mode
     (omitted in UMAP and PaCMAP), a **Repack** button (`layout-grid.svg`) sits between **Play/Stop**
