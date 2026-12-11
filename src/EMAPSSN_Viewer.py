@@ -216,7 +216,6 @@ from desktop.Viewer_Widgets import (
 from desktop.Viewer_State import (
     build_maximum_spanning_forest,
     capture_cutoff_snapshot,
-    connected_component_nodes,
     count_scores_at_or_above,
     edge_opacity_follows_score,
     fewer_edges_while_moving,
@@ -242,7 +241,6 @@ from desktop.Viewer_Fps import FPS_GAP, FPS_HEIGHT, FpsOverlay
 from desktop.Viewer_Dpi import canvas_dpi
 from desktop.Viewer_Vsync import apply_window_swap_interval, vsync_enabled
 from desktop.Viewer_History import HISTORY_BUTTON_SIZE, HistoryButtons, history_availability
-from desktop.Viewer_Context_Menu import CanvasMenuKeys, popup_menu, viewer_menu_items
 from desktop.Viewer_Legend import LegendCard
 from desktop.Viewer_Selection_Gesture import cancel_selection_gesture, gesture_is_open
 from desktop.Viewer_Jobs import BADGE_GAP, BADGE_HEIGHT, JobsBadge, ViewerJobs, job_lines
@@ -332,9 +330,8 @@ GLYPH_WARMUP_SLICE_S = 0.008
 # Between a command being typed and what a click did, on the command line.
 CLICK_STATUS_SEPARATOR = "  ·  "
 # A press and its release this close together (px on the canvas) are a click: a right-click on
-# empty space clears the selection, a Shift right-click on a node toggles it in the selection,
-# a Shift left-click copies the node's header, and a plain right-click on a node opens its
-# context menu without altering the selection.
+# empty space clears the selection, a Shift right-click on a selected node removes it, and a Shift
+# left-click copies the node's header.
 CLICK_DISTANCE_PIXELS = 5.0
 # The turn of a wheel notch, in degrees: with the right button down on nodes, or with Ctrl held.
 ROTATE_DEGREES_PER_NOTCH = 5.0
@@ -1199,16 +1196,11 @@ class MainViewer:
         self._press_unmoved = False  # the press's snapshot is no step yet: the history buttons leave it out
         self._drag_translation = np.zeros(2)
         self._drag_cancelled = False
-        # A right press stays in a pending click state until the pointer leaves
-        # CLICK_DISTANCE_PIXELS (5 px dead zone): neither nodes nor the selection box
-        # move or draw meanwhile. Shift clicks add/remove on release; plain clicks on
-        # a node open the node context menu without changing selection.
+        # A right press that is a click until the pointer leaves CLICK_DISTANCE_PIXELS (Shift on a
+        # selected node, or Ctrl): the nodes stay where they are meanwhile, and the node a Shift
+        # click removes from the selection, if the button is let go as a click.
         self._drag_in_click = False
-        self._box_in_click = False
-        self._box_started_on_node = False
         self._remove_on_click = None
-        self._add_on_click = None
-        self._live_sim_pinned = False
         # The turn a Ctrl + right-drag makes, and the one a run of Ctrl + wheel notches makes.
         self._drag_turn = None
         self._wheel_turn = None
@@ -1402,7 +1394,6 @@ class MainViewer:
         self._build_repack()
         self._build_legend()
         self._build_command_caret()
-        self._build_context_menu_keys()
 
         # Initialize thread-safe QtCommunicator for server commands
         from web_ui import Web_Server
@@ -1616,9 +1607,9 @@ class MainViewer:
         # The card lists what the mouse does in this layout: nodes cannot be moved or turned in a
         # manifold layout (UMAP or PaCMAP), whose positions are fixed for the session.
         controls_text = platform_key_text(  # "Ctrl" reads "Cmd" on a Mac
-            translate("Viewer", "[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Node Menu/Clear | [RightClick + Shift] Select/Deselect Node | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Esc] Cancel Drag | Nodes keep their layout positions")
+            translate("Viewer", "[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Esc] Cancel Drag | Nodes keep their layout positions")
             if knn_topology_layout(cfg) else
-            translate("Viewer", "[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Node Menu/Clear | [RightClick + Shift] Select/Deselect Node | [RightClick + Drag] GroupSelect/MoveNodes | [RightClick + Drag + Shift] Move Straight (45° Steps) | [RightClick + Drag + Scroll] Rotate Around Grab Point | [RightClick + Drag + Ctrl] Rotate Nodes (Shift: 15° Steps) | [Scroll] Zoom | [Scroll + Ctrl] Rotate Around Cursor | [Esc] Cancel Drag"))
+            translate("Viewer", "[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect/MoveNodes | [RightClick + Drag + Shift] Move Straight (45° Steps) | [RightClick + Drag + Scroll] Rotate Around Grab Point | [RightClick + Drag + Ctrl] Rotate Nodes (Shift: 15° Steps) | [Scroll] Zoom | [Scroll + Ctrl] Rotate Around Cursor | [Esc] Cancel Drag"))
 
         # The info button at the slider's start opens the session (the nodes,
         # edges and files) and the mouse and keyboard controls on a card above
@@ -3767,7 +3758,6 @@ class MainViewer:
         # --- NEW: Global Escape Interceptor ---
         if event.key == 'Escape':
             event.handled = True  # Block Vispy from closing the window
-            self._menu_press = None  # the right press it comes in, if any, opens no menu now
             if _finalize_viewer_repack(self):
                 return
             # A drag in progress comes first: the command line, if open, stays open.
@@ -3912,30 +3902,19 @@ class MainViewer:
                 return
 
             if event.key in ['Enter', 'Return']:
-                self.open_command_line()
+                self.clear_background_job_status()
+                self.console_mode = True
+                self.input_buffer = ""
+                self.cursor_pos = 0
+                
+                if hasattr(self, 'command_history'):
+                    self.history_index = len(self.command_history)
+                else:
+                    self.history_index = 0
+                    
+                self.console_bg.visible = True
+                self._update_console_text()
                 event.handled = True
-
-    def open_command_line(self, take_keyboard=False):
-        """Open the command line, empty, as Enter does; take_keyboard gives the canvas the keyboard first (the context menu's item).
-
-        Opening it clears what a command line already open holds: the context menu offers the item only while it is closed.
-        """
-        if take_keyboard:
-            native = getattr(getattr(self, 'canvas', None), 'native', None)
-            if native is not None:
-                native.setFocus()
-        self.clear_background_job_status()
-        self.console_mode = True
-        self.input_buffer = ""
-        self.cursor_pos = 0
-
-        if hasattr(self, 'command_history'):
-            self.history_index = len(self.command_history)
-        else:
-            self.history_index = 0
-
-        self.console_bg.visible = True
-        self._update_console_text()
 
     def on_key_release(self, event):
         # Ctrl let go ends the turn Ctrl + wheel notches were making.
@@ -3948,22 +3927,19 @@ class MainViewer:
         _finalize_viewer_repack(self, snap_camera=False)
         self._end_wheel_turn()  # a button ends the turn Ctrl + wheel notches were making
         cancel_selection_gesture(self)  # a press on the canvas ends a selection gesture a page drives
-        self._menu_press = None  # any press but a plain right one opens no menu (_take_menu_click)
-        # ---> 1. RIGHT-CLICK LOGIC (Node Menu, Selection & Drag) <---
+        # ---> 1. RIGHT-CLICK LOGIC (Drag & Select) <---
         if event.button == 2:
             self._drag_cancelled = False  # a new press: the drag Esc cancelled is over
             self._drag_in_click = False
-            self._box_in_click = False
-            self._box_started_on_node = False
             self._remove_on_click = None
-            self._add_on_click = None
-            self._live_sim_pinned = False
             self._drag_turn = None
             self._press_history = None
             self._press_unmoved = False
             self.tooltip.text = ""
             # A right press takes the left-click focus off, and the web pages hear of it as of a
-            # clear_left_click_focus.
+            # clear_left_click_focus. Over a node, update_selection_visual below redraws; over
+            # empty space the press redraws here, as the release no longer does for a selection
+            # that was empty and stays so.
             had_focus = self._left_click_focus_on()
             if had_focus:
                 self.clear_left_click_focus(redraw=False)
@@ -3976,67 +3952,87 @@ class MainViewer:
             tr = self.canvas.scene.node_transform(self.view.scene)
             mouse_world = tr.map(event.pos)[:2]
 
-            # The node the hover highlights here (pick_hovered_node).
+            # The node the hover highlights here (pick_hovered_node); over
+            # no node the press starts a box selection.
             nearest_idx = self.pick_hovered_node(event.pos)
             is_node_clicked = nearest_idx is not None
             self.drag_start_mouse = mouse_world
             self.drag_start_screen = event.pos
-            shift = 'Shift' in event.modifiers
-            ctrl = 'Control' in event.modifiers or 'Meta' in event.modifiers
-            # Plain right-click on a node arms the node context menu (blank space opens no menu).
-            if is_node_clicked and not any(key in event.modifiers for key in ('Shift', 'Control', 'Meta', 'Alt')):
-                self._menu_press = (np.array(event.pos[:2], dtype=float), nearest_idx)
-
-            was_selected = is_node_clicked and (nearest_idx in self.selected_indices)
-            if was_selected:
+            
+            if is_node_clicked:
                 live_sim_running = _viewer_live_sim_running(self)
                 if not live_sim_running:
-                    # The snapshot is taken before any move; Esc takes it back if cancelled, and
-                    # release takes it back if nothing moved (_settle_press_history).
+                    # The snapshot is taken before the press changes the selection; Esc takes it
+                    # back with the history around it if the drag is cancelled (_cancel_drag), and
+                    # so does the release if the press moved nothing (_settle_press_history).
                     history = getattr(self, 'position_history', [])
                     kept = (list(history), list(getattr(self, 'redo_stack', [])))
+                    # The buttons are not told: the snapshot is no step until the nodes move
+                    # (_press_step_began), or the release keeps it (_settle_press_history).
                     self._save_state(refresh=False)
                     self._press_history = (kept, history[-1] if history else None)
                     self._press_unmoved = True
 
-                if had_focus:
-                    self._redraw_left_click_marks()
+                # Modifier logic for individual node clicking. A node not selected yet is added with
+                # Shift and is the whole selection without it; a selected one is left as it is: a
+                # Shift click removes it only once the button is let go (_remove_if_clicked), and
+                # a drag from it, with Ctrl held or not, moves or turns the selection.
+                before = list(self.selected_indices)
+                shift = 'Shift' in event.modifiers
+                ctrl = 'Control' in event.modifiers or 'Meta' in event.modifiers
+                was_selected = nearest_idx in before
+                if not was_selected:
+                    if shift:
+                        self.selected_indices.append(nearest_idx)
+                    else:
+                        self.selected_indices = [nearest_idx]
+                if self.selected_indices != before:
+                    self._note_hand_selection()
+                    self._show_selection_status()
 
-                starts_drag = not knn_topology_layout(cfg)
+                starts_drag = nearest_idx in self.selected_indices and not knn_topology_layout(cfg)
+                # The web pages (the Meta Data sheet) hear of the selection once
+                # a drag: now, or under Low Resource Mode's Update Web Pages
+                # After Mouse Release on release (on_mouse_release).
+                unsent = starts_drag and low_resource_webserver(cfg)
+                self.update_selection_visual(broadcast=not unsent)
+
                 if starts_drag:
                     self.is_multi_dragging = True
-                    self._drag_selection_unsent = False
+                    self._drag_selection_unsent = unsent
                     self.drag_start_nodes_pos = self.pos[self.selected_indices, :2].copy()
                     # The wheel turns drag_start_nodes_pos in place; Esc puts back these.
                     self._node_drag_press = (
                         np.array(self.selected_indices, dtype=np.intp), self.drag_start_nodes_pos.copy())
                     self._drag_translation = np.zeros(2)
-                    # Hold all right-drags inside the 5 px dead zone until pointer movement commits
-                    # to a drag (prevents sensitive-mouse micro-jitter and defers live-sim pinning).
-                    self._drag_in_click = True
-                    if ctrl:
+                    if live_sim_running:
+                        self.live_sim.begin_pin(self.selected_indices, self.drag_start_nodes_pos)
+                    if was_selected and ctrl:
+                        # A turn about the press point, the exact place under the pointer, which
+                        # stays the pivot for the whole drag. The pointer is at the pivot, so it
+                        # has no angle yet: the first move out of the dead zone takes it
+                        # (_turn_by_drag), and the nodes do not move then.
                         self._drag_turn = _Turn(*self._node_drag_press, mouse_world)
-                    elif shift:
+                        self._drag_in_click = True
+                    elif was_selected and shift:
                         self._remove_on_click = nearest_idx
-                elif shift:
-                    self._remove_on_click = nearest_idx  # nothing can be dragged, but a Shift click still removes
+                        self._drag_in_click = True
+                elif was_selected and shift:
+                    self._remove_on_click = nearest_idx  # nothing can be dragged, but a click still removes
             else:
-                # Blank space or unselected node (Option B): do not alter selection on press.
-                # Keep selection_box hidden until the pointer leaves the 5 px dead zone.
+                # Clicked empty space: Store the current state, DO NOT clear yet
                 self._pre_drag_selection = set(self.selected_indices)
+                # What Esc puts back, in the order it had: the selection, and which selections
+                # came after the commands that wait in the queue.
                 self._box_press = (list(self.selected_indices), getattr(self, 'selection_epoch', 0))
                 self._box_selection_unsent = False
-                self._box_in_click = True
-                self._box_started_on_node = is_node_clicked
-                if is_node_clicked and shift:
-                    self._add_on_click = nearest_idx
                 if had_focus:
                     self._redraw_left_click_marks()
                 self.is_box_selecting = True
                 self.selection_box.set_data(
                     pos=np.zeros((5, 2), dtype=np.float32),
                 )
-                self.selection_box.visible = False
+                self.selection_box.visible = True
                 
             event.handled = True 
             return
@@ -4793,78 +4789,6 @@ class MainViewer:
         self.broadcast_event({"type": "selection_changed", "indices": self.selected_indices})
         self._show_selection_status(had_selection)
 
-    def select_connected_component(self, node):
-        """Select every visible node in the connected component containing ``node``.
-
-        Uses the active cutoff edges (respecting the bottom slider's lightning switch when ON,
-        or all loaded edges when OFF). When every node is visible, traverses the cached Maximum
-        Spanning Forest (at most ``N - 1`` edges, exact same connected components at every cutoff);
-        when any node is hidden, traverses visible effective edges so paths never tunnel through
-        hidden nodes.
-        """
-        n_nodes = int(getattr(self, 'n_nodes', len(getattr(self, 'pos', ()))))
-        if not (0 <= int(node) < n_nodes):
-            return []
-        visible_mask = getattr(self, 'visible_mask', None)
-        all_visible = visible_mask is None or bool(np.all(visible_mask))
-        if all_visible and hasattr(self, '_get_or_build_msf'):
-            snap = capture_cutoff_snapshot(self)
-            _order, msf_edges, msf_scores = self._get_or_build_msf()
-            if snap.active and len(msf_edges) and msf_scores is not None:
-                active_edges = msf_edges[msf_scores >= snap.threshold]
-            else:
-                active_edges = msf_edges
-            component = connected_component_nodes(n_nodes, active_edges, node, visible_mask=None)
-        else:
-            if hasattr(self, 'effective_edges_and_scores'):
-                active_edges, _scores = self.effective_edges_and_scores()
-            else:
-                active_edges = getattr(self, 'edges', None)
-            component = connected_component_nodes(n_nodes, active_edges, node, visible_mask=visible_mask)
-        if component:
-            self.select_by_hand(component)
-        return component
-
-    def flip_selected_nodes(self, pivot_node, axis):
-        """Mirror the currently selected nodes horizontally (``axis=0``) or vertically (``axis=1``)
-        around ``pivot_node`` (keeping ``pivot_node`` anchored in place).
-
-        No-op in UMAP/PaCMAP mode, when fewer than 2 nodes are selected, or when every selected
-        node already lies on the mirror axis. Records one undo step (or syncs directly with the
-        running live-simulation worker without splitting the Play..Stop undo step).
-        """
-        if axis not in (0, 1) or knn_topology_layout(cfg):
-            return False
-        _finalize_viewer_repack(self, snap_camera=False)
-        self._end_wheel_turn()
-        pos = getattr(self, 'pos', None)
-        selected = list(getattr(self, 'selected_indices', None) or ())
-        if pos is None or len(selected) < 2 or not (0 <= int(pivot_node) < len(pos)):
-            return False
-        pivot_node = int(pivot_node)
-        indices = np.asarray(selected, dtype=np.intp)
-        pivot_val = pos[pivot_node, axis]
-        pivot_coord = float(pivot_val)
-        new_col = (2.0 * pivot_coord - pos[indices, axis].astype(np.float64)).astype(pos.dtype)
-        pivot_slots = np.flatnonzero(indices == pivot_node)
-        if pivot_slots.size:
-            new_col[pivot_slots] = pivot_val
-        if np.array_equal(new_col, pos[indices, axis]):
-            return False
-        if _viewer_live_sim_running(self):
-            pos[indices, axis] = new_col
-            self.live_sim.end_pin(indices, pos[indices, :2])
-            self._apply_live_positions_fast()
-        else:
-            self._save_state()
-            pos[indices, axis] = new_col
-            self.update_selection_visual(broadcast=False)
-        if axis == 0:
-            self._show_click_status(Message("Flipped %n node(s) horizontally.", n=len(indices)))
-        else:
-            self._show_click_status(Message("Flipped %n node(s) vertically.", n=len(indices)))
-        return True
-
     def _on_background_jobs_changed(self):
         """A lane or a running job changed: the badge counts again and an open card lists them again."""
         self._refresh_jobs_badge()
@@ -4903,7 +4827,6 @@ class MainViewer:
         turn still open ends first, so that it is a step of its own, which this takes back, and its next notch
         starts a new turn.
         """
-        self._menu_press = None  # Ctrl+Z during a right press cancels any pending click menu
         self._end_wheel_turn()
         if (getattr(self, 'is_multi_dragging', False) or getattr(self, 'is_box_selecting', False)
                 or gesture_is_open(self)):
@@ -5244,8 +5167,6 @@ class MainViewer:
 
     def on_mouse_wheel(self, event):
         self._hud_timer.start()
-        if 2 in event.buttons:
-            self._menu_press = None  # the wheel during a right press turns or zooms: the press is no click
         ctrl = 'Control' in event.modifiers or 'Meta' in event.modifiers
         # event.delta[1] is > 0 for scroll up, < 0 for scroll down. macOS and some mouse drivers send
         # Shift + wheel as a sideways scroll, whose notches are in delta[0] (the same way round).
@@ -5264,7 +5185,6 @@ class MainViewer:
             # The wheel is no click either, nor is the Shift click it follows any more.
             self._drag_in_click = False
             self._remove_on_click = None
-            self._ensure_live_sim_drag_pin()
             # A high-resolution wheel or a touchpad reports a fraction of a notch.
             center = self.drag_start_mouse
             self.drag_start_nodes_pos[:] = _rotated_about(
@@ -5421,12 +5341,6 @@ class MainViewer:
         self._show_turn(turn, degrees)
 
     def on_mouse_move(self, event):
-        # ---> -2. A RIGHT PRESS THAT BECOMES A DRAG OPENS NO MENU <---
-        menu_press = getattr(self, '_menu_press', None)
-        if menu_press is not None:
-            if np.hypot(*(np.asarray(event.pos[:2], dtype=float) - menu_press[0])) >= CLICK_DISTANCE_PIXELS:
-                self._menu_press = None
-
         # ---> -1. THE REST OF A DRAG THAT ESC CANCELLED <---
         # The right button is still down: its moves do nothing (and the camera, which takes a
         # right-drag for a zoom, is told they are handled), until the button is let go.
@@ -5450,16 +5364,15 @@ class MainViewer:
         if getattr(self, 'is_multi_dragging', False):
             self._note_view_motion()
             event.handled = True
-            # Hold nodes still until pointer travel leaves the 5 px click dead zone.
+            # A press that may still be a click (Shift on a selected node, or Ctrl) leaves the nodes
+            # where they are until the pointer has gone CLICK_DISTANCE_PIXELS from it: then it is
+            # a drag, and no click.
             if getattr(self, '_drag_in_click', False):
                 moved = np.asarray(event.pos[:2], dtype=float) - np.asarray(self.drag_start_screen[:2], dtype=float)
                 if np.hypot(*moved) < CLICK_DISTANCE_PIXELS:
                     return
                 self._drag_in_click = False
                 self._remove_on_click = None
-                self._ensure_live_sim_drag_pin()
-                if getattr(self, '_drag_turn', None) is not None:
-                    self._clear_hover()
             turn = getattr(self, '_drag_turn', None)
             if turn is not None:
                 self._turn_by_drag(turn, event, mouse_world, tr)
@@ -5473,15 +5386,6 @@ class MainViewer:
             return
         # ---> 2. BOX SELECTION DRAWING <---
         if getattr(self, 'is_box_selecting', False):
-            if getattr(self, '_box_in_click', False):
-                moved = np.asarray(event.pos[:2], dtype=float) - np.asarray(self.drag_start_screen[:2], dtype=float)
-                if np.hypot(*moved) < CLICK_DISTANCE_PIXELS:
-                    event.handled = True
-                    return
-                self._box_in_click = False
-                self._add_on_click = None
-                self._clear_hover()
-                self.selection_box.visible = True
             x0, y0 = self.drag_start_mouse
             x1, y1 = mouse_world
             
@@ -5577,12 +5481,10 @@ class MainViewer:
             if turn is not None:
                 self._clear_turn_status(turn)
             if _viewer_live_sim_running(self):
-                if getattr(self, '_live_sim_pinned', False):
-                    self._live_sim_pinned = False
-                    if press is not None:
-                        self.live_sim.end_pin(press[0], press[1])
-                    else:
-                        self.live_sim.end_pin()
+                if press is not None:
+                    self.live_sim.end_pin(press[0], press[1])
+                else:
+                    self.live_sim.end_pin()
                 if getattr(self, '_drag_selection_unsent', False):
                     self.broadcast_event({"type": "selection_changed", "indices": self.selected_indices})
                 self._drag_selection_unsent = False
@@ -5594,9 +5496,6 @@ class MainViewer:
                 self._drag_selection_unsent = False
         elif getattr(self, 'is_box_selecting', False):
             self.is_box_selecting = False
-            self._box_in_click = False
-            self._box_started_on_node = False
-            self._add_on_click = None
             self.selection_box.visible = False
             press = getattr(self, '_box_press', None)
             if press is not None:
@@ -5611,81 +5510,10 @@ class MainViewer:
             self._box_selection_unsent = False
         else:
             return False
-        self._menu_press = None
         self._drag_cancelled = True
-        self._clear_hover()
         self.canvas.update()
         self._resume_command_queue()
         return True
-
-    def _take_menu_click(self, event):
-        """A button was let go: if it ends a right-click with no key held, open the context menu once this release is over.
-
-        The press (on_mouse_press) noted where it was and the node under it, with no key held; a move as far as
-        CLICK_DISTANCE_PIXELS from there (on_mouse_move), the wheel (on_mouse_wheel) and Esc (on_key_press) forgot it.
-        The menu opens about that node, at the place of the release, from a timer: after the rest of the release
-        has settled the selection, the history and the drag, so the menu's items see them as they are. Returns
-        whether the menu is to open.
-        """
-        press, self._menu_press = getattr(self, '_menu_press', None), None
-        if press is None or getattr(event, 'button', None) != 2 or getattr(self, '_drag_cancelled', False):
-            return False
-        released = np.asarray(event.pos[:2], dtype=float)
-        if np.hypot(*(released - press[0])) >= CLICK_DISTANCE_PIXELS:
-            return False
-        self._pending_menu = (released, press[1])
-        self._restart_timer('_context_menu_timer', 0.0, self._open_pending_menu)
-        return True
-
-    def _open_pending_menu(self, _event=None):
-        """The timer of a right-click (_take_menu_click): open the menu it waited to open."""
-        pending, self._pending_menu = getattr(self, '_pending_menu', None), None
-        if pending is not None:
-            self.open_context_menu(*pending)
-
-    def _ensure_live_sim_drag_pin(self):
-        """Engage live-simulation node pinning once a drag leaves the 5 px dead zone (or scrolls)."""
-        if getattr(self, '_live_sim_pinned', False) or not _viewer_live_sim_running(self):
-            return
-        indices = np.asarray(self.selected_indices, dtype=np.intp)
-        if not len(indices):
-            return
-        cur_pos = self.pos[indices, :2].copy()
-        self.drag_start_nodes_pos = cur_pos.copy()
-        self._node_drag_press = (indices, cur_pos.copy())
-        self.live_sim.begin_pin(indices, cur_pos)
-        self._live_sim_pinned = True
-
-    def open_context_menu(self, canvas_position=None, node=None):
-        """Pop up the node context menu (desktop.Viewer_Context_Menu) about ``node``, and return it.
-
-        Clears any active node hover highlight before opening the popup (since the popup grabs mouse
-        events and would otherwise freeze the hover tint until the menu closes and the mouse moves),
-        and re-syncs hover with the pointer once the menu hides. Returns ``None`` without opening
-        anything when ``node`` is ``None`` (blank space), when the Viewer shows no windows, or when
-        there is no canvas widget.
-        """
-        native = getattr(getattr(self, 'canvas', None), 'native', None)
-        if native is None or not self.shows_windows():
-            return None
-        items = viewer_menu_items(self, node)
-        if not items:
-            return None
-        self._clear_hover()
-        if canvas_position is None:
-            point = native.rect().center()
-        else:
-            point = QtCore.QPoint(int(round(canvas_position[0])), int(round(canvas_position[1])))
-        menu = popup_menu(items, native, native.mapToGlobal(point))
-        about_to_hide = getattr(menu, 'aboutToHide', None)
-        if about_to_hide is not None and hasattr(about_to_hide, 'connect'):
-            about_to_hide.connect(lambda: QtCore.QTimer.singleShot(0, self._sync_hover_from_cursor))
-        return menu
-
-    def _build_context_menu_keys(self):
-        """Keep Qt from sending native context-menu events to the canvas and clear hover on leave."""
-        self._context_menu_keys = CanvasMenuKeys(parent=self.canvas.native, on_leave=self._clear_hover)
-        self.canvas.native.installEventFilter(self._context_menu_keys)
 
     def _remove_if_clicked(self, event):
         """The right button was let go: remove the node a Shift press found selected, if this is a click.
@@ -5771,53 +5599,6 @@ class MainViewer:
             return picker.pick_live(markers.transforms, cursor, self.canvas.pixel_scale, self.pos)
         return picker.pick(markers.transforms, cursor, self.canvas.pixel_scale)
 
-    def _clear_hover(self):
-        """Clear any active node hover highlight and restore the node's real color."""
-        previous = getattr(self, 'hovered_node_idx', None)
-        if previous is not None:
-            self.hovered_node_idx = None
-            self._show_hover_change(previous)
-
-    def _refresh_stale_hover(self, pos):
-        """Re-evaluate an active hover highlight at canvas position ``pos`` once a button gesture ends."""
-        previous = getattr(self, 'hovered_node_idx', None)
-        if previous is None:
-            return
-        if pos is None:
-            self._clear_hover()
-            return
-        hovered = self.pick_hovered_node(pos)
-        if hovered != previous:
-            self.hovered_node_idx = hovered
-            self._show_hover_change(previous)
-
-    def _sync_hover_from_cursor(self):
-        """Sync ``hovered_node_idx`` with the pointer's current screen position (e.g. after a popup menu closes)."""
-        native = getattr(getattr(self, 'canvas', None), 'native', None)
-        if native is None:
-            self._clear_hover()
-            return
-        try:
-            visible = native.isVisible()
-        except RuntimeError:
-            return
-        if not visible or QtWidgets.QApplication.activePopupWidget() is not None:
-            self._clear_hover()
-            return
-        global_pos = QtGui.QCursor.pos()
-        if QtWidgets.QApplication.widgetAt(global_pos) is not native:
-            self._clear_hover()
-            return
-        local = native.mapFromGlobal(global_pos)
-        if not native.rect().contains(local):
-            self._clear_hover()
-            return
-        hovered = self.pick_hovered_node((float(local.x()), float(local.y())))
-        previous = getattr(self, 'hovered_node_idx', None)
-        if hovered != previous:
-            self.hovered_node_idx = hovered
-            self._show_hover_change(previous)
-
     def _show_hover_change(self, previous):
         """Show hovered_node_idx, the hover having left node previous.
 
@@ -5856,22 +5637,15 @@ class MainViewer:
         self.update_nodes()
     
     def on_mouse_release(self, event):
-        # ---> -1. A RIGHT-CLICK OPENS THE CONTEXT MENU, ONCE THIS RELEASE HAS DONE THE REST <---
-        menu_opening = self._take_menu_click(event)
-        if menu_opening:
-            self._clear_hover()
-
         # ---> 0. THE RELEASE THAT ENDS A DRAG ESC CANCELLED <---
         # Nothing is left to do: not the box, nor the right-click's clearing of the selection.
         if getattr(self, '_drag_cancelled', False) and getattr(event, 'button', None) == 2:
             self._drag_cancelled = False
-            self._refresh_stale_hover(event.pos)
             event.handled = True
             return
 
         # ---> 0.5 LEFT RELEASE: COPY WHAT A SHIFT PRESS CHOSE <---
         if getattr(event, 'button', None) == 1 and self._copy_on_release(event):
-            self._refresh_stale_hover(event.pos)
             event.handled = True
             return
 
@@ -5883,19 +5657,15 @@ class MainViewer:
             self._settle_press_history()  # no cancelling now: the press's step stays, or goes
         if getattr(self, 'is_multi_dragging', False):
             self.is_multi_dragging = False
-            was_in_click = getattr(self, '_drag_in_click', False)
-            was_pinned = getattr(self, '_live_sim_pinned', False)
-            self._live_sim_pinned = False
             press = getattr(self, '_node_drag_press', None)
             self._node_drag_press = self._press_history = None  # no cancelling now
             self._clear_drag_gesture()
             if _viewer_live_sim_running(self):
-                if was_pinned:
-                    drag_indices = press[0] if press is not None else np.asarray(self.selected_indices, dtype=np.intp)
-                    if len(drag_indices):
-                        self.live_sim.end_pin(drag_indices, self.pos[drag_indices, :2])
-                    else:
-                        self.live_sim.end_pin()
+                drag_indices = press[0] if press is not None else np.asarray(self.selected_indices, dtype=np.intp)
+                if len(drag_indices):
+                    self.live_sim.end_pin(drag_indices, self.pos[drag_indices, :2])
+                else:
+                    self.live_sim.end_pin()
                 unsent = getattr(self, '_drag_selection_unsent', False)
                 self._drag_selection_unsent = False
                 if removed:
@@ -5903,35 +5673,22 @@ class MainViewer:
                 else:
                     if unsent:
                         self.broadcast_event({"type": "selection_changed", "indices": self.selected_indices})
-                    if was_pinned:
-                        self._apply_live_positions_fast()
+                    self._apply_live_positions_fast()
             else:
                 # A node removed from the selection is news for the web pages, held back or not.
-                # A plain click that never left the dead zone changed neither positions nor selection.
-                if removed or not was_in_click or getattr(self, '_drag_selection_unsent', False):
-                    self.update_selection_visual(broadcast=removed or getattr(self, '_drag_selection_unsent', False))
+                self.update_selection_visual(broadcast=removed or getattr(self, '_drag_selection_unsent', True))
                 self._drag_selection_unsent = False
-            if not menu_opening:
-                self._refresh_stale_hover(event.pos)
             self._resume_command_queue()
             event.handled = True
             return
         if removed:  # nothing could be dragged (the kNN layout), but the click removed the node
             self.update_selection_visual()
-            if not menu_opening:
-                self._refresh_stale_hover(event.pos)
             event.handled = True
             return
             
         # ---> 2. FINALIZE BOX SELECTION <---
         if getattr(self, 'is_box_selecting', False):
             self.is_box_selecting = False
-            box_in_click = getattr(self, '_box_in_click', False)
-            started_on_node = getattr(self, '_box_started_on_node', False)
-            add_node = getattr(self, '_add_on_click', None)
-            self._box_in_click = False
-            self._box_started_on_node = False
-            self._add_on_click = None
             self.selection_box.visible = False
             press, self._box_press = getattr(self, '_box_press', None), None  # no cancelling now
             had_selection = bool(press[0]) if press is not None else True
@@ -5948,62 +5705,46 @@ class MainViewer:
             dx = event.pos[0] - drag_start_screen[0]
             dy = event.pos[1] - drag_start_screen[1]
             drag_dist_screen = np.hypot(dx, dy)
-            was_click = box_in_click and drag_dist_screen < CLICK_DISTANCE_PIXELS
             
-            if was_click:
-                if add_node is not None:
-                    # Shift + right-click on an unselected node adds it to the selection.
-                    if add_node not in self.selected_indices:
-                        self.selected_indices.append(add_node)
-                        self._note_hand_selection()
-                        self.update_selection_visual()
-                        self._show_selection_status(had_selection)
-                elif started_on_node:
-                    # Plain (or Ctrl) right-click on an unselected node never changes selection;
-                    # plain right-click opens the node context menu via _take_menu_click.
-                    pass
+            if low_resource_drawing(cfg) and drag_dist_screen >= CLICK_DISTANCE_PIXELS:
+                min_x, max_x = min(x0, x1), max(x0, x1)
+                min_y, max_y = min(y0, y1), max(y0, y1)
+                xs = self.pos[:, 0]
+                ys = self.pos[:, 1]
+                mask = (xs >= min_x) & (xs <= max_x) & (ys >= min_y) & (ys <= max_y) & self.visible_mask
+                box_indices = set(np.where(mask)[0].tolist())
+                
+                pre_drag = getattr(self, '_pre_drag_selection', set())
+                
+                if 'Shift' in event.modifiers:
+                    current_selection = pre_drag ^ box_indices          # Toggle
                 else:
-                    # Plain right-click on empty space clears selection (no context menu).
-                    if 'Shift' not in event.modifiers and self.selected_indices:
-                        self.selected_indices = []
-                        self._note_hand_selection()
-                        self.update_selection_visual()
-                        self._box_selection_unsent = False
-                        self._show_selection_status(had_selection)
-            else:
-                if low_resource_drawing(cfg) or box_in_click:
-                    min_x, max_x = min(x0, x1), max(x0, x1)
-                    min_y, max_y = min(y0, y1), max(y0, y1)
-                    xs = self.pos[:, 0]
-                    ys = self.pos[:, 1]
-                    mask = (xs >= min_x) & (xs <= max_x) & (ys >= min_y) & (ys <= max_y) & self.visible_mask
-                    box_indices = set(np.where(mask)[0].tolist())
+                    current_selection = box_indices                     # Replace
                     
-                    pre_drag = getattr(self, '_pre_drag_selection', set())
-                    
-                    if 'Shift' in event.modifiers:
-                        current_selection = pre_drag ^ box_indices          # Toggle
-                    else:
-                        current_selection = box_indices                     # Replace
-                        
-                    self.selected_indices = list(current_selection)
+                self.selected_indices = list(current_selection)
+                self._note_hand_selection()
+                self.update_selection_visual()
+                self._box_selection_unsent = False
+
+            # Single click detection (no drag distance in screen pixels)
+            if drag_dist_screen < CLICK_DISTANCE_PIXELS:
+                # Over an empty selection a click changes nothing: no new selection for the
+                # commands (_note_hand_selection), no news for the pages, no redraw.
+                if 'Shift' not in event.modifiers and self.selected_indices:
+                    self.selected_indices = []
                     self._note_hand_selection()
                     self.update_selection_visual()
                     self._box_selection_unsent = False
-                # A live box under Update Web Pages After Mouse Release sent nothing as it moved.
-                if getattr(self, '_box_selection_unsent', False):
-                    self._box_selection_unsent = False
-                    self.broadcast_event({"type": "selection_changed", "indices": self.selected_indices})
-                self._show_selection_status(had_selection)
+            # A live box under Update Web Pages After Mouse Release sent nothing as it moved.
+            if getattr(self, '_box_selection_unsent', False):
+                self._box_selection_unsent = False
+                self.broadcast_event({"type": "selection_changed", "indices": self.selected_indices})
 
-            if not menu_opening:
-                self._refresh_stale_hover(event.pos)
+            self._show_selection_status(had_selection)
             self._resume_command_queue()
                 
             event.handled = True
             return
-        if not menu_opening:
-            self._refresh_stale_hover(event.pos)
         
 if __name__ == '__main__':
     from utilities.Console_Capture import install_qt_message_handler

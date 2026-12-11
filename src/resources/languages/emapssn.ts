@@ -5663,18 +5663,6 @@ The whole output is in {log}.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <source>Flipped %n node(s) horizontally.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Flipped %n node(s) vertically.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>Selected %n node(s).</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -12215,11 +12203,11 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Node Menu/Clear | [RightClick + Shift] Select/Deselect Node | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Esc] Cancel Drag | Nodes keep their layout positions</source>
+        <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Esc] Cancel Drag | Nodes keep their layout positions</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Node Menu/Clear | [RightClick + Shift] Select/Deselect Node | [RightClick + Drag] GroupSelect/MoveNodes | [RightClick + Drag + Shift] Move Straight (45° Steps) | [RightClick + Drag + Scroll] Rotate Around Grab Point | [RightClick + Drag + Ctrl] Rotate Nodes (Shift: 15° Steps) | [Scroll] Zoom | [Scroll + Ctrl] Rotate Around Cursor | [Esc] Cancel Drag</source>
+        <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect/MoveNodes | [RightClick + Drag + Shift] Move Straight (45° Steps) | [RightClick + Drag + Scroll] Rotate Around Grab Point | [RightClick + Drag + Ctrl] Rotate Nodes (Shift: 15° Steps) | [Scroll] Zoom | [Scroll + Ctrl] Rotate Around Cursor | [Esc] Cancel Drag</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -12332,45 +12320,6 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Open Tree View in browser: the guide tree, the network threshold tree or a tree file</source>
-        <translation type="unfinished"></translation>
-    </message>
-</context>
-<context>
-    <name>ViewerContextMenu</name>
-    <message>
-        <source>Copy header</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Copy sequence</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Remove from selection</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Select only this node</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Flip group horizontally</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Flip group vertically</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Add to selection</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Select node</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Select connected component</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

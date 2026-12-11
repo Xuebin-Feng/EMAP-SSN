@@ -367,20 +367,10 @@ class ClickPickTests(unittest.TestCase):
         viewer.apply_left_click_focus.assert_called_once_with(self.B)
         viewer.clear_left_click_focus.assert_not_called()
 
-    def test_a_right_click_acts_on_the_node_on_top(self):
-        # Plain right-press on an unselected node arms the node context menu for the topmost node (B) without selecting it.
+    def test_a_right_click_selects_the_node_on_top_and_drags_it(self):
         viewer = self.make_viewer()
         self.press(viewer, 50, 2)
-        self.assertEqual(viewer.selected_indices, [])
-        self.assertEqual(viewer._menu_press[1], self.B)
-        self.assertTrue(viewer.is_box_selecting)
-        self.assertFalse(viewer.is_multi_dragging)
-        # Shift + right-click (press + release) selects the topmost node (B).
-        viewer = self.make_viewer()
-        self.press(viewer, 50, 2, ["Shift"], release=True)
         self.assertEqual(viewer.selected_indices, [self.B])
-        # Once selected, a right-press on the topmost node drags it.
-        self.press(viewer, 50, 2)
         self.assertTrue(viewer.is_multi_dragging)
         np.testing.assert_array_equal(viewer.drag_start_nodes_pos, viewer.pos[[self.B]])
         self.assertFalse(viewer.is_box_selecting)
@@ -392,6 +382,9 @@ class ClickPickTests(unittest.TestCase):
             self.press(viewer, 50, 2, [modifier])
             self.assertEqual(viewer.selected_indices, [self.A, self.B])
             self.assertTrue(viewer.is_multi_dragging)
+        viewer = self.make_viewer()
+        self.press(viewer, 50, 2, ["Shift"])
+        self.assertEqual(viewer.selected_indices, [self.B])
 
     def test_a_shift_click_copies_the_header_of_the_node_on_top_and_a_double_click_its_sequence(self):
         viewer = self.make_viewer()
@@ -418,11 +411,11 @@ class ClickPickTests(unittest.TestCase):
             clipboard.setText.assert_not_called()
             clipboard, _ = self.press(viewer, 120, 1, [modifier], release=True, double_click=True)
             clipboard.setText.assert_not_called()
-        # A right press starts a pending box (hidden inside the 5 px dead zone); let go where it started, it clears the selection.
+        # A right press starts a box; let go where it started, it clears the selection.
         viewer.selected_indices = [self.C]
         _, event = self.press(viewer, 120, 2)
         self.assertTrue(viewer.is_box_selecting)
-        self.assertFalse(viewer.selection_box.visible)
+        self.assertTrue(viewer.selection_box.visible)
         self.assertEqual(viewer.selected_indices, [self.C])
         with mock.patch.object(cfg, "LOW_RESOURCE_DRAWING", False):
             viewer.on_mouse_release(event)
@@ -442,13 +435,8 @@ class ClickPickTests(unittest.TestCase):
                     viewer.apply_left_click_focus.assert_called_once_with(node)
                 viewer = self.make_viewer()
                 self.press(viewer, x, 2)
-                self.assertEqual(viewer._menu_press[1] if viewer._menu_press else None, node)
-                self.press(viewer, x, 2, ["Shift"], release=True)
-                self.assertEqual(viewer.selected_indices, [] if node is None else [node])
-                viewer = self.make_viewer()
-                viewer.selected_indices = [self.B]
-                self.press(viewer, x, 2)
                 self.assertEqual(viewer.is_box_selecting, node is None)
+                self.assertEqual(viewer.selected_indices, [] if node is None else [node])
 
     def test_every_click_asks_the_hover_pick_where_it_was_pressed(self):
         for button, modifiers in ((1, ()), (1, ("Shift",)), (1, ("Control",)), (2, ())):
@@ -530,7 +518,6 @@ class DraggedNodePickTests(unittest.TestCase):
                     mock.patch.object(cfg, "UMAP_MODE", False), \
                     mock.patch.object(cfg, "LOW_RESOURCE_DRAWING", drawing):
                 viewer = self.make_viewer()
-                viewer.selected_indices = [1]
                 self.drag(viewer, (40, 0), (60, 30))
                 np.testing.assert_array_equal(viewer.pos[1], [60, 30])
                 self.assertEqual(viewer.pick_hovered_node((60, 30)), 1)
@@ -993,7 +980,7 @@ _DRAG_SCRIPT = textwrap.dedent(
     v.current_shapes = np.full(n, "disc", dtype=object)
     v.visible_mask = np.ones(n, dtype=bool)
     v.node_render_order = np.arange(n, dtype=np.int32)
-    v.selected_indices, v.selected_node_idx, v.hovered_node_idx = [7], None, None
+    v.selected_indices, v.selected_node_idx, v.hovered_node_idx = [], None, None
     v.left_click_highlight_indices = None
     v.full_headers = [f"N{i}" for i in range(n)]
     v.hud_displays = {}

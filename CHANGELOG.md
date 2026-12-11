@@ -61,35 +61,6 @@ still change before version 1.0.0.
   - **Tighter default simulation stopping RMSD:** Changed the default `RMSD_THRESHOLD` for normal
     SSN layout generation in the Config GUI and headless cache generator from `0.005` to `0.0001`.
 
-- **Node-only right-click context menu & 5 px right-drag dead zone on the desktop 2D Viewer canvas.**
-  - **5 px right-button dead zone (`CLICK_DISTANCE_PIXELS = 5.0`):** Every right-button press (on
-    a selected node, an unselected node, or blank space) stays in a pending click state until cursor
-    travel reaches `5 px` — preventing sensitive or high-DPI mice from nudging nodes, flashing a
-    selection box, pinning live-simulation nodes, or pushing bogus undo steps on micro-jitter.
-  - **Strict select-before-move & non-destructive node right-click:** Plain right-clicking a node
-    (`< 5 px`) now opens the compact node context menu **without altering `selected_indices`**;
-    dragging `≥ 5 px` from an unselected node starts a box selection instead of moving it, while
-    `Shift + Right-Click` toggles individual nodes in/out of selection and dragging `≥ 5 px` from
-    an already-selected node moves the selection.
-  - **Two-mode node-only Studio-Theme context menu:** Removed blank-space context menus, removed
-    redundant global controls that already have dedicated on-screen buttons, and removed the unused
-    `Shift+F10` / `Menu` keyboard trigger. Right-clicking an **unselected node** opens a Studio-Theme
-    rounded card offering **Copy header**, **Copy sequence**, selection actions (**Select node**, or
-    **Add to selection** and **Select only this node**), and **Select connected component** (using
-    effective cutoff edges and respecting `visible_mask`). Right-clicking a **selected node** opens
-    a two-section card separating actions on the clicked node (**Copy header**, **Copy sequence**,
-    **Remove from selection**, and **Select only this node** when multiple nodes are selected) from
-    group actions on all selected nodes (**Flip group horizontally** and **Flip group vertically**
-    around the clicked node; SSN mode only, disabled for single-node selections, undoable, and live
-    simulation compatible).
-  - **Immediate hover-highlight fade:** Fixed sticky node hover coloring when right-clicking a
-    hovered node, moving the cursor into the context menu or off the canvas onto HUD widgets
-    (`QEvent.Type.Leave`), box-dragging, rotating, or cancelling a drag with `Esc`; hover clears
-    immediately when the context menu opens and re-syncs to the pointer's current position when the
-    menu closes.
-  - Updated the Viewer controls card, Quick Start documentation, and Simplified Chinese (`zh_CN`)
-    translations.
-
 - **Top-% Edge Slider Mode and live counterpart drag readout in the desktop 2D Viewer.**
   - When an SSN layout was created with `TOP_EDGE_PERCENT`, the bottom Edge Visibility Slide Bar
     and its threshold box now display and operate linearly in **% of all possible node pairs**

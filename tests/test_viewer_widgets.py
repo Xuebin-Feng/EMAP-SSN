@@ -107,8 +107,8 @@ class ControlsRowsTests(unittest.TestCase):
             (["LeftClick", "Drag"], "Pan"),
             (["LeftClick", "Shift"], "Copy Node Header"),
             (["LeftDoubleClick", "Shift"], "Copy Node Sequence"),
-            (["RightClick"], "Node Menu/Clear"),
-            (["RightClick", "Shift"], "Select/Deselect Node"),
+            (["RightClick"], "Select/Clear"),
+            (["RightClick", "Shift"], "Add/Remove Nodes"),
             (["RightClick", "Drag"], "GroupSelect/MoveNodes"),
             (["RightClick", "Drag", "Shift"], "Move Straight (45° Steps)"),
             (["RightClick", "Drag", "Scroll"], "Rotate Around Grab Point"),
@@ -133,8 +133,8 @@ class ControlsRowsTests(unittest.TestCase):
             (["LeftClick", "Drag"], "Pan"),
             (["LeftClick", "Shift"], "Copy Node Header"),
             (["LeftDoubleClick", "Shift"], "Copy Node Sequence"),
-            (["RightClick"], "Node Menu/Clear"),
-            (["RightClick", "Shift"], "Select/Deselect Node"),
+            (["RightClick"], "Select/Clear"),
+            (["RightClick", "Shift"], "Add/Remove Nodes"),
             (["RightClick", "Drag"], "GroupSelect"),
             (["Scroll"], "Zoom"),
             (["Esc"], "Cancel Drag"),
@@ -157,7 +157,7 @@ class ControlsRowsTests(unittest.TestCase):
         physics = controls_rows(chinese_actions(shipped_actions()))
         rows = controls_rows(chinese_actions(shipped_actions(manifold=True)))
         self.assertEqual(len(rows), 11)
-        # The physics rows 0 to 6 (to "select/deselect node"), the box alone, zoom, cancel, and the note.
+        # The physics rows 0 to 6 (to "add or remove nodes"), the box alone, zoom, cancel, and the note.
         self.assertEqual(rows[:7], physics[:7])
         self.assertEqual(rows[7], (physics[7][0], "框选"))
         self.assertEqual(rows[8:10], [physics[11], physics[13]])
@@ -462,8 +462,8 @@ class ControlsCardTests(unittest.TestCase):
         card = button.toggle_card()
         flush(self.app)
         self.assertEqual([label.text() for label in card.descriptions],
-                         ["Command", "Highlight", "Pan", "Copy Node Header", "Copy Node Sequence", "Node Menu/Clear",
-                          "Select/Deselect Node", "GroupSelect", "Zoom", "Cancel Drag", MANIFOLD_NOTE])
+                         ["Command", "Highlight", "Pan", "Copy Node Header", "Copy Node Sequence", "Select/Clear",
+                          "Add/Remove Nodes", "GroupSelect", "Zoom", "Cancel Drag", MANIFOLD_NOTE])
         self.assertEqual([cap.text() for cap in card.key_caps],
                          ["ENTER", "LeftClick", "LeftClick", "Drag", "LeftClick", "Shift",
                           "LeftDoubleClick", "Shift", "RightClick", "RightClick", "Shift",

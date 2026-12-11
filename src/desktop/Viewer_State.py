@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from collections import deque
 from copy import deepcopy
 from dataclasses import dataclass
 import json
@@ -1432,69 +1431,6 @@ def components_from_msf(n_nodes, msf_edges, msf_k):
         return np.full(n, -1, dtype=np.int32), np.zeros(n, dtype=np.bool_), 0
     labels, active_mask, count = cpu_kernels.components_from_msf_kernel(n, edges_arr, k)
     return labels, active_mask, int(count)
-
-
-def connected_component_nodes(n_nodes, edges, start_node, visible_mask=None):
-    """Return sorted node indices in the visible connected component of ``start_node``.
-
-    Filters edges to valid visible endpoints (so paths never tunnel through hidden nodes)
-    and runs a single-source BFS over a NumPy CSR adjacency representation. Returns
-    ``[int(start_node)]`` for an isolated visible node, or ``[]`` when ``start_node`` is
-    out of range or hidden.
-    """
-    n = int(n_nodes)
-    start = int(start_node)
-    if n <= 0 or not (0 <= start < n):
-        return []
-    vis = None
-    if visible_mask is not None:
-        vis = np.asarray(visible_mask, dtype=bool)
-        if start >= len(vis) or not bool(vis[start]):
-            return []
-    if edges is None:
-        return [start]
-    edges_arr = np.asarray(edges, dtype=np.int64)
-    if edges_arr.ndim != 2 or edges_arr.shape[1] < 2 or edges_arr.shape[0] == 0:
-        return [start]
-    u = edges_arr[:, 0]
-    v = edges_arr[:, 1]
-    valid = (u >= 0) & (u < n) & (v >= 0) & (v < n) & (u != v)
-    u = u[valid]
-    v = v[valid]
-    if vis is not None and u.size:
-        vis_edge = vis[u] & vis[v]
-        u = u[vis_edge]
-        v = v[vis_edge]
-    if u.size == 0:
-        return [start]
-    deg = np.bincount(u, minlength=n) + np.bincount(v, minlength=n)
-    if deg[start] == 0:
-        return [start]
-    src = np.concatenate((u, v))
-    dst = np.concatenate((v, u))
-    order = np.argsort(src, kind="mergesort")
-    dst_sorted = dst[order]
-    indptr = np.empty(n + 1, dtype=np.int64)
-    indptr[0] = 0
-    np.cumsum(deg, out=indptr[1:])
-    visited = np.zeros(n, dtype=bool)
-    visited[start] = True
-    queue = deque([start])
-    component = [start]
-    while queue:
-        curr = queue.popleft()
-        s = int(indptr[curr])
-        end = int(indptr[curr + 1])
-        nbrs = dst_sorted[s:end]
-        unseen = nbrs[~visited[nbrs]]
-        if unseen.size:
-            unseen = np.unique(unseen)
-            visited[unseen] = True
-            for nxt in unseen.tolist():
-                queue.append(nxt)
-                component.append(nxt)
-    component.sort()
-    return component
 
 
 def prepare_network(data, *, settings, selected_fasta_headers, with_pair_source=None, pair_scan=None):

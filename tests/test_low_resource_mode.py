@@ -223,7 +223,7 @@ class CategoryHelperTests(unittest.TestCase):
             "low_resource_animations": {"_camera_mouse_event"},
             "low_resource_drawing": {"on_slider_value_changed", "_on_slider_released", "_redraw_moved_nodes",
                                      "_end_wheel_turn", "on_mouse_move", "on_mouse_release"},
-            "low_resource_webserver": {"on_mouse_move"},
+            "low_resource_webserver": {"on_mouse_press", "on_mouse_move"},
         }
         found = {name: set() for name in expected}
         sources = {path: (SRC / path).read_text(encoding="utf-8")
@@ -438,7 +438,6 @@ class UmapModeTests(unittest.TestCase):
             "EMAPSSN_Viewer.py": {
                 "on_mouse_press", "_wheel_turns_nodes", "_build_slider_overlay",
                 "_build_history_buttons", "_build_live_sim", "_build_repack",
-                "flip_selected_nodes",
             },
             "Viewer_Visual_State.py": {"edge_stages", "edges_follow_selection"},
         })
@@ -469,7 +468,7 @@ class UmapModeTests(unittest.TestCase):
         # The frame rate is drawn by desktop/Viewer_Fps.py, which the scan above shows never reads
         # the mode either, and the Viewer reads it only in the two functions listed there.
 
-    def test_a_selected_node_cannot_be_dragged_in_umap_mode_and_only_changes_broadcast(self):
+    def test_a_selected_node_cannot_be_dragged_so_a_press_sends_the_selection_at_once(self):
         maker = marker_tests.DraggedNodePickTests("test_a_dragged_node_can_be_dragged_again")
         event = marker_tests.DraggedNodePickTests.event
         for umap in (False, True):
@@ -481,9 +480,11 @@ class UmapModeTests(unittest.TestCase):
                     viewer.selected_indices = [1]
                     viewer.on_mouse_press(event(40, 0, button=2, buttons=[2]))
                     self.assertEqual(viewer.is_multi_dragging, not umap)
-                    self.assertEqual(viewer.broadcast_event.call_count, 0)
+                    # Update Web Pages After Mouse Release holds back only a node drag's selection.
+                    held_back = webserver and not umap
+                    self.assertEqual(viewer.broadcast_event.call_count, 0 if held_back else 1)
                     viewer.on_mouse_release(event(40, 0, button=2))
-                    self.assertEqual(viewer.broadcast_event.call_count, 0)
+                    self.assertEqual(viewer.broadcast_event.call_count, 1)
 
     def test_a_selection_box_still_follows_the_two_mouse_release_switches(self):
         box = BoxSelectionTests("test_each_move_tells_the_web_pages_without_webserver_communication")

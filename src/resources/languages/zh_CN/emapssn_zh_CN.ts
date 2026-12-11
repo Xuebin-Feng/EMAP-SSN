@@ -7717,7 +7717,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">{key} 的颜色值无效：{value}</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+1925"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+1917"/>
         <source>Cmd: {command}</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
@@ -7744,12 +7744,12 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可重做的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+972"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+971"/>
         <source>Continued: type the rest and press Enter.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
     <message>
-        <location line="+345"/>
+        <location line="+351"/>
         <source>Copied: {node}</source>
         <translation type="unfinished">已复制：{node}</translation>
     </message>
@@ -7799,7 +7799,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">智能体界面</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+823"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+750"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
@@ -7809,38 +7809,36 @@ The whole output is in {log}.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用：{error}</translation>
     </message>
     <message>
-        <location line="+171"/>
+        <location line="+168"/>
         <source>Rotate {angle}°</source>
         <translation type="unfinished">旋转 {angle}°</translation>
     </message>
     <message numerus="yes">
-        <location line="-442"/>
+        <location line="-438"/>
         <source>Selected %n node(s).</source>
         <translation type="unfinished">
             <numerusform>已选择 %n 个节点。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="-673"/>
+        <location line="-601"/>
         <source>Clicked: {node}</source>
         <translation type="unfinished">已点击：{node}</translation>
     </message>
     <message numerus="yes">
-        <location line="+644"/>
         <source>Flipped %n node(s) horizontally.</source>
-        <translation type="unfinished">
+        <translation type="obsolete">
             <numerusform>已水平翻转 %n 个节点。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+2"/>
         <source>Flipped %n node(s) vertically.</source>
-        <translation type="unfinished">
+        <translation type="obsolete">
             <numerusform>已垂直翻转 %n 个节点。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+603"/>
         <source>Selection cleared.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
@@ -9597,7 +9595,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message numerus="yes">
         <location line="+24"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+40"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+39"/>
         <source>Nothing to redo: the undone steps were followed by %n waiting command(s).</source>
         <translation type="unfinished">
             <numerusform>没有可重做的操作：撤销的步骤之后还有 %n 条等待中的命令。</numerusform>
@@ -17785,7 +17783,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3300"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3233"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -17803,22 +17801,24 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [右键] 选择/清除 | [滚轮] 缩放 | [左键 + Shift/Ctrl] 复制节点标题/序列 | [左键 + 拖动] 平移 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动 | [右键 + 拖动 + 滚轮] 旋转节点（Shift：精细） | [Esc] 取消拖动</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+167"/>
         <source>Zoom: {zoom}%</source>
         <translation type="unfinished">缩放：{zoom}%</translation>
     </message>
     <message>
-        <location line="-145"/>
+        <location line="-146"/>
         <source>Console</source>
         <translation type="unfinished">控制台</translation>
     </message>
     <message>
+        <location line="-31"/>
         <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Esc] Cancel Drag | Nodes keep their layout positions</source>
-        <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 选择/清除 | [右键 + Shift] 添加/移除节点 | [右键 + 拖动] 框选 | [滚轮] 缩放 | [Esc] 取消拖动 | 节点保持其布局位置</translation>
+        <translation type="unfinished">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 选择/清除 | [右键 + Shift] 添加/移除节点 | [右键 + 拖动] 框选 | [滚轮] 缩放 | [Esc] 取消拖动 | 节点保持其布局位置</translation>
     </message>
     <message>
+        <location line="+2"/>
         <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect/MoveNodes | [RightClick + Drag + Shift] Move Straight (45° Steps) | [RightClick + Drag + Scroll] Rotate Around Grab Point | [RightClick + Drag + Ctrl] Rotate Nodes (Shift: 15° Steps) | [Scroll] Zoom | [Scroll + Ctrl] Rotate Around Cursor | [Esc] Cancel Drag</source>
-        <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 选择/清除 | [右键 + Shift] 添加/移除节点 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动（45° 步进） | [右键 + 拖动 + 滚轮] 绕抓取点旋转 | [右键 + 拖动 + Ctrl] 旋转节点（Shift：15° 步进） | [滚轮] 缩放 | [滚轮 + Ctrl] 绕光标旋转 | [Esc] 取消拖动</translation>
+        <translation type="unfinished">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 选择/清除 | [右键 + Shift] 添加/移除节点 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动（45° 步进） | [右键 + 拖动 + 滚轮] 绕抓取点旋转 | [右键 + 拖动 + Ctrl] 旋转节点（Shift：15° 步进） | [滚轮] 缩放 | [滚轮 + Ctrl] 绕光标旋转 | [Esc] 取消拖动</translation>
     </message>
     <message>
         <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear + Menu | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Shift + F10] Menu | [Esc] Cancel Drag | Nodes keep their layout positions</source>
@@ -17829,14 +17829,12 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 选择/清除 + 菜单 | [右键 + Shift] 添加/移除节点 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动（45° 步进） | [右键 + 拖动 + 滚轮] 绕抓取点旋转 | [右键 + 拖动 + Ctrl] 旋转节点（Shift：15° 步进） | [滚轮] 缩放 | [滚轮 + Ctrl] 绕光标旋转 | [Shift + F10] 菜单 | [Esc] 取消拖动</translation>
     </message>
     <message>
-        <location line="-31"/>
         <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Node Menu/Clear | [RightClick + Shift] Select/Deselect Node | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Esc] Cancel Drag | Nodes keep their layout positions</source>
-        <translation type="unfinished">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 节点菜单/清除 | [右键 + Shift] 选中/取消选中节点 | [右键 + 拖动] 框选 | [滚轮] 缩放 | [Esc] 取消拖动 | 节点保持其布局位置</translation>
+        <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 节点菜单/清除 | [右键 + Shift] 选中/取消选中节点 | [右键 + 拖动] 框选 | [滚轮] 缩放 | [Esc] 取消拖动 | 节点保持其布局位置</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Node Menu/Clear | [RightClick + Shift] Select/Deselect Node | [RightClick + Drag] GroupSelect/MoveNodes | [RightClick + Drag + Shift] Move Straight (45° Steps) | [RightClick + Drag + Scroll] Rotate Around Grab Point | [RightClick + Drag + Ctrl] Rotate Nodes (Shift: 15° Steps) | [Scroll] Zoom | [Scroll + Ctrl] Rotate Around Cursor | [Esc] Cancel Drag</source>
-        <translation type="unfinished">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 节点菜单/清除 | [右键 + Shift] 选中/取消选中节点 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动（45° 步进） | [右键 + 拖动 + 滚轮] 绕抓取点旋转 | [右键 + 拖动 + Ctrl] 旋转节点（Shift：15° 步进） | [滚轮] 缩放 | [滚轮 + Ctrl] 绕光标旋转 | [Esc] 取消拖动</translation>
+        <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 节点菜单/清除 | [右键 + Shift] 选中/取消选中节点 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动（45° 步进） | [右键 + 拖动 + 滚轮] 绕抓取点旋转 | [右键 + 拖动 + Ctrl] 旋转节点（Shift：15° 步进） | [滚轮] 缩放 | [滚轮 + Ctrl] 绕光标旋转 | [Esc] 取消拖动</translation>
     </message>
     <message>
         <location line="+30"/>
@@ -17858,7 +17856,7 @@ Fedora / RHEL：
         <translation type="obsolete">{zoom}%</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+110"/>
         <source>Zoom</source>
         <translation type="unfinished">缩放</translation>
     </message>
@@ -17876,7 +17874,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2476"/>
+        <location line="+2481"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -18017,52 +18015,40 @@ Fedora / RHEL：
 <context>
     <name>ViewerContextMenu</name>
     <message>
-        <location filename="../../../desktop/Viewer_Context_Menu.py" line="+664"/>
-        <location line="+26"/>
         <source>Copy header</source>
-        <translation type="unfinished">复制标题</translation>
+        <translation type="obsolete">复制标题</translation>
     </message>
     <message>
-        <location line="-24"/>
-        <location line="+26"/>
         <source>Copy sequence</source>
-        <translation type="unfinished">复制序列</translation>
+        <translation type="obsolete">复制序列</translation>
     </message>
     <message>
-        <location line="-24"/>
         <source>Remove from selection</source>
-        <translation type="unfinished">从选择中移除</translation>
+        <translation type="obsolete">从选择中移除</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+29"/>
         <source>Select only this node</source>
-        <translation type="unfinished">仅选中此节点</translation>
+        <translation type="obsolete">仅选中此节点</translation>
     </message>
     <message>
-        <location line="-21"/>
         <source>Flip group horizontally</source>
-        <translation type="unfinished">水平翻转所选组</translation>
+        <translation type="obsolete">水平翻转所选组</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>Flip group vertically</source>
-        <translation type="unfinished">垂直翻转所选组</translation>
+        <translation type="obsolete">垂直翻转所选组</translation>
     </message>
     <message>
-        <location line="+15"/>
         <source>Add to selection</source>
-        <translation type="unfinished">添加到选择</translation>
+        <translation type="obsolete">添加到选择</translation>
     </message>
     <message>
-        <location line="+9"/>
         <source>Select node</source>
-        <translation type="unfinished">选中节点</translation>
+        <translation type="obsolete">选中节点</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>Select connected component</source>
-        <translation type="unfinished">选择连通分量</translation>
+        <translation type="obsolete">选择连通分量</translation>
     </message>
     <message>
         <source>Undo</source>

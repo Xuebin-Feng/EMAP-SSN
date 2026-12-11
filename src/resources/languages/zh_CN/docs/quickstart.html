@@ -508,7 +508,7 @@
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="a41c34b04f6aaedd9f4ddb44a969cbb32fa6ec77d08f47c48301d74ad658e20e">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="ad8f58e7e2ec1637431c09ecbf21ce2dca445ec8cddec1381787e2e7208a1215">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -563,24 +563,24 @@
                                 <td>高亮该节点及其直接拓扑邻居，并在 HUD 中显示其序列标题（以及通过 <code>meta show</code> 启用的属性对应的值）。</td>
                             </tr>
                             <tr>
-                                <td><strong>清除选择</strong></td>
-                                <td>在空白画布上<span class="kbd">右键单击</span></td>
-                                <td>在按下点 5 像素内松开普通右键可清除当前选中节点（不弹出右键菜单）。普通右键单击节点不会改动选中范围，而是打开节点右键菜单（见下文）。</td>
+                                <td><strong>选择节点</strong></td>
+                                <td>在节点上<span class="kbd">右键单击</span></td>
+                                <td>只选中该节点。若该节点已被选中，选中范围保持不变，从它拖动会移动所有选中节点。右键单击空白区域可清除选中节点。</td>
                             </tr>
                             <tr>
-                                <td><strong>选中或取消选中单个节点</strong></td>
+                                <td><strong>添加或移除节点</strong></td>
                                 <td>在节点上 <span class="kbd">Shift</span> + <span class="kbd">右键单击</span></td>
-                                <td>在按下点 5 像素内松开按键时切换该节点的选中状态（加入未选中的节点，或移除已选中的节点）。移动达到 5 像素或以上时，改为从该点开始切换框选（起始于未选中节点）或按 45&deg; 方向移动选中节点（起始于已选中节点）。<span class="kbd">Shift</span> + 右键单击空白区域不起任何作用。</td>
+                                <td>将未选中的节点加入选中节点。若该节点已选中，则在松开按键时将其移除，条件是指针自按下起移动不足 5 像素；若指针移动得更远，这次按下会改为移动选中节点（见下文），且不移除任何节点。<span class="kbd">Shift</span> + 右键单击空白区域不起任何作用。</td>
                             </tr>
                             <tr>
                                 <td><strong>框选/区域选择</strong></td>
-                                <td><span class="kbd">右键单击</span> + 在空白画布或未选中节点上拖动</td>
-                                <td>指针移动离开按下点至少 5 像素后，绘制矩形<strong>选择框</strong>（如图 4 所示）并选中框内的节点。按住 <span class="kbd">Shift</span> 则改为切换：框内已选中的节点被取消选中，其余节点被加入。拖动选择框时，选中节点随之实时变化。</td>
+                                <td><span class="kbd">右键单击</span> + 在空白画布上拖动</td>
+                                <td>绘制矩形<strong>选择框</strong>（如图 4 所示）并选中框内的节点。按住 <span class="kbd">Shift</span> 则改为切换：框内已选中的节点被取消选中，其余节点被加入。拖动选择框时，选中节点随之实时变化。</td>
                             </tr>
                             <tr>
                                 <td><strong>移动选中节点</strong></td>
                                 <td><span class="kbd">右键单击</span> + 在选中节点上拖动</td>
-                                <td>指针移动离开按下点至少 5 像素后，移动选中节点以分离重叠的簇，用于制作发表用的图（UMAP 或 PaCMAP 模式下不可用）。移动时按住 <span class="kbd">Shift</span>，可使移动保持在八个方向之一（每隔 45&deg;）：节点沿最接近指针相对起点方向的直线滑动。用 <span class="kbd">Ctrl+Z</span>（macOS 上为 Cmd+Z）撤销，用 <span class="kbd">Ctrl+Y</span>（macOS 上为 <span class="kbd">Cmd+Shift+Z</span>）重做。</td>
+                                <td>移动选中节点以分离重叠的簇，用于制作发表用的图（UMAP 或 PaCMAP 模式下不可用）。移动时按住 <span class="kbd">Shift</span>，可使移动保持在八个方向之一（每隔 45&deg;）：节点沿最接近指针相对起点方向的直线滑动。用 <span class="kbd">Ctrl+Z</span>（macOS 上为 Cmd+Z）撤销，用 <span class="kbd">Ctrl+Y</span>（macOS 上为 <span class="kbd">Cmd+Shift+Z</span>）重做。</td>
                             </tr>
                             <tr>
                                 <td><strong>旋转移动中的节点</strong></td>
@@ -590,7 +590,7 @@
                             <tr>
                                 <td><strong>绕按下点旋转节点</strong></td>
                                 <td>在选中节点上 <span class="kbd">Ctrl</span>（macOS 上为 <span class="kbd">Cmd</span>） + <span class="kbd">右键单击</span> + 拖动</td>
-                                <td>绕按下鼠标时所在的位置旋转选中节点（UMAP 或 PaCMAP 模式下不可用）。节点跟随指针：它们旋转的角度等于指针绕该点扫过的角度，因此绕两圈就旋转两圈。在该点 15 像素以内，角度保持不变，所以请先稍微移开再旋转；角度从指针首次离开该圆圈的位置开始计算，节点不会跳动。按住 <span class="kbd">Shift</span> 可按 15&deg; 的步进旋转。状态行显示角度，此时鼠标滚轮不起作用，整个旋转是一个可撤销的步骤。不拖动的 <span class="kbd">Ctrl</span> + 右键单击不会改变选择，也不会打开菜单。</td>
+                                <td>绕按下鼠标时所在的位置旋转选中节点（UMAP 或 PaCMAP 模式下不可用）。节点跟随指针：它们旋转的角度等于指针绕该点扫过的角度，因此绕两圈就旋转两圈。在该点 15 像素以内，角度保持不变，所以请先稍微移开再旋转；角度从指针首次离开该圆圈的位置开始计算，节点不会跳动。按住 <span class="kbd">Shift</span> 可按 15&deg; 的步进旋转。状态行显示角度，此时鼠标滚轮不起作用，整个旋转是一个可撤销的步骤。不拖动的 <span class="kbd">Ctrl</span> + 右键单击与普通右键单击相同。</td>
                             </tr>
                             <tr>
                                 <td><strong>绕光标旋转节点</strong></td>
@@ -626,11 +626,6 @@
                                 <td><strong>撤销与重做</strong></td>
                                 <td><span class="kbd">Ctrl+Z</span> 与 <span class="kbd">Ctrl+Y</span>（macOS 上为 <span class="kbd">Cmd+Z</span> 与 <span class="kbd">Cmd+Shift+Z</span>），或画布右上角的<strong>撤销</strong>和<strong>重做</strong>按钮</td>
                                 <td>在查看器的历史记录中后退和前进。按钮的作用与对应的按键相同：撤销先撤回最新的、仍在等待或计算中的命令，再撤销最新的一步历史记录；重做重新应用被撤销的那一步，在有命令等待时无事可做。按键无事可做时，对应按钮显示为灰色。按钮不获取键盘焦点，因此输入仍然进入命令行；<code>print</code> 或 MCP 截取的图片中也不会出现它们。开启“显示帧率（FPS）”后，帧率显示在它们的左侧。</td>
-                            </tr>
-                            <tr>
-                                <td><strong>节点右键菜单</strong></td>
-                                <td>在节点上<span class="kbd">右键单击</span>（无拖动且无修饰键）</td>
-                                <td>在节点按下点 5 像素内松开普通右键后，于指针处弹出精简的节点右键菜单，且不更改当前选择。在<strong>未选中节点</strong>上提供<strong>复制标题</strong>、<strong>复制序列</strong>、单节点选择操作（<strong>选中节点</strong>，或<strong>添加到选择</strong>与<strong>仅选中此节点</strong>）以及<strong>选择连通分量</strong>（遵循节点可见性及底部滑块的闪电阈值开关）。在<strong>已选中节点</strong>上分为两个分区：上半区针对被点击节点（<strong>复制标题</strong>、<strong>复制序列</strong>、<strong>从选择中移除</strong>，以及多选时的<strong>仅选中此节点</strong>），下半区针对整个已选组（以被点击节点为轴的<strong>水平翻转所选组</strong>与<strong>垂直翻转所选组</strong>；仅 SSN 模式）。右键单击空白画布、按住修饰键的右键单击、拖动（达到 5 像素及以上）、按住右键期间滚轮旋转，以及用 <span class="kbd">Esc</span> 或 <span class="kbd">Ctrl+Z</span> 取消的按下均不会打开菜单。</td>
                             </tr>
                         </tbody>
                     </table>

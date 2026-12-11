@@ -65,14 +65,10 @@ ICONS = (
     # Viewer web page tree.html (Tree View)
     "list-tree",
     "library",
-    # Viewer real-time SSN simulation (Play / Stop), live cutoff switch (Zap), layout repack,
-    # and node context menu (connected component selection & group flips)
-    "flip-horizontal",
-    "flip-vertical",
+    # Viewer real-time SSN simulation (Play / Stop), live cutoff switch (Zap), and layout repack
     "layout-grid",
     "play",
     "square",
-    "waypoints",
     "zap",
 )
 

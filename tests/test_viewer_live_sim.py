@@ -815,51 +815,37 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
         self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 2, timeout=5.0))
         viewer.update_nodes.reset_mock()
 
-        # Option B: select node 0 first, then right-press enters pending drag (not pinned inside 5 px dead zone).
-        viewer.selected_indices = [0]
+        # Right-press on node 0 starts a pinned drag without creating an extra undo step.
         press_pos = viewer.pos[0].copy()
         press_evt = SimpleNamespace(button=2, buttons=[2], pos=(press_pos[0], press_pos[1]), modifiers=(), handled=False)
         with mock.patch.object(cfg, "UMAP_MODE", False):
             viewer.on_mouse_press(press_evt)
         self.assertTrue(viewer.is_multi_dragging)
-        self.assertTrue(viewer._drag_in_click)
         self.assertEqual(len(viewer.position_history), 0)
-        self.assertIsNone(sim._active_pin_indices)
+        self.assertIsNotNone(sim._active_pin_indices)
 
-        # Micro-jitter inside the 5 px dead zone does not pin or disturb the running simulation.
-        jitter_evt = SimpleNamespace(
-            buttons=[2], pos=(press_pos[0] + 3.0, press_pos[1]), modifiers=(), handled=False
-        )
-        viewer.on_mouse_move(jitter_evt)
-        self.assertTrue(viewer._drag_in_click)
-        self.assertIsNone(sim._active_pin_indices)
-
-        # Move node 0 by (+20, 0) past 5 px: pinning engages cleanly; update_nodes is NOT rebuilt on drag move.
+        # Move node 0 by (+20, 0): update_nodes is NOT rebuilt on drag move.
         viewer.update_nodes.reset_mock()
         viewer.update_selection_visual.reset_mock()
-        start_after_deadzone = viewer.pos[0].copy()
         move_evt = SimpleNamespace(
             buttons=[2], pos=(press_pos[0] + 20.0, press_pos[1]), modifiers=(), handled=False
         )
         viewer.on_mouse_move(move_evt)
-        self.assertFalse(viewer._drag_in_click)
-        self.assertIsNotNone(sim._active_pin_indices)
         viewer.update_nodes.assert_not_called()
         viewer.update_selection_visual.assert_not_called()
-        expected_x = float(start_after_deadzone[0] + 20.0)
-        self.assertAlmostEqual(float(viewer.pos[0, 0]), expected_x, places=3)
+        self.assertAlmostEqual(float(viewer.pos[0, 0]), float(press_pos[0] + 20.0), places=3)
 
         # Wait a couple of ticks: node 0 stays pinned at the dragged cursor position.
         steps_before = sim._last_step_count
         self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= steps_before + 3, timeout=5.0))
-        self.assertAlmostEqual(float(viewer.pos[0, 0]), expected_x, places=3)
+        self.assertAlmostEqual(float(viewer.pos[0, 0]), float(press_pos[0] + 20.0), places=3)
 
         # Press Esc: restores drag start and unpins while keeping simulation RUNNING!
         self.assertTrue(viewer._cancel_drag())
         self.assertFalse(viewer.is_multi_dragging)
         self.assertTrue(sim.running)
         self.assertIsNone(sim._active_pin_indices)
-        np.testing.assert_allclose(viewer.pos[0], start_after_deadzone, atol=1e-4)
+        np.testing.assert_allclose(viewer.pos[0], press_pos, atol=1e-4)
 
         # Clean stop still commits a single undo entry.
         with redirect_stdout(io.StringIO()):
