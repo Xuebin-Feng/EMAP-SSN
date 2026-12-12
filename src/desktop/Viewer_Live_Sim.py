@@ -970,6 +970,7 @@ class LiveSimController(QtCore.QObject):
         self._force_cpu = bool(force_cpu)
         self._running = False
         self._paused = False
+        self._external_stop = None
         self._paused_pos = None
         self._paused_slice = None
         self._worker = None
@@ -1013,6 +1014,19 @@ class LiveSimController(QtCore.QObject):
         return self._running and self._paused
 
     @property
+    def external_running(self):
+        return self._external_stop is not None
+
+    def set_external_stop_callback(self, callback):
+        """Register a stop handler for an externally coordinated simulation run."""
+        self._external_stop = callback
+
+    def clear_external_stop_callback(self, callback=None):
+        """Clear the external stop handler if it matches ``callback`` (or unconditionally when None)."""
+        if callback is None or self._external_stop is callback:
+            self._external_stop = None
+
+    @property
     def available(self):
         if self.physics_params is None:
             return False
@@ -1042,6 +1056,10 @@ class LiveSimController(QtCore.QObject):
 
     def toggle(self):
         """Start simulation if idle, or stop it if currently running."""
+        if self._external_stop is not None:
+            callback = self._external_stop
+            callback()
+            return False
         if self._running:
             self.stop()
             return False
@@ -1049,7 +1067,7 @@ class LiveSimController(QtCore.QObject):
 
     def start(self):
         """Begin real-time simulation from the currently plotted positions."""
-        if self._running or not self.available:
+        if self._running or self._external_stop is not None or not self.available:
             return False
         viewer = self._viewer
         if hasattr(viewer, "_end_wheel_turn"):
@@ -1215,7 +1233,9 @@ class LiveSimController(QtCore.QObject):
             self._viewer.pos[:, :2] = self._display_buf
             self._last_avg_rmsd = info["avg_rmsd"]
             self._last_step_count = info["step_count"]
-            self._viewer._apply_live_positions_fast()
+            fast_apply = getattr(self._viewer, "_apply_live_positions_fast", None)
+            if callable(fast_apply):
+                fast_apply()
 
         now = time.monotonic()
         force_rmsd_update = bool(info["zero_edge_idle"])
@@ -1276,7 +1296,9 @@ class LiveSimController(QtCore.QObject):
                 if self.overlay is not None and info["avg_rmsd"] is not None:
                     self.overlay.show_rmsd(info["avg_rmsd"])
                     self._last_rmsd_ui_at = now
-                self._viewer._apply_live_positions_fast()
+                fast_apply = getattr(self._viewer, "_apply_live_positions_fast", None)
+                if callable(fast_apply):
+                    fast_apply()
 
         viewer = self._viewer
         self._paused_pos = viewer.pos.copy()
@@ -1357,6 +1379,7 @@ class LiveSimController(QtCore.QObject):
             return None
         self._running = False
         self._paused = False
+        self._external_stop = None
         self._last_notified_edge_count = None
         self._last_notified_threshold = None
         self._paused_pos = None
@@ -1451,6 +1474,13 @@ class LiveSimController(QtCore.QObject):
 
     def shutdown(self):
         """Cleanly stop background simulation on Viewer close/quit."""
+        if self._external_stop is not None:
+            callback = self._external_stop
+            self._external_stop = None
+            try:
+                callback()
+            except Exception:
+                pass
         self.stop(print_summary=False)
 
 

@@ -63,6 +63,11 @@ class DeclaredCasesTests(unittest.TestCase):
             ("run", [], SOURCES), ("run", ["stop"], SOURCES),
             ("esmfold", ["stop"], SOURCES), ("esmfold", ["STOP", "large"], SOURCES),
             ("esmfold", [], ()), ("esmfold", ["large"], ()), ("esmfold", ["multi"], ()),
+            ("layout", ["play", "stop"], SOURCES), ("layout", ["PLAY", "STOP"], SOURCES),
+            ("layout", ["play", "help"], SOURCES), ("layout", ["repack", "help"], SOURCES),
+            ("layout", ["cutoff", "help"], SOURCES), ("layout", ["threshold", "help"], SOURCES),
+            ("layout", ["play"], ()), ("layout", ["play", "until", "1e-4"], ()),
+            ("layout", ["repack"], ()), ("layout", ["cutoff", "0.85"], ()),
             ("zoom", ["200"], ("typed",)), ("undo", [], ("typed",)), ("undo", ["3"], ("typed",)), ("redo", [], ("typed",)),
             ("meta", [], SOURCES), ("meta", ["upload", "a.csv"], ()),
             ("agent", [], SOURCES), ("agent", ["off"], SOURCES), ("agent", ["Deactivate"], SOURCES),
@@ -102,6 +107,10 @@ class DeclaredCasesTests(unittest.TestCase):
         for name, args, expected in [
                 ("jobs", [], True), ("jobs", ["cancel"], True), ("JOBS", ["cancel", "all"], True),
                 ("esmfold", ["stop"], True), ("esmfold", ["STOP"], True), ("esmfold", ["stop", "large"], False),
+                ("layout", ["play", "stop"], True), ("layout", ["PLAY", "STOP"], True),
+                ("layout", ["play", "stop", "extra"], True), ("layout", ["play"], False),
+                ("layout", ["play", "until", "1e-4"], False), ("layout", ["repack"], False),
+                ("layout", ["cutoff", "0.85"], False),
                 ("esmfold", [], False), ("run", ["stop"], True), ("run", [], False), ("run", ["stop", "x"], False),
                 ("select", ["stop"], False), ("undo", [], False), ("nosuchcommand", ["stop"], False)]:
             with self.subTest(command=name, args=args):
@@ -110,6 +119,8 @@ class DeclaredCasesTests(unittest.TestCase):
     def test_a_request_of_stop_commands_runs_ahead_of_the_head_unless_it_awaits_review(self):
         for command, expected in [
                 ("esmfold stop", True), ("  ESMFOLD   stop  ", True), ("run stop", True), ("Run Stop", True),
+                ("layout play stop", True), ("  LAYOUT   Play  STOP  ", True), ("layout play", False),
+                ("layout play until 1e-4", False), ("layout repack", False),
                 ("jobs", True), ("JOBS cancel all", True),
                 ("esmfold stop large", False), ("esmfold", False), ("run", False), ("select stop", False),
                 ("undo", False), ("nosuchcommand stop", False), ("", False), ("   ", False)]:
@@ -150,7 +161,7 @@ class DeclaredCasesTests(unittest.TestCase):
                      if any(hasattr(declarations.command_module(name), attribute)
                             for attribute in ("QUEUE", "queue_kind", "STARTS_MODEL_REQUEST", "starts_model_request",
                                               "ACTS_ON_JOBS", "acts_on_jobs", "CONSOLE_BUTTON"))}
-        self.assertEqual(declaring, {"jobs", "zoom", "run", "esmfold", "undo", "redo", "meta", "agent", "console", "help", "tree"})
+        self.assertEqual(declaring, {"jobs", "zoom", "run", "esmfold", "undo", "redo", "meta", "agent", "console", "help", "tree", "layout"})
 
     def test_exactly_these_commands_declare_a_console_button(self):
         # Only a command that declares one is run by name when a layout cache lists it: a cache cannot extend this.
@@ -426,7 +437,7 @@ class AgentDeclarationsOfAPluginTests(PortalFixture, unittest.TestCase):
         with scratch_commands(AGENT_PLUGINS):
             text = render_system_prompt(template)
         self.assertIn("\n3. `zagentful [wipe]`\n   - Does the declared thing.\n", text)
-        self.assertIn("\n30. `zagentless`\n    - The zagentless command; its module declares no description.\n", text)
+        self.assertIn("\n31. `zagentless`\n    - The zagentless command; its module declares no description.\n", text)
         self.assertIn("`zagentful` waits for the user to press Run only with the first word `wipe`", text)
         self.assertIn("; is refused only with the first word `nuke`; any other form runs at once.", text)
         self.assertNotIn("zagent", render_system_prompt(template))
@@ -449,7 +460,7 @@ NOT_CENTRAL = ("commands", "tools", "resources")
 # The names of commands that are ordinary words as well: nouns of the network and the alignment, and the verbs of what
 # is done to them. "help" is the word every command answers (the engine handles it for all of them, as it does -h,
 # --help and -?), so it counts only where a command is meant, even in the files that dispatch.
-AMBIGUOUS_NAMES = frozenset({"alignment", "embedding", "cluster", "group", "label", "color", "hide", "offset", "reference",
+AMBIGUOUS_NAMES = frozenset({"alignment", "embedding", "cluster", "group", "label", "layout", "color", "hide", "offset", "reference",
                              "select", "reset", "print", "save", "export", "query", "help"})
 # The calls that take a command's line, and those that take a command's name, as their first argument.
 LINE_CALLS = frozenset({"process_command", "execute_command", "agent_policy"})

@@ -8,6 +8,29 @@ still change before version 1.0.0.
 
 ### Added
 
+- **Unified `layout` Viewer CLI Command (`src/commands/layout.py`) for SSN Physics Simulation, Component Repacking, and Effective Cutoff Control.**
+  - **Live & target-driven physics (`layout play` / `play stop` / `play until <rmsd> [max_steps]` / `play <steps>`):**
+    Starts continuous real-time SSN simulation (`layout play`), interrupts an active continuous or
+    converging run immediately (`layout play stop`, wired with `queue_kind = 'instant'` and
+    `acts_on_jobs = True` so it preempts waiting portal/queue commands), or advances physics on a
+    worker thread until moving-average RMSD drops below `<rmsd>` (default safety cap `50000` steps)
+    or `<steps>` steps finish. Blocks subsequent queued commands in scripts, AI Agent turns, and MCP
+    batches, streams smooth live frames and RMSD readout when the GUI canvas is visible (also
+    cancellable via the top-right Stop button or `Ctrl+Z`), advances unthrottled without paint/draw
+    events when minimized, offscreen, or headless, and records one undo step.
+  - **CLI & Agent component repacking (`layout repack [square|circle]`):** Packs connected
+    components onto a boolean grid using either the cache's saved `PACKING_GEOMETRY` or an explicit
+    case-insensitive geometry (`square`/`circle`), respecting the Effective Cutoff switch and
+    packing visible and hidden nodes together. Stops any active live simulation first, records one
+    undo step when coordinates change, animates smoothly in interactive GUI mode (respecting
+    `LOW_RESOURCE_ANIMATIONS`), and completes sequentially before later queued commands.
+  - **Effective edge cutoff control (`layout cutoff` / `layout threshold`):** Bare `layout cutoff`
+    reports the active similarity score, equivalent top-% of all possible node pairs, edge counts,
+    and Effective Cutoff ON/OFF state. `layout cutoff <score|percent%>` updates the bottom cutoff
+    slider and edges, automatically turns Effective Cutoff **ON**, and propagates the new cutoff to
+    later queued script commands; `layout cutoff reset` turns Effective Cutoff **OFF** and restores
+    the layout's baseline cutoff.
+
 - **Folder-Shared Metadata Persistence (`metadata.h5`) & Configurable Database Metadata Cache Directory.**
   - **Live-synced folder metadata (`<layout_cache_dir>/metadata.h5`):** Metadata mutations (CSV/Excel upload, `Fetch from DB` / `meta fetch`, column deletion, spreadsheet cell edits, and metadata Undo/Redo) atomically persist the full metadata table (preserving exact column order, numeric/text types, `headers`, and `cache_manifest_id`) to a shared `<layout_cache_dir>/metadata.h5` file so every saved layout snapshot in the same cache folder shares the latest metadata automatically. Opening legacy cache folders without `metadata.h5` falls back transparently to each snapshot's embedded `hf["metadata"]`, and `save` continues embedding `hf["metadata"]` so standalone `.h5` files remain self-contained. `metadata.h5` is reserved and excluded from layout cache dropdowns and selection helpers.
   - **Database Metadata Directory in Config GUI:** Added `DATABASE_METADATA_DIR` (default `$cache_file$/Database_Metadata`) to the **Directories** tab of `EMAPSSN_Config`, with live `$cache_file$` token expansion, open-folder/Browse buttons, profile support, and tip-panel path/free-space readouts. `Database_Metadata_Client` resolves both `cache.sqlite3` and auto-indexed `blast_dbs` through `DATABASE_METADATA_DIR`.

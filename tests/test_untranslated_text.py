@@ -88,6 +88,7 @@ CANVAS_MARKED = frozenset({
     "commands/identity.py",
     "commands/jobs.py",
     "commands/label.py",
+    "commands/layout.py",
     "commands/logo.py",
     "commands/meta.py",
     "commands/offset.py",

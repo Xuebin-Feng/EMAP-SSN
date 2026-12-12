@@ -69,7 +69,7 @@
         </div>
     </header>
 
-    <aside id="sidebar" data-source-sha256="a2c03cd5f9f15df8ecc8d209a69b221b8e35eb9a908f634ba019e862b6743a1e">
+    <aside id="sidebar" data-source-sha256="017e3b1868e2288025f0c0d46bbca8c34483f270fe11b964360c5ebe7510cb3b">
         <div class="sidebar-header">
             <div class="sidebar-title">EMAP-SSN 命令参考</div>
             <div class="sidebar-subtitle">交互式手册与设置指南</div>
@@ -93,6 +93,7 @@
             <div class="menu-category">核心命令</div>
             <ul class="menu-list" id="menu-core-cmds">
                 <li class="menu-item" data-target="cmd-zoom"><a href="#cmd-zoom"><span>zoom</span></a></li>
+                <li class="menu-item" data-target="cmd-layout"><a href="#cmd-layout"><span>layout</span></a></li>
                 <li class="menu-item" data-target="cmd-save"><a href="#cmd-save"><span>save</span></a></li>
                 <li class="menu-item" data-target="cmd-reset"><a href="#cmd-reset"><span>reset</span></a></li>
                 <li class="menu-item" data-target="cmd-hide"><a href="#cmd-hide"><span>hide</span></a></li>
@@ -287,6 +288,42 @@
                 <ul class="example-list">
                     <li class="example-item"><span>zoom 200</span><button class="copy-btn" onclick="copyText('zoom 200', this)">复制</button></li>
                     <li class="example-item"><span>zoom 50%</span><button class="copy-btn" onclick="copyText('zoom 50%', this)">复制</button></li>
+                </ul>
+            </section>
+
+
+            <section class="command-card" id="cmd-layout" data-source-sha256="4d889a2aa41868d865ec9273229b9d16ebff9a2ba4866041a9b36ae423bec8eb">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">layout</span>
+                        <span class="command-card-desc-title">&ndash; SSN 物理模拟、重新排布与生效阈值</span>
+                    </div>
+                    
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">layout play [stop | until &lt;rmsd&gt; [max_steps] | &lt;steps&gt;]   |   layout repack [square|circle]   |   layout cutoff [&lt;score|percent%&gt; | reset]</div>
+                    <button class="copy-btn" onclick="copyText('layout', this)">复制</button>
+                </div>
+                <p><strong>功能：</strong>通过命令行、命令脚本、AI 智能体和 MCP 控制实时 SSN 物理模拟、连通分量布尔网格重新排布以及生效的相似性/前百分比边阈值。仅在 SSN（物理）模式下可用；UMAP 和 PaCMAP 布局不支持物理模拟、重新排布或相似性阈值。可通过 <code>layout play help</code>、<code>layout repack help</code> 和 <code>layout cutoff help</code> 查看各子命令帮助。</p>
+                <div class="subheading">子命令</div>
+                <ul>
+                    <li><strong><code>layout play</code>：</strong>启动连续实时 SSN 物理模拟（与右上角播放按钮一致）并立即返回。要求布局缓存中保存有 SSN 物理参数，且至少存在一条生效边。</li>
+                    <li><strong><code>layout play stop</code>：</strong>立即停止正在进行的连续模拟，或中断执行中的 <code>layout play until</code> / <code>layout play &lt;steps&gt;</code> 运行，打印最终的移动平均 RMSD，并记录一步撤销。该命令会优先于等待中的排队命令立即执行。</li>
+                    <li><strong><code>layout play until &lt;rmsd&gt; [max_steps]</code>：</strong>在后台工作线程上运行 SSN 物理模拟，直到移动平均 RMSD 低于 <code>&lt;rmsd&gt;</code>（正有限数值，如 <code>1e-4</code> 或 <code>0.001</code>）或达到 <code>max_steps</code>（可选正整数，默认 <code>50000</code>），随后安全停止、更新节点坐标并记录一步撤销。在脚本、智能体轮次和 MCP 批次中会阻塞后续排队命令直到完成。当 GUI 画布可见时会流畅显示实时动画与 RMSD 读数（可通过停止按钮、Ctrl+Z 或 <code>layout play stop</code> 提前中断）；在最小化、离屏或无头模式下则以工作线程全速推进。</li>
+                    <li><strong><code>layout play &lt;steps&gt;</code>：</strong>按指定的正整数步数运行 SSN 物理模拟，完成前会阻塞后续排队命令，并记录一步撤销。</li>
+                    <li><strong><code>layout repack [square|circle]</code>：</strong>先安全停止任何正在进行的实时模拟，再使用缓存中保存的 <code>PACKING_GEOMETRY</code>（省略几何参数时）或指定的包络形状（<code>square</code> 或 <code>circle</code>，不区分大小写）将连通分量重新排布到布尔网格上，自动缩放视图以适配，并在坐标变化时记录一步撤销。该操作遵循生效阈值开关（开启时按当前阈值边分组，关闭时按全部已加载边分组），并将可见节点与隐藏节点一起排布。在交互式 GUI 模式下平滑过渡动画（遵循 <code>LOW_RESOURCE_ANIMATIONS</code>），且完成前会阻塞后续排队命令。</li>
+                    <li><strong><code>layout cutoff</code> / <code>layout threshold</code>：</strong>不带其他参数时，报告当前相似性阈值分数、对应的所有可能节点对前百分比、生效边数和总已加载边数，以及生效阈值当前是开启还是关闭。</li>
+                    <li><strong><code>layout cutoff &lt;score|percent%&gt;</code>：</strong>将阈值滑块和显示边更新为原始相似性分数（如 <code>0.85</code>）或以 <code>%</code> 结尾的可能节点对前百分比（如 <code>5%</code>），并自动<strong>开启</strong>生效阈值开关，使后续命令（<code>layout play</code>、<code>layout repack</code>、<code>cluster</code>、<code>subcluster</code>、<code>hide single</code>）使用当前阈值边。</li>
+                    <li><strong><code>layout cutoff reset</code>：</strong><strong>关闭</strong>生效阈值开关，并将阈值滑块恢复为布局的基准阈值。</li>
+                </ul>
+                <div class="subheading">示例</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>layout cutoff 0.85</span><button class="copy-btn" onclick="copyText('layout cutoff 0.85', this)">复制</button></li>
+                    <li class="example-item"><span>layout cutoff 5%</span><button class="copy-btn" onclick="copyText('layout cutoff 5%', this)">复制</button></li>
+                    <li class="example-item"><span>layout play until 1e-4</span><button class="copy-btn" onclick="copyText('layout play until 1e-4', this)">复制</button></li>
+                    <li class="example-item"><span>layout play stop</span><button class="copy-btn" onclick="copyText('layout play stop', this)">复制</button></li>
+                    <li class="example-item"><span>layout repack circle</span><button class="copy-btn" onclick="copyText('layout repack circle', this)">复制</button></li>
+                    <li class="example-item"><span>layout cutoff reset</span><button class="copy-btn" onclick="copyText('layout cutoff reset', this)">复制</button></li>
                 </ul>
             </section>
 
