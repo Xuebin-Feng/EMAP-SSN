@@ -37,8 +37,13 @@ from dataclasses import dataclass
 
 from resources import Biohub_API
 from resources.esmfold import esmfold_worker
-from utilities.Sequence_Utils import read_fasta, sanitize_header, sanitize_sequence
-from web_ui.residue_layers import STANDARD_LETTERS, THREE_TO_ONE
+from utilities.Sequence_Utils import (
+    STANDARD_LETTERS,
+    THREE_TO_ONE,
+    read_fasta,
+    sanitize_header,
+    sanitize_sequence,
+)
 
 
 LOCAL = "local"

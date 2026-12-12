@@ -343,10 +343,10 @@ class PluginWithoutMetadataTests(unittest.TestCase):
                 self.assertIs(self.entries[name]['background_work'], background)
 
     def test_the_shipped_commands_that_queue_or_compute_in_the_background_say_so(self):
-        for name in ('print', 'cluster', 'subcluster', 'label', 'logo', 'esmfold', 'run'):
+        for name in ('print', 'cluster', 'subcluster', 'label', 'logo', 'esmfold', 'run', 'meta'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], True)
-        for name in ('select', 'zoom', 'jobs', 'color', 'save', 'export', 'meta', 'alignment', 'embedding', 'agent'):
+        for name in ('select', 'zoom', 'jobs', 'color', 'save', 'export', 'alignment', 'embedding', 'agent'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], False)
 
@@ -697,6 +697,7 @@ def run(viewer, args):
             "CATALOG_ENTRY = entry(1j)",
             "CATALOG_ENTRY = entry('a', 'b')",
             "CATALOG_ENTRY = entry('x', writes_files='yes')",
+            "CATALOG_ENTRY = entry('x', background_work='yes')",
             "CATALOG_ENTRY = entry('x', unknown=True)",
             "CATALOG_ENTRY = entry('   ')",
             "CATALOG_ENTRY = entry('x', argument('', 'd'))",

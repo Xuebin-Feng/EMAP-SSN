@@ -100,7 +100,7 @@ def job_lanes(scheduler):
             state = "queued" if not entry.running else "stopping" if entry.stopping else "running"
             place = waiting.index(entry) if not entry.running else None
             rows.append(JobRow(
-                job.job_id, state, job.description, job.output_path, entry.position, entry.started_at,
+                job.job_id, state, job.description, job.output_path or "", entry.position, entry.started_at,
                 entry.progress, None, entry.log_path,
                 can_move_up=place is not None and place > 0,
                 can_move_down=place is not None and place < len(waiting) - 1,

@@ -81,11 +81,15 @@ def argument(name, description, *choices):
 REQUIRABLE_INPUTS = ('alignment', 'embedding')
 
 
-def entry(summary, *arguments, requires=(), writes_files=False, opens_interface=False):
+def entry(summary, *arguments, requires=(), writes_files=False, opens_interface=False, background_work=False):
     """One command's catalog entry. writes_files: it can write files of its own (exports, saves, images,
-    reports). opens_interface: it can open a dialog, page or window of its own, which needs a visible Viewer."""
-    return {'summary': summary, 'arguments': list(arguments), 'requires': list(requires),
-            'writes_files': writes_files, 'opens_interface': opens_interface}
+    reports). opens_interface: it can open a dialog, page or window of its own, which needs a visible Viewer.
+    background_work: it can start background work (e.g. via a shared helper module) that continues after it returns."""
+    result = {'summary': summary, 'arguments': list(arguments), 'requires': list(requires),
+              'writes_files': writes_files, 'opens_interface': opens_interface}
+    if background_work is not False:
+        result['background_work'] = background_work
+    return result
 
 
 EXPRESSION = ('Boolean node selection: quoted headers, #LABEL#, @file@, $sele$, '
@@ -221,12 +225,14 @@ def _valid_entry(value):
     """The catalog entry that value says, in entry()'s form and order, or None when it is not one."""
     if not isinstance(value, dict) or not isinstance(value.get('summary'), str) or not value['summary'].strip():
         return None
-    if not set(value) <= {'summary', 'arguments', 'requires', 'writes_files', 'opens_interface'}:
+    if not set(value) <= {'summary', 'arguments', 'requires', 'writes_files', 'opens_interface', 'background_work'}:
         return None
     arguments, requires = value.get('arguments', []), value.get('requires', [])
     writes_files, opens_interface = value.get('writes_files', False), value.get('opens_interface', False)
+    background_work = value.get('background_work', False)
     if (not isinstance(arguments, (list, tuple)) or not isinstance(requires, (list, tuple))
             or not isinstance(writes_files, bool) or not isinstance(opens_interface, bool)
+            or not isinstance(background_work, bool)
             or not all(isinstance(item, str) for item in requires)):
         return None
     for item in arguments:
@@ -242,7 +248,8 @@ def _valid_entry(value):
     return entry(value['summary'], *[argument(item['name'], item['description'],
                                               *[choice(option['value'], *option['aliases']) for option in item['choices']])
                                      for item in arguments],
-                 requires=requires, writes_files=writes_files, opens_interface=opens_interface)
+                 requires=requires, writes_files=writes_files, opens_interface=opens_interface,
+                 background_work=background_work)
 
 
 def _valid_policy(value):

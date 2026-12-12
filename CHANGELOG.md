@@ -83,8 +83,20 @@ still change before version 1.0.0.
     - **Remembered Fetch dialog preferences:** Persists `scope`, `mode`, `field_groups`,
       `conflict_policy`, `use_ncbi_fallback`, `use_ncbi_efetch`, `lca_taxonomy`, and
       `verify_sequences` in `localStorage` (`ssn_db_fetch_prefs`, keeping the optional NCBI API key
-      in its dedicated `ssn_ncbi_api_key` key) and falls back gracefully from `selected` to `all`
+      tab-session-scoped in `sessionStorage` under `ssn_ncbi_api_key` and clearing any legacy
+      `localStorage` key) and falls back gracefully from `selected` to `all`
       when no nodes are selected.
+  - **Meta modularity, CLI parity, and background-job cleanups:** Extracted pure Qt-free database
+    enrichment orchestration into `src/Metadata_Fetch.py` and decoupled `src/commands/meta.py`
+    from `src/web_ui/meta_backend.py` (lazy-loading the web plugin only for `meta` /
+    `meta --register-only` so CLI `meta fetch` never mutates GUI hooks); extended `meta fetch` CLI
+    with `--no-ncbi-efetch`, `--lca-taxonomy`/`--lca`, `--local-blast-db`,
+    `--blast-min-identity`, and `--blast-max-evalue`; declared `background_work=True` for `meta`
+    in the command catalog; added thread-safe GUI-bridge snapshotting and cached FASTA reads for
+    `/api/meta/db_status` and `/api/meta/db_preview`; allowed `output_path=None` in
+    `BackgroundJobScheduler.enqueue` so in-memory jobs like `meta fetch` do not reserve or report
+    `cache.sqlite3` as an output artifact; and moved shared `STANDARD_LETTERS` / `THREE_TO_ONE`
+    constants into `utilities/Sequence_Utils.py`.
 
 - **One-Click Animated SSN Re-Packing Button in the desktop 2D Viewer.**
   - **Top-right Repack button (`[Legend] [Play/Stop] [Repack] [Undo] [Redo]`):** In SSN mode

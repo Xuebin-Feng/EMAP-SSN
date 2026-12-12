@@ -21,6 +21,7 @@ import unittest
 from unittest import mock
 import urllib.error
 import urllib.parse
+import urllib.request
 
 import numpy as np
 
@@ -1405,7 +1406,9 @@ class DatabaseClientAndCacheTests(unittest.TestCase):
             SRC / "utilities" / "Database_Metadata_Client.py",
             SRC / "utilities" / "Database_Metadata_Normalize.py",
             SRC / "Metadata_Core.py",
+            SRC / "Metadata_Fetch.py",
         )
+        forbidden = ("PySide6", "vispy", "web_ui", "commands", "requests", "httpx", "Bio")
         for path in pure_files:
             source = path.read_text(encoding="utf-8")
             tree = ast.parse(source)
@@ -1413,16 +1416,31 @@ class DatabaseClientAndCacheTests(unittest.TestCase):
                 if isinstance(node, ast.Import):
                     for alias in node.names:
                         self.assertFalse(
-                            alias.name.startswith(("PySide6", "vispy", "requests", "httpx", "Bio")),
+                            alias.name.startswith(forbidden),
                             f"Forbidden import {alias.name} in {path.name}",
                         )
                 elif isinstance(node, ast.ImportFrom) and node.module:
                     self.assertFalse(
-                        node.module.startswith(("PySide6", "vispy", "requests", "httpx", "Bio")),
+                        node.module.startswith(forbidden),
                         f"Forbidden import {node.module} in {path.name}",
                     )
             self.assertNotIn("rest.kegg.jp", source.lower())
             self.assertNotIn("brenda-enzymes.org", source.lower())
+
+    def test_structure_prediction_has_no_web_ui_import_and_shares_sequence_constants(self):
+        from utilities import Sequence_Utils
+        from web_ui import residue_layers
+
+        source = (SRC / "tools" / "tool_helpers" / "Structure_Prediction.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    self.assertFalse(alias.name.startswith("web_ui"), f"Forbidden import {alias.name}")
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                self.assertFalse(node.module.startswith("web_ui"), f"Forbidden import {node.module}")
+        self.assertIs(residue_layers.STANDARD_LETTERS, Sequence_Utils.STANDARD_LETTERS)
+        self.assertIs(residue_layers.THREE_TO_ONE, Sequence_Utils.THREE_TO_ONE)
 
 
 class MetadataCoreMergeAndBackendTests(unittest.TestCase):
@@ -1786,6 +1804,109 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
         self.assertFalse(started)
         self.assertTrue(any(ev.get("type") == "db_fetch_error" for ev in viewer.events))
 
+    def test_http_status_and_preview_use_bridge_and_never_mutate_viewer_sequences_map(self):
+        import Metadata_Fetch
+        from web_ui import meta_backend
+
+        bridge_calls = []
+
+        class _FakeBridge:
+            def call(self, fn):
+                bridge_calls.append(threading.get_ident())
+                return fn()
+
+        viewer = self._make_viewer(["CustomSeq_1"], seqs={})
+        viewer.web_server = SimpleNamespace(inspection_bridge=_FakeBridge())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fasta_path = os.path.join(tmp, "nodes.fasta")
+            Path(fasta_path).write_text(">CustomSeq_1\nMSHHWGYGKH\n", encoding="utf-8")
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            outcomes = {}
+
+            def _worker_http_calls():
+                code_s, payload_s = meta_backend.handle_db_status(viewer, cache_path=cache_path)
+                req = SimpleNamespace(body=json.dumps({"scope": "all", "mode": "auto"}).encode("utf-8"))
+                code_p, payload_p = meta_backend.handle_db_preview(viewer, req, cache_path=cache_path)
+                outcomes["status"] = (code_s, payload_s)
+                outcomes["preview"] = (code_p, payload_p)
+
+            with mock.patch.object(Metadata_Fetch.cfg, "NODE_FASTA_FILE", fasta_path, create=True):
+                worker = threading.Thread(target=_worker_http_calls)
+                worker.start()
+                worker.join(timeout=5.0)
+                self.assertFalse(worker.is_alive())
+
+        self.assertEqual(len(bridge_calls), 2)
+        self.assertEqual(viewer.sequences_map, {}, "HTTP worker must never mutate viewer.sequences_map")
+        self.assertEqual(outcomes["status"][0], 200)
+        self.assertTrue(outcomes["status"][1]["sequences_available"])
+        self.assertEqual(outcomes["preview"][0], 200)
+        self.assertTrue(outcomes["preview"][1]["sequences_available"])
+        self.assertEqual(outcomes["preview"][1]["preview"]["resolvable_nodes"], 1)
+
+    def test_live_http_db_status_and_preview_marshal_reads_onto_qt_thread(self):
+        from PySide6.QtWidgets import QApplication
+        from web_ui import Web_Server, meta_backend
+        from web_ui.Plugin_Manager import WebPluginRegistry
+
+        app = QApplication.instance() or QApplication([])
+        gui_tid = threading.get_ident()
+        observed_read_tids = []
+
+        viewer = self._make_viewer(["sp|P00918|CAH2_HUMAN"], {"sp|P00918|CAH2_HUMAN": "MSHHWGYGKH"})
+        registry = WebPluginRegistry(viewer)
+        meta_backend.register_backend(registry, viewer)
+        viewer.web_plugin_registry = registry
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.dict(os.environ, {"SSN_VIEWER_SESSION_DIR": tmp}):
+            server = Web_Server.start_server(viewer, preferred_port=0)
+            self.addCleanup(Web_Server.stop_server, server)
+            viewer.web_server = server
+
+            real_call = server.inspection_bridge.call
+
+            def _recording_call(callback, *, timeout=None):
+                def _wrapped():
+                    observed_read_tids.append(threading.get_ident())
+                    return callback()
+                return real_call(_wrapped, timeout=timeout)
+
+            port = int(server.server_address[1])
+            outcomes = {}
+
+            def _client():
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}{meta_backend.DB_STATUS_ROUTE}", timeout=10) as resp:
+                        outcomes["status"] = (resp.status, json.loads(resp.read().decode("utf-8")))
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}{meta_backend.DB_PREVIEW_ROUTE}",
+                        data=json.dumps({"scope": "all", "mode": "auto"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        outcomes["preview"] = (resp.status, json.loads(resp.read().decode("utf-8")))
+                except Exception as error:
+                    outcomes["error"] = error
+
+            with mock.patch.object(server.inspection_bridge, "call", side_effect=_recording_call):
+                client_thread = threading.Thread(target=_client)
+                client_thread.start()
+                deadline = time.monotonic() + 10.0
+                while client_thread.is_alive() and time.monotonic() < deadline:
+                    app.processEvents()
+                    client_thread.join(0.01)
+                client_thread.join(0.1)
+                self.assertFalse(client_thread.is_alive())
+
+        self.assertNotIn("error", outcomes)
+        self.assertEqual(outcomes["status"][0], 200)
+        self.assertEqual(outcomes["preview"][0], 200)
+        self.assertEqual(outcomes["preview"][1]["preview"]["resolvable_nodes"], 1)
+        self.assertEqual(observed_read_tids, [gui_tid, gui_tid])
+
 
 class MetaFetchCliTests(unittest.TestCase):
     def _make_viewer(self, headers, seqs=None, selected=None):
@@ -1822,9 +1943,14 @@ class MetaFetchCliTests(unittest.TestCase):
         self.assertIsNone(params["field_groups"])
         self.assertEqual(params["conflict_policy"], "fill_blanks")
         self.assertTrue(params["use_ncbi_fallback"])
+        self.assertTrue(params["use_ncbi_efetch"])
+        self.assertFalse(params["lca_taxonomy"])
         self.assertFalse(params["bypass_cache"])
         self.assertFalse(params["verify_sequences"])
         self.assertIsNone(params["ncbi_api_key"])
+        self.assertIsNone(params["local_blast_db"])
+        self.assertIsNone(params["blast_min_identity"])
+        self.assertIsNone(params["blast_max_evalue"])
 
         for help_arg in (["help"], ["--help"], ["-h"], ["selected", "--help"]):
             _p, is_help = meta_command.parse_fetch_args(help_arg)
@@ -1836,6 +1962,11 @@ class MetaFetchCliTests(unittest.TestCase):
             "--mode", "sequence",
             "--policy", "overwrite",
             "--no-ncbi",
+            "--no-ncbi-efetch",
+            "--lca",
+            "--local-blast-db", '"C:/My', 'DB/refs.faa"',
+            "--blast-min-identity", "55.5",
+            "--blast-max-evalue", "1e-10",
             "--refresh",
             "--verify-seq",
             "--ncbi-api-key", "KEY_ABC",
@@ -1845,9 +1976,23 @@ class MetaFetchCliTests(unittest.TestCase):
         self.assertEqual(params2["mode"], "sequence_first")
         self.assertEqual(params2["conflict_policy"], "overwrite")
         self.assertFalse(params2["use_ncbi_fallback"])
+        self.assertFalse(params2["use_ncbi_efetch"])
+        self.assertTrue(params2["lca_taxonomy"])
+        self.assertEqual(params2["local_blast_db"], "C:/My DB/refs.faa")
+        self.assertEqual(params2["blast_min_identity"], 55.5)
+        self.assertEqual(params2["blast_max_evalue"], 1e-10)
         self.assertTrue(params2["bypass_cache"])
         self.assertTrue(params2["verify_sequences"])
         self.assertEqual(params2["ncbi_api_key"], "KEY_ABC")
+
+        # --lca-taxonomy long alias & inline = syntax
+        params_lca, _ = meta_command.parse_fetch_args([
+            "--lca-taxonomy", "--local-blast-db=refs.faa", "--blast-min-identity=100", "--blast-max-evalue=0.01",
+        ])
+        self.assertTrue(params_lca["lca_taxonomy"])
+        self.assertEqual(params_lca["local_blast_db"], "refs.faa")
+        self.assertEqual(params_lca["blast_min_identity"], 100.0)
+        self.assertEqual(params_lca["blast_max_evalue"], 0.01)
 
         # Friendly aliases & --groups all
         params_all, _ = meta_command.parse_fetch_args([
@@ -1881,7 +2026,22 @@ class MetaFetchCliTests(unittest.TestCase):
             ["--mode", "header", "--column", "Custom_AC"],
             ["--mode", "auto", "--delimiter", "|"],
             ["--refresh=true"],
+            ["--no-ncbi-efetch=true"],
+            ["--lca=true"],
+            ["--lca-taxonomy=1"],
             ["--ncbi-api-key"],
+            ["--local-blast-db"],
+            ["--blast-min-identity"],
+            ["--blast-min-identity", "0"],
+            ["--blast-min-identity", "-5"],
+            ["--blast-min-identity", "100.1"],
+            ["--blast-min-identity", "nan"],
+            ["--blast-min-identity", "abc"],
+            ["--blast-max-evalue"],
+            ["--blast-max-evalue", "0"],
+            ["--blast-max-evalue", "-1e-5"],
+            ["--blast-max-evalue", "inf"],
+            ["--blast-max-evalue", "abc"],
         ):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
@@ -1899,6 +2059,9 @@ class MetaFetchCliTests(unittest.TestCase):
         action_choices = [c["value"] for c in catalog_entry["arguments"][0]["choices"]]
         self.assertIn("fetch", action_choices)
         self.assertIn("meta fetch [options]", catalog_entry["syntax"])
+        self.assertIs(catalog_entry["background_work"], True)
+        all_catalog = {entry["command"]: entry for entry in command_catalog()["commands"]}
+        self.assertIs(all_catalog["meta"]["background_work"], True)
 
         buf = io.StringIO()
         viewer = self._make_viewer(["sp|P00918|CAH2_HUMAN"])
@@ -1912,8 +2075,14 @@ class MetaFetchCliTests(unittest.TestCase):
         fetch_mock.assert_not_called()
         fail_mock.assert_not_called()
         ok_mock.assert_called_once()
-        self.assertIn("--verify-seq", buf.getvalue())
-        self.assertIn("--ncbi-api-key", buf.getvalue())
+        help_text = buf.getvalue()
+        self.assertIn("--verify-seq", help_text)
+        self.assertIn("--ncbi-api-key", help_text)
+        self.assertIn("--no-ncbi-efetch", help_text)
+        self.assertIn("--lca-taxonomy", help_text)
+        self.assertIn("--local-blast-db", help_text)
+        self.assertIn("--blast-min-identity", help_text)
+        self.assertIn("--blast-max-evalue", help_text)
 
     def test_meta_fetch_executes_headless_end_to_end_and_reports_outcomes(self):
         from commands import meta as meta_command
@@ -1975,6 +2144,96 @@ class MetaFetchCliTests(unittest.TestCase):
             meta_command.run(viewer, ["fetch", "--bogus"])
             ok_mock.assert_not_called()
             fail_mock.assert_called_once()
+
+    def test_meta_cli_works_when_web_plugin_is_removed_and_fetch_does_not_register_gui(self):
+        import importlib.util
+        import Metadata_Fetch
+
+        api = _FakeDatabaseApi()
+        api.uniprot_rows[(NS_UNIPROT, "P00918")] = [{
+            "Entry": "P00918",
+            "Reviewed": "reviewed",
+            "Protein names": "Carbonic anhydrase 2",
+            "Organism": "Homo sapiens (Human)",
+            "Taxonomic lineage": "Eukaryota (domain), Chordata (phylum)",
+            "Length": "10",
+            "Annotation": "5.0",
+        }]
+        http = PoliteHttpClient(opener=api.opener, no_redirect_opener=api.opener)
+
+        # Load commands/meta.py fresh while web_ui.meta_backend and web_ui.plugins.meta are blocked.
+        with mock.patch.dict(sys.modules, {"web_ui.meta_backend": None, "web_ui.plugins.meta": None}):
+            spec = importlib.util.spec_from_file_location("commands_meta_isolated", SRC / "commands" / "meta.py")
+            isolated_meta = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(isolated_meta)
+
+            orig_mouse_press = mock.Mock()
+            viewer = self._make_viewer(["sp|P00918|CAH2_HUMAN"], {"sp|P00918|CAH2_HUMAN": "MSHHWGYGKH"})
+            viewer.add_console_button = mock.Mock()
+            viewer.on_mouse_press = orig_mouse_press
+            viewer.sidebar_buttons_to_persist = []
+            viewer.selected_node_idx = 0
+
+            class _FakeHud:
+                def __init__(self):
+                    self.visible = False
+                    self.shown = []
+
+                def show(self, text):
+                    self.visible = True
+                    self.shown.append(text)
+
+                def hide(self):
+                    self.visible = False
+
+            viewer.hud_displays = {"meta_display": _FakeHud()}
+
+            with tempfile.TemporaryDirectory() as tmp:
+                csv_in = os.path.join(tmp, "in.csv")
+                Path(csv_in).write_text(",Trait\n,text\nsp|P00918|CAH2_HUMAN,Alpha\n", encoding="utf-8")
+                cache_path = os.path.join(tmp, "cache.sqlite3")
+                real_start = Metadata_Fetch.start_database_fetch
+
+                def _injected_start(v, data):
+                    return real_start(v, data, http_client=http, cache_path=cache_path)
+
+                with mock.patch.object(isolated_meta.cfg, "METADATA_DIR", tmp, create=True), \
+                        mock.patch.object(isolated_meta, "start_database_fetch", side_effect=_injected_start), \
+                        mock.patch("Command_Engine.print_help"), \
+                        mock.patch("Command_Engine.command_artifact"), \
+                        mock.patch("Command_Engine.command_succeeded") as ok_mock, \
+                        mock.patch("Command_Engine.command_failed") as fail_mock, \
+                        mock.patch("sys.stdout", io.StringIO()):
+                    isolated_meta.run(viewer, ["help"])
+                    isolated_meta.run(viewer, ["upload", csv_in])
+                    self.assertIn("Trait", viewer.metadata)
+                    isolated_meta.run(viewer, ["show", "Trait"])
+                    self.assertEqual(viewer.meta_display_prop, "Trait")
+                    isolated_meta.run(viewer, ["download", "exported.csv"])
+                    self.assertTrue(os.path.isfile(os.path.join(tmp, "exported.csv")))
+                    isolated_meta.run(viewer, ["delete", "Trait"])
+                    self.assertNotIn("Trait", viewer.metadata)
+                    isolated_meta.run(viewer, ["fetch", "--groups", "core,provenance", "--no-ncbi"])
+                    deadline = time.monotonic() + 5.0
+                    while time.monotonic() < deadline:
+                        if any(ev.get("type") == "db_fetch_finished" for ev in viewer.events):
+                            break
+                        time.sleep(0.02)
+                    self.assertEqual(viewer.metadata["DB_Accession"]["values"][0], "P00918")
+                    fail_mock.assert_not_called()
+                    self.assertEqual(ok_mock.call_count, 6)
+
+                    # Opening or registering the removed web UI fails cleanly with a clear error message.
+                    isolated_meta.run(viewer, [])
+                    isolated_meta.run(viewer, ["--register-only"])
+                    self.assertEqual(fail_mock.call_count, 2)
+                    for call in fail_mock.call_args_list:
+                        self.assertIn("not available", str(call.args[1]))
+
+            # None of the CLI operations (including meta fetch) touched GUI registration or hooks.
+            viewer.add_console_button.assert_not_called()
+            self.assertIs(viewer.on_mouse_press, orig_mouse_press)
+            self.assertEqual(viewer.sidebar_buttons_to_persist, [])
 
 
 if __name__ == "__main__":

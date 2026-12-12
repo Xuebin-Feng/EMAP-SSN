@@ -3287,6 +3287,10 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Queued background job #{job}: {command} (position {position})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Running background job #{job}: {description}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4753,6 +4757,10 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Error: The metadata web interface plugin is not available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Deleted metadata columns: {columns}.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5903,6 +5911,54 @@ The whole output is in {log}.</source>
     <message>
         <source>Error downloading metadata: {error}</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cannot clear the local cache while a database metadata fetch is running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No nodes are selected in the chosen scope.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No recognizable database IDs or local sequences were found for the target nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A database metadata fetch is already running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Database metadata fetched: matched {matched}/{total} nodes ({added} new column(s), {updated} updated). Data from UniProtKB/UniParc (CC BY 4.0) and NCBI (Public Domain).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Database metadata fetch cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Database metadata fetch failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting database metadata fetch...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Started database metadata fetch for %n node(s) ({groups}).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Database Metadata</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Fetch database metadata (%n node(s))</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>The benchmark can&apos;t write to {folder} ({error}). Run it from a copy of EMAP-SSN you can write to.</source>
@@ -7166,54 +7222,6 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <source>Exporting metadata opens a file dialog, which a Viewer that shows no windows cannot offer.</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Cannot clear the local cache while a database metadata fetch is running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No nodes are selected in the chosen scope.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No recognizable database IDs or local sequences were found for the target nodes.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>A database metadata fetch is already running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Database metadata fetched: matched {matched}/{total} nodes ({added} new column(s), {updated} updated). Data from UniProtKB/UniParc (CC BY 4.0) and NCBI (Public Domain).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Database metadata fetch cancelled.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Database metadata fetch failed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Starting database metadata fetch...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Started database metadata fetch for %n node(s) ({groups}).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Database Metadata</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Fetch database metadata (%n node(s))</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
     </message>
     <message>
         <source>Agent UI</source>

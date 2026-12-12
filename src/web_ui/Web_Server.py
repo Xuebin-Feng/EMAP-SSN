@@ -183,9 +183,10 @@ class QtCommunicator(QtCore.QObject):
 
 
 class _InspectionCall:
-    def __init__(self, method_name, arguments):
+    def __init__(self, method_name, arguments, *, callback=None):
         self.method_name = method_name
         self.arguments = arguments
+        self.callback = callback
         self.event = threading.Event()
         self.result = None
         self.error = None
@@ -219,10 +220,26 @@ class QtInspectionBridge(QtCore.QObject):
             raise call.error
         return call.result
 
+    def call(self, callback, *, timeout=None):
+        """Run a short read-only callable on the Viewer's owning Qt thread."""
+        if QtCore.QThread.currentThread() == self.thread():
+            return callback()
+        pending = _InspectionCall(None, None, callback=callback)
+        self.inspection_signal.emit(pending)
+        timeout = VIEWER_BRIDGE_SECONDS if timeout is None else timeout
+        if not pending.event.wait(timeout):
+            raise TimeoutError("The Viewer did not answer the inspection request in time.")
+        if pending.error is not None:
+            raise pending.error
+        return pending.result
+
     @QtCore.Slot(object)
     def _dispatch(self, call):
         try:
-            call.result = getattr(self.service, call.method_name)(**call.arguments)
+            if call.callback is not None:
+                call.result = call.callback()
+            else:
+                call.result = getattr(self.service, call.method_name)(**call.arguments)
         except Exception as error:
             call.error = error
         finally:
@@ -603,6 +620,9 @@ class WebServerHandler(http.server.BaseHTTPRequestHandler):
             status, payload, *extra = reply
         except ValueError as error:
             self._send_json(400, {"error": display_text(error)})
+            return True
+        except TimeoutError as error:
+            self._send_json(503, {"error": str(error)[:1000]})
             return True
         except Exception as error:
             self._send_json(500, {"error": str(error)[:1000]})

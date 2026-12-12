@@ -2608,17 +2608,19 @@
         function loadSavedNcbiApiKey() {
             const input = document.getElementById("db-ncbi-api-key");
             if (!input) return;
+            try { localStorage.removeItem("ssn_ncbi_api_key"); } catch (error) {}
             try {
-                const saved = localStorage.getItem("ssn_ncbi_api_key");
+                const saved = sessionStorage.getItem("ssn_ncbi_api_key");
                 if (typeof saved === "string") input.value = saved;
             } catch (error) {}
         }
 
         function saveNcbiApiKey(value) {
             const trimmed = String(value || "").trim();
+            try { localStorage.removeItem("ssn_ncbi_api_key"); } catch (error) {}
             try {
-                if (trimmed) localStorage.setItem("ssn_ncbi_api_key", trimmed);
-                else localStorage.removeItem("ssn_ncbi_api_key");
+                if (trimmed) sessionStorage.setItem("ssn_ncbi_api_key", trimmed);
+                else sessionStorage.removeItem("ssn_ncbi_api_key");
             } catch (error) {}
         }
 

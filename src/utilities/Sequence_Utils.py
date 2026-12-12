@@ -192,6 +192,14 @@ RESIDUE_BOUNDARY_PATTERN = re.compile(
 )
 INVALID_RESIDUE_PATTERN = re.compile(rf"[^{VALID_RESIDUE_CODES}]")
 
+# The three-letter names of the twenty amino acids, and selenomethionine, which stands for M.
+THREE_TO_ONE = {
+    "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C", "GLN": "Q", "GLU": "E", "GLY": "G",
+    "HIS": "H", "ILE": "I", "LEU": "L", "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P", "SER": "S",
+    "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V", "MSE": "M",
+}
+STANDARD_LETTERS = frozenset("ACDEFGHIKLMNPQRSTVWY")
+
 
 def read_fasta(file_path):
     """Read a FASTA file into ordered header and sequence lists."""

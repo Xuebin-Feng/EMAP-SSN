@@ -1977,11 +1977,16 @@ class MetadataPageTests(WebPageTestCase):
         selected_table = {**self.TABLE, "selected_indices": [0, 1]}
         self.open(
             selected_table,
-            "localStorage.removeItem('ssn_db_fetch_prefs'); localStorage.removeItem('ssn_ncbi_api_key');"
+            "localStorage.removeItem('ssn_db_fetch_prefs');"
+            " localStorage.setItem('ssn_ncbi_api_key', 'LEGACY_LOCAL_KEY');"
+            " sessionStorage.removeItem('ssn_ncbi_api_key');"
             + preview_stub.replace("__SELECTED_COUNT__", "2"),
         )
         self.js("document.getElementById('db-fetch-btn').click()")
         self.wait_for("document.querySelectorAll('input[name=\"db-field-group\"]').length === 4")
+        # Legacy key left in persistent localStorage is cleared on open and not auto-loaded.
+        self.assertTrue(self.js("localStorage.getItem('ssn_ncbi_api_key') === null"))
+        self.assertEqual(self.js("document.getElementById('db-ncbi-api-key').value"), "")
 
         self.js("""(() => {
             const setSelect = (id, val) => {
@@ -2022,7 +2027,8 @@ class MetadataPageTests(WebPageTestCase):
             "field_groups": ["core", "function", "structure"],
         })
         self.assertNotIn("ncbi_api_key", saved)
-        self.assertEqual(self.js("localStorage.getItem('ssn_ncbi_api_key')"), "TEST_KEY_123")
+        self.assertTrue(self.js("localStorage.getItem('ssn_ncbi_api_key') === null"))
+        self.assertEqual(self.js("sessionStorage.getItem('ssn_ncbi_api_key')"), "TEST_KEY_123")
 
         read_ui = """JSON.stringify({
             scope: document.getElementById('db-scope-select').value,
@@ -2073,7 +2079,7 @@ class MetadataPageTests(WebPageTestCase):
             "groups": ["core", "function", "structure"],
         })
         self.assertEqual(json.loads(self.js("localStorage.getItem('ssn_db_fetch_prefs')"))["scope"], "selected")
-        self.js("localStorage.removeItem('ssn_ncbi_api_key')")
+        self.js("sessionStorage.removeItem('ssn_ncbi_api_key'); localStorage.removeItem('ssn_ncbi_api_key')")
 
 
 class AgentMessageTests(unittest.TestCase):

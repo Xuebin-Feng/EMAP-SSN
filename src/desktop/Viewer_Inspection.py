@@ -869,7 +869,7 @@ def command_catalog_entry(path, detailed=False, aliases=()):
     return {'command': path.stem, 'summary': metadata['summary'], 'arguments': metadata['arguments'],
             'requires': metadata['requires'], 'agent_policy': metadata['agent_policy'],
             'writes_files': metadata['writes_files'], 'opens_interface': metadata['opens_interface'],
-            'background_work': _starts_background_work(tree),
+            'background_work': bool(metadata.get('background_work', False)) or _starts_background_work(tree),
             'syntax': _command_syntax(help_text, path.stem),
             'help': help_text if detailed else None,
             'aliases': list(aliases),

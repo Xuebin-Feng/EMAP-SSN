@@ -72,6 +72,7 @@ CANVAS_MARKED = frozenset({
     "Command_Queue.py",
     "EMAPSSN_Viewer.py",
     "Metadata_Core.py",
+    "Metadata_Fetch.py",
     "commands/agent.py",
     "commands/alignment.py",
     "commands/cluster.py",

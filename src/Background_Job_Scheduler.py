@@ -95,7 +95,7 @@ class BackgroundJob:
     description: str
     payload: Any
     worker: Worker
-    output_path: str
+    output_path: str | None
     command_context: Any = None
     lane: str = DEFAULT_LANE
     reserved_paths: tuple = ()
@@ -412,7 +412,7 @@ class BackgroundJobScheduler(QtCore.QObject):
         description,
         payload,
         worker,
-        output_path,
+        output_path=None,
         allow_overwrite=False,
         *,
         lane=DEFAULT_LANE,
@@ -429,7 +429,9 @@ class BackgroundJobScheduler(QtCore.QObject):
 
         ``output_path`` and ``extra_paths`` are everything the job writes: each
         is reserved until the job ends, and a second job may not reserve one.
-        ``output_path`` must not exist, unless allow_overwrite. ``lane`` names
+        Pass ``output_path=None`` for in-memory or session-mutating jobs that
+        write no user-facing output file. ``output_path`` must not exist,
+        unless allow_overwrite. ``lane`` names
         the line the job goes in, made if it is new, with ``lane_title`` as its
         title for the card. ``cleanup`` is called once when the job leaves
         the scheduler, however it ends; ``on_started(job)`` on the GUI thread when
@@ -443,14 +445,15 @@ class BackgroundJobScheduler(QtCore.QObject):
         """
         from Viewer_Command_Portal import CURRENT
         command_context = CURRENT.get()
-        output_path = os.path.abspath(os.fspath(output_path))
+        output_path = None if output_path is None else os.path.abspath(os.fspath(output_path))
+        raw_paths = (() if output_path is None else (output_path,)) + tuple(extra_paths)
         paths = tuple(dict.fromkeys(
-            os.path.abspath(os.fspath(path)) for path in (output_path, *extra_paths)
+            os.path.abspath(os.fspath(path)) for path in raw_paths
         ))
         with self._lock:
             if not self._accepting:
                 raise RuntimeError(Message("The background job scheduler is shutting down."))
-            if not allow_overwrite and os.path.exists(output_path):
+            if output_path is not None and not allow_overwrite and os.path.exists(output_path):
                 raise FileExistsError(Message("Output file already exists: {path}", path=output_path))
             for path in paths:
                 if self._output_key(path) in self._reserved:
@@ -484,23 +487,33 @@ class BackgroundJobScheduler(QtCore.QObject):
             else:
                 target.queued.append(job)
             if command_context is not None:
+                job_extra = {} if output_path is None else {"output_path": output_path}
                 command_context.add_job(
-                    job_id, output_path=output_path, kind=job.command_name, lane=target.name,
+                    job_id, kind=job.command_name, lane=target.name,
                     lane_title=None if target.title is None else str(target.title),
                     description=job.description, cancellable=True, releases_request=releases_request,
+                    **job_extra,
                 )
             self._start(target)
             target.wake.notify()
         self._update_records()
         self.changed.emit()
 
-        message = Message(
-            "Queued background job #{job}: {command} (position {position}) -> {file}",
-            job=job_id,
-            command=job.command_name,
-            position=queue_position,
-            file=os.path.basename(output_path),
-        )
+        if output_path is not None:
+            message = Message(
+                "Queued background job #{job}: {command} (position {position}) -> {file}",
+                job=job_id,
+                command=job.command_name,
+                position=queue_position,
+                file=os.path.basename(output_path),
+            )
+        else:
+            message = Message(
+                "Queued background job #{job}: {command} (position {position})",
+                job=job_id,
+                command=job.command_name,
+                position=queue_position,
+            )
         print(message)
         self._set_viewer_status(message)
         return job_id
@@ -700,7 +713,11 @@ class BackgroundJobScheduler(QtCore.QObject):
 
     @QtCore.Slot(object, object, float)
     def _report_succeeded(self, job, result, elapsed):
-        detail = result.get("message") or Message("Saved {path}", path=job.output_path)
+        detail = result.get("message") or (
+            Message("Saved {path}", path=job.output_path)
+            if job.output_path is not None
+            else job.description
+        )
         with self._lock:
             not_stopped = job.job_id in self._not_stopped
             self._not_stopped.discard(job.job_id)
@@ -734,7 +751,8 @@ class BackgroundJobScheduler(QtCore.QObject):
                     print(f"Could not reveal output directory: {error}")
 
         if job.command_context is not None:
-            job.command_context.job_event(job.job_id, "succeeded", message, [job.output_path])
+            artifacts = [job.output_path] if job.output_path is not None else ()
+            job.command_context.job_event(job.job_id, "succeeded", message, artifacts)
         self._finished(job, "succeeded")
 
     @QtCore.Slot(object, bool)

@@ -46,6 +46,7 @@ import re
 from urllib.parse import quote
 
 from utilities.Localization import Message, display_text
+from utilities.Sequence_Utils import STANDARD_LETTERS, THREE_TO_ONE
 
 ROUTE_PREFIX = "/api/esmfold/layers/"
 SIDECAR_SUFFIX = ".residues.json"
@@ -179,15 +180,6 @@ def _read_property(property_id, entry):
         values,
         source if isinstance(source, dict) else {},
     )
-
-
-# The three-letter names of the twenty amino acids, and selenomethionine, which stands for M.
-THREE_TO_ONE = {
-    "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C", "GLN": "Q", "GLU": "E", "GLY": "G",
-    "HIS": "H", "ILE": "I", "LEU": "L", "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P", "SER": "S",
-    "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V", "MSE": "M",
-}
-STANDARD_LETTERS = frozenset("ACDEFGHIKLMNPQRSTVWY")
 
 
 def _structure_chains(path):

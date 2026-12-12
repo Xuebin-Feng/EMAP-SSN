@@ -14,32 +14,36 @@
 # limitations under the License.
 
 """
-commands/meta.py — Thin CLI portal stub for the EMAP-SSN Viewer metadata spreadsheet.
+commands/meta.py — CLI command for EMAP-SSN Viewer node metadata.
 
-Delegates core backend models, widgets, uploads, and downloads to web_ui/meta_backend.py.
+Uses Metadata_Core for data operations, Metadata_Fetch for background database
+enrichment, and lazily loads web_ui/meta_backend.py only when opening or
+registering the optional Metadata web interface plugin.
 """
 
+import math
 import os
 import re
 import pandas as pd
 import Command_Engine
 import EMAPSSN_Config as cfg
-from Metadata_Core import show_property_name
+from Metadata_Core import (
+    MetadataColumnDeleteError,
+    delete_metadata_columns,
+    download_metadata,
+    format_metadata_value,
+    metadata_download_path,
+    show_property_name,
+    upload_metadata,
+)
+from Metadata_Fetch import (
+    cancel_database_fetch,
+    start_database_fetch,
+)
 from Viewer_Command_Portal import CURRENT
 from desktop.Desktop_App import translate
 from utilities.Database_Metadata_Normalize import FIELD_GROUPS, validate_field_groups
 from utilities.Localization import Message
-from web_ui.Browser_Page import is_headless, page_address, page_is_open
-from web_ui.meta_backend import (
-    MetadataColumnDeleteError,
-    delete_metadata_columns,
-    format_metadata_value,
-    register,
-    start_database_fetch,
-    upload_metadata,
-    metadata_download_path,
-    download_metadata,
-)
 from desktop.Command_Metadata import argument, choice, entry
 
 # --- What this command declares about itself ---
@@ -53,9 +57,9 @@ CATALOG_ENTRY = entry('Open the metadata spreadsheet, import/export metadata, fe
     argument('action', 'Omit to open the spreadsheet. upload accepts files; download writes metadata; fetch enriches nodes from UniProtKB, UniParc, and NCBI in the background; delete removes columns; show enables the HUD. A filename without upload also imports it.',
         choice('upload', 'import'), choice('download', 'retrieve', 'export'), choice('fetch'), choice('delete', 'remove', 'clear'), choice('show', 'display'), choice('--register-only')),
     argument('filenames', 'Upload one or more CSV/XLS/XLSX paths or names from the metadata directory; in a text column the words NA, N/A, None, null and NaN are kept as written and only an empty cell is blank, while in a number column they are missing. Download accepts an optional plain filename, not a path, written to the metadata directory: .csv or .xlsx in any case, .csv when the extension is omitted; an explicit name overwrites, automatic names avoid overwrite.'),
-    argument('fetch_options', 'Only after fetch: optional scope (all or selected, or --scope all|selected), --groups core,taxonomy,function,domains,structure,uniref,provenance|all (default core,provenance), --mode auto|sequence|header|column|custom (also sequence_first, header_only), --column <name>, --delimiter <str>, --token <int>, --regex <pat>, --policy fill|overwrite|skip (also fill_blanks), --no-ncbi, --refresh, --verify-seq, --ncbi-api-key <key>, or help/--help.'),
+    argument('fetch_options', 'Only after fetch: optional scope (all or selected, or --scope all|selected), --groups core,taxonomy,function,domains,structure,uniref,provenance|all (default core,provenance), --mode auto|sequence|header|column|custom (also sequence_first, header_only), --column <name>, --delimiter <str>, --token <int>, --regex <pat>, --policy fill|overwrite|skip (also fill_blanks), --no-ncbi, --no-ncbi-efetch, --lca-taxonomy/--lca, --local-blast-db <path>, --blast-min-identity <float>, --blast-max-evalue <float>, --refresh, --verify-seq, --ncbi-api-key <key>, or help/--help.'),
     argument('properties', 'delete requires one or more existing column names, case-insensitive, bare or in braces as spectrum writes them ({Length}); deleting all with all is unsupported. show takes one property name, bare or in braces as spectrum writes it ({Length}); a name in braces is never read as clear or off; an unknown name fails, listing the available properties.'),
-    argument('display_action', 'Only after show/display: clear the metadata HUD. Undo and redo then leave it closed until the next show or spectrum opens it.', choice('clear', 'off')), writes_files=True, opens_interface=True)
+    argument('display_action', 'Only after show/display: clear the metadata HUD. Undo and redo then leave it closed until the next show or spectrum opens it.', choice('clear', 'off')), writes_files=True, opens_interface=True, background_work=True)
 
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
 AGENT_PROMPT_ORDER = 180
@@ -63,11 +67,17 @@ AGENT_PROMPT = """
 `meta | meta [upload|import] <FILENAME> [FILENAME ...] | meta fetch [OPTIONS] | meta show <PROPERTY_NAME>|{PROPERTY_NAME} | meta download [FILENAME] | meta delete|remove|clear <PROPERTY_NAME>|{PROPERTY_NAME} [PROPERTY_NAME ...]`
 - `meta` opens the browser metadata spreadsheet and adds its Console button.
 - One or more bare filenames, or filenames after `upload`/`import`, load and merge `.xlsx`, `.xls`, or `.csv` metadata into the current session in argument order. Paths may be absolute, relative, or relative to the configured metadata directory. In a text column the words `NA`, `N/A`, `None`, `null`, and `NaN` are kept as written and only an empty cell is blank; in a number column they are missing, like any other non-number.
-- `fetch` enriches nodes in the background from UniProtKB, UniParc (exact sequence MD5 checksums), and NCBI E-utilities, merging columns atomically with one undo step (waits for user approval). Options: `selected` or `--scope all|selected` (default `all`), `--groups core,taxonomy,function,domains,structure,uniref,provenance|all` (default `core,provenance`), `--mode auto|sequence|header|column|custom` (also `sequence_first`, `header_only`), `--column <NAME>`, `--delimiter <STR>`, `--token <INT>`, `--regex <PAT>`, `--policy fill|overwrite|skip` (also `fill_blanks`, default `fill`), `--no-ncbi`, `--refresh`, `--verify-seq`, and `--ncbi-api-key <KEY>` (prefer the `NCBI_API_KEY` environment variable rather than putting keys in commands).
+- `fetch` enriches nodes in the background from UniProtKB, UniParc (exact sequence MD5 checksums), and NCBI E-utilities (plus optional local BLASTp rescue), merging columns atomically with one undo step (waits for user approval). Options: `selected` or `--scope all|selected` (default `all`), `--groups core,taxonomy,function,domains,structure,uniref,provenance|all` (default `core,provenance`), `--mode auto|sequence|header|column|custom` (also `sequence_first`, `header_only`), `--column <NAME>`, `--delimiter <STR>`, `--token <INT>`, `--regex <PAT>`, `--policy fill|overwrite|skip` (also `fill_blanks`, default `fill`), `--no-ncbi`, `--no-ncbi-efetch`, `--lca-taxonomy`/`--lca`, `--local-blast-db <PATH>`, `--blast-min-identity <FLOAT>`, `--blast-max-evalue <FLOAT>`, `--refresh`, `--verify-seq`, and `--ncbi-api-key <KEY>` (prefer the `NCBI_API_KEY` environment variable rather than putting keys in commands).
 - `show`/`display` enables a click-driven HUD for one property, named bare (`meta show Length`) or in braces as `spectrum` writes it (`meta show {Length}`); a name in braces is always a property, so `meta show {off}` shows a property called `off`. `meta show clear` and `meta show off` remove the HUD, and undo and redo leave it removed until the next `meta show` or `spectrum` opens it again.
 - `delete`/`remove`/`clear` atomically deletes one or more metadata properties, named bare or as `{Length}`, case-insensitively. Node ID/Sequence Header is protected, the FASTA-derived `Length`, `kDa`, `pI`, and `GRAVY` columns are ordinary deletable metadata, and `all` is not supported. Undo/redo covers them.
 - `download`/`retrieve`/`export` writes all current session metadata into the configured metadata directory. Without a filename it chooses the next free generic CSV name. A filename must be a plain file name (no directory or path) ending in `.csv` or `.xlsx`; `.csv` is added when no extension is present, and an existing file of that name is overwritten. This form does not accept a node expression.
 """
+
+
+def register(viewer):
+    """Lazily register the optional Metadata web UI plugin when available."""
+    from web_ui.meta_backend import register as register_web_meta
+    return register_web_meta(viewer)
 
 
 # `meta --register-only` brings back the Meta Data button of the Console when a session loads
@@ -117,7 +127,9 @@ def print_help(meta_dir):
             --mode auto|sequence|header|column|custom  (aliases: sequence_first, header_only)
             --column <name>        --delimiter <str>   --token <int>   --regex <pat>
             --policy fill|overwrite|skip               (alias: fill_blanks)
-            --no-ncbi              --refresh           --verify-seq
+            --no-ncbi              --no-ncbi-efetch    --lca-taxonomy / --lca
+            --local-blast-db <path>  --blast-min-identity <float>  --blast-max-evalue <float>
+            --refresh              --verify-seq
             --ncbi-api-key <key>   (prefer NCBI_API_KEY env var)
           Run "meta fetch help" for full fetch options and examples.
       meta show/display <property_name>
@@ -218,6 +230,19 @@ def print_fetch_help():
           How to merge into existing columns (default: fill / fill_blanks).
       --no-ncbi
           Disable NCBI E-utilities fallback for unmapped RefSeq/GenBank IDs.
+      --no-ncbi-efetch
+          Disable NCBI GenPept XML efetch enrichment (gene names, EC numbers,
+          and CDD domain regions) when NCBI fallback is enabled.
+      --lca-taxonomy | --lca
+          Compute lowest common ancestor (LCA) taxonomy across multiple UniProt
+          hits (for example, identical-protein RefSeq WP_ accessions).
+      --local-blast-db <path>
+          Optional local BLASTp protein database prefix or FASTA file used to
+          rescue otherwise unmatched nodes via local NCBI BLAST+.
+      --blast-min-identity <float>
+          Minimum BLASTp percent identity (0 < val <= 100, default 40.0).
+      --blast-max-evalue <float>
+          Maximum BLASTp E-value (> 0, default 1e-5).
       --refresh
           Bypass the local 30-day SQLite cache and re-query remote APIs.
       --verify-seq
@@ -233,6 +258,8 @@ def print_fetch_help():
       meta fetch --groups core,taxonomy,function --policy overwrite
       meta fetch --mode sequence --verify-seq
       meta fetch --column Accession --no-ncbi --refresh
+      meta fetch --lca --no-ncbi-efetch
+      meta fetch --local-blast-db refs.faa --blast-min-identity 50 --blast-max-evalue 1e-10
       meta fetch --delimiter _ --token 1
       meta fetch --regex "([A-Z0-9]{{6,10}})"
     """)
@@ -278,9 +305,14 @@ def parse_fetch_args(fetch_args):
         "custom_regex": None,
         "conflict_policy": "fill_blanks",
         "use_ncbi_fallback": True,
+        "use_ncbi_efetch": True,
+        "lca_taxonomy": False,
         "bypass_cache": False,
         "verify_sequences": False,
         "ncbi_api_key": None,
+        "local_blast_db": None,
+        "blast_min_identity": None,
+        "blast_max_evalue": None,
     }
     mode_explicit = False
     token_explicit = False
@@ -309,11 +341,24 @@ def parse_fetch_args(fetch_args):
             flag = low
             inline_val = None
 
-        if flag in ("--no-ncbi", "--refresh", "--bypass-cache", "--verify-seq", "--verify-sequences"):
+        if flag in (
+            "--no-ncbi",
+            "--no-ncbi-efetch",
+            "--lca-taxonomy",
+            "--lca",
+            "--refresh",
+            "--bypass-cache",
+            "--verify-seq",
+            "--verify-sequences",
+        ):
             if inline_val is not None:
                 raise ValueError(f"{flag} does not take a value.")
             if flag == "--no-ncbi":
                 params["use_ncbi_fallback"] = False
+            elif flag == "--no-ncbi-efetch":
+                params["use_ncbi_efetch"] = False
+            elif flag in ("--lca-taxonomy", "--lca"):
+                params["lca_taxonomy"] = True
             elif flag in ("--refresh", "--bypass-cache"):
                 params["bypass_cache"] = True
             else:
@@ -406,6 +451,36 @@ def parse_fetch_args(fetch_args):
             params["ncbi_api_key"] = key_val
             continue
 
+        if flag == "--local-blast-db":
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            db_val = val.strip()
+            if not db_val:
+                raise ValueError("Missing value for --local-blast-db.")
+            params["local_blast_db"] = db_val
+            continue
+
+        if flag == "--blast-min-identity":
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            try:
+                min_id = float(val.strip())
+            except ValueError as error:
+                raise ValueError("BLASTp minimum identity must be a number.") from error
+            if not math.isfinite(min_id) or not (0.0 < min_id <= 100.0):
+                raise ValueError("BLASTp minimum identity must be > 0 and <= 100.")
+            params["blast_min_identity"] = min_id
+            continue
+
+        if flag == "--blast-max-evalue":
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            try:
+                max_ev = float(val.strip())
+            except ValueError as error:
+                raise ValueError("BLASTp maximum E-value must be a number.") from error
+            if not math.isfinite(max_ev) or max_ev <= 0.0:
+                raise ValueError("BLASTp maximum E-value must be positive.")
+            params["blast_max_evalue"] = max_ev
+            continue
+
         raise ValueError(f"Unknown option for meta fetch: {tok!r}. Run 'meta fetch help' for usage.")
 
     if params["column_name"] is not None and params["mode"] != "column":
@@ -437,21 +512,28 @@ def run(viewer, args):
     # Retrieve configuration directory for metadata files
     meta_dir = getattr(cfg, 'METADATA_DIR', os.path.join("Input_Files", "Meta_Data"))
 
-    # 1. Registration callback support
-    # Register the Console button when called alone, or with upload, or via startup flag
-    should_register = (not args or 
-                       (args and args[0].lower() not in ['help', '-h', '--help', 'show', 'display', 'download', 'retrieve', 'export', 'delete', 'remove', 'clear', 'fetch', 'off', 'deactivate']) or
-                       (args and args[0] == '--register-only'))
-
-    if should_register:
-        register(viewer)
-
+    # 1. Registration callback support (web plugin only)
     if args and args[0] == '--register-only':
+        try:
+            register(viewer)
+        except ImportError:
+            msg = Message("Error: The metadata web interface plugin is not available.")
+            Command_Engine.print_help(viewer, msg)
+            Command_Engine.command_failed(viewer, msg)
+            return
         Command_Engine.command_succeeded(viewer, 'Registered the metadata interface.')
         return
 
-    # 2. No arguments: Open spreadsheet browser page
+    # 2. No arguments: Open spreadsheet browser page (web plugin only)
     if not args:
+        try:
+            register(viewer)
+            from web_ui.Browser_Page import is_headless, page_address, page_is_open
+        except ImportError:
+            msg = Message("Error: The metadata web interface plugin is not available.")
+            Command_Engine.print_help(viewer, msg)
+            Command_Engine.command_failed(viewer, msg)
+            return
         # A command from the MCP or the agent has nobody at the Viewer to
         # dismiss a dialog, so an already-open page is reported on the status
         # line only.
@@ -479,7 +561,7 @@ def run(viewer, args):
         Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
         return
 
-    # 4. Fetch Database Metadata
+    # 4. Fetch Database Metadata (pure Metadata_Fetch — never registers GUI/web plugin)
     if first_arg == 'fetch':
         try:
             params, show_help = parse_fetch_args(args[1:])
@@ -496,7 +578,6 @@ def run(viewer, args):
             Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
             return
 
-        register(viewer)
         started, msg = start_database_fetch(viewer, params)
         if started:
             Command_Engine.print_help(viewer, msg)

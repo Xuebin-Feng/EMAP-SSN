@@ -4818,7 +4818,7 @@ Command-line usage:
         <translation type="unfinished">文件</translation>
     </message>
     <message>
-        <location line="+250"/>
+        <location line="+253"/>
         <source>The background job scheduler is shutting down.</source>
         <translation type="unfinished">后台任务调度器正在关闭。</translation>
     </message>
@@ -4844,22 +4844,27 @@ Command-line usage:
         <translation type="unfinished">输出文件已被某个后台任务占用：{path}</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+43"/>
         <source>Queued background job #{job}: {command} (position {position}) -&gt; {file}</source>
         <translation type="unfinished">已排队后台任务 #{job}：{command}（第 {position} 位）→ {file}</translation>
     </message>
     <message>
-        <location line="+197"/>
+        <location line="+8"/>
+        <source>Queued background job #{job}: {command} (position {position})</source>
+        <translation type="unfinished">已排队后台任务 #{job}：{command}（第 {position} 位）</translation>
+    </message>
+    <message>
+        <location line="+196"/>
         <source>Running background job #{job}: {description}</source>
         <translation type="unfinished">正在运行后台任务 #{job}：{description}</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Saved {path}</source>
         <translation type="unfinished">已保存 {path}</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+9"/>
         <source>Background job #{job} was told to stop but had no step left to stop at, and completed in {seconds}s: {detail}</source>
         <translation type="unfinished">后台任务 #{job} 已被要求停止，但已没有可以停止的步骤，并在 {seconds} 秒内完成：{detail}</translation>
     </message>
@@ -4869,7 +4874,7 @@ Command-line usage:
         <translation type="unfinished">后台任务 #{job} 已完成，用时 {seconds} 秒：{detail}</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+30"/>
         <source>Background job #{job} was stopped before it finished: {description}</source>
         <translation type="unfinished">后台任务 #{job} 在完成前已停止：{description}</translation>
     </message>
@@ -5157,8 +5162,8 @@ Command-line usage:
         <location line="+15"/>
         <location line="+72"/>
         <location line="+16"/>
-        <location filename="../../../commands/meta.py" line="+487"/>
-        <location line="+36"/>
+        <location filename="../../../commands/meta.py" line="+569"/>
+        <location line="+35"/>
         <location line="+119"/>
         <location filename="../../../commands/print.py" line="-77"/>
         <location line="+52"/>
@@ -5167,10 +5172,10 @@ Command-line usage:
         <location filename="../../../commands/query.py" line="+578"/>
         <location filename="../../../commands/reset.py" line="+25"/>
         <location filename="../../../commands/select.py" line="-196"/>
+        <location filename="../../../Metadata_Fetch.py" line="+457"/>
+        <location line="+151"/>
         <location filename="../../../web_ui/agent_backend.py" line="+373"/>
-        <location filename="../../../web_ui/meta_backend.py" line="+63"/>
-        <location line="+561"/>
-        <location line="+152"/>
+        <location filename="../../../web_ui/meta_backend.py" line="+80"/>
         <source>Error: {error}</source>
         <translation type="unfinished">错误：{error}</translation>
     </message>
@@ -5194,7 +5199,7 @@ Command-line usage:
         <location filename="../../../commands/jobs.py" line="+220"/>
         <location filename="../../../commands/label.py" line="+18"/>
         <location filename="../../../commands/logo.py" line="-149"/>
-        <location filename="../../../commands/meta.py" line="-164"/>
+        <location filename="../../../commands/meta.py" line="-163"/>
         <location line="+17"/>
         <location filename="../../../commands/offset.py" line="+111"/>
         <location filename="../../../commands/print.py" line="-152"/>
@@ -6062,7 +6067,7 @@ Command-line usage:
         <location filename="../../../commands/help.py" line="+73"/>
         <location filename="../../../commands/hide.py" line="+59"/>
         <location filename="../../../commands/jobs.py" line="+11"/>
-        <location filename="../../../commands/meta.py" line="+20"/>
+        <location filename="../../../commands/meta.py" line="+19"/>
         <location filename="../../../commands/redo.py" line="+73"/>
         <location line="+27"/>
         <location filename="../../../commands/reference.py" line="+106"/>
@@ -6589,8 +6594,14 @@ Command-line usage:
         <translation type="unfinished">生成序列标识图失败：{error}</translation>
     </message>
     <message>
-        <location filename="../../../commands/meta.py" line="+12"/>
-        <location filename="../../../web_ui/meta_backend.py" line="-708"/>
+        <location filename="../../../commands/meta.py" line="-76"/>
+        <location line="+13"/>
+        <source>Error: The metadata web interface plugin is not available.</source>
+        <translation type="unfinished">错误：元数据网页界面插件不可用。</translation>
+    </message>
+    <message>
+        <location line="+75"/>
+        <location filename="../../../web_ui/meta_backend.py" line="+5"/>
         <source>Deleted metadata columns: {columns}.</source>
         <translation type="unfinished">已删除元数据列：{columns}。</translation>
     </message>
@@ -8146,7 +8157,7 @@ EMAP-SSN 的集成代码采用 Apache-2.0 许可，但单独下载的模型权�
         <translation type="unfinished">无效的位置标签“{value}”；应为非负整数或插入位置标签，或者用括号括起来的负位置。</translation>
     </message>
     <message>
-        <location line="+616"/>
+        <location line="+624"/>
         <source>MSA headers must not be empty after sanitization.</source>
         <translation type="unfinished">清理后的 MSA 序列标题不能为空。</translation>
     </message>
@@ -9906,7 +9917,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">加载失败，已恢复为之前的 embedding。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/meta_backend.py" line="+75"/>
+        <location filename="../../../web_ui/meta_backend.py" line="+55"/>
         <source>Importing metadata opens a file dialog, which a Viewer that shows no windows cannot offer.</source>
         <translation type="unfinished">导入元数据需要打开文件对话框，而不显示任何窗口的查看器无法提供该对话框。</translation>
     </message>
@@ -9916,12 +9927,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">导出元数据需要打开文件对话框，而不显示任何窗口的查看器无法提供该对话框。</translation>
     </message>
     <message>
-        <location line="+372"/>
+        <location filename="../../../Metadata_Fetch.py" line="-242"/>
         <source>Cannot clear the local cache while a database metadata fetch is running.</source>
         <translation type="unfinished">正在获取数据库元数据时无法清除本地缓存。</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+96"/>
         <source>No nodes are selected in the chosen scope.</source>
         <translation type="unfinished">所选范围内没有选中任何节点。</translation>
     </message>
@@ -9964,19 +9975,19 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+10"/>
+        <location line="+9"/>
         <source>Database Metadata</source>
         <translation type="unfinished">数据库元数据</translation>
     </message>
     <message numerus="yes">
-        <location line="-6"/>
+        <location line="-5"/>
         <source>Fetch database metadata (%n node(s))</source>
         <translation type="unfinished">
             <numerusform>获取数据库元数据（%n 个节点）</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../../../web_ui/residue_layers.py" line="+81"/>
+        <location filename="../../../web_ui/residue_layers.py" line="+82"/>
         <source>Very high (pLDDT &gt; 90)</source>
         <translation type="unfinished">极高（pLDDT &gt; 90）</translation>
     </message>
@@ -9996,7 +10007,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">极低（pLDDT &lt; 50）</translation>
     </message>
     <message>
-        <location line="+139"/>
+        <location line="+130"/>
         <source>The per-residue data file was made for a different protein than this structure holds.</source>
         <translation type="unfinished">此逐残基数据文件是为另一种蛋白质生成的，与该结构所含的蛋白质不同。</translation>
     </message>
@@ -10493,19 +10504,19 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="+134"/>
         <location line="+1021"/>
-        <location line="+662"/>
+        <location line="+664"/>
         <source>NUM</source>
         <translation type="unfinished">数值</translation>
     </message>
     <message>
-        <location line="-1682"/>
+        <location line="-1684"/>
         <location line="+1020"/>
-        <location line="+652"/>
+        <location line="+654"/>
         <source>TXT</source>
         <translation type="unfinished">文本</translation>
     </message>
     <message>
-        <location line="-1569"/>
+        <location line="-1571"/>
         <location line="+1"/>
         <source>Delete metadata column {column}</source>
         <translation type="unfinished">删除元数据列 {column}</translation>
@@ -10519,12 +10530,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="-805"/>
         <location line="+1"/>
-        <location line="+1552"/>
+        <location line="+1554"/>
         <source>Sequence Header</source>
         <translation type="unfinished">序列标题</translation>
     </message>
     <message>
-        <location line="-1280"/>
+        <location line="-1282"/>
         <source>Connected</source>
         <translation type="unfinished">已连接</translation>
     </message>
@@ -10569,12 +10580,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+2039"/>
+        <location line="+2041"/>
         <source>Manage Metadata Columns</source>
         <translation type="unfinished">管理元数据列</translation>
     </message>
     <message>
-        <location line="-2039"/>
+        <location line="-2041"/>
         <source>Columns</source>
         <translation type="unfinished">列管理</translation>
     </message>
@@ -10661,7 +10672,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
     <message>
-        <location line="+732"/>
+        <location line="+734"/>
         <source>Ordered domain architecture &amp; count, plus InterPro, Gene3D, SUPERFAMILY, and PROSITE identifiers</source>
         <translation type="unfinished">有序结构域架构与数量，以及 InterPro、Gene3D、SUPERFAMILY 和 PROSITE 标识符</translation>
     </message>
@@ -10683,7 +10694,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="-1830"/>
+        <location line="-1832"/>
         <source>Moved {column} to column {place} of {count}.</source>
         <translation type="unfinished">已将 {column} 移到第 {place} 列（共 {count} 列）。</translation>
     </message>
@@ -10733,12 +10744,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+927"/>
+        <location line="+929"/>
         <source>Delete Selected</source>
         <translation type="unfinished">删除所选</translation>
     </message>
     <message>
-        <location line="-912"/>
+        <location line="-914"/>
         <source>No metadata columns to manage.</source>
         <translation type="unfinished">没有可管理的元数据列。</translation>
     </message>
@@ -10748,7 +10759,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">要删除所选的 {n} 个元数据列吗？可用 Ctrl+Z 撤销。</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+47"/>
         <source>{n} B</source>
         <translation type="unfinished">{n} B</translation>
     </message>
@@ -18629,7 +18640,7 @@ Fedora / RHEL：
         <translation type="unfinished">打开 ESMFold 与 Mol* 结构查看器</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/meta_backend.py" line="-603"/>
+        <location filename="../../../web_ui/meta_backend.py" line="-20"/>
         <source>Import Metadata Spreadsheet</source>
         <translation type="unfinished">导入元数据电子表格</translation>
     </message>
@@ -18654,7 +18665,7 @@ Fedora / RHEL：
         <translation type="unfinished">Excel 文件 (*.xlsx)</translation>
     </message>
     <message>
-        <location line="+696"/>
+        <location line="+234"/>
         <source>Meta Data</source>
         <translation type="unfinished">元数据</translation>
     </message>

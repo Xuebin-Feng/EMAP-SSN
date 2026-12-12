@@ -1576,6 +1576,43 @@ class LinePortalTests(LineTestCase):
         self.assertIn("told to stop but had no step left to stop at", entry["message"])
         self.assertIn("written", entry["message"])
 
+    def test_in_memory_job_with_output_path_none_reserves_nothing_and_emits_no_artifact(self):
+        from desktop.Viewer_Jobs import job_lanes
+
+        record = ViewerCommandPortal.new_command("meta fetch")
+        entered = threading.Event()
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def worker(_payload):
+            entered.set()
+            release.wait(BLOCKED_JOB_SECONDS)
+            return {"message": "Enriched 2 nodes"}
+
+        with bind(self.portal_context(record)), mock.patch("builtins.print") as printed:
+            job_id = self.scheduler.enqueue(
+                "meta fetch",
+                "Fetch database metadata (2 nodes)",
+                {"count": 2},
+                worker,
+                output_path=None,
+                lane="database",
+                lane_title=Message("Database Metadata"),
+            )
+            self.assertTrue(entered.wait(STARTUP_TIMEOUT))
+            self.assertEqual(self.scheduler._reserved, {})
+            lanes = {lane.name: lane for lane in job_lanes(self.scheduler)}
+            self.assertEqual(lanes["database"].rows[0].path, "")
+            queued_texts = [str(call.args[0]) for call in printed.call_args_list if call.args]
+            self.assertTrue(any(f"#{job_id}:" in t and " -> " not in t for t in queued_texts), queued_texts)
+            release.set()
+            self.wait_idle()
+
+        entry = record["jobs"][0]
+        self.assertEqual(entry["status"], "succeeded")
+        self.assertNotIn("output_path", entry)
+        self.assertEqual(record["artifacts"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
