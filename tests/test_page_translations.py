@@ -1514,7 +1514,7 @@ class MetadataPageTests(WebPageTestCase):
             reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
         })"""))
         self.assertTrue(found["grid"])
-        self.assertEqual(found["levels"], ["H1", "H2", *(["H3"] * 4), "H2", *(["H3"] * 2)])
+        self.assertEqual(found["levels"], ["H1", "H2", *(["H3"] * 4), "H2", *(["H3"] * 2), "H2"])
         self.assertTrue(found["close"][0])
         self.assertEqual(found["close"][0], found["close"][1])
         self.assertEqual(found["undo"], "Control+Z Meta+Z")
@@ -1652,6 +1652,394 @@ class MetadataPageTests(WebPageTestCase):
         self.assertEqual(self.js("localStorage.getItem('ssn_theme')"), "dark")
         self.js("setSystemTheme('light')")
         self.assertEqual(json.loads(self.js(state)), dark)
+
+    def test_frozen_row_numbers_and_sequence_header_stay_pinned_on_horizontal_scroll(self):
+        """Row # and Sequence Header stay pinned on the left during horizontal scrolling,
+        with opaque backgrounds across normal, dark, highlighted, and selected row states
+        plus a crisp 1 px divider on Sequence Header's right edge."""
+        self.addCleanup(self.view.resize, 1200, 800)
+        self.view.resize(560, 500)
+        columns = ["Node ID", *map(str, range(1, 13))]
+        rows = [
+            {"id": i, "Node ID": f"seq_{i}", **{name: f"val_{i}_{name}_abcdef" for name in columns[1:]}}
+            for i in range(3)
+        ]
+        self.open({
+            "columns": columns,
+            "types": {name: "text" for name in columns[1:]},
+            "rows": rows,
+            "selected_indices": [],
+            "visible_mask": [True, True, True],
+        })
+        measure = """JSON.stringify((() => {
+            const cols = table.getColumns();
+            const rowEl = table.getRows()[0].getElement();
+            const cells = rowEl.querySelectorAll('.tabulator-cell');
+            const numHead = cols[0].getElement();
+            const seqHead = cols[1].getElement();
+            const seqStyle = getComputedStyle(seqHead);
+            const seqCellStyle = getComputedStyle(cells[1]);
+            return {
+                numFrozen: numHead.classList.contains('tabulator-frozen') && cells[0].classList.contains('tabulator-frozen'),
+                seqFrozen: seqHead.classList.contains('tabulator-frozen-left') && cells[1].classList.contains('tabulator-frozen-left'),
+                dividerWidths: [seqStyle.borderRightWidth, seqCellStyle.borderRightWidth],
+                numLeft: Math.round(cells[0].getBoundingClientRect().left),
+                seqLeft: Math.round(cells[1].getBoundingClientRect().left),
+                col1Left: Math.round(cells[2].getBoundingClientRect().left),
+                scrollLeft: document.querySelector('.tabulator-tableholder').scrollLeft,
+                headerScrollLeft: document.querySelector('.tabulator-header-contents').scrollLeft,
+                seqBg: seqCellStyle.backgroundColor,
+            };
+        })())"""
+        before = json.loads(self.js(measure))
+        self.assertTrue(before["numFrozen"])
+        self.assertTrue(before["seqFrozen"])
+        self.assertEqual(before["dividerWidths"], ["1px", "1px"])
+        self.assertNotEqual(before["seqBg"], "rgba(0, 0, 0, 0)")
+
+        self.js("document.querySelector('.tabulator-tableholder').scrollLeft = 360")
+        self.wait_for(
+            "document.querySelector('.tabulator-tableholder').scrollLeft >= 200"
+            " && document.querySelector('.tabulator-header-contents').scrollLeft >= 200"
+        )
+        after = json.loads(self.js(measure))
+        self.assertAlmostEqual(after["numLeft"], before["numLeft"], delta=1)
+        self.assertAlmostEqual(after["seqLeft"], before["seqLeft"], delta=1)
+        self.assertLess(after["col1Left"], before["col1Left"] - 150)
+
+        # Highlighted and selected rows keep opaque frozen cells and render their ::after
+        # rings above the sticky cells so borders stay uniform across frozen + scrollable cells.
+        self.js("highlightSingleRow(0); table.selectRow(1);")
+        row_states = json.loads(self.js("""JSON.stringify((() => {
+            const hlRow = table.getRows()[0].getElement();
+            const selRow = table.getRows()[1].getElement();
+            const hlCell = hlRow.querySelector('.tabulator-cell[tabulator-field="Node ID"]');
+            const selCell = selRow.querySelector('.tabulator-cell[tabulator-field="Node ID"]');
+            return {
+                hlBg: getComputedStyle(hlCell).backgroundColor,
+                hlImg: getComputedStyle(hlCell).backgroundImage,
+                hlRingZ: Number(getComputedStyle(hlRow, '::after').zIndex),
+                hlCellZ: Number(getComputedStyle(hlCell).zIndex),
+                selBg: getComputedStyle(selCell).backgroundColor,
+                selImg: getComputedStyle(selCell).backgroundImage,
+                selRingZ: Number(getComputedStyle(selRow, '::after').zIndex),
+                selCellZ: Number(getComputedStyle(selCell).zIndex),
+            };
+        })())"""))
+        self.assertNotEqual(row_states["hlBg"], "rgba(0, 0, 0, 0)")
+        self.assertIn("linear-gradient", row_states["hlImg"])
+        self.assertGreater(row_states["hlRingZ"], row_states["hlCellZ"])
+        self.assertNotEqual(row_states["selBg"], "rgba(0, 0, 0, 0)")
+        self.assertIn("linear-gradient", row_states["selImg"])
+        self.assertGreater(row_states["selRingZ"], row_states["selCellZ"])
+
+    def test_long_metadata_text_columns_are_capped_initially_and_still_manually_resizable(self):
+        """Long metadata text columns cap their initial fitData width at 280 px, show full-text
+        hover tooltips, and can still be manually widened and keep their user-resized width."""
+        long_go = "GO:0006730 one-carbon metabolic process; " * 15
+        long_header = "sp|P00918|CAH2_HUMAN " + "Carbonic anhydrase 2 " * 14
+        long_pathway = "Nitrogen metabolism; Carbon fixation in photosynthetic organisms; " * 10
+        self.open({
+            "columns": ["Node ID", "GO_BP", "Length"],
+            "types": {"GO_BP": "text", "Length": "number"},
+            "rows": [
+                {"id": 0, "Node ID": long_header, "GO_BP": long_go, "Length": 260},
+                {"id": 1, "Node ID": "short_id", "GO_BP": "short", "Length": 120},
+            ],
+            "selected_indices": [],
+            "visible_mask": [True, True],
+        })
+        initial = json.loads(self.js("""JSON.stringify({
+            goWidth: table.getColumn('GO_BP').getWidth(),
+            seqWidth: table.getColumn('Node ID').getWidth(),
+            goTitle: table.getRows()[0].getCell('GO_BP').getElement().title,
+            seqTitle: table.getRows()[0].getCell('Node ID').getElement().title,
+        })"""))
+        self.assertLessEqual(initial["goWidth"], 280)
+        self.assertLessEqual(initial["seqWidth"], 320)
+        self.assertEqual(initial["goTitle"], long_go)
+        self.assertEqual(initial["seqTitle"], long_header)
+
+        # Manually drag GO_BP 140 px wider: must not be blocked by a permanent maxWidth.
+        self.js("""(() => {
+            const column = table.getColumn('GO_BP').getElement();
+            const handle = column.nextElementSibling;
+            const rect = column.getBoundingClientRect();
+            const x = rect.right - 2, y = rect.top + 8;
+            handle.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, clientX: x, clientY: y}));
+            document.body.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, clientX: x + 140, clientY: y}));
+            document.body.dispatchEvent(new MouseEvent('mouseup', {bubbles: true, clientX: x + 140, clientY: y}));
+        })()""")
+        widened = self.js("table.getColumn('GO_BP').getWidth()")
+        self.assertGreaterEqual(widened, initial["goWidth"] + 130)
+        self.assertGreater(widened, 380)
+
+        # On a Viewer update adding a new long column, GO_BP keeps its user-dragged width while
+        # the new unresized long column is capped at <= 280 px.
+        updated_rows = [
+            {"id": 0, "Node ID": long_header, "GO_BP": long_go, "Length": 260, "Pathway": long_pathway},
+            {"id": 1, "Node ID": "short_id", "GO_BP": "short", "Length": 120, "Pathway": ""},
+        ]
+        self.js(
+            f"handleServerEvent({{type: 'state_updated', metadata: {json.dumps(updated_rows)},"
+            " columns: ['Node ID', 'GO_BP', 'Length', 'Pathway'],"
+            " types: {'GO_BP': 'text', 'Length': 'number', 'Pathway': 'text'},"
+            " selected_indices: [], visible_mask: [true, true]})"
+        )
+        self.wait_for("!isEditingFromVispy && table.getColumn('Pathway') !== false")
+        self.assertEqual(self.js("table.getColumn('GO_BP').getWidth()"), widened)
+        self.assertLessEqual(self.js("table.getColumn('Pathway').getWidth()"), 280)
+        self.assertEqual(self.js("table.getRows()[0].getCell('Pathway').getElement().title"), long_pathway)
+        self.assertFalse(self.js("table.getRows()[1].getCell('Pathway').getElement().hasAttribute('title')"))
+
+    def test_columns_dialog_selects_and_deletes_multiple_columns_atomically(self):
+        """The Columns dialog lists all non-protected metadata columns with type badges,
+        supports Select All / Clear / Select DB Columns, and deletes checked columns in one
+        confirmed atomic delete_columns action."""
+        cols = ["Node ID", "Length", "CustomTag", "DB_Accession", "GO_BP", "Domain_PF00194", "Taxon_ID"]
+        types = {
+            "Length": "number",
+            "CustomTag": "text",
+            "DB_Accession": "text",
+            "GO_BP": "text",
+            "Domain_PF00194": "text",
+            "Taxon_ID": "text",
+        }
+        rows = [{
+            "id": 0,
+            "Node ID": "0",
+            "Length": 250,
+            "CustomTag": "1",
+            "DB_Accession": "2",
+            "GO_BP": "3",
+            "Domain_PF00194": "4",
+            "Taxon_ID": "9606",
+        }]
+        self.open({"columns": cols, "types": types, "rows": rows, "selected_indices": [], "visible_mask": [True]})
+        self.actions.clear()
+        self.js("document.getElementById('columns-btn').click()")
+        self.assertTrue(self.js("document.getElementById('columns-modal').open"))
+        self.assertTrue(self.js("document.getElementById('columns-modal').matches(':modal')"))
+        self.collect()
+
+        listed = json.loads(self.js("""JSON.stringify(Array.from(
+            document.querySelectorAll('#columns-list .columns-item'), item => [
+                item.querySelector('input').value,
+                item.querySelector('.type-badge').classList.contains('type-badge-number') ? 'number' : 'text',
+                item.querySelector('input').checked,
+            ]))"""))
+        self.assertEqual(listed, [
+            ["Length", "number", False],
+            ["CustomTag", "text", False],
+            ["DB_Accession", "text", False],
+            ["GO_BP", "text", False],
+            ["Domain_PF00194", "text", False],
+            ["Taxon_ID", "text", False],
+        ])
+        self.assertTrue(self.js("document.getElementById('columns-delete-btn').disabled"))
+
+        checked = "JSON.stringify(Array.from(document.querySelectorAll('#columns-list input:checked'), el => el.value))"
+        self.js("document.getElementById('columns-select-db-btn').click()")
+        self.assertEqual(json.loads(self.js(checked)), ["DB_Accession", "GO_BP", "Domain_PF00194", "Taxon_ID"])
+        self.assertFalse(self.js("document.getElementById('columns-delete-btn').disabled"))
+        self.collect()
+
+        self.js("document.getElementById('columns-select-all-btn').click()")
+        self.assertEqual(json.loads(self.js(checked)), cols[1:])
+        self.js("document.getElementById('columns-clear-btn').click()")
+        self.assertEqual(json.loads(self.js(checked)), [])
+        self.assertTrue(self.js("document.getElementById('columns-delete-btn').disabled"))
+
+        self.js("document.getElementById('columns-select-db-btn').click()")
+        self.page.answer = True
+        self.js("document.getElementById('columns-delete-btn').click()")
+        self.assertFalse(self.js("document.getElementById('columns-modal').open"))
+        self.assertEqual(len(self.page.dialogs), 1)
+        self.shown += self.page.dialogs
+        self.assertEqual(self.sent(), [{
+            "action": "delete_columns",
+            "columns": ["DB_Accession", "GO_BP", "Domain_PF00194", "Taxon_ID"],
+        }])
+        self.assert_translated(*cols[1:])
+
+    def test_clickable_db_links_resolve_urls_and_open_only_on_ctrl_click(self):
+        """resolveDbLink builds valid public database URLs for known DB columns, and Ctrl+Click /
+        Cmd+Click opens them in a new tab while normal single clicks leave selection intact."""
+        columns = [
+            "Node ID", "DB_Accession", "UniParc_ID", "UniRef90", "UniRef50",
+            "PDB", "AlphaFold", "Pfam", "InterPro", "Taxon_ID", "Notes",
+        ]
+        rows = [{
+            "id": 0,
+            "Node ID": "seq1",
+            "DB_Accession": "P00918",
+            "UniParc_ID": "UPI0000000001",
+            "UniRef90": "UniRef90_P00918",
+            "UniRef50": "UniRef50_P00918",
+            "PDB": "1CA2; 2CBA",
+            "AlphaFold": "P00918; Q9Y2D0",
+            "Pfam": "PF00194; PF00484",
+            "InterPro": "IPR001148; IPR023561",
+            "Taxon_ID": "9606",
+            "Notes": "P00918",
+        }]
+        self.open({
+            "columns": columns,
+            "types": {name: "text" for name in columns[1:]},
+            "rows": rows,
+            "selected_indices": [],
+            "visible_mask": [True],
+        })
+        resolved = json.loads(self.js("""JSON.stringify({
+            uniprot: resolveDbLink('DB_Accession', 'P00918'),
+            uniparc_acc: resolveDbLink('DB_Accession', 'UPI0000000001'),
+            ncbi_acc: resolveDbLink('DB_Accession', 'NP_000058.1'),
+            uniparc: resolveDbLink('UniParc_ID', 'UPI0000000001'),
+            uniref90: resolveDbLink('UniRef90', 'UniRef90_P00918'),
+            uniref50: resolveDbLink('UniRef50', 'UniRef50_P00918'),
+            pdb: resolveDbLink('PDB', '1CA2; 2CBA'),
+            alphafold: resolveDbLink('AlphaFold', 'P00918; Q9Y2D0'),
+            pfam: resolveDbLink('Pfam', 'PF00194; PF00484'),
+            interpro: resolveDbLink('InterPro', 'IPR001148; IPR023561'),
+            taxon: resolveDbLink('Taxon_ID', '9606'),
+            bad_taxon: resolveDbLink('Taxon_ID', 'not-a-number'),
+            notes: resolveDbLink('Notes', 'P00918'),
+            empty: resolveDbLink('DB_Accession', '   '),
+        })"""))
+        self.assertEqual(resolved["uniprot"]["url"], "https://www.uniprot.org/uniprotkb/P00918")
+        self.assertEqual(resolved["uniparc_acc"]["url"], "https://www.uniprot.org/uniparc/UPI0000000001")
+        self.assertEqual(resolved["ncbi_acc"]["url"], "https://www.ncbi.nlm.nih.gov/protein/NP_000058.1")
+        self.assertEqual(resolved["uniparc"]["url"], "https://www.uniprot.org/uniparc/UPI0000000001")
+        self.assertEqual(resolved["uniref90"]["url"], "https://www.uniprot.org/uniref/UniRef90_P00918")
+        self.assertEqual(resolved["uniref50"]["url"], "https://www.uniprot.org/uniref/UniRef50_P00918")
+        self.assertEqual(resolved["pdb"]["url"], "https://www.rcsb.org/structure/1CA2")
+        self.assertEqual(resolved["alphafold"]["url"], "https://alphafold.ebi.ac.uk/entry/P00918")
+        self.assertEqual(resolved["pfam"]["url"], "https://www.ebi.ac.uk/interpro/entry/pfam/PF00194")
+        self.assertEqual(resolved["interpro"]["url"], "https://www.ebi.ac.uk/interpro/entry/InterPro/IPR001148")
+        self.assertEqual(resolved["taxon"]["url"], "https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=9606")
+        self.assertIsNone(resolved["bad_taxon"])
+        self.assertIsNone(resolved["notes"])
+        self.assertIsNone(resolved["empty"])
+
+        # Verify tooltips, class markers, and Ctrl+Click / Meta+Click vs plain click.
+        opened = json.loads(self.js("""JSON.stringify((() => {
+            const calls = [];
+            window.open = (url, target, features) => { calls.push([url, target, features]); return null; };
+            const accCell = table.getRows()[0].getCell('DB_Accession').getElement();
+            const pdbCell = table.getRows()[0].getCell('PDB').getElement();
+            const notesCell = table.getRows()[0].getCell('Notes').getElement();
+            accCell.dispatchEvent(new MouseEvent('click', {bubbles: true}));
+            accCell.dispatchEvent(new MouseEvent('click', {bubbles: true, ctrlKey: true}));
+            pdbCell.dispatchEvent(new MouseEvent('click', {bubbles: true, metaKey: true}));
+            notesCell.dispatchEvent(new MouseEvent('click', {bubbles: true, ctrlKey: true}));
+            return {
+                calls,
+                accHasClass: accCell.classList.contains('db-link-cell'),
+                accTitle: accCell.title,
+                notesHasClass: notesCell.classList.contains('db-link-cell'),
+                notesTitle: notesCell.title,
+            };
+        })())"""))
+        self.assertEqual(opened["calls"], [
+            ["https://www.uniprot.org/uniprotkb/P00918", "_blank", "noopener,noreferrer"],
+            ["https://www.rcsb.org/structure/1CA2", "_blank", "noopener,noreferrer"],
+        ])
+        self.assertTrue(opened["accHasClass"])
+        self.assertIn("P00918", opened["accTitle"])
+        self.assertFalse(opened["notesHasClass"])
+        self.assertEqual(opened["notesTitle"], "P00918")
+
+    def test_fetch_from_db_dialog_persists_and_restores_preferences(self):
+        """Fetch from DB remembers scope, mode, field_groups, conflict_policy, and
+        use_ncbi_fallback in localStorage and falls back from selected scope when 0 nodes
+        are selected."""
+        self.addCleanup(self.js, "localStorage.removeItem('ssn_db_fetch_prefs')")
+        preview_stub = """(() => {
+            const origFetch = window.fetch.bind(window);
+            window.fetch = (url, options) => {
+                if (url === '/api/meta/db_preview') {
+                    return Promise.resolve(new Response(JSON.stringify({
+                        selected_count: __SELECTED_COUNT__,
+                        total_nodes: 2,
+                        available_columns: ['1', '2'],
+                        field_groups: [
+                            {id: 'core', label: 'Core', description: 'Core', default_enabled: true},
+                            {id: 'function', label: 'Function', description: 'Func', default_enabled: false},
+                            {id: 'structure', label: 'Structure', description: 'Struct', default_enabled: false},
+                            {id: 'provenance', label: 'Provenance', description: 'Prov', default_enabled: true},
+                        ],
+                        preview: {resolvable_nodes: 2, total_target_nodes: 2, counts_by_namespace: {}, samples: []},
+                    }), {status: 200, headers: {'Content-Type': 'application/json'}}));
+                }
+                return origFetch(url, options);
+            };
+        })();"""
+        selected_table = {**self.TABLE, "selected_indices": [0, 1]}
+        self.open(selected_table, "localStorage.removeItem('ssn_db_fetch_prefs');" + preview_stub.replace("__SELECTED_COUNT__", "2"))
+        self.js("document.getElementById('db-fetch-btn').click()")
+        self.wait_for("document.querySelectorAll('input[name=\"db-field-group\"]').length === 4")
+
+        self.js("""(() => {
+            const setSelect = (id, val) => {
+                const el = document.getElementById(id);
+                el.value = val;
+                el.dispatchEvent(new Event('change', {bubbles: true}));
+            };
+            setSelect('db-scope-select', 'selected');
+            setSelect('db-mode-select', 'sequence_first');
+            setSelect('db-conflict-select', 'overwrite');
+            const ncbi = document.getElementById('db-ncbi-fallback');
+            ncbi.checked = false;
+            ncbi.dispatchEvent(new Event('change', {bubbles: true}));
+            for (const [group, checked] of [['function', true], ['structure', true], ['provenance', false]]) {
+                const cb = document.querySelector(`input[name="db-field-group"][value="${group}"]`);
+                cb.checked = checked;
+                cb.dispatchEvent(new Event('change', {bubbles: true}));
+            }
+        })()""")
+        saved = json.loads(self.js("localStorage.getItem('ssn_db_fetch_prefs')"))
+        self.assertEqual(saved, {
+            "scope": "selected",
+            "mode": "sequence_first",
+            "conflict_policy": "overwrite",
+            "use_ncbi_fallback": False,
+            "field_groups": ["core", "function", "structure"],
+        })
+
+        read_ui = """JSON.stringify({
+            scope: document.getElementById('db-scope-select').value,
+            mode: document.getElementById('db-mode-select').value,
+            conflict: document.getElementById('db-conflict-select').value,
+            ncbi: document.getElementById('db-ncbi-fallback').checked,
+            groups: Array.from(document.querySelectorAll('input[name="db-field-group"]:checked'), el => el.value),
+        })"""
+
+        # Reopen page with active selection: all 5 preferences restore cleanly.
+        self.open(selected_table, preview_stub.replace("__SELECTED_COUNT__", "2"))
+        self.js("document.getElementById('db-fetch-btn').click()")
+        self.wait_for("document.querySelectorAll('input[name=\"db-field-group\"]').length === 4")
+        self.assertEqual(json.loads(self.js(read_ui)), {
+            "scope": "selected",
+            "mode": "sequence_first",
+            "conflict": "overwrite",
+            "ncbi": False,
+            "groups": ["core", "function", "structure"],
+        })
+
+        # Reopen page with 0 selected nodes: scope falls back to "all" while other prefs restore
+        # and stored preference stays intact.
+        self.open(self.TABLE, preview_stub.replace("__SELECTED_COUNT__", "0"))
+        self.js("document.getElementById('db-fetch-btn').click()")
+        self.wait_for("document.querySelectorAll('input[name=\"db-field-group\"]').length === 4"
+                      " && document.getElementById('db-scope-selected').disabled")
+        self.assertEqual(json.loads(self.js(read_ui)), {
+            "scope": "all",
+            "mode": "sequence_first",
+            "conflict": "overwrite",
+            "ncbi": False,
+            "groups": ["core", "function", "structure"],
+        })
+        self.assertEqual(json.loads(self.js("localStorage.getItem('ssn_db_fetch_prefs')"))["scope"], "selected")
 
 
 class AgentMessageTests(unittest.TestCase):
