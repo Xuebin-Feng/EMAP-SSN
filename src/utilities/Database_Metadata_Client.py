@@ -31,14 +31,19 @@ Never reads FASTA headers directly; operates strictly on Layer 1
 from __future__ import annotations
 
 from collections import Counter
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_futures
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 import gzip
+import hashlib
 import json
 import math
 import os
 import random
+import re
 import sqlite3
+import subprocess
+import tempfile
 import threading
 import time
 from typing import Any, Callable, Iterable, Mapping, Sequence
@@ -47,6 +52,7 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from utilities.BLAST_Executables import BlastError, blast_environment, find_executables
 from utilities.Database_Identity import (
     NS_GENBANK,
     NS_NONE,
@@ -56,6 +62,9 @@ from utilities.Database_Identity import (
     NS_UNIPARC_MD5,
     NS_UNIPROT,
     ResolvedIdentity,
+    clean_protein_sequence,
+    lookup_node_sequence,
+    parse_identifier,
 )
 from utilities.Database_Metadata_Normalize import (
     UNIPROT_CORE_FIELDS,
@@ -100,10 +109,18 @@ UNIPROT_IDMAP_CHUNK_SIZE = 5_000
 UNIPROT_EXTERNAL_CHUNK_SIZE = 1_000
 UNIPARC_MD5_BATCH_SIZE = 40
 NCBI_ESUMMARY_BATCH_SIZE = 200
+NCBI_EFETCH_BATCH_SIZE = 100
 NCBI_TAXONOMY_BATCH_SIZE = 200
+DEFAULT_UNIPROT_MAX_WORKERS = 2
+DEFAULT_BLAST_MIN_IDENTITY = 40.0
+DEFAULT_BLAST_MAX_EVALUE = 1e-5
 DEFAULT_HTTP_TIMEOUT_S = 45.0
 DEFAULT_MAX_RETRIES = 4
 DEFAULT_POLL_TIMEOUT_S = 600.0
+
+_BLAST_DB_INDEX_SUFFIXES = (".pin", ".pal", ".pdb")
+_BLAST_DB_CHECK_SUFFIXES = (".pin", ".pal", ".pdb", ".00.pin")
+_INT_TOKEN_RE = re.compile(r"\d+")
 
 
 def uniprot_chunk_size(from_db: str) -> int:
@@ -151,6 +168,35 @@ def _sleep_cancellable(seconds: float, job: Any) -> None:
         _check_cancelled(job)
     else:
         time.sleep(seconds)
+
+
+class _ScopedJob:
+    """Wraps a parent ``JobHandle`` with an internal abort event for worker pools."""
+
+    def __init__(self, parent_job: Any, abort_event: threading.Event):
+        self._parent = parent_job
+        self._abort = abort_event
+
+    def raise_if_cancelled(self) -> None:
+        if self._parent is not None and hasattr(self._parent, "raise_if_cancelled"):
+            self._parent.raise_if_cancelled()
+        if self._abort.is_set():
+            raise JobCancelled()
+
+    def wait(self, seconds: float) -> bool:
+        if self._abort.is_set():
+            return True
+        if self._parent is not None and hasattr(self._parent, "wait"):
+            deadline = time.monotonic() + float(seconds)
+            while True:
+                if self._abort.is_set():
+                    return True
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                if self._parent.wait(min(remaining, 0.05)):
+                    return True
+        return self._abort.wait(float(seconds))
 
 
 def _chunked(items: Sequence[str], size: int) -> Iterable[list[str]]:
@@ -238,7 +284,7 @@ class MetadataCache:
 
     @contextmanager
     def _session(self):
-        conn = sqlite3.connect(self.db_path, timeout=15.0)
+        conn = sqlite3.connect(self.db_path, timeout=30.0)
         try:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
@@ -342,7 +388,7 @@ class MetadataCache:
                 self._memory.clear()
                 return deleted
             deleted = 0
-            conn = sqlite3.connect(self.db_path, timeout=15.0)
+            conn = sqlite3.connect(self.db_path, timeout=30.0)
             try:
                 tbl = conn.execute(
                     "SELECT name FROM sqlite_master WHERE type='table' AND name='metadata_cache'"
@@ -780,6 +826,7 @@ class UniProtIdMappingProvider:
         *,
         fields: Sequence[str] = UNIPROT_ALL_FIELDS,
         chunk_size: int | None = None,
+        max_workers: int = DEFAULT_UNIPROT_MAX_WORKERS,
         job: Any = None,
         on_chunk: Callable[[int, int], None] | None = None,
         on_chunk_result: Callable[[dict[str, list[dict[str, str]]], int, int], None] | None = None,
@@ -788,35 +835,49 @@ class UniProtIdMappingProvider:
         """Map ``query_ids`` from ``from_db`` to UniProtKB rows grouped by ``From``."""
         unique = list(dict.fromkeys(str(q) for q in query_ids if q))
         grouped: dict[str, list[dict[str, str]]] = {q: [] for q in unique}
+        if not unique:
+            return grouped
         canon_map = {q.upper(): q for q in unique}
         step = chunk_size if chunk_size is not None else uniprot_chunk_size(from_db)
         chunks = list(_chunked(unique, step))
         total_chunks = len(chunks)
-        done = 0
         total = len(unique)
+        workers = min(max(1, int(max_workers)), total_chunks)
 
-        for chunk_idx, chunk in enumerate(chunks, 1):
-            _check_cancelled(job)
+        state_lock = threading.Lock()
+        done = 0
+        in_flight_frac: dict[int, float] = {}
+
+        def _execute_chunk(chunk_idx: int, chunk: list[str], chunk_job: Any) -> None:
+            nonlocal done
+            _check_cancelled(chunk_job)
             chunk_label = f"chunk {chunk_idx}/{total_chunks}" if total_chunks > 1 else f"{len(chunk):,} IDs"
+            chunk_len = len(chunk)
 
-            def _phase(phase: str, elapsed: float, _done=done, _cl=chunk_label, _clen=len(chunk)):
+            def _phase(phase: str, elapsed: float) -> None:
                 if on_status is None:
                     return
                 if phase == "submit":
-                    frac = _done + 0.05 * _clen
-                    msg = f"UniProtKB ({from_db}) — submitting {_cl} ({_done:,}/{total:,})..."
+                    sub = 0.05
                 elif phase == "poll":
                     # Smooth asymptotic creep from 8% to 82% of the current chunk while waiting on UniProt.
                     sub = 0.08 + 0.74 * (1.0 - math.exp(-max(0.0, elapsed) / 20.0))
-                    frac = _done + sub * _clen
-                    msg = f"Waiting on UniProtKB ({from_db}) — {_cl} ({int(elapsed)}s elapsed, {_done:,}/{total:,})..."
                 else:
-                    frac = _done + 0.90 * _clen
-                    msg = f"Downloading UniProtKB ({from_db}) — {_cl}..."
-                on_status(frac, total, msg)
+                    sub = 0.90
+                with state_lock:
+                    in_flight_frac[chunk_idx] = sub * chunk_len
+                    cur_done = done
+                    est_done = min(float(total), float(done) + sum(in_flight_frac.values()))
+                if phase == "submit":
+                    msg = f"UniProtKB ({from_db}) — submitting {chunk_label} ({cur_done:,}/{total:,})..."
+                elif phase == "poll":
+                    msg = f"Waiting on UniProtKB ({from_db}) — {chunk_label} ({int(elapsed)}s elapsed, {cur_done:,}/{total:,})..."
+                else:
+                    msg = f"Downloading UniProtKB ({from_db}) — {chunk_label}..."
+                on_status(est_done, total, msg)
 
             rows = self._run_mapping_job(
-                from_db, "UniProtKB", chunk, fields=fields, job=job, on_phase=_phase
+                from_db, "UniProtKB", chunk, fields=fields, job=chunk_job, on_phase=_phase
             )
             chunk_grouped: dict[str, list[dict[str, str]]] = {q: [] for q in chunk}
             for row in rows:
@@ -824,12 +885,50 @@ class UniProtIdMappingProvider:
                 key = src if src in chunk_grouped else canon_map.get(src.upper())
                 if key is not None and key in chunk_grouped:
                     chunk_grouped[key].append(row)
-                    grouped[key].append(row)
-            done += len(chunk)
+            with state_lock:
+                in_flight_frac.pop(chunk_idx, None)
+                for key, item_rows in chunk_grouped.items():
+                    if item_rows:
+                        grouped[key].extend(item_rows)
+                done += chunk_len
+                cur_done = done
             if on_chunk_result is not None:
-                on_chunk_result(chunk_grouped, done, total)
+                on_chunk_result(chunk_grouped, cur_done, total)
             if on_chunk is not None:
-                on_chunk(done, total)
+                on_chunk(cur_done, total)
+
+        if total_chunks <= 1 or workers <= 1:
+            for chunk_idx, chunk in enumerate(chunks, 1):
+                _execute_chunk(chunk_idx, chunk, job)
+            return grouped
+
+        abort_event = threading.Event()
+        scoped_job = _ScopedJob(job, abort_event)
+        executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="uniprot-kb")
+        try:
+            pending_iter = iter(enumerate(chunks, 1))
+            active: set[Any] = set()
+            exhausted = False
+            while True:
+                while not exhausted and len(active) < workers:
+                    _check_cancelled(scoped_job)
+                    try:
+                        c_idx, c_items = next(pending_iter)
+                    except StopIteration:
+                        exhausted = True
+                        break
+                    active.add(executor.submit(_execute_chunk, c_idx, c_items, scoped_job))
+                if not active:
+                    break
+                finished, active = wait_futures(active, return_when=FIRST_COMPLETED)
+                for fut in finished:
+                    fut.result()
+        except BaseException:
+            abort_event.set()
+            raise
+        finally:
+            abort_event.set()
+            executor.shutdown(wait=True, cancel_futures=True)
         return grouped
 
     def map_uniprot_to_uniref(
@@ -838,6 +937,7 @@ class UniProtIdMappingProvider:
         *,
         level: str = "UniRef90",
         chunk_size: int | None = None,
+        max_workers: int = DEFAULT_UNIPROT_MAX_WORKERS,
         job: Any = None,
         on_chunk: Callable[[int, int], None] | None = None,
         on_chunk_result: Callable[[dict[str, str], int, int], None] | None = None,
@@ -846,34 +946,48 @@ class UniProtIdMappingProvider:
         """Map UniProtKB accessions to ``UniRef90`` or ``UniRef50`` cluster IDs."""
         unique = list(dict.fromkeys(str(a) for a in accessions if a))
         result: dict[str, str] = {a: "" for a in unique}
+        if not unique:
+            return result
         canon_map = {a.upper(): a for a in unique}
         step = chunk_size if chunk_size is not None else UNIPROT_IDMAP_CHUNK_SIZE
         chunks = list(_chunked(unique, step))
         total_chunks = len(chunks)
-        done = 0
         total = len(unique)
+        workers = min(max(1, int(max_workers)), total_chunks)
 
-        for chunk_idx, chunk in enumerate(chunks, 1):
-            _check_cancelled(job)
+        state_lock = threading.Lock()
+        done = 0
+        in_flight_frac: dict[int, float] = {}
+
+        def _execute_chunk(chunk_idx: int, chunk: list[str], chunk_job: Any) -> None:
+            nonlocal done
+            _check_cancelled(chunk_job)
             chunk_label = f"chunk {chunk_idx}/{total_chunks}" if total_chunks > 1 else f"{len(chunk):,} IDs"
+            chunk_len = len(chunk)
 
-            def _phase(phase: str, elapsed: float, _done=done, _cl=chunk_label, _clen=len(chunk)):
+            def _phase(phase: str, elapsed: float) -> None:
                 if on_status is None:
                     return
                 if phase == "submit":
-                    frac = _done + 0.05 * _clen
-                    msg = f"{level} clusters — submitting {_cl} ({_done:,}/{total:,})..."
+                    sub = 0.05
                 elif phase == "poll":
                     sub = 0.08 + 0.74 * (1.0 - math.exp(-max(0.0, elapsed) / 15.0))
-                    frac = _done + sub * _clen
-                    msg = f"Waiting on {level} clusters — {_cl} ({int(elapsed)}s elapsed, {_done:,}/{total:,})..."
                 else:
-                    frac = _done + 0.90 * _clen
-                    msg = f"Downloading {level} clusters — {_cl}..."
-                on_status(frac, total, msg)
+                    sub = 0.90
+                with state_lock:
+                    in_flight_frac[chunk_idx] = sub * chunk_len
+                    cur_done = done
+                    est_done = min(float(total), float(done) + sum(in_flight_frac.values()))
+                if phase == "submit":
+                    msg = f"{level} clusters — submitting {chunk_label} ({cur_done:,}/{total:,})..."
+                elif phase == "poll":
+                    msg = f"Waiting on {level} clusters — {chunk_label} ({int(elapsed)}s elapsed, {cur_done:,}/{total:,})..."
+                else:
+                    msg = f"Downloading {level} clusters — {chunk_label}..."
+                on_status(est_done, total, msg)
 
             rows = self._run_mapping_job(
-                NS_UNIPROT, level, chunk, fields=("id",), job=job, on_phase=_phase
+                NS_UNIPROT, level, chunk, fields=("id",), job=chunk_job, on_phase=_phase
             )
             chunk_out: dict[str, str] = {a: "" for a in chunk}
             for row in rows:
@@ -882,12 +996,50 @@ class UniProtIdMappingProvider:
                 key = src if src in chunk_out else canon_map.get(src.upper())
                 if key is not None and key in chunk_out and cluster_id and not chunk_out[key]:
                     chunk_out[key] = cluster_id
-                    result[key] = cluster_id
-            done += len(chunk)
+            with state_lock:
+                in_flight_frac.pop(chunk_idx, None)
+                for key, cluster_id in chunk_out.items():
+                    if cluster_id and not result[key]:
+                        result[key] = cluster_id
+                done += chunk_len
+                cur_done = done
             if on_chunk_result is not None:
-                on_chunk_result(chunk_out, done, total)
+                on_chunk_result(chunk_out, cur_done, total)
             if on_chunk is not None:
-                on_chunk(done, total)
+                on_chunk(cur_done, total)
+
+        if total_chunks <= 1 or workers <= 1:
+            for chunk_idx, chunk in enumerate(chunks, 1):
+                _execute_chunk(chunk_idx, chunk, job)
+            return result
+
+        abort_event = threading.Event()
+        scoped_job = _ScopedJob(job, abort_event)
+        executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="uniprot-ref")
+        try:
+            pending_iter = iter(enumerate(chunks, 1))
+            active: set[Any] = set()
+            exhausted = False
+            while True:
+                while not exhausted and len(active) < workers:
+                    _check_cancelled(scoped_job)
+                    try:
+                        c_idx, c_items = next(pending_iter)
+                    except StopIteration:
+                        exhausted = True
+                        break
+                    active.add(executor.submit(_execute_chunk, c_idx, c_items, scoped_job))
+                if not active:
+                    break
+                finished, active = wait_futures(active, return_when=FIRST_COMPLETED)
+                for fut in finished:
+                    fut.result()
+        except BaseException:
+            abort_event.set()
+            raise
+        finally:
+            abort_event.set()
+            executor.shutdown(wait=True, cancel_futures=True)
         return result
 
 
@@ -1122,6 +1274,389 @@ class NcbiProteinProvider:
                 on_batch(done, total)
         return lineages
 
+    def lookup_genpept_xml(
+        self,
+        accessions: Sequence[str],
+        *,
+        job: Any = None,
+        on_batch: Callable[[int, int], None] | None = None,
+        on_batch_result: Callable[[dict[str, dict[str, Any] | None], int, int], None] | None = None,
+    ) -> dict[str, dict[str, Any] | None]:
+        """Fetch GenPept ``GBSeq`` XML via ``efetch.fcgi?db=protein&retmode=xml``."""
+        unique = list(dict.fromkeys(str(a).strip() for a in accessions if a))
+        out: dict[str, dict[str, Any] | None] = {a: None for a in unique}
+        if not unique:
+            return out
+
+        upper_to_orig: dict[str, list[str]] = {}
+        for orig in unique:
+            u = orig.upper()
+            upper_to_orig.setdefault(u, []).append(orig)
+            base = u.split(".", 1)[0]
+            if base != u:
+                upper_to_orig.setdefault(base, []).append(orig)
+
+        done = 0
+        total = len(unique)
+        for batch in _chunked(unique, NCBI_EFETCH_BATCH_SIZE):
+            _check_cancelled(job)
+            params = {
+                **self._base_params(),
+                "db": "protein",
+                "retmode": "xml",
+                "id": ",".join(batch),
+            }
+            data = urllib.parse.urlencode(params).encode("utf-8")
+            _status, _hdrs, body = self.http.request_bytes(
+                f"{self.base_url}/efetch.fcgi",
+                data=data,
+                headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/xml"},
+                rate_bucket="ncbi",
+                min_interval_s=self._min_interval,
+                job=job,
+            )
+            parsed_by_key = parse_gbseq_xml(body)
+            batch_out: dict[str, dict[str, Any] | None] = {a: None for a in batch}
+            for acc_key, entry in parsed_by_key.items():
+                targets = upper_to_orig.get(acc_key) or upper_to_orig.get(acc_key.split(".", 1)[0]) or []
+                for orig in targets:
+                    if out.get(orig) is None:
+                        out[orig] = entry
+                    if orig in batch_out and batch_out[orig] is None:
+                        batch_out[orig] = entry
+            done += len(batch)
+            if on_batch_result is not None:
+                on_batch_result(batch_out, done, total)
+            if on_batch is not None:
+                on_batch(done, total)
+        return out
+
+
+def _parse_gb_feature_interval(feature_elem: ET.Element) -> tuple[int | None, int | None]:
+    """Extract ``(start, end)`` residue coordinates from one ``<GBFeature>`` element."""
+    starts: list[int] = []
+    ends: list[int] = []
+    for interval in feature_elem.findall("./GBFeature_intervals/GBInterval"):
+        from_txt = (interval.findtext("GBInterval_from") or "").strip()
+        to_txt = (interval.findtext("GBInterval_to") or "").strip()
+        pt_txt = (interval.findtext("GBInterval_point") or "").strip()
+        if from_txt.isdigit():
+            starts.append(int(from_txt))
+        if to_txt.isdigit():
+            ends.append(int(to_txt))
+        if pt_txt.isdigit():
+            starts.append(int(pt_txt))
+            ends.append(int(pt_txt))
+    if starts or ends:
+        start_val = min(starts) if starts else min(ends)
+        end_val = max(ends) if ends else max(starts)
+        return start_val, end_val
+    loc_text = (feature_elem.findtext("GBFeature_location") or "").strip()
+    if loc_text:
+        nums = [int(tok) for tok in _INT_TOKEN_RE.findall(loc_text)]
+        if nums:
+            return nums[0], nums[-1]
+    return None, None
+
+
+def parse_gbseq_xml(xml_payload: bytes | str) -> dict[str, dict[str, Any]]:
+    """Parse NCBI ``GBSet`` / ``GBSeq`` XML into compact per-accession annotation dicts.
+
+    Returns ``{UPPER_ACCESSION: {"gene": str, "ec_numbers": list[str], "regions": list[dict]}}``.
+    Raises ``RuntimeError`` on malformed XML so callers can warn without caching corrupt data.
+    """
+    text = xml_payload.decode("utf-8", errors="replace") if isinstance(xml_payload, (bytes, bytearray)) else str(xml_payload)
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError as error:
+        raise RuntimeError(f"Malformed NCBI GenPept XML response: {error}") from error
+
+    by_key: dict[str, dict[str, Any]] = {}
+    for seq_elem in root.findall(".//GBSeq"):
+        acc_keys: list[str] = []
+        for tag in ("GBSeq_accession-version", "GBSeq_primary-accession", "GBSeq_locus"):
+            val = (seq_elem.findtext(tag) or "").strip()
+            if val:
+                acc_keys.append(val.upper())
+        for seqid_elem in seq_elem.findall("./GBSeq_other-seqids/GBSeqid"):
+            raw_id = (seqid_elem.text or "").strip()
+            if not raw_id:
+                continue
+            for token in raw_id.split("|"):
+                tok = token.strip()
+                if tok and any(ch.isdigit() for ch in tok):
+                    acc_keys.append(tok.upper())
+
+        if not acc_keys:
+            continue
+
+        gene_primary = ""
+        locus_tag = ""
+        ec_numbers: list[str] = []
+        ec_seen: set[str] = set()
+        regions: list[dict[str, Any]] = []
+        region_seen: set[tuple[int | None, int | None, str]] = set()
+
+        for feat in seq_elem.findall("./GBSeq_feature-table/GBFeature"):
+            key = (feat.findtext("GBFeature_key") or "").strip().lower()
+            quals: list[tuple[str, str]] = []
+            for qual in feat.findall("./GBFeature_quals/GBQualifier"):
+                qname = (qual.findtext("GBQualifier_name") or "").strip()
+                qval = (qual.findtext("GBQualifier_value") or "").strip()
+                if qname and qval:
+                    quals.append((qname, qval))
+
+            if key in ("cds", "gene"):
+                for qname, qval in quals:
+                    qlow = qname.lower()
+                    if qlow == "gene" and not gene_primary:
+                        gene_primary = qval
+                    elif qlow == "locus_tag" and not locus_tag:
+                        locus_tag = qval
+
+            if key in ("protein", "cds"):
+                for qname, qval in quals:
+                    if qname.lower() == "ec_number" and qval not in ec_seen:
+                        ec_seen.add(qval)
+                        ec_numbers.append(qval)
+
+            if key == "region":
+                region_name = ""
+                note = ""
+                cdd_ids: list[str] = []
+                for qname, qval in quals:
+                    qlow = qname.lower()
+                    if qlow == "region_name" and not region_name:
+                        region_name = qval
+                    elif qlow == "note" and not note:
+                        note = qval
+                    elif qlow == "db_xref" and qval.upper().startswith("CDD:"):
+                        if qval not in cdd_ids:
+                            cdd_ids.append(qval)
+                start, end = _parse_gb_feature_interval(feat)
+                display_name = (
+                    region_name
+                    or (note.split(";", 1)[0].strip() if note else "")
+                    or (cdd_ids[0] if cdd_ids else "")
+                )
+                if display_name:
+                    dedup_key = (start, end, display_name.lower())
+                    if dedup_key not in region_seen:
+                        region_seen.add(dedup_key)
+                        regions.append({
+                            "name": display_name,
+                            "region_name": region_name,
+                            "note": note,
+                            "cdd_ids": cdd_ids,
+                            "start": start,
+                            "end": end,
+                        })
+
+        regions.sort(
+            key=lambda item: (
+                item["start"] if item["start"] is not None else 10**9,
+                item["end"] if item["end"] is not None else 10**9,
+            )
+        )
+        compact = {
+            "gene": gene_primary or locus_tag,
+            "ec_numbers": ec_numbers,
+            "regions": regions,
+        }
+        for acc_key in dict.fromkeys(acc_keys):
+            by_key.setdefault(acc_key, compact)
+    return by_key
+
+
+def resolve_local_blast_db_input(path_str: str | None) -> tuple[str, str]:
+    """Validate an explicit opt-in local BLASTp reference DB prefix or FASTA path.
+
+    Returns ``("", "")`` when blank, ``("blastdb", prefix)`` for an existing
+    indexed protein BLAST DB, or ``("fasta", abs_path)`` for a local FASTA file.
+    Raises ``ValueError`` when a non-empty path does not point to an existing DB or file.
+    """
+    raw = str(path_str or "").strip()
+    if not raw:
+        return "", ""
+    expanded = os.path.abspath(os.path.expanduser(raw))
+    lower = expanded.lower()
+    for suffix in _BLAST_DB_INDEX_SUFFIXES:
+        if lower.endswith(suffix) and os.path.isfile(expanded):
+            return "blastdb", expanded[: -len(suffix)]
+    if any(os.path.isfile(f"{expanded}{suffix}") for suffix in _BLAST_DB_CHECK_SUFFIXES):
+        return "blastdb", expanded
+    if os.path.isfile(expanded):
+        return "fasta", expanded
+    raise ValueError(f"Local BLASTp reference database or FASTA file not found: {raw!r}")
+
+
+def _run_cancellable_subprocess(
+    cmd: Sequence[str],
+    *,
+    env: Mapping[str, str],
+    job: Any = None,
+) -> tuple[int, str, str]:
+    """Run an external CLI tool without blocking cancellation."""
+    _check_cancelled(job)
+    proc = subprocess.Popen(
+        list(cmd),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=dict(env),
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    try:
+        while True:
+            _check_cancelled(job)
+            try:
+                stdout_bytes, stderr_bytes = proc.communicate(timeout=0.1)
+                break
+            except subprocess.TimeoutExpired:
+                continue
+    except JobCancelled:
+        try:
+            proc.terminate()
+            proc.wait(timeout=3.0)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        raise
+    stdout_text = stdout_bytes.decode("utf-8", errors="replace") if isinstance(stdout_bytes, (bytes, bytearray)) else str(stdout_bytes or "")
+    stderr_text = stderr_bytes.decode("utf-8", errors="replace") if isinstance(stderr_bytes, (bytes, bytearray)) else str(stderr_bytes or "")
+    return int(proc.returncode or 0), stdout_text, stderr_text
+
+
+def _ensure_local_blast_db(
+    path_str: str,
+    *,
+    makeblastdb_exe: str,
+    blast_cache_root: str,
+    env: Mapping[str, str],
+    job: Any = None,
+) -> str:
+    """Return a ready-to-query BLAST protein DB prefix, indexing a local FASTA if needed."""
+    kind, resolved = resolve_local_blast_db_input(path_str)
+    if kind == "blastdb":
+        return resolved
+    if kind != "fasta":
+        raise ValueError(f"Local BLASTp reference database or FASTA file not found: {path_str!r}")
+
+    stat = os.stat(resolved)
+    digest = hashlib.sha256(
+        f"{resolved}|{stat.st_size}|{stat.st_mtime_ns}".encode("utf-8")
+    ).hexdigest()[:16]
+    db_dir = os.path.join(blast_cache_root, digest)
+    db_prefix = os.path.join(db_dir, "ref_db")
+    if any(os.path.isfile(f"{db_prefix}{suffix}") for suffix in _BLAST_DB_CHECK_SUFFIXES):
+        return db_prefix
+
+    os.makedirs(db_dir, exist_ok=True)
+    cmd = [
+        makeblastdb_exe,
+        "-in", resolved,
+        "-dbtype", "prot",
+        "-out", db_prefix,
+    ]
+    code, _out, err = _run_cancellable_subprocess(cmd, env=env, job=job)
+    if code != 0:
+        raise RuntimeError(f"makeblastdb failed (exit {code}): {err.strip() or 'unknown error'}")
+    return db_prefix
+
+
+def _run_local_blastp_rescue(
+    unmatched_seqs: Sequence[tuple[int, str]],
+    local_blast_db: str,
+    *,
+    blast_cache_root: str,
+    min_identity: float = DEFAULT_BLAST_MIN_IDENTITY,
+    max_evalue: float = DEFAULT_BLAST_MAX_EVALUE,
+    blastp_dir: str | None = None,
+    job: Any = None,
+) -> dict[int, tuple[str, float]]:
+    """Run local offline ``blastp`` on unmatched protein sequences.
+
+    Returns ``{node_idx: (subject_accession, pident)}`` for hits passing
+    ``pident >= min_identity`` and ``evalue <= max_evalue``.
+    """
+    if not unmatched_seqs:
+        return {}
+    folder = blastp_dir
+    if folder is None:
+        try:
+            import EMAPSSN_Config as cfg
+            folder = getattr(cfg, "BLASTP_DIR", "") or ""
+        except Exception:
+            folder = ""
+
+    executables = find_executables(folder)
+    env = blast_environment()
+    db_prefix = _ensure_local_blast_db(
+        local_blast_db,
+        makeblastdb_exe=executables.makeblastdb,
+        blast_cache_root=blast_cache_root,
+        env=env,
+        job=job,
+    )
+
+    tmp_dir = tempfile.mkdtemp(prefix="emapssn_blastp_")
+    query_fasta = os.path.join(tmp_dir, "unmatched_queries.faa")
+    try:
+        with open(query_fasta, "w", encoding="utf-8", newline="\n") as handle:
+            for node_idx, seq in unmatched_seqs:
+                handle.write(f">node_{node_idx}\n{seq}\n")
+
+        cmd = [
+            executables.blastp,
+            "-query", query_fasta,
+            "-db", db_prefix,
+            "-outfmt", "6 qseqid sacc pident evalue bitscore qcovs",
+            "-max_target_seqs", "1",
+            "-evalue", str(float(max_evalue)),
+        ]
+        code, stdout_text, stderr_text = _run_cancellable_subprocess(cmd, env=env, job=job)
+        if code != 0:
+            raise RuntimeError(f"blastp failed (exit {code}): {stderr_text.strip() or 'unknown error'}")
+    finally:
+        try:
+            if os.path.exists(query_fasta):
+                os.remove(query_fasta)
+        except OSError:
+            pass
+        try:
+            os.rmdir(tmp_dir)
+        except OSError:
+            pass
+
+    best_by_node: dict[int, tuple[str, float, float, float]] = {}
+    min_id_val = float(min_identity)
+    max_ev_val = float(max_evalue)
+    for line in stdout_text.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) < 5:
+            continue
+        qseqid = parts[0].strip()
+        if not qseqid.startswith("node_"):
+            continue
+        try:
+            node_idx = int(qseqid[5:])
+            sacc = parts[1].strip()
+            pident = float(parts[2])
+            evalue = float(parts[3])
+            bitscore = float(parts[4])
+        except (TypeError, ValueError):
+            continue
+        if not sacc or pident < min_id_val or evalue > max_ev_val:
+            continue
+        prev = best_by_node.get(node_idx)
+        if prev is None or (bitscore, -evalue, pident) > (prev[3], -prev[2], prev[1]):
+            best_by_node[node_idx] = (sacc, pident, evalue, bitscore)
+
+    return {node_idx: (sacc, pident) for node_idx, (sacc, pident, _ev, _bs) in best_by_node.items()}
+
 
 @dataclass
 class DatabaseFetchResult:
@@ -1163,6 +1698,13 @@ def fetch_database_metadata(
     full_headers: Sequence[str] | None = None,
     sequences_map: Mapping[str, str] | None = None,
     use_ncbi_fallback: bool = True,
+    use_ncbi_efetch: bool = True,
+    lca_taxonomy: bool = False,
+    max_workers: int = DEFAULT_UNIPROT_MAX_WORKERS,
+    local_blast_db: str | None = None,
+    blast_min_identity: float = DEFAULT_BLAST_MIN_IDENTITY,
+    blast_max_evalue: float = DEFAULT_BLAST_MAX_EVALUE,
+    blastp_dir: str | None = None,
     bypass_cache: bool = False,
     verify_sequences: bool = False,
     cache: MetadataCache | None = None,
@@ -1179,11 +1721,17 @@ def fetch_database_metadata(
     """
     ordered_groups = validate_field_groups(selected_groups)
     want_uniref = "uniref" in ordered_groups
+    want_ncbi_efetch = (
+        bool(use_ncbi_fallback)
+        and bool(use_ncbi_efetch)
+        and bool(set(ordered_groups) & {"core", "function", "domains"})
+    )
+    local_blast_db_clean = str(local_blast_db or "").strip() or None
 
     # Build monotonic overall progress bands (percent 2..99) weighted across the
     # stages actually active for this dataset so the bar fills smoothly from 2%
     # to 99% regardless of whether the user fetches UniProt IDs, GenBank+NCBI,
-    # exact-sequence MD5s, or UniRef clusters.
+    # exact-sequence MD5s, local BLASTp rescue, or UniRef clusters.
     has_primary = any(
         ident.db_namespace in UNIPROT_DIRECT_NAMESPACES and ident.query_id
         for ident in identities
@@ -1220,8 +1768,13 @@ def fetch_database_metadata(
     if has_header_fallback:
         stage_weights.append(("uniprot_fallback", 6.0))
     if has_ncbi:
-        stage_weights.append(("ncbi_fallback", 14.0))
+        stage_weights.append(("ncbi_fallback", 10.0))
+        if want_ncbi_efetch:
+            stage_weights.append(("ncbi_genpept", 8.0))
         stage_weights.append(("ncbi_taxonomy", 6.0))
+    if local_blast_db_clean:
+        stage_weights.append(("local_blastp", 12.0))
+        stage_weights.append(("local_blastp_resolve", 8.0))
     if want_uniref:
         stage_weights.append(("uniref90", 7.0))
         stage_weights.append(("uniref50", 7.0))
@@ -1229,23 +1782,26 @@ def fetch_database_metadata(
     _STAGE_BANDS: dict[str, tuple[float, float]] = {}
     weight_sum = sum(w for _, w in stage_weights) or 1.0
     cursor = 2.0
-    span = 96.5  # 2.0% -> 98.5% across network stages
+    span = 96.5  # 2.0% -> 98.5% across network/local stages
     for stage_name, weight in stage_weights:
         next_cursor = cursor + span * (weight / weight_sum)
         _STAGE_BANDS[stage_name] = (cursor, next_cursor)
         cursor = next_cursor
     _STAGE_BANDS["normalize"] = (98.5, 99.0)
     _last_pct = 2.0
+    progress_lock = threading.Lock()
+    fetch_lock = threading.Lock()
 
     def emit(stage: str, completed: float, total: float, message: str) -> None:
         nonlocal _last_pct
         if progress_callback is None:
             return
-        start, end = _STAGE_BANDS.get(stage, (_last_pct, min(99.0, _last_pct + 5.0)))
-        frac = 1.0 if total <= 0 else max(0.0, min(1.0, float(completed) / float(total)))
-        pct = max(_last_pct, start + (end - start) * frac)
-        _last_pct = min(99.0, pct)
-        progress_callback(stage, int(round(_last_pct)), 100, message)
+        with progress_lock:
+            start, end = _STAGE_BANDS.get(stage, (_last_pct, min(99.0, _last_pct + 5.0)))
+            frac = 1.0 if total <= 0 else max(0.0, min(1.0, float(completed) / float(total)))
+            pct = max(_last_pct, start + (end - start) * frac)
+            _last_pct = min(99.0, pct)
+            progress_callback(stage, int(round(_last_pct)), 100, message)
 
     if not identities:
         return DatabaseFetchResult(
@@ -1275,6 +1831,8 @@ def fetch_database_metadata(
     uniparc_hits: dict[str, dict[str, Any] | None] = {}
     # accession -> NCBI esummary dict | None
     ncbi_hits: dict[str, dict[str, Any] | None] = {}
+    # accession -> parsed NCBI GenPept GBSeq dict | None
+    ncbi_genpept_hits: dict[str, dict[str, Any] | None] = {}
     # taxid -> list[(rank, sci_name)]
     ncbi_tax_hits: dict[str, list[tuple[str, str]]] = {}
 
@@ -1290,13 +1848,15 @@ def fetch_database_metadata(
         sub_total: int | None = None,
     ) -> None:
         nonlocal cache_hits, network_queries
-        unique = [q for q in dict.fromkeys(ids) if q and (namespace, q) not in uniprot_hits]
+        with fetch_lock:
+            unique = [q for q in dict.fromkeys(ids) if q and (namespace, q) not in uniprot_hits]
         if not unique:
             return
         cached = {} if bypass_cache else cache_obj.get_many(uniprot_provider_key, namespace, unique)
-        for qid, rows in cached.items():
-            uniprot_hits[(namespace, qid)] = list(rows) if isinstance(rows, list) else []
-        cache_hits += len(cached)
+        with fetch_lock:
+            for qid, rows in cached.items():
+                uniprot_hits[(namespace, qid)] = list(rows) if isinstance(rows, list) else []
+            cache_hits += len(cached)
         missing = [q for q in unique if q not in cached]
         denom = sub_total if sub_total is not None else len(unique)
         if cached:
@@ -1315,18 +1875,23 @@ def fetch_database_metadata(
             f"Querying UniProtKB ({namespace}): {len(missing):,} IDs...",
         )
 
-        def _on_chunk_result(chunk_dict: dict[str, list[dict[str, str]]], done: int, _tot: int) -> None:
-            nonlocal network_queries
-            network_queries += len(chunk_dict)
-            for qid, rows in chunk_dict.items():
-                uniprot_hits[(namespace, qid)] = rows
+        saved_missing = 0
+
+        def _on_chunk_result(chunk_dict: dict[str, list[dict[str, str]]], _done: int, _tot: int) -> None:
+            nonlocal network_queries, saved_missing
             # Persist every completed chunk to SQLite immediately so progress survives cancellation/errors.
             cache_obj.put_many(uniprot_provider_key, namespace, chunk_dict)
+            with fetch_lock:
+                network_queries += len(chunk_dict)
+                saved_missing += len(chunk_dict)
+                for qid, rows in chunk_dict.items():
+                    uniprot_hits[(namespace, qid)] = rows
+                cur_saved = saved_missing
             emit(
                 stage_label,
-                sub_offset + len(cached) + done,
+                sub_offset + len(cached) + cur_saved,
                 denom,
-                f"UniProtKB ({namespace}): {done:,}/{len(missing):,} IDs saved...",
+                f"UniProtKB ({namespace}): {cur_saved:,}/{len(missing):,} IDs saved...",
             )
 
         def _on_status(done_est: float, _tot: int, msg: str) -> None:
@@ -1336,10 +1901,137 @@ def fetch_database_metadata(
             namespace,
             missing,
             fields=uniprot_fields,
+            max_workers=max_workers,
             job=job,
             on_chunk_result=_on_chunk_result,
             on_status=_on_status,
         )
+
+    def _fetch_ncbi_enrichment(
+        accessions: Sequence[str],
+        *,
+        summary_stage: str = "ncbi_fallback",
+        genpept_stage: str = "ncbi_genpept",
+        tax_stage: str = "ncbi_taxonomy",
+    ) -> None:
+        nonlocal cache_hits, network_queries
+        unique_ncbi = list(dict.fromkeys(a for a in accessions if a))
+        if not unique_ncbi:
+            return
+
+        # 1. NCBI esummary
+        pending_sum = [a for a in unique_ncbi if a not in ncbi_hits]
+        if pending_sum:
+            _check_cancelled(job)
+            cached_ncbi = {} if bypass_cache else cache_obj.get_many("ncbi_protein", "protein", pending_sum)
+            ncbi_hits.update(cached_ncbi)
+            cache_hits += len(cached_ncbi)
+            missing_ncbi = [a for a in pending_sum if a not in cached_ncbi]
+            if missing_ncbi:
+                emit(
+                    summary_stage,
+                    len(cached_ncbi),
+                    len(pending_sum),
+                    f"Querying NCBI E-utilities ({len(missing_ncbi):,} IDs)...",
+                )
+                try:
+                    def _on_ncbi_batch(batch_dict: dict[str, dict[str, Any] | None], done: int, tot: int) -> None:
+                        nonlocal network_queries
+                        network_queries += len(batch_dict)
+                        ncbi_hits.update(batch_dict)
+                        cache_obj.put_many("ncbi_protein", "protein", batch_dict)
+                        emit(
+                            summary_stage,
+                            len(cached_ncbi) + done,
+                            len(pending_sum),
+                            f"NCBI protein fallback: {done:,}/{tot:,}...",
+                        )
+
+                    ncbi.lookup_proteins(missing_ncbi, job=job, on_batch_result=_on_ncbi_batch)
+                except JobCancelled:
+                    raise
+                except Exception as error:
+                    warnings.append(f"NCBI fallback failed: {error}")
+
+        # 2. Optional NCBI efetch GenPept GBSeq XML for accessions resolved by esummary
+        if want_ncbi_efetch:
+            genpept_needed = [
+                a for a in unique_ncbi
+                if ncbi_hits.get(a) is not None and a not in ncbi_genpept_hits
+            ]
+            if genpept_needed:
+                _check_cancelled(job)
+                cached_gp = {} if bypass_cache else cache_obj.get_many("ncbi_genpept", "protein", genpept_needed)
+                ncbi_genpept_hits.update(cached_gp)
+                cache_hits += len(cached_gp)
+                missing_gp = [a for a in genpept_needed if a not in cached_gp]
+                if missing_gp:
+                    emit(
+                        genpept_stage,
+                        len(cached_gp),
+                        len(genpept_needed),
+                        f"Querying NCBI GenPept XML ({len(missing_gp):,} IDs)...",
+                    )
+                    try:
+                        def _on_gp_batch(batch_dict: dict[str, dict[str, Any] | None], done: int, tot: int) -> None:
+                            nonlocal network_queries
+                            network_queries += len(batch_dict)
+                            ncbi_genpept_hits.update(batch_dict)
+                            cache_obj.put_many("ncbi_genpept", "protein", batch_dict)
+                            emit(
+                                genpept_stage,
+                                len(cached_gp) + done,
+                                len(genpept_needed),
+                                f"NCBI GenPept annotations: {done:,}/{tot:,}...",
+                            )
+
+                        ncbi.lookup_genpept_xml(missing_gp, job=job, on_batch_result=_on_gp_batch)
+                    except JobCancelled:
+                        raise
+                    except Exception as error:
+                        warnings.append(f"NCBI GenPept efetch failed: {error}")
+
+        # 3. NCBI Taxonomy XML for discovered taxids
+        taxids_needed = list(dict.fromkeys(
+            str(entry.get("taxid") or "").strip()
+            for entry in ncbi_hits.values()
+            if entry
+            and str(entry.get("taxid") or "").strip().isdigit()
+            and int(str(entry.get("taxid"))) > 0
+            and str(entry.get("taxid") or "").strip() not in ncbi_tax_hits
+        ))
+        if taxids_needed:
+            _check_cancelled(job)
+            cached_tax = {} if bypass_cache else cache_obj.get_many("ncbi_taxonomy", "taxonomy", taxids_needed)
+            for tid, pairs in cached_tax.items():
+                ncbi_tax_hits[tid] = [(str(r), str(n)) for r, n in pairs]
+            cache_hits += len(cached_tax)
+            missing_tax = [t for t in taxids_needed if t not in cached_tax]
+            if missing_tax:
+                emit(
+                    tax_stage,
+                    len(cached_tax),
+                    len(taxids_needed),
+                    f"Querying NCBI Taxonomy ({len(missing_tax):,} taxa)...",
+                )
+                try:
+                    def _on_tax_batch(batch_dict: dict[str, list[tuple[str, str]]], done: int, tot: int) -> None:
+                        nonlocal network_queries
+                        network_queries += len(batch_dict)
+                        ncbi_tax_hits.update(batch_dict)
+                        cache_obj.put_many("ncbi_taxonomy", "taxonomy", batch_dict)
+                        emit(
+                            tax_stage,
+                            len(cached_tax) + done,
+                            len(taxids_needed),
+                            f"NCBI Taxonomy: {done:,}/{tot:,} taxa...",
+                        )
+
+                    ncbi.lookup_taxonomy(missing_tax, job=job, on_batch_result=_on_tax_batch)
+                except JobCancelled:
+                    raise
+                except Exception as error:
+                    warnings.append(f"NCBI taxonomy lookup failed: {error}")
 
     # --- Stage 1: Primary header / column ID queries via UniProtKB ---
     by_ns: dict[str, list[str]] = {}
@@ -1447,99 +2139,33 @@ def fetch_database_metadata(
             ):
                 ncbi_needed.append(ident.fallback_header_id)
 
-        unique_ncbi = list(dict.fromkeys(ncbi_needed))
-        if unique_ncbi:
-            _check_cancelled(job)
-            cached_ncbi = {} if bypass_cache else cache_obj.get_many("ncbi_protein", "protein", unique_ncbi)
-            ncbi_hits.update(cached_ncbi)
-            cache_hits += len(cached_ncbi)
-            missing_ncbi = [a for a in unique_ncbi if a not in cached_ncbi]
-            if missing_ncbi:
-                emit(
-                    "ncbi_fallback",
-                    len(cached_ncbi),
-                    len(unique_ncbi),
-                    f"Querying NCBI E-utilities ({len(missing_ncbi):,} IDs)...",
-                )
-                try:
-                    def _on_ncbi_batch(batch_dict: dict[str, dict[str, Any] | None], done: int, tot: int) -> None:
-                        nonlocal network_queries
-                        network_queries += len(batch_dict)
-                        ncbi_hits.update(batch_dict)
-                        cache_obj.put_many("ncbi_protein", "protein", batch_dict)
-                        emit(
-                            "ncbi_fallback",
-                            len(cached_ncbi) + done,
-                            len(unique_ncbi),
-                            f"NCBI protein fallback: {done:,}/{tot:,}...",
-                        )
+        _fetch_ncbi_enrichment(ncbi_needed)
 
-                    ncbi.lookup_proteins(missing_ncbi, job=job, on_batch_result=_on_ncbi_batch)
-                except JobCancelled:
-                    raise
-                except Exception as error:
-                    warnings.append(f"NCBI fallback failed: {error}")
-
-            # Fetch NCBI taxonomy ranks for any unique taxids discovered.
-            taxids_needed = list(dict.fromkeys(
-                str(entry.get("taxid") or "").strip()
-                for entry in ncbi_hits.values()
-                if entry and str(entry.get("taxid") or "").strip().isdigit() and int(str(entry.get("taxid"))) > 0
-            ))
-            if taxids_needed:
-                _check_cancelled(job)
-                cached_tax = {} if bypass_cache else cache_obj.get_many("ncbi_taxonomy", "taxonomy", taxids_needed)
-                for tid, pairs in cached_tax.items():
-                    ncbi_tax_hits[tid] = [(str(r), str(n)) for r, n in pairs]
-                cache_hits += len(cached_tax)
-                missing_tax = [t for t in taxids_needed if t not in cached_tax]
-                if missing_tax:
-                    emit(
-                        "ncbi_taxonomy",
-                        len(cached_tax),
-                        len(taxids_needed),
-                        f"Querying NCBI Taxonomy ({len(missing_tax):,} taxa)...",
-                    )
-                    try:
-                        def _on_tax_batch(batch_dict: dict[str, list[tuple[str, str]]], done: int, tot: int) -> None:
-                            nonlocal network_queries
-                            network_queries += len(batch_dict)
-                            ncbi_tax_hits.update(batch_dict)
-                            cache_obj.put_many("ncbi_taxonomy", "taxonomy", batch_dict)
-                            emit(
-                                "ncbi_taxonomy",
-                                len(cached_tax) + done,
-                                len(taxids_needed),
-                                f"NCBI Taxonomy: {done:,}/{tot:,} taxa...",
-                            )
-
-                        ncbi.lookup_taxonomy(missing_tax, job=job, on_batch_result=_on_tax_batch)
-                    except JobCancelled:
-                        raise
-                    except Exception as error:
-                        warnings.append(f"NCBI taxonomy lookup failed: {error}")
-
-    # --- Resolve winning raw record per node before optional UniRef enrichment ---
-    # Each tuple: (kind, raw_record, match_method, hit_count, via_md5)
-    preliminary: dict[int, tuple[str, Any, str, int, bool]] = {}
+    # --- Resolve winning raw record per node before opt-in local BLASTp / UniRef ---
+    # Each entry: dict with kind, raw_record, candidates, ncbi_key, match_method,
+    # hit_count, via_md5, match_status
+    preliminary: dict[int, dict[str, Any]] = {}
     resolved_uniprot_acs: list[str] = []
 
     for ident in identities:
         node_idx = ident.node_idx
-        chosen: tuple[str, Any, str, int, bool] | None = None
+        chosen: dict[str, Any] | None = None
 
         # 1. Primary UniProtKB match
         if ident.db_namespace in UNIPROT_DIRECT_NAMESPACES:
             cands = uniprot_hits.get((ident.db_namespace, ident.query_id)) or []
             best = select_best_uniprot_record(cands)
             if best is not None:
-                chosen = (
-                    "uniprot",
-                    best,
-                    _method_tag_for_namespace(ident.db_namespace),
-                    len(cands),
-                    False,
-                )
+                chosen = {
+                    "kind": "uniprot",
+                    "raw_record": best,
+                    "candidates": cands,
+                    "ncbi_key": "",
+                    "match_method": _method_tag_for_namespace(ident.db_namespace),
+                    "hit_count": len(cands),
+                    "via_md5": False,
+                    "match_status": "",
+                }
 
         # 2. Primary or fallback MD5 match via UniParc
         md5_key = ident.query_id if ident.db_namespace == NS_UNIPARC_MD5 else ident.fallback_md5
@@ -1551,22 +2177,43 @@ def fetch_database_metadata(
                     ac_cands.extend(uniprot_hits.get((NS_UNIPROT, ac)) or [])
                 best = select_best_uniprot_record(ac_cands)
                 if best is not None:
-                    chosen = ("uniprot", best, "uniparc_md5", len(ac_cands), True)
+                    chosen = {
+                        "kind": "uniprot",
+                        "raw_record": best,
+                        "candidates": ac_cands,
+                        "ncbi_key": "",
+                        "match_method": "uniparc_md5",
+                        "hit_count": len(ac_cands),
+                        "via_md5": True,
+                        "match_status": "",
+                    }
                 else:
-                    chosen = ("uniparc_only", up_entry, "uniparc_md5_only", 1, True)
+                    chosen = {
+                        "kind": "uniparc_only",
+                        "raw_record": up_entry,
+                        "candidates": [],
+                        "ncbi_key": "",
+                        "match_method": "uniparc_md5_only",
+                        "hit_count": 1,
+                        "via_md5": True,
+                        "match_status": "",
+                    }
 
         # 3. Header fallback for sequence_first misses
         if chosen is None and ident.fallback_header_namespace in UNIPROT_DIRECT_NAMESPACES and ident.fallback_header_id:
             cands = uniprot_hits.get((ident.fallback_header_namespace, ident.fallback_header_id)) or []
             best = select_best_uniprot_record(cands)
             if best is not None:
-                chosen = (
-                    "uniprot",
-                    best,
-                    _method_tag_for_namespace(ident.fallback_header_namespace),
-                    len(cands),
-                    False,
-                )
+                chosen = {
+                    "kind": "uniprot",
+                    "raw_record": best,
+                    "candidates": cands,
+                    "ncbi_key": "",
+                    "match_method": _method_tag_for_namespace(ident.fallback_header_namespace),
+                    "hit_count": len(cands),
+                    "via_md5": False,
+                    "match_status": "",
+                }
 
         # 4. NCBI fallback
         if chosen is None and use_ncbi_fallback:
@@ -1576,14 +2223,147 @@ def fetch_database_metadata(
             elif ident.fallback_header_namespace in NCBI_FALLBACK_NAMESPACES and ident.fallback_header_id:
                 ncbi_key = ident.fallback_header_id
             if ncbi_key and ncbi_hits.get(ncbi_key) is not None:
-                chosen = ("ncbi", ncbi_hits[ncbi_key], "ncbi_esummary", 1, False)
+                chosen = {
+                    "kind": "ncbi",
+                    "raw_record": ncbi_hits[ncbi_key],
+                    "candidates": [],
+                    "ncbi_key": ncbi_key,
+                    "match_method": "ncbi_esummary",
+                    "hit_count": 1,
+                    "via_md5": False,
+                    "match_status": "",
+                }
 
         if chosen is not None:
             preliminary[node_idx] = chosen
-            if chosen[0] == "uniprot":
-                ac = str(chosen[1].get("Entry") or "").strip()
+            if chosen["kind"] == "uniprot":
+                ac = str(chosen["raw_record"].get("Entry") or "").strip()
                 if ac:
                     resolved_uniprot_acs.append(ac)
+
+    # --- Stage 4b: Opt-in local offline BLASTp homology rescue for still-unmatched nodes ---
+    if local_blast_db_clean:
+        unmatched_seqs: list[tuple[int, str]] = []
+        if full_headers is not None and sequences_map:
+            for ident in identities:
+                if ident.node_idx in preliminary:
+                    continue
+                if 0 <= ident.node_idx < len(full_headers):
+                    seq = clean_protein_sequence(
+                        lookup_node_sequence(str(full_headers[ident.node_idx]), sequences_map)
+                    )
+                    if seq:
+                        unmatched_seqs.append((ident.node_idx, seq))
+        if unmatched_seqs:
+            _check_cancelled(job)
+            emit(
+                "local_blastp",
+                0,
+                len(unmatched_seqs),
+                f"Running local BLASTp rescue for {len(unmatched_seqs):,} unmatched node(s)...",
+            )
+            cache_base_dir = (
+                os.path.dirname(cache_obj.db_path)
+                if cache_obj.db_path
+                else os.path.dirname(default_cache_db_path())
+            )
+            blast_cache_root = os.path.join(cache_base_dir, "blast_dbs")
+            blast_hits: dict[int, tuple[str, float]] = {}
+            try:
+                blast_hits = _run_local_blastp_rescue(
+                    unmatched_seqs,
+                    local_blast_db_clean,
+                    blast_cache_root=blast_cache_root,
+                    min_identity=blast_min_identity,
+                    max_evalue=blast_max_evalue,
+                    blastp_dir=blastp_dir,
+                    job=job,
+                )
+                emit(
+                    "local_blastp",
+                    len(unmatched_seqs),
+                    len(unmatched_seqs),
+                    f"Local BLASTp matched {len(blast_hits):,}/{len(unmatched_seqs):,} unmatched node(s).",
+                )
+            except JobCancelled:
+                raise
+            except (BlastError, ValueError, RuntimeError, OSError) as error:
+                warnings.append(f"Local BLASTp rescue skipped: {error}")
+
+            if blast_hits:
+                parsed_hits: dict[int, tuple[str, str, float]] = {}
+                blast_uniprot_by_ns: dict[str, list[str]] = {}
+                for node_idx, (sacc, pident) in blast_hits.items():
+                    h_ns, h_qid, _src, _conf, _crop = parse_identifier(sacc, source_prefix="local_blastp")
+                    if h_ns == NS_NONE or not h_qid:
+                        continue
+                    parsed_hits[node_idx] = (h_ns, h_qid, pident)
+                    if h_ns in UNIPROT_DIRECT_NAMESPACES:
+                        blast_uniprot_by_ns.setdefault(h_ns, []).append(h_qid)
+
+                blast_up_total = sum(len(set(qids)) for qids in blast_uniprot_by_ns.values())
+                blast_up_offset = 0
+                for ns, qids in blast_uniprot_by_ns.items():
+                    _check_cancelled(job)
+                    ns_count = len(set(qids))
+                    _fetch_uniprot_batch(
+                        ns,
+                        qids,
+                        "local_blastp_resolve",
+                        sub_offset=blast_up_offset,
+                        sub_total=blast_up_total,
+                    )
+                    blast_up_offset += ns_count
+
+                if use_ncbi_fallback:
+                    blast_ncbi_needed = [
+                        h_qid
+                        for h_ns, h_qid, _pident in parsed_hits.values()
+                        if h_ns in NCBI_FALLBACK_NAMESPACES and not uniprot_hits.get((h_ns, h_qid))
+                    ]
+                    if blast_ncbi_needed:
+                        _fetch_ncbi_enrichment(
+                            blast_ncbi_needed,
+                            summary_stage="local_blastp_resolve",
+                            genpept_stage="local_blastp_resolve",
+                            tax_stage="local_blastp_resolve",
+                        )
+
+                for node_idx, (h_ns, h_qid, pident) in parsed_hits.items():
+                    homolog_status = f"homolog_{int(round(pident))}pct"
+                    chosen_blast: dict[str, Any] | None = None
+                    if h_ns in UNIPROT_DIRECT_NAMESPACES:
+                        cands = uniprot_hits.get((h_ns, h_qid)) or []
+                        best = select_best_uniprot_record(cands)
+                        if best is not None:
+                            chosen_blast = {
+                                "kind": "uniprot",
+                                "raw_record": best,
+                                "candidates": cands,
+                                "ncbi_key": "",
+                                "match_method": "local_blastp",
+                                "hit_count": len(cands),
+                                "via_md5": False,
+                                "match_status": homolog_status,
+                            }
+                    if chosen_blast is None and use_ncbi_fallback and h_ns in NCBI_FALLBACK_NAMESPACES:
+                        if ncbi_hits.get(h_qid) is not None:
+                            chosen_blast = {
+                                "kind": "ncbi",
+                                "raw_record": ncbi_hits[h_qid],
+                                "candidates": [],
+                                "ncbi_key": h_qid,
+                                "match_method": "local_blastp",
+                                "hit_count": 1,
+                                "via_md5": False,
+                                "match_status": homolog_status,
+                            }
+                    if chosen_blast is not None:
+                        preliminary[node_idx] = chosen_blast
+                        if chosen_blast["kind"] == "uniprot":
+                            ac = str(chosen_blast["raw_record"].get("Entry") or "").strip()
+                            if ac:
+                                resolved_uniprot_acs.append(ac)
 
     # --- Stage 5: Optional UniRef90 / UniRef50 lookup ---
     uniref90_map: dict[str, str] = {}
@@ -1604,21 +2384,25 @@ def fetch_database_metadata(
                     len(unique_acs),
                     f"Querying {level} clusters ({len(missing_ur):,} IDs)...",
                 )
+                saved_ur = 0
                 try:
                     def _on_ur_chunk(
                         chunk_dict: dict[str, str],
-                        done: int,
+                        _done: int,
                         tot: int,
                         _lv=level,
                         _pk=prov_key,
                         _tm=target_map,
                         _c=len(cached_ur),
                     ) -> None:
-                        nonlocal network_queries
-                        network_queries += len(chunk_dict)
-                        _tm.update(chunk_dict)
+                        nonlocal network_queries, saved_ur
                         cache_obj.put_many(_pk, NS_UNIPROT, chunk_dict)
-                        emit(_pk, _c + done, len(unique_acs), f"{_lv} clusters: {done:,}/{tot:,}...")
+                        with fetch_lock:
+                            network_queries += len(chunk_dict)
+                            saved_ur += len(chunk_dict)
+                            _tm.update(chunk_dict)
+                            cur_saved = saved_ur
+                        emit(_pk, _c + cur_saved, len(unique_acs), f"{_lv} clusters: {cur_saved:,}/{tot:,}...")
 
                     def _on_ur_status(
                         done_est: float,
@@ -1632,6 +2416,7 @@ def fetch_database_metadata(
                     uniprot.map_uniprot_to_uniref(
                         missing_ur,
                         level=level,
+                        max_workers=max_workers,
                         job=job,
                         on_chunk_result=_on_ur_chunk,
                         on_status=_on_ur_status,
@@ -1656,27 +2441,47 @@ def fetch_database_metadata(
                 "match_method": "unmatched",
                 "hit_count": 0,
                 "matched_via_md5": False,
+                "match_status": "",
             }
             continue
-        kind, raw_rec, method, hit_count, via_md5 = item
+        kind = item["kind"]
+        raw_rec = item["raw_record"]
+        cands = item["candidates"]
+        method = item["match_method"]
+        hit_count = item["hit_count"]
+        via_md5 = item["via_md5"]
+        status_override = item["match_status"]
+
         if kind == "uniprot":
             ac = str(raw_rec.get("Entry") or "").strip()
             norm = normalize_uniprot_record(
                 raw_rec,
                 uniref90=uniref90_map.get(ac, ""),
                 uniref50=uniref50_map.get(ac, ""),
+                lca_candidates=cands if (lca_taxonomy and len(cands) > 1) else None,
             )
         elif kind == "uniparc_only":
             norm = normalize_uniparc_only_record(raw_rec)
         else:
             tid = str(raw_rec.get("taxid") or "").strip()
-            norm = normalize_ncbi_record(raw_rec, lineage_pairs=ncbi_tax_hits.get(tid))
+            ncbi_key = item.get("ncbi_key") or ""
+            genpept = (
+                ncbi_genpept_hits.get(ncbi_key)
+                or ncbi_genpept_hits.get(str(raw_rec.get("accessionversion") or "").strip())
+                or ncbi_genpept_hits.get(str(raw_rec.get("caption") or "").strip())
+            )
+            norm = normalize_ncbi_record(
+                raw_rec,
+                lineage_pairs=ncbi_tax_hits.get(tid),
+                genpept=genpept,
+            )
         method_counts[method] += 1
         node_matches[node_idx] = {
             "record": norm,
             "match_method": method,
             "hit_count": hit_count,
             "matched_via_md5": via_md5,
+            "match_status": status_override,
         }
 
     columns = build_normalized_columns(

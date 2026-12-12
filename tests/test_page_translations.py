@@ -1975,7 +1975,11 @@ class MetadataPageTests(WebPageTestCase):
             };
         })();"""
         selected_table = {**self.TABLE, "selected_indices": [0, 1]}
-        self.open(selected_table, "localStorage.removeItem('ssn_db_fetch_prefs');" + preview_stub.replace("__SELECTED_COUNT__", "2"))
+        self.open(
+            selected_table,
+            "localStorage.removeItem('ssn_db_fetch_prefs'); localStorage.removeItem('ssn_ncbi_api_key');"
+            + preview_stub.replace("__SELECTED_COUNT__", "2"),
+        )
         self.js("document.getElementById('db-fetch-btn').click()")
         self.wait_for("document.querySelectorAll('input[name=\"db-field-group\"]').length === 4")
 
@@ -1985,12 +1989,21 @@ class MetadataPageTests(WebPageTestCase):
                 el.value = val;
                 el.dispatchEvent(new Event('change', {bubbles: true}));
             };
+            const setCheck = (id, checked) => {
+                const el = document.getElementById(id);
+                el.checked = checked;
+                el.dispatchEvent(new Event('change', {bubbles: true}));
+            };
             setSelect('db-scope-select', 'selected');
             setSelect('db-mode-select', 'sequence_first');
             setSelect('db-conflict-select', 'overwrite');
-            const ncbi = document.getElementById('db-ncbi-fallback');
-            ncbi.checked = false;
-            ncbi.dispatchEvent(new Event('change', {bubbles: true}));
+            setCheck('db-ncbi-efetch', false);
+            setCheck('db-lca-taxonomy', true);
+            setCheck('db-verify-seq', true);
+            setCheck('db-ncbi-fallback', false);
+            const apiKey = document.getElementById('db-ncbi-api-key');
+            apiKey.value = 'TEST_KEY_123';
+            apiKey.dispatchEvent(new Event('input', {bubbles: true}));
             for (const [group, checked] of [['function', true], ['structure', true], ['provenance', false]]) {
                 const cb = document.querySelector(`input[name="db-field-group"][value="${group}"]`);
                 cb.checked = checked;
@@ -2003,18 +2016,28 @@ class MetadataPageTests(WebPageTestCase):
             "mode": "sequence_first",
             "conflict_policy": "overwrite",
             "use_ncbi_fallback": False,
+            "use_ncbi_efetch": False,
+            "lca_taxonomy": True,
+            "verify_sequences": True,
             "field_groups": ["core", "function", "structure"],
         })
+        self.assertNotIn("ncbi_api_key", saved)
+        self.assertEqual(self.js("localStorage.getItem('ssn_ncbi_api_key')"), "TEST_KEY_123")
 
         read_ui = """JSON.stringify({
             scope: document.getElementById('db-scope-select').value,
             mode: document.getElementById('db-mode-select').value,
             conflict: document.getElementById('db-conflict-select').value,
             ncbi: document.getElementById('db-ncbi-fallback').checked,
+            efetch: document.getElementById('db-ncbi-efetch').checked,
+            efetchDisabled: document.getElementById('db-ncbi-efetch').disabled,
+            lca: document.getElementById('db-lca-taxonomy').checked,
+            verifySeq: document.getElementById('db-verify-seq').checked,
+            apiKey: document.getElementById('db-ncbi-api-key').value,
             groups: Array.from(document.querySelectorAll('input[name="db-field-group"]:checked'), el => el.value),
         })"""
 
-        # Reopen page with active selection: all 5 preferences restore cleanly.
+        # Reopen page with active selection: all preferences + dedicated API key restore cleanly.
         self.open(selected_table, preview_stub.replace("__SELECTED_COUNT__", "2"))
         self.js("document.getElementById('db-fetch-btn').click()")
         self.wait_for("document.querySelectorAll('input[name=\"db-field-group\"]').length === 4")
@@ -2023,6 +2046,11 @@ class MetadataPageTests(WebPageTestCase):
             "mode": "sequence_first",
             "conflict": "overwrite",
             "ncbi": False,
+            "efetch": False,
+            "efetchDisabled": True,
+            "lca": True,
+            "verifySeq": True,
+            "apiKey": "TEST_KEY_123",
             "groups": ["core", "function", "structure"],
         })
 
@@ -2037,9 +2065,15 @@ class MetadataPageTests(WebPageTestCase):
             "mode": "sequence_first",
             "conflict": "overwrite",
             "ncbi": False,
+            "efetch": False,
+            "efetchDisabled": True,
+            "lca": True,
+            "verifySeq": True,
+            "apiKey": "TEST_KEY_123",
             "groups": ["core", "function", "structure"],
         })
         self.assertEqual(json.loads(self.js("localStorage.getItem('ssn_db_fetch_prefs')"))["scope"], "selected")
+        self.js("localStorage.removeItem('ssn_ncbi_api_key')")
 
 
 class AgentMessageTests(unittest.TestCase):
