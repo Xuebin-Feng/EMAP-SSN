@@ -189,7 +189,7 @@ A text has one count. A message with two counts its first with `%n` and fills in
 
 ## Web pages
 
-The Viewer's browser pages take their text from the same catalogs, each page under a context of its own: `AgentPage`, `MetadataPage`, `EsmfoldPage` (the Fold View page) and `TreePage` (the Tree View page). `PAGE_CONTEXTS` in `src/web_ui/Page_Texts.py` is derived from the `src/web_ui/plugins/*.py` manifests (`i18n` entries) and lists each page's files. A page marks its texts three ways:
+The Viewer's browser pages take their text from the same catalogs, each page under a context of its own: `AgentPage`, `MetadataPage`, `EsmfoldPage` (the Fold View page) and `TreePage` (the Tree View page). `PAGE_CONTEXTS` in `src/web_ui/Page_Texts.py` is derived from the `src/web_ui/<id>/plugin.py` (and optional `src/web_ui/plugins/*.py`) manifests (`i18n` entries) and lists each page's files. A page marks its texts three ways:
 
 | Text | How to mark it |
 |---|---|

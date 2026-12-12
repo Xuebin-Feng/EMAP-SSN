@@ -5,7 +5,7 @@
  * The look of the documentation pages (docs/quickstart.html and
  * docs/list_of_commands.html): the Studio look of the desktop windows
  * (src/desktop/Studio_Theme.py) and of the Viewer's web pages
- * (src/web_ui/agent.html, meta.html). Zinc greys, hairline borders, 8 px
+ * (src/web_ui/agent/agent.html, src/web_ui/meta/meta.html). Zinc greys, hairline borders, 8 px
  * controls on 12 px cards, one theme colour for the primary button, links,
  * focus rings and selection, and two weights: 400 and a strong one (600, or 700
  * on the Chinese pages: see --strong).

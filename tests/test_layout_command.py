@@ -11,6 +11,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import time
 from types import SimpleNamespace
 import unittest
@@ -218,7 +219,8 @@ class _TestViewer:
         self.group_labels = [set() for _ in range(self.n_nodes)]
         self.metadata = {}
         self.command_history = []
-        self.history_file = os.path.join(PROJECT_ROOT, "Cache_Files", "_test_layout_cli_history.txt")
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.history_file = os.path.join(self._temp_dir.name, "_test_layout_cli_history.txt")
 
         self.position_history = []
         self.redo_stack = []
@@ -394,6 +396,38 @@ class _TestViewer:
             self.live_sim.shutdown()
         if self._host_widget is not None:
             self._host_widget.deleteLater()
+        if getattr(self, "_temp_dir", None) is not None:
+            self._temp_dir.cleanup()
+            self._temp_dir = None
+
+
+_CPU_KERNELS_WARMED = False
+
+
+def _warmup_cpu_ssn_kernels():
+    """Compile the Numba CPU SSN/MSF kernels once per test process so worker waits are deterministic."""
+    global _CPU_KERNELS_WARMED
+    if _CPU_KERNELS_WARMED:
+        return
+    import Layout_Engine_SSN as ssn_engine
+    from desktop.Viewer_Live_Sim import build_local_component_frame
+    from desktop.Viewer_State import build_maximum_spanning_forest, components_from_msf
+
+    pos = np.array([[0.0, 0.0], [5.0, 0.0], [2.5, 4.0]], dtype=np.float32)
+    edges = np.array([[0, 1], [1, 2], [2, 0]], dtype=np.int32)
+    scores = np.array([0.9, 0.8, 0.7], dtype=np.float32)
+    msf_edges, _ = build_maximum_spanning_forest(3, edges, scores)
+    labels, active, count = components_from_msf(3, msf_edges, len(msf_edges))
+    frame = build_local_component_frame(
+        pos, edges, 2.0, comp_labels=labels, active_mask=active, component_count=count, include_comp_members=False
+    )
+    params = ssn_engine._stage_params(3, edges, _sample_provenance()["layout_compatibility"])
+    sim = ssn_engine.SSNSimulationCPU(
+        frame["local_pos"].copy(), edges, frame["comp_labels"], frame["box_limits"], params, active_mask=frame["active_mask"]
+    )
+    sim.set_active_edge_limit(len(edges), edges)
+    sim.step_batch(0, 1)
+    _CPU_KERNELS_WARMED = True
 
 
 class _BaseLayoutTest(unittest.TestCase):
@@ -401,6 +435,7 @@ class _BaseLayoutTest(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
         apply_theme_for_class(cls, cls.app)
+        _warmup_cpu_ssn_kernels()
 
     def setUp(self):
         self._viewers = []
@@ -436,7 +471,7 @@ class _BaseLayoutTest(unittest.TestCase):
             layout_cmd.run(viewer, parts[1:])
         return outcome["status"], buf.getvalue()
 
-    def run_via_engine(self, viewer, line, *, wait=True, timeout=10.0):
+    def run_via_engine(self, viewer, line, *, wait=True, timeout=20.0):
         buf = io.StringIO()
         with redirect_stdout(buf):
             viewer.process_command(line, record_history=False)
@@ -445,7 +480,7 @@ class _BaseLayoutTest(unittest.TestCase):
                 self.assertTrue(ok, f"Command queue did not drain for {line!r}")
         return buf.getvalue()
 
-    def run_portal(self, viewer, sub_id, commands, *, timeout=10.0):
+    def run_portal(self, viewer, sub_id, commands, *, timeout=20.0):
         buf = io.StringIO()
         with redirect_stdout(buf):
             req = viewer.command_portal.submit(sub_id, commands)
@@ -599,7 +634,7 @@ class LayoutPlayTests(_BaseLayoutTest):
             _wait_until(
                 self.app,
                 lambda: viewer.live_sim._worker is not None and viewer.live_sim._worker._step_count >= 5,
-                timeout=5.0,
+                timeout=20.0,
             )
         )
 
@@ -685,7 +720,7 @@ class LayoutPlayTests(_BaseLayoutTest):
                 lambda: getattr(viewer, "_active_layout_sim", None) is not None
                 and viewer._active_layout_sim._worker_started.is_set()
                 and viewer._active_layout_sim._latest_steps >= 5,
-                timeout=5.0,
+                timeout=20.0,
             ),
             "Target simulation worker did not start advancing",
         )
@@ -698,7 +733,7 @@ class LayoutPlayTests(_BaseLayoutTest):
                 self.app,
                 lambda: viewer.command_portal.get(rid_stop)["status"] == "succeeded"
                 and viewer.command_portal.get(rid_main)["status"] in ("cancelled", "failed", "succeeded"),
-                timeout=10.0,
+                timeout=20.0,
             )
         )
 
@@ -749,13 +784,13 @@ class LayoutPlayTests(_BaseLayoutTest):
                 lambda: viewer.live_sim.external_running
                 and getattr(viewer, "_active_layout_sim", None) is not None
                 and viewer._active_layout_sim._latest_steps >= 5,
-                timeout=5.0,
+                timeout=20.0,
             )
         )
         # Pressing the top-right Stop button calls live_sim.toggle() -> stops target run cleanly.
         with redirect_stdout(io.StringIO()):
             self.assertFalse(viewer.live_sim.toggle())
-            self.assertTrue(_wait_until(self.app, lambda: not viewer.command_queue.pending(), timeout=5.0))
+            self.assertTrue(_wait_until(self.app, lambda: not viewer.command_queue.pending(), timeout=20.0))
         self.assertFalse(viewer.live_sim.running)
         self.assertFalse(viewer.live_sim.external_running)
         self.assertFalse(np.array_equal(viewer.pos, initial_pos))
@@ -769,7 +804,7 @@ class LayoutPlayTests(_BaseLayoutTest):
             _wait_until(
                 self.app,
                 lambda: viewer.live_sim._worker is not None and viewer.live_sim._worker._step_count >= 3,
-                timeout=5.0,
+                timeout=20.0,
             )
         )
         # Running `layout play 15` stops continuous live_sim cleanly and does not resume it afterward.
@@ -785,7 +820,7 @@ class LayoutPlayTests(_BaseLayoutTest):
             _wait_until(
                 self.app,
                 lambda: viewer.live_sim._worker is not None and viewer.live_sim._worker._step_count >= 3,
-                timeout=5.0,
+                timeout=20.0,
             )
         )
         self.run_via_engine(viewer, "layout repack circle")
@@ -1036,7 +1071,7 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
             viewer_script.process_command("layout play 15", record_history=False)
             viewer_script.process_command("layout cutoff 0.80", record_history=False)
             viewer_script.process_command("layout repack square", record_history=False)
-            ok = _wait_until(self.app, lambda: not viewer_script.command_queue.pending(), timeout=10.0)
+            ok = _wait_until(self.app, lambda: not viewer_script.command_queue.pending(), timeout=20.0)
             self.assertTrue(ok)
 
         self.assertTrue(viewer_script.slider_cutoff_active)
@@ -1054,7 +1089,7 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
             _wait_until(
                 self.app,
                 lambda: viewer.live_sim._worker is not None and viewer.live_sim._worker._step_count >= 3,
-                timeout=5.0,
+                timeout=20.0,
             )
         )
         # Changing cutoff while continuous live_sim is running keeps it running with updated edge count (6).

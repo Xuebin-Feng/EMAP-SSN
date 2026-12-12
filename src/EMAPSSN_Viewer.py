@@ -3414,7 +3414,11 @@ class MainViewer:
 
     def _adjacency_index(self):
         """Return the CSR adjacency index ``(indptr, indices)`` over the loaded topology."""
-        indptr, indices, _ranks, _scores = self._ranked_adjacency_index()
+        ranked = getattr(self, '_ranked_adjacency_index', None)
+        if callable(ranked):
+            indptr, indices, _ranks, _scores = ranked()
+        else:
+            indptr, indices, _ranks, _scores = MainViewer._ranked_adjacency_index(self)
         return indptr, indices
 
     def _effective_edge_rank_limit(self):

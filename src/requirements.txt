@@ -46,7 +46,7 @@ openpyxl==3.1.5
 xlrd==2.0.2
 # pandas 3.0 makes copy-on-write mandatory and infers a dedicated string dtype
 # instead of object. The exposure here is narrow — six files import pandas, none
-# use inplace=True or applymap — but web_ui/meta_backend.py reads metadata via
+# use inplace=True or applymap — but web_ui/meta/meta_backend.py reads metadata via
 # pd.read_excel() with no explicit dtype, which is where the change would show.
 pandas==3.0.6
 scikit-learn==1.9.1

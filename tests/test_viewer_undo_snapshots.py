@@ -59,6 +59,7 @@ class EarlierHistoryViewer(MainViewer):
             'clusters': self.cluster_labels.copy() if getattr(self, 'cluster_labels', None) is not None else None,
             'groups': [g.copy() for g in self.group_labels] if getattr(self, 'group_labels', None) is not None else None,
             'last_cluster_params': self.last_cluster_params if getattr(self, 'last_cluster_params', None) is not None else None,
+            'last_cluster_cutoff': dict(self.last_cluster_cutoff) if isinstance(getattr(self, 'last_cluster_cutoff', None), dict) else None,
             'metadata': {k: {'type': v['type'], 'values': v['values'].copy()} for k, v in self.metadata.items()} if getattr(self, 'metadata', None) else {},
             # Just the name of the property the metadata HUD displays, which `spectrum` and `meta show` set.
             'meta_display_prop': getattr(self, 'meta_display_prop', None),
@@ -82,9 +83,12 @@ class EarlierHistoryViewer(MainViewer):
         if state['clusters'] is not None:
             self.cluster_labels = state['clusters'].copy()
             self.last_cluster_params = state.get('last_cluster_params')
+            saved_cutoff = state.get('last_cluster_cutoff')
+            self.last_cluster_cutoff = dict(saved_cutoff) if isinstance(saved_cutoff, dict) else None
         else:
             self.cluster_labels = None
             self.last_cluster_params = None
+            self.last_cluster_cutoff = None
 
         if state.get('groups') is not None:
             self.group_labels = [g.copy() for g in state['groups']]
@@ -225,6 +229,7 @@ def make_viewer(viewer_class=MainViewer):
     viewer.node_render_order = np.arange(N, dtype=np.int32)
     viewer.cluster_labels = None
     viewer.last_cluster_params = None
+    viewer.last_cluster_cutoff = None
     viewer.group_labels = [set() for _ in range(N)]
     length = np.arange(N, dtype=np.float64) * 10.0
     length[[2, 5]] = np.nan
@@ -306,8 +311,9 @@ class SameStateMixin:
 
     def assert_same_viewers(self, new, old, step):
         for name in LIVE_ARRAYS + (
-            "cluster_labels", "last_cluster_params", "group_labels", "metadata",
-            "meta_display_prop", "selected_indices", "sidebar_buttons_to_persist",
+            "cluster_labels", "last_cluster_params", "last_cluster_cutoff",
+            "group_labels", "metadata", "meta_display_prop", "selected_indices",
+            "sidebar_buttons_to_persist",
         ):
             self.assert_same(getattr(new, name), getattr(old, name), f"{step}: {name}")
         self.assertEqual(new._cacheable_attrs, old._cacheable_attrs, step)
@@ -422,10 +428,16 @@ def random_change(rng, nprng):
     elif kind == "clusters":
         labels = nprng.integers(-1, 4, N).astype(rng.choice((np.int32, np.int64)))
         params = ("leiden", rng.randrange(10))
+        cutoff = None if rng.random() < 0.5 else {
+            "threshold": round(rng.uniform(0.3, 0.9), 2),
+            "loaded_edge_count": 20,
+            "effective_edge_count": rng.randrange(1, 21),
+        }
 
         def change(v):
             v.cluster_labels = labels.copy()
             v.last_cluster_params = params
+            v.last_cluster_cutoff = dict(cutoff) if cutoff is not None else None
     elif kind == "clusters_edit":
         label = rng.randrange(-1, 6)
 
@@ -436,6 +448,7 @@ def random_change(rng, nprng):
         def change(v):
             v.cluster_labels = None
             v.last_cluster_params = None
+            v.last_cluster_cutoff = None
     elif kind == "group_add":
         name = rng.choice(GROUP_NAMES)
         members = np.flatnonzero(mask).tolist()

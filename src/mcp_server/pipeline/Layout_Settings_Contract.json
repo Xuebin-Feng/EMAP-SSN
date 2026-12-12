@@ -17,7 +17,7 @@
     "DT": {"type": "number", "minimum": 0, "default": 0.005, "description": "Integration time step. Smaller is more stable but needs more steps; unused when AUTO_DT is true."},
     "AUTO_DT": {"type": "boolean", "default": false, "description": "true gives each simulation stage the largest stable time step computed from its springs and repulsion; DT is then ignored."},
     "MAX_STEPS": {"type": "integer", "minimum": 1, "default": 10000, "description": "Upper limit of simulation steps per stage; simulations usually stop earlier on convergence."},
-    "RMSD_THRESHOLD": {"type": "number", "minimum": 0, "default": 0.005, "description": "Stop when the mean node displacement per step falls below this value."},
+    "RMSD_THRESHOLD": {"type": "number", "minimum": 0, "default": 0.0001, "description": "Stop when the mean node displacement per step falls below this value."},
     "PERCENTAGE_DROP_THRESHOLD": {"type": "number", "minimum": 0, "default": 0.1, "description": "After a quarter of MAX_STEPS, stop when the averaged RMSD fell by less than this percentage over the last RMSD_WINDOW steps; 0 disables it."},
     "RMSD_WINDOW": {"type": "integer", "minimum": 1, "gui_range": [10, 1000], "default": 50, "description": "Steps over which the RMSD plateau test is averaged."},
     "ENABLE_PROGRESSIVE_SIMULATION": {"type": "boolean", "default": false, "description": "Large components only (over 2,000 nodes): anneal by lowering the similarity threshold in stages, which helps dense components untangle into subclusters."},

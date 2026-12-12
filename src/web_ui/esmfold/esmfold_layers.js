@@ -10,7 +10,7 @@
 // alignment column is) beside a structure's PDB, and the Viewer offers
 // each number as a layer: /api/esmfold/layers/<structure>.pdb lists
 // them, and each layer's address serves a MolViewSpec annotation (rows
-// of residue selector, colour and tooltip; src/web_ui/residue_layers.py).
+// of residue selector, colour and tooltip; src/web_ui/esmfold/residue_layers.py).
 // The structure is not reloaded. Mol* gives every structure properties
 // nodes in its state tree that hold MolViewSpec annotations, so a layer
 // is attached by updating those nodes and giving the structure's

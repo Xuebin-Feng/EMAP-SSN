@@ -40,13 +40,11 @@ file. As soon as sanitize_sequences finishes, read its log with
 result (kept/removed counts, duplicates, and length summary) before proceeding,
 because it can change the go/no-go decision or filter settings.
 
-When embeddings are needed for only part of a protein (e.g., a single domain
-in a multi-domain set), prefer running generate_embeddings on the full-length
-sequences once and slicing each target region with embedding_cropping (either
-CROP_MODE="domain_template" with a reference domain sequence, or
-CROP_MODE="cropped_fasta" with an externally cropped FASTA) rather than
-embedding the domain directly, because full-length embeddings capture
-full-protein context rather than domain-only information.
+For a single domain in a multi-domain set, prefer generate_embeddings on the
+full-length sequences once, then slice target regions with embedding_cropping
+(CROP_MODE="domain_template" with a reference sequence, or "cropped_fasta" with
+a cropped FASTA) rather than embedding the domain directly, preserving
+full-protein context.
 
 Prepare exactly one input form: `parameters`, `settings_document`, or `settings_path`.
 Optional `directories` accompanies `parameters` only. Use native JSON numbers and
@@ -151,9 +149,9 @@ launch connects this transport; status="starting" means still loading: call
 `emapssn_viewer_control(action="wait_session")` with its launch_id, never relaunch.
 
 Inspect summary-first through `emapssn_viewer_data`: get_summary captures an
-immutable metadata/membership snapshot (including `slider_cutoff_active`,
-`effective_edge_count`, and `last_cluster_cutoff` when clustering ran under an
-active SSN slider cutoff). Reuse its snapshot_id with describe_fields,
+immutable metadata/membership snapshot (including slider_cutoff_active,
+effective_edge_count, and last_cluster_cutoff when clustering used an active
+SSN cutoff). Reuse its snapshot_id with describe_fields,
 create_subset, summarize_subset, query_nodes, and read_value. create_subset requires all, visible, or selected scope; an optional
 header/metadata/label/selection expression intersects that scope. Empty selection
 stays empty. Residue predicates need an include_alignment=true snapshot; file

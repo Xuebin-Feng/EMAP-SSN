@@ -910,7 +910,7 @@ class StartFailureTests(StartFailureChecks, PageTestCase):
 
 
 class ScriptPolicyTests(StartFailureChecks, PageTestCase):
-    """The page's script policy (the "csp" of web_ui/plugins/esmfold.py) keeps 'unsafe-eval' because Mol*'s bundle needs it to load."""
+    """The page's script policy (the "csp" of web_ui/esmfold/plugin.py) keeps 'unsafe-eval' because Mol*'s bundle needs it to load."""
 
     def test_the_bundle_cannot_load_without_unsafe_eval_because_of_embinds_new_function(self):
         from unittest import mock
@@ -928,7 +928,7 @@ class ScriptPolicyTests(StartFailureChecks, PageTestCase):
             # 5.10.1 (that was the version this check was first made on), so there is no `molstar` for the page to use.
             self.assertEqual(self.js("typeof molstar"), "undefined")
             errors = json.loads(self.js("JSON.stringify(window.__errors)"))
-            self.assertTrue(errors, "the bundle did not fail: 'unsafe-eval' may be droppable (see web_ui/plugins/esmfold.py)")
+            self.assertTrue(errors, "the bundle did not fail: 'unsafe-eval' may be droppable (see web_ui/esmfold/plugin.py)")
             self.assertIn("unsafe-eval", errors[0][0])
             self.assertIn("at new Function", errors[0][1])
             self.assertIn("/esmfold/molstar.js", errors[0][1])

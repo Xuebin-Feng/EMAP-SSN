@@ -384,11 +384,15 @@ class Launch(QObject):
         self.kind = kind
         self.info = LAUNCH_KINDS[kind]
         self.root = Path(root)
-        self.python = str(python or venv_python(root))
+        self.check = self.info.check if check is None else check
+        if python:
+            self.python = str(python)
+        else:
+            managed = venv_python(root)
+            self.python = str(managed if (self.check or managed.is_file()) else sys.executable)
         self.uv = uv
         self.app_args = tuple(app_args)
         self.show = show
-        self.check = self.info.check if check is None else check
         self.timeout = STARTUP_TIMEOUT_SECONDS if timeout is None else timeout
         self.popen = popen  # what starts the visible console (None: subprocess.Popen on Windows, a terminal elsewhere)
         self.environment = environment

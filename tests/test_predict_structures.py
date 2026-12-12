@@ -1073,7 +1073,7 @@ class ToolsWindowTests(unittest.TestCase):
 
     def test_the_other_cards_rows_are_laid_out_as_before(self):
         import EMAPSSN_Tools as tools
-        own_rows = ("Predict_Structures.py", "Embedding_Import.py")
+        own_rows = ("Predict_Structures.py", "Embedding_Import.py", "Embedding_Cropping.py")
         self.assertEqual({key: value for key, value in tools.INLINE_FIELD_GROUPS.items() if key not in own_rows}, {
             "Align_Similarity_Matrix.py": [("INPUT_HDF5", "DEVICE_SELECTION")],
             "Align_Substitution_Matrix.py": [("INPUT_FASTA", "MATRIX"), ("BLASTP_DIR", "SCORE_METRIC")],

@@ -914,8 +914,11 @@ EMAP-SSN/
 │   ├── tools/                # Executable processing scripts exposed by EMAPSSN_Tools
 │   │   └── tool_descriptions/ # Markdown documentation displayed by the Tools GUI
 │   ├── utilities/            # Focused cache, network, hardware, alignment, and FASTA helpers
-│   └── web_ui/               # Embedded web UI backend and interfaces
-│       └── plugins/          # Auto-discovered bundled web-utility descriptors
+│   └── web_ui/               # Embedded web UI server, plugin manager, and interfaces
+│       ├── agent/            # Standalone bundled AI Agent web plugin
+│       ├── esmfold/          # Standalone bundled Fold View (Mol*) web plugin
+│       ├── meta/             # Standalone bundled Meta Data spreadsheet web plugin
+│       └── tree/             # Standalone bundled Tree View web plugin
 │
 ├── docs/                     # Screenshots, documentation, and metadata template
 │   ├── quickstart.html       # Comprehensive Quick Start Manual & GUI architecture guide
@@ -939,8 +942,9 @@ EMAP-SSN/
 │   └── Meta_Data/            # Imported and exported node metadata
 │
 ├── Cache_Files/              # Reusable layouts and intermediate/session artifacts
-│   ├── Saved_Layouts/        # Manifest-bound layout snapshots (.h5)
+│   ├── Saved_Layouts/        # Manifest-bound layout snapshots (.h5) and shared metadata.h5
 │   ├── Saved_Config/         # Named per-tab Configuration profiles
+│   ├── Database_Metadata/    # Cached UniProt/NCBI annotations (cache.sqlite3) and local BLASTp indexes
 │   ├── Predicted_Structures/ # Predicted structures and viewer assets
 │   └── Exported_Settings/    # Exported tool, layout, and Viewer execution JSON
 │

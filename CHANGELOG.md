@@ -6,13 +6,6 @@ still change before version 1.0.0.
 
 ## [Unreleased]
 
-### Changed
-
-- **Standalone Per-Plugin Subpackages Under `src/web_ui/<id>/`:**
-  - Reorganized all four bundled web plugins into self-contained subpackages: `src/web_ui/meta/` (`plugin.py`, `meta_backend.py`, `meta.html`), `src/web_ui/agent/` (`plugin.py`, `agent_backend.py`, `agent_images.py`, `agent_prompt.py`, `agent.html`), `src/web_ui/esmfold/` (`plugin.py`, `esmfold_backend.py`, `residue_layers.py`, `esmfold.html`, `esmfold_*.js`), and `src/web_ui/tree/` (`plugin.py`, `tree_backend.py`, `tree_snapshot.py`, `tree.html`, `tree_*.js`), leaving only central web infrastructure (`Web_Server.py`, `Plugin_Manager.py`, `Browser_Page.py`, `Page_Texts.py`, `page_text.js`) at the top level of `src/web_ui/`.
-  - Extended `Plugin_Manager` (`discover_web_plugins`) and `Web_Server` (`resolve_web_file`) to discover both standalone `<id>/plugin.py` packages and drop-in `plugins/<id>.py` manifests and serve `/<id>.html` and `/<id>_*.js` from each plugin's subpackage with zero hardcoded plugin names, preserving all page URLs, CSP relaxations, Studio theme injection, and `Page_Texts` i18n catalog locations.
-  - Added `tests/test_web_plugin_removal.py` verifying that deleting any single `src/web_ui/<id>/` package leaves the Viewer, `Web_Server`, `Plugin_Manager`, `Update_Translations`, and the remaining three plugins working cleanly (and removing `meta` leaves all `commands/meta.py` CLI subcommands functional).
-
 ### Added
 
 - **Unified `layout` Viewer CLI Command (`src/commands/layout.py`) for SSN Physics Simulation, Component Repacking, and Effective Cutoff Control.**
@@ -93,7 +86,7 @@ still change before version 1.0.0.
     `selected` / `--scope`, `--groups`, `--mode`, `--column`, `--delimiter`/`--token`/`--regex`,
     `--policy`, `--no-ncbi`, `--refresh`, `--verify-seq`, and `--ncbi-api-key`) routed through the
     same `database` background job lane; added live local cache stats and a **Clear Cache** button
-    (`POST /api/meta/db_cache_clear`) plus an optional browser-persisted masked **NCBI API Key**
+    (`POST /api/meta/db_cache_clear`) plus an optional session-scoped masked **NCBI API Key**
     field in the Fetch from DB modal; and added opt-in amino acid sequence verification against
     UniProt (`--verify-seq` / dialog checkbox, cached under a separate `uniprotkb_seq` namespace so
     unverified entries never bypass residue checks) reporting `exact_seq`, `subsequence_match`, or
@@ -122,7 +115,7 @@ still change before version 1.0.0.
       when no nodes are selected.
   - **Meta modularity, CLI parity, and background-job cleanups:** Extracted pure Qt-free database
     enrichment orchestration into `src/Metadata_Fetch.py` and decoupled `src/commands/meta.py`
-    from `src/web_ui/meta_backend.py` (lazy-loading the web plugin only for `meta` /
+    from `src/web_ui/meta/meta_backend.py` (lazy-loading the web plugin only for `meta` /
     `meta --register-only` so CLI `meta fetch` never mutates GUI hooks); extended `meta fetch` CLI
     with `--no-ncbi-efetch`, `--lca-taxonomy`/`--lca`, `--local-blast-db`,
     `--blast-min-identity`, and `--blast-max-evalue`; declared `background_work=True` for `meta`
@@ -232,7 +225,23 @@ still change before version 1.0.0.
     Older SSN caches missing those parameters still open normally, with the Play button greyed
     out and disabled (with an explanatory tooltip).
 
+- **Template-Guided Domain Cropping (`domain_template` mode) in `Embedding_Cropping.py`.**
+  - Added `CROP_MODE="domain_template"` alongside exact-substring `cropped_fasta` cropping so
+    multi-domain protein sets can be embedded once at full length (preserving full-protein pLM
+    context) and sliced to a reference domain region via hardware-benchmarked one-vs-all local
+    Smith-Waterman alignment ($O(M)$-space Numba CPU kernels in `Network_Kernels.py` and fused
+    CUDA/ROCm GPU kernels in `Align_GPU_Kernels.py`).
+  - Supports optional `MIN_REF_COVERAGE` filtering, canonical FASTA sanitization and sequence
+    deduplication (retaining the longest preferred header and recording `crop_sanitized` HDF5
+    provenance), optional `Cropping_Report` (`.txt` and Viewer-compatible `.xlsx`), mode-gated
+    Tools GUI controls, and MCP pipeline schemas/guidance.
+
 ### Changed
+
+- **Standalone Per-Plugin Subpackages Under `src/web_ui/<id>/`:**
+  - Reorganized all four bundled web plugins into self-contained subpackages: `src/web_ui/meta/` (`plugin.py`, `meta_backend.py`, `meta.html`), `src/web_ui/agent/` (`plugin.py`, `agent_backend.py`, `agent_images.py`, `agent_prompt.py`, `agent.html`), `src/web_ui/esmfold/` (`plugin.py`, `esmfold_backend.py`, `residue_layers.py`, `esmfold.html`, `esmfold_*.js`), and `src/web_ui/tree/` (`plugin.py`, `tree_backend.py`, `tree_snapshot.py`, `tree.html`, `tree_*.js`), leaving only central web infrastructure (`Web_Server.py`, `Plugin_Manager.py`, `Browser_Page.py`, `Page_Texts.py`, `page_text.js`) at the top level of `src/web_ui/`.
+  - Extended `Plugin_Manager` (`discover_web_plugins`) and `Web_Server` (`resolve_web_file`) to discover both standalone `<id>/plugin.py` packages and drop-in `plugins/<id>.py` manifests and serve `/<id>.html` and `/<id>_*.js` from each plugin's subpackage with zero hardcoded plugin names, preserving all page URLs, CSP relaxations, Studio theme injection, and `Page_Texts` i18n catalog locations.
+  - Added `tests/test_web_plugin_removal.py` verifying that deleting any single `src/web_ui/<id>/` package leaves the Viewer, `Web_Server`, `Plugin_Manager`, `Update_Translations`, and the remaining three plugins working cleanly (and removing `meta` leaves all `commands/meta.py` CLI subcommands functional).
 
 - **Unified SSN edge-filter switch and `Min Occupancy %` row placement in the Config GUI.**
   - Replaced the separate `Top Edge %` override field and `Clear` button with a single SSN

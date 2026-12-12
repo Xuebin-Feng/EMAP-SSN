@@ -99,7 +99,7 @@ class AppearanceCase(TreePageMixin, unittest.TestCase):
 
         viewer = self.viewer
         viewer.edges = np.asarray(edges, dtype=np.int32).reshape(-1, 2)
-        for name in ("_adjacency_index", "_connected_node_identification_enabled"):
+        for name in ("_ranked_adjacency_index", "_adjacency_index", "_connected_node_identification_enabled"):
             setattr(viewer, name, getattr(MainViewer, name).__get__(viewer))
 
     def select(self, indices, *, neighbours=None):

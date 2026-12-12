@@ -18,7 +18,7 @@
 This module owns the Qt-free database-fetch state machine, thread-safe Viewer
 state snapshotting, FASTA lookup caching, local SQLite cache helpers, and
 background job orchestration shared by CLI (``commands/meta.py``) and web UI
-(``web_ui/meta_backend.py``). It imports no Qt, VisPy, web UI, or command
+(``web_ui/meta/meta_backend.py``). It imports no Qt, VisPy, web UI, or command
 modules, and never mutates the Viewer from an HTTP worker thread.
 """
 

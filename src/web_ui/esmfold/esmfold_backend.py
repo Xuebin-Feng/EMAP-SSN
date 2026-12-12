@@ -106,7 +106,7 @@ def handle_residue_layers(registry, request):
 
     /api/esmfold/layers/<structure>.pdb lists the layers offered for the
     structure, and .../<structure>.pdb/<property> is one layer as a
-    MolViewSpec annotation (web_ui/residue_layers.py). Both read the
+    MolViewSpec annotation (web_ui/esmfold/residue_layers.py). Both read the
     residue data file beside the structure in the folder the /structures/
     route serves, and name their files through contained_path as that
     route does, so a request can't reach anything it couldn't fetch there.
