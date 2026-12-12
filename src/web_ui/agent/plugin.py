@@ -13,6 +13,7 @@ WEB_PLUGIN = {
             "label": "Agent UI",
             "client": "agent",
             "themed": True,
+            "approves_commands": True,
             "i18n": {
                 "context": "AgentPage",
                 "files": ["web_ui/agent/agent.html", "resources/agent/attachments.js"],

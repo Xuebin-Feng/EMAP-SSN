@@ -21,10 +21,10 @@ docs/web_plugin_development.md). Besides the
 backend to register, the manifest describes the browser pages the plugin
 serves: where each is, what it is called, which Studio theme and
 Content-Security-Policy it takes, and which files hold its translated texts.
-The web server, the translations and the Viewer's page opener read all of that
-from here, so none of them names a page. Nothing in this module imports Qt, so
-tools that run without the application (the translation update) can read the
-manifests.
+The web server, the command portal, the translations and the Viewer's page
+opener read all of that from here, so none of them names a page. Nothing in
+this module imports Qt, so tools that run without the application (the
+translation update) can read the manifests.
 """
 
 from __future__ import annotations
@@ -69,7 +69,7 @@ ALLOWED_CSP_RELAXATIONS = {
 }
 
 _PAGE_REQUIRED_KEYS = frozenset({"path", "label", "client"})
-_PAGE_OPTIONAL_KEYS = frozenset({"themed", "csp", "i18n", "initial_state"})
+_PAGE_OPTIONAL_KEYS = frozenset({"themed", "csp", "i18n", "initial_state", "approves_commands"})
 _I18N_KEYS = frozenset({"context", "files"})
 # A page's URL: a file of .html in the folder the web layer serves, or in one
 # of its plugin's own static routes. Every segment starts with a letter,
@@ -112,7 +112,9 @@ class WebPageDescriptor:
     connects with, which tells whether the page is open. themed pages end
     their head with the Studio theme's colours. initial_state is False for a
     page that does not read the Viewer's whole state, so its event stream's
-    first message carries none. csp holds the relaxations
+    first message carries none. approves_commands is True for a page that can
+    approve or discard reviewed portal commands (Viewer_Command_Portal). csp
+    holds the relaxations
     of the base Content-Security-Policy the page needs, as ((directive,
     (source, ...)), ...), each of them on ALLOWED_CSP_RELAXATIONS. i18n_context
     is the catalog context of the page's texts and i18n_files the files, relative
@@ -126,6 +128,7 @@ class WebPageDescriptor:
     client: str
     themed: bool = False
     initial_state: bool = True
+    approves_commands: bool = False
     csp: tuple = ()
     i18n_context: str | None = None
     i18n_files: tuple = ()
@@ -149,6 +152,8 @@ class WebPageDescriptor:
             raise WebPluginError(f"{where}: themed must be true or false")
         if not isinstance(self.initial_state, bool):
             raise WebPluginError(f"{where}: initial_state must be true or false")
+        if not isinstance(self.approves_commands, bool):
+            raise WebPluginError(f"{where}: approves_commands must be true or false")
         self._check_csp(where)
         self._check_i18n(where)
 
@@ -351,6 +356,7 @@ def _page_from_entry(plugin_id: str, entry) -> WebPageDescriptor:
         client=entry["client"],
         themed=entry.get("themed", False),
         initial_state=entry.get("initial_state", True),
+        approves_commands=entry.get("approves_commands", False),
         csp=tuple(relaxations),
         i18n_context=context,
         i18n_files=files,
@@ -958,6 +964,10 @@ class WebPluginRegistry:
         """Whether the page whose event client is ``client`` reads the Viewer's whole state; True for a client no page registered."""
         page = self.pages.get(client)
         return page is None or page.initial_state
+
+    def command_approval_clients(self) -> tuple[str, ...]:
+        """The event client ids of the pages that declared they can approve reviewed commands."""
+        return tuple(sorted(client for client, page in self.pages.items() if page.approves_commands))
 
     def text_context(self, filepath):
         """The catalog context of the texts in the file filepath, or None for a file no page claimed."""

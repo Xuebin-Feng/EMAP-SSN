@@ -29,7 +29,7 @@ import xml.etree.ElementTree as ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from web_ui import Web_Server
-from web_ui.Plugin_Manager import WebPluginRegistry, register_bundled_pages
+from web_ui.Plugin_Manager import WebPluginRegistry, discover_web_plugins, register_bundled_pages
 from web_ui.Web_Server import content_security_policy
 
 SRC_DIR = Path(__file__).resolve().parents[1] / 'src'
@@ -622,17 +622,26 @@ class PluginRoutesAndEventClientsTests(unittest.TestCase):
         self.assertFalse(server.has_event_client("esmfold"))
 
     def test_bundled_pages_identify_their_event_streams(self):
-        expected_clients = {
-            "esmfold.html": "esmfold",
-            "meta.html": "meta",
-            "agent.html": "agent",
-        }
-        for filename, client_id in expected_clients.items():
-            with self.subTest(filename=filename):
-                # The Fold View page opens its stream in its shell script.
-                names = (filename, "esmfold_shell.js") if client_id == "esmfold" else (filename,)
-                source = "".join(page_file(name).read_text(encoding="utf-8") for name in names)
-                self.assertIn(f"/api/events?client={client_id}", source)
+        descriptors, diagnostics = discover_web_plugins(str(PAGES))
+        self.assertEqual(diagnostics, [])
+        pages = [page for descriptor in descriptors for page in descriptor.pages]
+        self.assertTrue(pages)
+        script_src = re.compile(r'<script\b[^>]*\ssrc\s*=\s*"([^"]+)"', re.IGNORECASE)
+        for page in pages:
+            with self.subTest(page=page.path, client=page.client):
+                html_path, forbidden = Web_Server.resolve_web_file(str(PAGES), page.path.lstrip("/"))
+                self.assertFalse(forbidden, page.path)
+                self.assertTrue(html_path and Path(html_path).is_file(), page.path)
+                html = Path(html_path).read_text(encoding="utf-8")
+                sources = [html]
+                for address in script_src.findall(html):
+                    if "://" in address:
+                        continue
+                    rel = address.split("?", 1)[0].lstrip("/")
+                    script_path, script_forbidden = Web_Server.resolve_web_file(str(PAGES), rel)
+                    if not script_forbidden and script_path and Path(script_path).is_file():
+                        sources.append(Path(script_path).read_text(encoding="utf-8"))
+                self.assertIn(f"/api/events?client={page.client}", "".join(sources))
 
 
 class StaticRouteContainmentTests(unittest.TestCase):

@@ -704,6 +704,35 @@ class AgentReviewTests(PortalFixture, unittest.TestCase):
         self.portal.discard_pending(r['request_id'])
         self.assertEqual(self.finish(r['request_id'])['status'], 'cancelled')
 
+    def test_any_plugin_page_declaring_command_approval_can_approve_without_hardcoding_agent(self):
+        from Viewer_Command_Portal import agent_page_connected
+        from web_ui.Plugin_Manager import WebPageDescriptor, WebPluginRegistry
+
+        saves = self.stand_in('save')
+        self.viewer.headless = True
+        registry = WebPluginRegistry(self.viewer)
+        self.viewer.web_plugin_registry = registry
+
+        # With an explicit registry that declares no approval page, even an 'agent' client does not count.
+        self.viewer.web_server = SimpleNamespace(has_event_client=lambda client: client == 'agent')
+        self.assertFalse(agent_page_connected(self.viewer))
+        refused = self.finish(self.portal.submit('empty registry', ['save a.h5'], source='web_agent')['request_id'])
+        self.assertEqual(refused['commands'][0]['approval'], 'refused')
+
+        # A custom plugin page declaring approves_commands=True lets its connected client approve commands.
+        page = WebPageDescriptor('reviewer', '/reviewer.html', 'Reviewer UI', 'reviewer', approves_commands=True)
+        registry.register_page(page, web_root=self.directory.name, src_root=self.directory.name)
+        self.assertFalse(agent_page_connected(self.viewer))
+
+        self.viewer.web_server = SimpleNamespace(has_event_client=lambda client: client == 'reviewer')
+        self.assertTrue(agent_page_connected(self.viewer))
+        r = self.portal.submit('custom approver', ['save b.h5'], source='web_agent')
+        waiting = self.wait_until(r['request_id'], 'awaiting_user_input')
+        self.assertEqual(waiting['commands'][0]['approval'], 'pending')
+        self.portal.decide(r['request_id'], waiting['commands'][0]['command_id'], True)
+        self.assertEqual(self.finish(r['request_id'])['status'], 'succeeded')
+        self.assertEqual(saves, [['b.h5']])
+
     def test_the_portal_announces_a_command_when_it_starts_waiting_once(self):
         self.stand_in('save')
         announced = []

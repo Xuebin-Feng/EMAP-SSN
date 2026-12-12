@@ -497,7 +497,6 @@ ALLOWED = {
     },
     "src/Viewer_Command_Portal.py": {
         ("<module>", "string", "run"): (1, "a value of APPROVAL, the review's verdict (run at once), not a command"),
-        ("agent_page_connected", "string", "agent"): (1, "the client id of the Agent web page, which is a web plugin's id"),
         ("ExecutionContext.add_job", "string", "jobs"): (1, JOBS_KEY),
         ("ExecutionContext.job_event", "string", "jobs"): (1, JOBS_KEY),
         ("ExecutionContext.job_progress", "string", "jobs"): (1, JOBS_KEY),
