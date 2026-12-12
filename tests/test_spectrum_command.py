@@ -275,16 +275,16 @@ class SpectrumTerminalLegendTests(unittest.TestCase):
                 self.assertIn(message, viewer.console_text.text)
                 viewer._save_state.assert_not_called()
 
-    def test_text_property_is_rejected(self):
+    def test_unsupported_property_type_is_rejected(self):
         viewer = self.make_viewer([1.0, 2.0])
-        viewer.metadata["Organism"] = {
-            "type": "text",
-            "values": np.array(["a", "b"], dtype=object),
+        viewer.metadata["Custom"] = {
+            "type": "binary",
+            "values": np.array([b"a", b"b"], dtype=object),
         }
 
-        self.run_spectrum(viewer, ["{Organism}"], io.StringIO())
+        self.run_spectrum(viewer, ["{Custom}"], io.StringIO())
 
-        self.assertIn("is not numerical", viewer.console_text.text)
+        self.assertIn("unsupported type 'binary'", viewer.console_text.text)
         viewer._save_state.assert_not_called()
 
 
@@ -634,6 +634,330 @@ class SpectrumSimilarityModeTests(unittest.TestCase):
         self.assertTrue(spectrum.plan(viewer, ["viridis"]).heavy)
         self.assertFalse(spectrum.plan(viewer, ["{Length}"]).heavy)
 
+
+
+class SpectrumTextMetadataTests(unittest.TestCase):
+    """Categorical coloring on text metadata properties: palette, ordering, top-K cap, legend, scoping, and undo."""
+
+    def make_viewer(self, text_values, *, prop_name="Organism", extra_metadata=None, selected=(), visible=None, with_hud=False):
+        node_count = len(text_values)
+        metadata = {
+            prop_name: {"type": "text", "values": np.array(text_values, dtype=object)},
+            "Length": {"type": "number", "values": np.arange(1.0, node_count + 1, dtype=float)},
+        }
+        if extra_metadata:
+            metadata.update(extra_metadata)
+        viewer = SimpleNamespace(
+            n_nodes=node_count,
+            full_headers=[f"node_{index}" for index in range(node_count)],
+            cluster_labels=None,
+            group_labels=[set() for _ in range(node_count)],
+            alignment=None,
+            metadata=metadata,
+            current_colors=np.zeros((node_count, 4), dtype=float),
+            visible_mask=np.ones(node_count, dtype=bool) if visible is None else np.asarray(visible, dtype=bool),
+            selected_indices=list(selected),
+            console_text=SimpleNamespace(text=""),
+            _save_state=mock.Mock(),
+            promote_nodes=mock.Mock(),
+            update_nodes=mock.Mock(),
+            update_console_background=mock.Mock(),
+        )
+        if with_hud:
+            viewer.hud_displays = {}
+        return viewer
+
+    def run_spectrum(self, viewer, args, output=None):
+        output = io.StringIO() if output is None else output
+        with mock.patch("commands.meta.run") as meta_run, mock.patch.object(sys, "stdout", output):
+            spectrum.run(viewer, args)
+        return meta_run, output.getvalue()
+
+    def test_default_cluster_palette_descending_frequency_and_deterministic_tie_breaking(self):
+        from desktop.Node_Colors import cluster_colors, key_state
+
+        # Counts: "Beta"=3, "alpha"=2, "Alpha"=2, "gamma"=2, "zeta"=1
+        # Expected order: Beta (3), Alpha (2, 'alpha' < 'gamma', 'Alpha' < 'alpha'), alpha (2), gamma (2), zeta (1)
+        values = ["zeta", "gamma", "alpha", "Beta", "Alpha", "Beta", "gamma", "Alpha", "alpha", "Beta"]
+        viewer = self.make_viewer(values)
+
+        self.run_spectrum(viewer, ["{organism}"])  # case-insensitive property resolution
+
+        expected_order = ["Beta", "Alpha", "alpha", "gamma", "zeta"]
+        expected_palette = [(r, g, b, 1.0) for r, g, b in cluster_colors(len(expected_order))]
+        state = key_state(viewer)
+        (layer,) = state["layers"]
+        self.assertEqual((layer["kind"], layer["title"]), ("categories", "Organism"))
+        self.assertEqual([entry["label"] for entry in layer["categories"]], expected_order)
+        for idx, rgba in enumerate(expected_palette):
+            np.testing.assert_allclose(layer["categories"][idx]["rgba"], rgba)
+
+        color_by_label = dict(zip(expected_order, expected_palette))
+        for node_idx, val in enumerate(values):
+            np.testing.assert_allclose(viewer.current_colors[node_idx], color_by_label[val])
+        self.assertTrue(state["labelled"].all())
+        viewer._save_state.assert_called_once_with()
+        viewer.update_nodes.assert_called_once_with()
+        self.assertIn("applied to 10 nodes using text property 'Organism' (5 unique values) with cluster palette",
+                      viewer.console_text.text)
+
+    def test_default_top_12_cap_folds_tail_into_other_and_supports_explicit_cap_and_all(self):
+        from desktop.Node_Colors import cluster_colors, key_state
+
+        # 15 unique categories: cat_00 has 15 nodes, cat_01 has 14, ..., cat_14 has 1 node.
+        values = []
+        for idx in range(15):
+            values.extend([f"cat_{idx:02d}"] * (15 - idx))
+
+        # 1) Default top 12 cap -> top 12 distinct + Other (3 values)
+        viewer = self.make_viewer(values)
+        self.run_spectrum(viewer, ["{Organism}"])
+        state = key_state(viewer)
+        (layer,) = state["layers"]
+        labels = [entry["label"] for entry in layer["categories"]]
+        self.assertEqual(labels[:12], [f"cat_{idx:02d}" for idx in range(12)])
+        self.assertEqual(labels[12], "Other (3 values)")
+        self.assertEqual(len(labels), 13)
+        np.testing.assert_allclose(layer["categories"][12]["rgba"], spectrum.OTHER_CATEGORY_COLOR)
+        tail_nodes = [i for i, v in enumerate(values) if v in ("cat_12", "cat_13", "cat_14")]
+        self.assertEqual(len(tail_nodes), 3 + 2 + 1)
+        for node_idx in tail_nodes:
+            np.testing.assert_allclose(viewer.current_colors[node_idx], spectrum.OTHER_CATEGORY_COLOR)
+        self.assertIn("top 12 of 15 unique values", viewer.console_text.text)
+        self.assertIn("6 nodes (3 remaining values) grouped into Other", viewer.console_text.text)
+
+        # 2) Explicit integer cap (3) -> top 3 + Other (12 values)
+        viewer = self.make_viewer(values)
+        self.run_spectrum(viewer, ["{Organism}", "3"])
+        layer = key_state(viewer)["layers"][0]
+        self.assertEqual([entry["label"] for entry in layer["categories"]],
+                         ["cat_00", "cat_01", "cat_02", "Other (12 values)"])
+        self.assertIn("top 3 of 15 unique values", viewer.console_text.text)
+
+        # 3) Explicit cap leaving exactly 1 remaining value -> singular "Other (1 value)"
+        viewer = self.make_viewer(values)
+        self.run_spectrum(viewer, ["{Organism}", "14"])
+        layer = key_state(viewer)["layers"][0]
+        self.assertEqual(layer["categories"][-1]["label"], "Other (1 value)")
+        self.assertIn("1 node (1 remaining value) grouped into Other", viewer.console_text.text)
+
+        # 4) 'all' / 'ALL' disables the cap and colors every unique category
+        for keyword in ("all", "ALL"):
+            with self.subTest(keyword=keyword):
+                viewer = self.make_viewer(values)
+                self.run_spectrum(viewer, ["{Organism}", keyword])
+                layer = key_state(viewer)["layers"][0]
+                self.assertEqual([entry["label"] for entry in layer["categories"]],
+                                 [f"cat_{idx:02d}" for idx in range(15)])
+                palette = [(r, g, b, 1.0) for r, g, b in cluster_colors(15)]
+                np.testing.assert_allclose(layer["categories"][14]["rgba"], palette[14])
+                self.assertNotIn("Other", viewer.console_text.text)
+                self.assertIn("15 unique values", viewer.console_text.text)
+
+    def test_other_category_label_translates_in_zh_cn_via_node_colors_shown(self):
+        from desktop.Desktop_App import message_translator
+        from desktop.Node_Colors import key_state
+        from utilities import Localization
+
+        values = [f"cat_{idx:02d}" for idx in range(14)]
+        viewer = self.make_viewer(values)
+        self.run_spectrum(viewer, ["{Organism}", "12"])
+        self.assertEqual(key_state(viewer)["layers"][0]["categories"][-1]["label"], "Other (2 values)")
+
+        previous = Localization.set_translator(message_translator("zh_CN"))
+        self.addCleanup(Localization.set_translator, previous)
+        self.assertEqual(key_state(viewer)["layers"][0]["categories"][-1]["label"], "其他（2 个值）")
+
+        viewer_one = self.make_viewer(values)
+        self.run_spectrum(viewer_one, ["{Organism}", "13"])
+        self.assertEqual(key_state(viewer_one)["layers"][0]["categories"][-1]["label"], "其他（1 个值）")
+
+    def test_qualitative_and_continuous_colormaps_on_text_properties(self):
+        from desktop.Node_Colors import key_state
+
+        # Qualitative discrete colormap (Set2 has N=8; 10 categories wrap cleanly via i % N)
+        values = []
+        for idx in range(10):
+            values.extend([f"v_{idx:02d}"] * (10 - idx))
+        viewer = self.make_viewer(values)
+        self.run_spectrum(viewer, ["{Organism}", "set2", "all"])
+        set2 = mpl.colormaps["Set2"]
+        layer = key_state(viewer)["layers"][0]
+        for idx in range(10):
+            np.testing.assert_allclose(layer["categories"][idx]["rgba"], set2(idx % set2.N))
+        self.assertIn("with scheme 'Set2'", viewer.console_text.text)
+
+        # Qualitative tab10 exact discrete swatches
+        viewer = self.make_viewer(["A", "A", "B", "C"])
+        self.run_spectrum(viewer, ["{Organism}", "tab10"])
+        tab10 = mpl.colormaps["tab10"]
+        np.testing.assert_allclose(viewer.current_colors[0], tab10(0))
+        np.testing.assert_allclose(viewer.current_colors[2], tab10(1))
+        np.testing.assert_allclose(viewer.current_colors[3], tab10(2))
+
+        # Continuous colormap (viridis) samples evenly across [0, 1]
+        viewer = self.make_viewer(["A", "A", "A", "B", "B", "C"])
+        self.run_spectrum(viewer, ["{Organism}", "Viridis"])
+        viridis = mpl.colormaps["viridis"]
+        np.testing.assert_allclose(viewer.current_colors[0], viridis(0.0))
+        np.testing.assert_allclose(viewer.current_colors[3], viridis(0.5))
+        np.testing.assert_allclose(viewer.current_colors[5], viridis(1.0))
+        self.assertIn("with scheme 'viridis'", viewer.console_text.text)
+
+        # Single unique category with continuous colormap uses midpoint 0.5
+        viewer = self.make_viewer(["Only", "Only"])
+        self.run_spectrum(viewer, ["{Organism}", "viridis"])
+        np.testing.assert_allclose(viewer.current_colors[0], viridis(0.5))
+        np.testing.assert_allclose(viewer.current_colors[1], viridis(0.5))
+
+    def test_missing_and_blank_values_get_noise_color_and_all_blank_warns_without_mutating(self):
+        from desktop.Node_Colors import NOISE_COLOR, key_state
+
+        # Mixed valid, whitespace, None, NaN, and literal "NA" (preserved as real text category!)
+        values = ["E. coli", "  ", None, np.nan, "", "NA", "  E. coli  "]
+        viewer = self.make_viewer(values)
+        self.run_spectrum(viewer, ["{Organism}"])
+
+        state = key_state(viewer)
+        (layer,) = state["layers"]
+        self.assertEqual([entry["label"] for entry in layer["categories"]], ["E. coli", "NA", "No value"])
+        np.testing.assert_allclose(viewer.current_colors[0], viewer.current_colors[6])
+        for blank_idx in (1, 2, 3, 4):
+            np.testing.assert_allclose(viewer.current_colors[blank_idx], NOISE_COLOR)
+        self.assertIn("applied to 3 nodes using text property 'Organism' (2 unique values)", viewer.console_text.text)
+        self.assertIn("4 nodes with no value colored gray", viewer.console_text.text)
+
+        # All-blank text property warns without changing colors, key, undo stack, or HUD
+        viewer_blank = self.make_viewer(["", "   ", None, np.nan], with_hud=True)
+        before = viewer_blank.current_colors.copy()
+        meta_run, _ = self.run_spectrum(viewer_blank, ["{Organism}"])
+        self.assertIn("No non-empty text values found", viewer_blank.console_text.text)
+        np.testing.assert_array_equal(viewer_blank.current_colors, before)
+        self.assertIsNone(key_state(viewer_blank))
+        viewer_blank._save_state.assert_not_called()
+        viewer_blank.promote_nodes.assert_not_called()
+        meta_run.assert_not_called()
+
+    def test_semicolon_multi_value_cells_are_kept_intact_as_exact_trimmed_categories(self):
+        from desktop.Node_Colors import key_state
+
+        values = ["  PF00194; PF03330  ", "PF00194; PF03330", "PF00194", "PF03330"]
+        viewer = self.make_viewer(values, prop_name="Pfam")
+        self.run_spectrum(viewer, ["{Pfam}"])
+
+        layer = key_state(viewer)["layers"][0]
+        self.assertEqual([entry["label"] for entry in layer["categories"]],
+                         ["PF00194; PF03330", "PF00194", "PF03330"])
+        np.testing.assert_allclose(viewer.current_colors[0], viewer.current_colors[1])
+        self.assertFalse(np.allclose(viewer.current_colors[0], viewer.current_colors[2]))
+        self.assertFalse(np.allclose(viewer.current_colors[0], viewer.current_colors[3]))
+
+    def test_expression_scoping_flexible_argument_order_selection_and_hidden_nodes(self):
+        from desktop.Node_Colors import key_state
+
+        # Flexible order with cluster expression, limit, and scheme: #cluster_1# {Organism} 1 Set2
+        viewer = self.make_viewer(["A", "B", "B", "C", "C", "C"])
+        viewer.cluster_labels = np.array([1, 1, 1, 2, 2, 2])
+        self.run_spectrum(viewer, ["#cluster_1#", "{Organism}", "1", "Set2"])
+        layer = key_state(viewer)["layers"][0]
+        self.assertEqual([entry["label"] for entry in layer["categories"]], ["B", "Other (1 value)"])
+        np.testing.assert_allclose(viewer.current_colors[1], mpl.colormaps["Set2"](0))
+        np.testing.assert_allclose(viewer.current_colors[0], spectrum.OTHER_CATEGORY_COLOR)
+        np.testing.assert_array_equal(viewer.current_colors[3:], np.zeros((3, 4)))
+
+        # Reversed argument order yields identical result
+        viewer2 = self.make_viewer(["A", "B", "B", "C", "C", "C"])
+        viewer2.cluster_labels = np.array([1, 1, 1, 2, 2, 2])
+        self.run_spectrum(viewer2, ["Set2", "1", "{Organism}", "#cluster_1#"])
+        np.testing.assert_allclose(viewer2.current_colors, viewer.current_colors)
+
+        # Selection fallback when no expression is supplied, excluding hidden nodes
+        viewer_sel = self.make_viewer(["HiddenTop", "HiddenTop", "Shown", "OtherShown"],
+                                      selected=[0, 1, 2], visible=[False, False, True, True])
+        self.run_spectrum(viewer_sel, ["{Organism}"])
+        layer = key_state(viewer_sel)["layers"][0]
+        self.assertEqual([entry["label"] for entry in layer["categories"]], ["Shown"])
+        np.testing.assert_array_equal(viewer_sel.current_colors[[0, 1, 3]], np.zeros((3, 4)))
+        self.assertEqual(key_state(viewer_sel)["owner"].tolist(), [-1, -1, 1, -1])
+
+        # Hidden nodes are excluded from top-K frequency ranking when defaulting to all visible
+        viewer_hid = self.make_viewer(["HiddenKing", "HiddenKing", "HiddenKing", "VisA", "VisA", "VisB"],
+                                      visible=[False, False, False, True, True, True])
+        self.run_spectrum(viewer_hid, ["{Organism}", "1"])
+        layer = key_state(viewer_hid)["layers"][0]
+        self.assertEqual([entry["label"] for entry in layer["categories"]], ["VisA", "Other (1 value)"])
+        np.testing.assert_array_equal(viewer_hid.current_colors[:3], np.zeros((3, 4)))
+
+    def test_hud_meta_display_and_invalid_limits_and_unknown_scheme_errors(self):
+        # HUD invoked only when viewer has hud_displays
+        for has_hud in (True, False):
+            with self.subTest(has_hud=has_hud):
+                viewer = self.make_viewer(["A", "B"], with_hud=has_hud)
+                meta_run, _ = self.run_spectrum(viewer, ["{Organism}"])
+                if has_hud:
+                    meta_run.assert_called_once_with(viewer, ["display", "Organism"])
+                else:
+                    meta_run.assert_not_called()
+
+        # Invalid limit tokens, duplicate limits, numeric limit, and unknown scheme all refuse cleanly
+        cases = (
+            (["{Organism}", "0"], "positive integer or 'all'"),
+            (["{Organism}", "-1"], "positive integer or 'all'"),
+            (["{Organism}", "-5"], "positive integer or 'all'"),
+            (["{Organism}", "5", "10"], "at most one category limit"),
+            (["{Organism}", "5", "all"], "at most one category limit"),
+            (["{Length}", "5"], "applies only to text metadata properties"),
+            (["{Length}", "all"], "applies only to text metadata properties"),
+            (["{Organism}", "not-a-map"], "Unknown color scheme 'not-a-map'"),
+        )
+        for args, expected in cases:
+            with self.subTest(args=args):
+                viewer = self.make_viewer(["A", "B"])
+                before = viewer.current_colors.copy()
+                self.run_spectrum(viewer, args)
+                self.assertIn(expected, viewer.console_text.text)
+                np.testing.assert_array_equal(viewer.current_colors, before)
+                viewer._save_state.assert_not_called()
+
+        # Limit argument in similarity mode (1 node selected, no property) is refused cleanly
+        for limit_arg in ("5", "all"):
+            with self.subTest(similarity_limit=limit_arg):
+                viewer = self.make_viewer(["A", "B"], selected=[0])
+                before = viewer.current_colors.copy()
+                self.run_spectrum(viewer, [limit_arg])
+                self.assertIn("not similarity mode", viewer.console_text.text)
+                np.testing.assert_array_equal(viewer.current_colors, before)
+                viewer._save_state.assert_not_called()
+
+    def test_undo_and_redo_restore_colors_and_text_category_key(self):
+        from desktop.Node_Colors import key_state
+        from tests.test_node_colors import history_viewer
+
+        viewer = history_viewer(n=5)
+        viewer.metadata = {
+            "Organism": {"type": "text", "values": np.array(["E. coli", "E. coli", "B. subtilis", "", "Yeast"], dtype=object)},
+        }
+        before_colors = viewer.current_colors.copy()
+        self.assertIsNone(key_state(viewer))
+
+        self.run_spectrum(viewer, ["{Organism}", "2"])
+        after_colors = viewer.current_colors.copy()
+        after_key = key_state(viewer)
+        self.assertEqual([e["label"] for e in after_key["layers"][0]["categories"]],
+                         ["E. coli", "B. subtilis", "Other (1 value)", "No value"])
+
+        with mock.patch.object(sys, "stdout", io.StringIO()):
+            self.assertTrue(viewer._do_undo())
+        np.testing.assert_allclose(viewer.current_colors, before_colors)
+        self.assertIsNone(key_state(viewer))
+
+        with mock.patch.object(sys, "stdout", io.StringIO()):
+            self.assertTrue(viewer._do_redo())
+        np.testing.assert_allclose(viewer.current_colors, after_colors)
+        restored = key_state(viewer)
+        self.assertEqual(restored["layers"], after_key["layers"])
+        np.testing.assert_array_equal(restored["owner"], after_key["owner"])
+        np.testing.assert_array_equal(restored["category"], after_key["category"])
 
 
 class SpectrumRefusalHasNoHelpPageTests(unittest.TestCase):

@@ -1154,6 +1154,15 @@ class ViewerCanvasTextTests(WindowTestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             spectrum.run(viewer, ["{9}"])
         self.assert_translated(viewer.console_text.text, "9", "1.5", "coolwarm")
+        text_report_default = spectrum._text_applied_message(3, "9", 1, 2, "coolwarm", False, 1, 1, 1)
+        self.assert_translated(display_text(text_report_default), "9", "1", "2", "3")
+        text_report_scheme = spectrum._text_applied_message(2, "9", 2, 2, "8", True, 0, 0, 0)
+        self.assert_translated(display_text(text_report_scheme), "9", "8", "2")
+        viewer_text = self.command_viewer(metadata={"9": {"type": "text", "values": ["7", ""]}})
+        with mock.patch.object(EMAPSSN_Config, "METADATA_DIR", folder), \
+                contextlib.redirect_stdout(io.StringIO()):
+            spectrum.run(viewer_text, ["{9}"])
+        self.assert_translated(viewer_text.console_text.text, "9")
 
     def test_errors_of_position_and_frequency_arguments(self):
         # query and logo fill these errors into their own messages, as cluster

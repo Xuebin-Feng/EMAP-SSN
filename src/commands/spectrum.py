@@ -16,6 +16,7 @@
 import os
 import re
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from types import SimpleNamespace
 import numpy as np
@@ -24,10 +25,10 @@ import matplotlib as mpl
 import matplotlib.cm as cm
 import Command_Engine
 import EMAPSSN_Config as cfg
-from desktop.Node_Colors import NOISE_COLOR, declare_gradient
+from desktop.Node_Colors import NOISE_COLOR, cluster_colors, declare_categories, declare_gradient
 from utilities.Localization import JoinedMessage, Message
 from utilities.Terminal_Colors import colours_enabled
-from desktop.Command_Metadata import argument, entry, EXPRESSION
+from desktop.Command_Metadata import argument, choice, entry, EXPRESSION
 
 # --- What this command declares about itself ---
 # Changes only the view.
@@ -36,21 +37,29 @@ AGENT_POLICY = 'run'
 # Other names that run this command (Command_Declarations.canonical_command).
 ALIASES = ('spec',)
 
-CATALOG_ENTRY = entry('Color visible nodes by a numerical metadata property.',
-    argument('property', 'Bare {PROPERTY_NAME} selector for a numerical metadata column; arguments may occur in any order. Omit it with exactly one node selected to color the nodes by their similarity score to that node instead.'),
+CATALOG_ENTRY = entry('Color visible nodes by a numerical or text metadata property, or by similarity to one selected node.',
+    argument('property', 'Bare {PROPERTY_NAME} selector for a numerical (continuous gradient) or text (categorical) metadata column; arguments may occur in any order. Omit it with exactly one node selected to color the nodes by their similarity score to that node instead.'),
     argument('expression', EXPRESSION + ' Defaults to the selected nodes, otherwise all visible nodes.'),
-    argument('color_scheme', 'Optional installed Matplotlib colormap name, default coolwarm; names are not case-sensitive, and an unknown name is an error. A token that is also a valid selection expression is read as the expression.'))
+    argument('color_scheme', 'Optional installed Matplotlib colormap name (default coolwarm for numerical properties and similarity mode; default built-in CVD-safe cluster palette for text properties). Names are not case-sensitive, and an unknown name is an error. A token that is also a valid selection expression is read as the expression.'),
+    argument('limit', 'Optional category cap for text properties only: a positive integer N (default 12) keeps the top N most frequent exact values and folds remaining values into Other, or all to color every unique value. Rejected on numerical properties and similarity mode.', choice('all')))
 
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
 AGENT_PROMPT_ORDER = 170
 AGENT_PROMPT = """
-`spectrum [EXPRESSION] {PROPERTY_NAME} [COLOR_SCHEME]`
-- Colors visible nodes by values from exactly one loaded numerical metadata property enclosed in braces. A bare target such as `{Length}` selects the spectrum property, while a complete predicate such as `{Length>500}` remains a Boolean selection expression. The expression, property, and optional standalone color scheme may appear in any order.
-- If EXPRESSION is omitted, the current selection is targeted; when there is no selection, all visible nodes are. Hidden matches remain unchanged. Text properties are invalid for spectrum coloring. Nodes whose value is missing, non-numeric, or infinite are excluded from the gradient minimum/maximum and get the noise color the cluster command gives unclustered nodes (translucent light gray).
-- With exactly one node selected and no property, the visible nodes (or those the expression matches) are colored by their similarity score to that node, read from the network file, and the selected node gets a color outside the scheme; nodes with no score to it get that noise color.
-- A bare `spectrum` with exactly one node selected runs the similarity mode with the default scheme over all visible nodes.
-- The default Matplotlib color scheme is `coolwarm`. Scheme names are not case-sensitive. An unrecognized scheme is an error that changes no colors, so use a Matplotlib colormap name such as `viridis`. Do not emit the removed `prop:`, `property:`, `scheme:`, or `color:` forms.
+`spectrum [EXPRESSION] {PROPERTY_NAME} [COLOR_SCHEME] [LIMIT]`
+- Colors visible nodes by values from exactly one loaded numerical or text metadata property enclosed in braces. A bare target such as `{Length}` or `{Organism}` selects the spectrum property, while a complete predicate such as `{Length>500}` or `{Organism=*coli*}` remains a Boolean selection expression. The expression, property, optional standalone color scheme, and optional text category limit may appear in any order.
+- If EXPRESSION is omitted, the current selection is targeted; when there is no selection, all visible nodes are. Hidden matches remain unchanged.
+- Numerical properties are colored along a continuous gradient (default Matplotlib colormap `coolwarm`). Nodes whose value is missing, non-numeric, or infinite are excluded from the gradient minimum/maximum and get the noise color the cluster command gives unclustered nodes (translucent light gray).
+- Text properties are colored categorically by exact trimmed string value (multi-value cells such as `PF00194; PF03330` are not split), ordered by descending node count. By default the top 12 distinct values receive distinct colors from the built-in CVD-safe cluster palette and remaining values are grouped into `Other` (muted neutral gray); pass a positive integer `LIMIT` (e.g. `20`) to change the cap or `all` to color every unique value. Limit arguments are valid only for text properties. Blank/missing values get the noise color (`No value`). An explicit Matplotlib colormap overrides the default palette (discrete qualitative maps such as `tab10` or `Set2` use their exact swatches; continuous maps are sampled evenly).
+- With exactly one node selected and no property, the visible nodes (or those the expression matches) are colored by their similarity score to that node, read from the network file, and the selected node gets a color outside the scheme; nodes with no score to it get that noise color. A bare `spectrum` with exactly one node selected runs the similarity mode with the default `coolwarm` scheme over all visible nodes.
+- Scheme names are not case-sensitive. An unrecognized scheme is an error that changes no colors, so use a Matplotlib colormap name such as `viridis` or `Set2`. Do not emit the removed `prop:`, `property:`, `scheme:`, or `color:` forms.
 """
+
+DEFAULT_TEXT_TOP_K = 12
+# Muted neutral slate RGBA for folded tail categories ("Other"), distinct from both
+# vivid categorical colors and translucent NOISE_COLOR ((0.8, 0.8, 0.8, 0.4)).
+OTHER_CATEGORY_COLOR = (0.58, 0.58, 0.62, 0.85)
+_INTEGER_LIMIT_RE = re.compile(r"[+-]?[0-9]+")
 
 
 if sys.platform == "win32" and not globals().get("_WINDOWS_ANSI_ENABLED", False):
@@ -98,15 +107,105 @@ def _applied_message(count, property_name, range_text, scheme_name, invalid_coun
         parts.insert(0, Message("[Warning: '{scheme}' not found, using coolwarm]", scheme=scheme_name))
     return JoinedMessage(parts)
 
+def _clean_text_value(value):
+    """Normalize one metadata text cell to a trimmed string, or '' when missing/blank."""
+    if value is None:
+        return ""
+    if isinstance(value, (bytes, bytearray)):
+        return value.decode("utf-8", errors="replace").strip()
+    if isinstance(value, str):
+        return value.strip()
+    try:
+        missing = pd.isna(value)
+        if isinstance(missing, (bool, np.bool_)) and missing:
+            return ""
+    except Exception:
+        pass
+    return str(value).strip()
+
+
+def _other_category_label(tail_unique_count):
+    """Legend label for tail categories folded into Other.
+
+    Uses {count} templates rather than %n because Node_Colors.shown() fills
+    stored Message templates without passing a plural count to translate().
+    """
+    if tail_unique_count == 1:
+        return Message("Other ({count} value)", count=1)
+    return Message("Other ({count} values)", count=tail_unique_count)
+
+
+def _categorical_palette(n_categories, scheme_name, scheme_supplied):
+    """Return ``n_categories`` RGBA tuples for categorical text coloring."""
+    if n_categories <= 0:
+        return []
+    if not scheme_supplied:
+        return [(float(r), float(g), float(b), 1.0) for r, g, b in cluster_colors(n_categories)]
+    cmap, _ = get_colormap(scheme_name)
+    if isinstance(cmap, mpl.colors.ListedColormap) and cmap.N <= 20:
+        return [tuple(float(channel) for channel in cmap(index % cmap.N)) for index in range(n_categories)]
+    positions = [0.5] if n_categories == 1 else np.linspace(0.0, 1.0, n_categories)
+    return [tuple(float(channel) for channel in cmap(float(pos))) for pos in positions]
+
+
+def _text_applied_message(
+    colored_count,
+    property_name,
+    category_count,
+    total_unique,
+    scheme_name,
+    scheme_supplied,
+    tail_unique_count,
+    tail_node_count,
+    blank_count,
+):
+    """The report of a categorical text-property coloring."""
+    if tail_unique_count:
+        categories_text = Message(
+            "top {shown} of {total} unique values",
+            shown=category_count,
+            total=total_unique,
+        )
+    else:
+        categories_text = Message("%n unique value(s)", n=category_count)
+    palette_text = (
+        Message("scheme '{scheme}'", scheme=scheme_name)
+        if scheme_supplied
+        else Message("cluster palette")
+    )
+    parts = [Message(
+        "Spectrum coloring applied to %n node(s) using text property '{property}' ({categories}) with {palette}.",
+        n=colored_count,
+        property=property_name,
+        categories=categories_text,
+        palette=palette_text,
+    )]
+    if tail_unique_count:
+        parts.append(Message(
+            "%n node(s) ({values}) grouped into Other.",
+            n=tail_node_count,
+            values=Message("%n remaining value(s)", n=tail_unique_count),
+        ))
+    if blank_count:
+        parts.append(Message("%n node(s) with no value colored gray.", n=blank_count))
+    return JoinedMessage(parts)
+
+
 def print_help():
     print("""
     Spectrum Coloring Tool
     ======================
-    Usage: spectrum [EXPRESSION] {PROPERTY_NAME} [COLOR_SCHEME]
+    Usage: spectrum [EXPRESSION] {PROPERTY_NAME} [COLOR_SCHEME] [LIMIT]
            spectrum help
 
     Description:
-      Colors nodes along a color gradient (spectrum) based on the values of a numerical property.
+      Colors visible nodes based on the values of a loaded metadata property:
+      * NUMERICAL PROPERTIES: maps values along a continuous color gradient (default
+        scheme: 'coolwarm'). Missing, non-numeric, or infinite values get the noise color.
+      * TEXT PROPERTIES: assigns distinct categorical colors to exact trimmed text values,
+        ordered by descending node count. By default the top 12 categories receive colors
+        from EMAP-SSN's built-in CVD-safe cluster palette, and any remaining values are
+        grouped into 'Other' (muted neutral gray). Blank/missing values get the noise color.
       You can optionally target a subset of nodes using a logical expression; without
       one, the selected nodes are colored, or all visible nodes when nothing is selected.
       The sequence of the arguments does not matter.
@@ -121,11 +220,16 @@ def print_help():
       * IMPORTANT: This command only applies to visible nodes.
 
     Arguments:
-      {PROPERTY_NAME}         - The numerical metadata property (e.g., {Length}). Required unless
-                                exactly one node is selected (similarity mode).
-      COLOR_SCHEME            - (Optional) Matplotlib colormap name. Defaults to 'coolwarm'.
+      {PROPERTY_NAME}         - A numerical or text metadata property (e.g., {Length},
+                                {Organism}). Required unless exactly one node is selected
+                                (similarity mode).
+      COLOR_SCHEME            - (Optional) Matplotlib colormap name. Defaults to 'coolwarm'
+                                for numerical properties and similarity mode, and to the
+                                built-in CVD-safe cluster palette for text properties.
                                 Names are not case-sensitive (Viridis is viridis). An unknown
-                                name is an error and changes no colors.
+                                name is an error and changes no colors. For text properties,
+                                discrete qualitative maps (tab10, Set2, etc.) use their exact
+                                swatches; continuous maps are sampled evenly.
                                 Supported schemes:
                                 * Perceptually Uniform: viridis, plasma, inferno, magma, cividis
                                 * Sequential: Blues, BuGn, BuPu, GnBu, Greens, Greys, Oranges, 
@@ -138,6 +242,9 @@ def print_help():
                                   Paired, Accent, Dark2, Set1, Set2, Set3
                                 * Miscellaneous: jet, rainbow, turbo, ocean, terrain, cubehelix, 
                                   gnuplot, gnuplot2, flag, prism, gist_earth, nipy_spectral
+      [LIMIT]                 - (Optional, text properties only) Positive integer N (default 12)
+                                capping the number of top categories colored individually before
+                                grouping the rest into Other, or 'all' to color every unique value.
       [EXPRESSION]            - (Optional) Logical expression to select which nodes are colored.
                                 If omitted, the selected nodes are colored; when nothing is
                                 selected, all visible nodes in the network are.
@@ -153,6 +260,10 @@ def print_help():
       spectrum {Length} plasma
       spectrum #cluster_1# {Length} coolwarm
       spectrum {Organism=*coli*} {Length}
+      spectrum {Organism}
+      spectrum {Organism} 20
+      spectrum {Organism} all Set2
+      spectrum #cluster_1# {Pfam} 15 tab20
       spectrum                    (one node selected: similarity to it, coolwarm)
       spectrum viridis            (one node selected: similarity to it)
     """)
@@ -220,6 +331,9 @@ def plan(viewer, args):
     scheme_name = 'coolwarm'
     scheme_supplied = False
     scheme_unknown = False
+    category_limit = DEFAULT_TEXT_TOP_K
+    category_limit_supplied = False
+    category_limit_token = None
 
     for arg in args:
         arg_lower = arg.lower()
@@ -233,7 +347,7 @@ def plan(viewer, args):
             # The syntax is a value, so it stays English and its braces are not a placeholder.
             msg = Message(
                 "Error: Legacy spectrum prefixes are no longer supported. Use '{syntax}'.",
-                syntax="spectrum [EXPRESSION] {PROPERTY_NAME} [COLOR_SCHEME]",
+                syntax="spectrum [EXPRESSION] {PROPERTY_NAME} [COLOR_SCHEME] [LIMIT]",
             )
             Command_Engine.print_help(viewer, msg)
             Command_Engine.command_failed(viewer, msg)
@@ -258,6 +372,38 @@ def plan(viewer, args):
                 return
             expr = arg
             continue
+
+        if arg_lower == 'all':
+            if category_limit_supplied:
+                msg = Message("Error: Spectrum accepts at most one category limit.")
+                Command_Engine.print_help(viewer, msg)
+                Command_Engine.command_failed(viewer, msg)
+                return
+            category_limit = None
+            category_limit_supplied = True
+            category_limit_token = arg
+            continue
+
+        if _INTEGER_LIMIT_RE.fullmatch(arg):
+            limit_value = int(arg)
+            if limit_value <= 0:
+                msg = Message(
+                    "Error: Category limit must be a positive integer or 'all' (got '{value}').",
+                    value=arg,
+                )
+                Command_Engine.print_help(viewer, msg)
+                Command_Engine.command_failed(viewer, msg)
+                return
+            if category_limit_supplied:
+                msg = Message("Error: Spectrum accepts at most one category limit.")
+                Command_Engine.print_help(viewer, msg)
+                Command_Engine.command_failed(viewer, msg)
+                return
+            category_limit = limit_value
+            category_limit_supplied = True
+            category_limit_token = arg
+            continue
+
         colormap_name = registered_colormap_name(arg)
         if colormap_name is not None:
             if scheme_supplied:
@@ -287,7 +433,29 @@ def plan(viewer, args):
         scheme_supplied = True
         scheme_unknown = True
 
-    return SpectrumPlan(expr, prop_name, scheme_name, scheme_unknown)
+    return SpectrumPlan(
+        expr,
+        prop_name,
+        scheme_name,
+        scheme_unknown,
+        scheme_supplied=scheme_supplied,
+        category_limit=category_limit,
+        category_limit_supplied=category_limit_supplied,
+        category_limit_token=category_limit_token,
+    )
+
+
+def _enable_meta_display(viewer, matched_key):
+    """Automatically invoke 'meta display' when the viewer has a metadata HUD."""
+    # Only a viewer that has the metadata HUD does: the VR viewer and the other
+    # headless viewers keep no hud_displays, and have nothing to show it on.
+    if hasattr(viewer, 'hud_displays'):
+        try:
+            import importlib
+            meta_module = importlib.import_module("commands.meta")
+            meta_module.run(viewer, ["display", matched_key])
+        except Exception as e:
+            print(f"Warning: Failed to automatically enable metadata display: {e}")
 
 
 def start(viewer, plan):
@@ -337,12 +505,24 @@ def _color_by_property(viewer, plan):
         return
 
     prop_data = viewer.metadata[matched_key]
-    if prop_data["type"] != "number":
+    prop_type = prop_data["type"]
+    if prop_type not in ("number", "text"):
         msg = Message(
-            "Error: Property '{property}' is not numerical (type is '{type}'). "
-            "Spectrum coloring requires a numerical property.",
+            "Error: Property '{property}' has unsupported type '{type}'. "
+            "Spectrum coloring supports numerical and text properties.",
             property=matched_key,
-            type=prop_data['type'],
+            type=prop_type,
+        )
+        Command_Engine.print_help(viewer, msg)
+        Command_Engine.command_failed(viewer, msg)
+        return
+
+    if prop_type == "number" and plan.category_limit_supplied:
+        msg = Message(
+            "Error: Category limit '{limit}' applies only to text metadata properties; "
+            "'{property}' is numerical.",
+            limit=plan.category_limit_token,
+            property=matched_key,
         )
         Command_Engine.print_help(viewer, msg)
         Command_Engine.command_failed(viewer, msg)
@@ -371,6 +551,15 @@ def _color_by_property(viewer, plan):
         Command_Engine.print_help(viewer, msg)
         Command_Engine.command_succeeded(viewer, msg)
         return
+
+    if prop_type == "text":
+        _color_text_property(viewer, plan, matched_key, prop_data, mask)
+        return
+    _color_numeric_property(viewer, plan, matched_key, prop_data, mask)
+
+
+def _color_numeric_property(viewer, plan, matched_key, prop_data, mask):
+    scheme_name = plan.scheme_name
 
     # Extract values and handle coercion to floats safely
     raw_vals = prop_data["values"]
@@ -431,17 +620,7 @@ def _color_by_property(viewer, plan):
     # Update viewer
     viewer.promote_nodes(mask)
     viewer.update_nodes()
-
-    # Automatically invoke "meta display" to show the property used for the spectrum.
-    # Only a viewer that has the metadata HUD does: the VR viewer and the other
-    # headless viewers keep no hud_displays, and have nothing to show it on.
-    if hasattr(viewer, 'hud_displays'):
-        try:
-            import importlib
-            meta_module = importlib.import_module("commands.meta")
-            meta_module.run(viewer, ["display", matched_key])
-        except Exception as e:
-            print(f"Warning: Failed to automatically enable metadata display: {e}")
+    _enable_meta_display(viewer, matched_key)
     
     count = int(np.sum(full_valid_mask))
     invalid_count = int(np.sum(nan_mask))
@@ -454,6 +633,87 @@ def _color_by_property(viewer, plan):
     )
     
     Command_Engine.print_help(viewer, msg, terminal_msg=terminal_msg, report_message=False)
+    Command_Engine.command_succeeded(viewer, msg)
+
+
+def _color_text_property(viewer, plan, matched_key, prop_data, mask):
+    raw_vals = prop_data["values"]
+    masked_indices = np.flatnonzero(mask)
+    cleaned_vals = [_clean_text_value(raw_vals[idx]) for idx in masked_indices]
+
+    counts = Counter(val for val in cleaned_vals if val)
+    if not counts:
+        msg = Message(
+            "Warning: No non-empty text values found in '{property}' for the selected nodes.",
+            property=matched_key,
+        )
+        Command_Engine.print_help(viewer, msg)
+        Command_Engine.command_succeeded(viewer, msg)
+        return
+
+    # Deterministic descending-frequency order: count desc, case-insensitive asc, exact value asc.
+    ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0].lower(), item[0]))
+    total_unique = len(ordered)
+    if plan.category_limit is None:
+        top_categories = ordered
+        tail_categories = []
+    else:
+        top_categories = ordered[:plan.category_limit]
+        tail_categories = ordered[plan.category_limit:]
+
+    palette = _categorical_palette(len(top_categories), plan.scheme_name, plan.scheme_supplied)
+    categories = []
+    category_to_slot = {}
+    for slot, ((label, _count), rgba) in enumerate(zip(top_categories, palette)):
+        categories.append((label, rgba))
+        category_to_slot[label] = slot
+
+    tail_unique_count = len(tail_categories)
+    tail_node_count = sum(count for _, count in tail_categories)
+    other_slot = None
+    if tail_unique_count:
+        other_slot = len(categories)
+        categories.append((_other_category_label(tail_unique_count), OTHER_CATEGORY_COLOR))
+
+    blank_count = sum(1 for val in cleaned_vals if not val)
+    missing_slot = None
+    if blank_count:
+        missing_slot = len(categories)
+        categories.append((Message("No value"), NOISE_COLOR))
+
+    slots = np.empty(len(masked_indices), dtype=np.int32)
+    for pos, val in enumerate(cleaned_vals):
+        if not val:
+            slots[pos] = missing_slot
+        elif val in category_to_slot:
+            slots[pos] = category_to_slot[val]
+        else:
+            slots[pos] = other_slot
+
+    slot_colors = np.asarray([rgba for _, rgba in categories], dtype=np.float64)
+
+    # Save viewer state once for undo support before mutating colors and color key.
+    viewer._save_state()
+    viewer.current_colors[masked_indices] = slot_colors[slots]
+    declare_categories(viewer, matched_key, categories, slots, nodes=mask)
+
+    viewer.promote_nodes(mask)
+    viewer.update_nodes()
+    _enable_meta_display(viewer, matched_key)
+
+    colored_count = len(masked_indices) - blank_count
+    msg = _text_applied_message(
+        colored_count=colored_count,
+        property_name=matched_key,
+        category_count=len(top_categories),
+        total_unique=total_unique,
+        scheme_name=plan.scheme_name,
+        scheme_supplied=plan.scheme_supplied,
+        tail_unique_count=tail_unique_count,
+        tail_node_count=tail_node_count,
+        blank_count=blank_count,
+    )
+    Command_Engine.print_help(viewer, msg, report_message=False)
     Command_Engine.command_succeeded(viewer, msg)
 
 
@@ -483,6 +743,10 @@ class SpectrumPlan:
     prop_name: object
     scheme_name: str
     scheme_unknown: bool
+    scheme_supplied: bool = False
+    category_limit: object = DEFAULT_TEXT_TOP_K
+    category_limit_supplied: bool = False
+    category_limit_token: object = None
 
     @property
     def heavy(self):
@@ -626,6 +890,14 @@ def start_by_similarity(viewer, plan):
             "Error: Unknown color scheme '{scheme}'. Use a matplotlib colormap name such as "
             "viridis; see 'spectrum help' for the list.",
             scheme=plan.scheme_name,
+        )
+        Command_Engine.print_help(viewer, msg)
+        Command_Engine.command_failed(viewer, msg)
+        return None
+    if plan.category_limit_supplied:
+        msg = Message(
+            "Error: Category limit '{limit}' applies only to text metadata properties, not similarity mode.",
+            limit=plan.category_limit_token,
         )
         Command_Engine.print_help(viewer, msg)
         Command_Engine.command_failed(viewer, msg)

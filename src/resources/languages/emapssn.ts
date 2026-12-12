@@ -5245,6 +5245,56 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Other ({count} value)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Other ({count} values)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>top {shown} of {total} unique values</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unique value(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>scheme &apos;{scheme}&apos;</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>cluster palette</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Spectrum coloring applied to %n node(s) using text property &apos;{property}&apos; ({categories}) with {palette}.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n node(s) ({values}) grouped into Other.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n remaining value(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n node(s) with no value colored gray.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Spectrum</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5258,6 +5308,14 @@ Command-line usage:
     </message>
     <message>
         <source>Error: Spectrum accepts at most one Boolean expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Spectrum accepts at most one category limit.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Category limit must be a positive integer or &apos;all&apos; (got &apos;{value}&apos;).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5281,7 +5339,11 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Error: Property &apos;{property}&apos; is not numerical (type is &apos;{type}&apos;). Spectrum coloring requires a numerical property.</source>
+        <source>Error: Property &apos;{property}&apos; has unsupported type &apos;{type}&apos;. Spectrum coloring supports numerical and text properties.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Category limit &apos;{limit}&apos; applies only to text metadata properties; &apos;{property}&apos; is numerical.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5301,6 +5363,10 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Warning: No non-empty text values found in &apos;{property}&apos; for the selected nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Error: The network file no longer matches the nodes loaded in the Viewer ({missing} of them are not in it).</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5310,6 +5376,10 @@ Command-line usage:
     </message>
     <message>
         <source>Error: Target property must be specified as {syntax}, or select exactly one node to color by similarity to it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Category limit &apos;{limit}&apos; applies only to text metadata properties, not similarity mode.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

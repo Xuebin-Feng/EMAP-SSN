@@ -8,6 +8,11 @@ still change before version 1.0.0.
 
 ### Added
 
+- **Categorical Text Metadata Coloring in `spectrum`.**
+  - `spectrum` now supports **text** metadata properties in addition to numerical gradients and single-node similarity mode (e.g., `spectrum {Organism}`, `spectrum {Pfam} 20`, `spectrum {Superkingdom} all Set2`).
+  - Exact trimmed cell strings are ordered deterministically by descending node count (`(-count, value.lower(), value)`), keeping multi-value cells such as `"PF00194; PF03330"` intact. By default the top 12 distinct values receive colors from EMAP-SSN's built-in CVD-safe `cluster_colors` palette (or an explicitly supplied Matplotlib qualitative/continuous colormap), remaining tail values fold into a muted neutral `Other (N value(s))` bucket, and blank/missing cells receive translucent `NOISE_COLOR` (`No value`).
+  - Pass a positive integer limit (e.g. `20`) to adjust the top-N cap or `all` to color every unique value; limit arguments are rejected cleanly on numerical properties and similarity mode. Integrates with `declare_categories` Legend rows, atomic Undo/Redo, expression/selection scoping, visible-node filtering, and automatic `meta display` HUD updates.
+
 - **One-Click Database Metadata Enrichment (`Fetch from DB`) in the Meta Data Web Server.**
   - **EFI-EST-style protein annotations without hand-building spreadsheets:** A **Fetch from DB**
     button in the Meta Data spreadsheet (`meta.html`) enriches existing SSN nodes (either all nodes

@@ -5197,7 +5197,7 @@ Command-line usage:
         <location filename="../../../commands/query.py" line="-251"/>
         <location filename="../../../commands/reset.py" line="-9"/>
         <location filename="../../../commands/select.py" line="-26"/>
-        <location filename="../../../commands/spectrum.py" line="+229"/>
+        <location filename="../../../commands/spectrum.py" line="+343"/>
         <location filename="../../../commands/subcluster.py" line="+235"/>
         <location filename="../../../commands/tree.py" line="+130"/>
         <source>Help information printed to the Console</source>
@@ -6895,7 +6895,7 @@ Command-line usage:
     <message>
         <location filename="../../../commands/distribution.py" line="-118"/>
         <location filename="../../../commands/query.py" line="+17"/>
-        <location filename="../../../commands/spectrum.py" line="+134"/>
+        <location filename="../../../commands/spectrum.py" line="+200"/>
         <source>No selection found. Defaulting to all visible nodes.</source>
         <translation type="unfinished">没有选中节点，默认使用全部可见节点。</translation>
     </message>
@@ -7266,7 +7266,7 @@ Command-line usage:
         <translation type="unfinished">错误：不支持的选择模式“{mode}”。</translation>
     </message>
     <message numerus="yes">
-        <location filename="../../../commands/spectrum.py" line="-275"/>
+        <location filename="../../../commands/spectrum.py" line="-446"/>
         <source>Spectrum coloring applied to %n node(s) using property &apos;{property}&apos; {range} with scheme &apos;{scheme}&apos;.</source>
         <translation type="unfinished">
             <numerusform>已按属性“{property}”{range}，用配色方案“{scheme}”为 %n 个节点应用渐变色着色。</numerusform>
@@ -7289,7 +7289,7 @@ Command-line usage:
         <translation type="obsolete">错误：渐变色着色缺少参数。</translation>
     </message>
     <message>
-        <location line="+136"/>
+        <location line="+241"/>
         <source>Error: Legacy spectrum prefixes are no longer supported. Use &apos;{syntax}&apos;.</source>
         <translation type="unfinished">错误：不再支持旧的 spectrum 前缀。请使用 &apos;{syntax}&apos;。</translation>
     </message>
@@ -7305,16 +7305,43 @@ Command-line usage:
     </message>
     <message>
         <location line="+9"/>
+        <location line="+20"/>
+        <source>Error: Spectrum accepts at most one category limit.</source>
+        <translation type="unfinished">错误：spectrum 最多只接受一个类别上限。</translation>
+    </message>
+    <message>
+        <location line="-8"/>
+        <source>Error: Category limit must be a positive integer or &apos;all&apos; (got &apos;{value}&apos;).</source>
+        <translation type="unfinished">错误：类别上限必须为正整数或 &apos;all&apos;（收到“{value}”）。</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>Error: Spectrum accepts at most one color scheme.</source>
         <translation type="unfinished">错误：spectrum 最多只接受一个配色方案。</translation>
     </message>
     <message>
-        <location line="+164"/>
+        <location line="+100"/>
+        <source>Error: Property &apos;{property}&apos; has unsupported type &apos;{type}&apos;. Spectrum coloring supports numerical and text properties.</source>
+        <translation type="unfinished">错误：属性“{property}”的类型“{type}”不受支持。spectrum 着色支持数值型和文本型属性。</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Error: Category limit &apos;{limit}&apos; applies only to text metadata properties; &apos;{property}&apos; is numerical.</source>
+        <translation type="unfinished">错误：类别上限“{limit}”仅适用于文本型元数据属性；“{property}”是数值型。</translation>
+    </message>
+    <message>
+        <location line="+96"/>
+        <location line="+65"/>
         <source>No value</source>
         <translation type="unfinished">无数值</translation>
     </message>
     <message>
-        <location line="+162"/>
+        <location line="-36"/>
+        <source>Warning: No non-empty text values found in &apos;{property}&apos; for the selected nodes.</source>
+        <translation type="unfinished">警告：所选节点的“{property}”中没有非空文本值。</translation>
+    </message>
+    <message>
+        <location line="+208"/>
         <source>Error: The network file no longer matches the nodes loaded in the Viewer ({missing} of them are not in it).</source>
         <translation type="unfinished">错误：网络文件与查看器已加载的节点不再匹配（其中 {missing} 个不在文件中）。</translation>
     </message>
@@ -7329,7 +7356,12 @@ Command-line usage:
         <translation type="unfinished">错误：必须以 {syntax} 的形式指定目标属性，或者恰好选中一个节点，按与它的相似度着色。</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+18"/>
+        <source>Error: Category limit &apos;{limit}&apos; applies only to text metadata properties, not similarity mode.</source>
+        <translation type="unfinished">错误：类别上限“{limit}”仅适用于文本型元数据属性，不适用于相似度模式。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Error: Similarity coloring reads the network file, which was not found: &apos;{path}&apos;.</source>
         <translation type="unfinished">错误：相似度着色需要读取网络文件，但未找到该文件：“{path}”。</translation>
     </message>
@@ -7371,13 +7403,73 @@ Command-line usage:
         <translation type="unfinished">所选节点为{color}（{hex}）；与它没有得分的 {missing} 个节点着噪声色，并被排除在范围之外。</translation>
     </message>
     <message>
-        <location line="-538"/>
-        <location line="+65"/>
+        <location line="-699"/>
+        <location line="+100"/>
         <source>Spectrum</source>
         <translation type="unfinished">渐变色</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-286"/>
+        <source>Other ({count} value)</source>
+        <translation type="unfinished">其他（{count} 个值）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Other ({count} values)</source>
+        <translation type="unfinished">其他（{count} 个值）</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>top {shown} of {total} unique values</source>
+        <translation type="unfinished">前 {shown}/{total} 个唯一值</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>%n unique value(s)</source>
+        <translation type="unfinished">
+            <numerusform>%n 个唯一值</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>scheme &apos;{scheme}&apos;</source>
+        <translation type="unfinished">配色方案“{scheme}”</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>cluster palette</source>
+        <translation type="unfinished">聚类调色板</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>Spectrum coloring applied to %n node(s) using text property &apos;{property}&apos; ({categories}) with {palette}.</source>
+        <translation type="unfinished">
+            <numerusform>已按文本属性“{property}”（{categories}），使用{palette}为 %n 个节点应用着色。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+8"/>
+        <source>%n node(s) ({values}) grouped into Other.</source>
+        <translation type="unfinished">
+            <numerusform>%n 个节点（{values}）归入“其他”。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n remaining value(s)</source>
+        <translation type="unfinished">
+            <numerusform>其余 %n 个值</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n node(s) with no value colored gray.</source>
+        <translation type="unfinished">
+            <numerusform>%n 个无值节点已着色为灰色。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+234"/>
         <source>Error: Unrecognized extra spectrum argument &apos;{argument}&apos;. Only one color scheme may be supplied.</source>
         <translation type="unfinished">错误：无法识别多余的 spectrum 参数“{argument}”。只能提供一个配色方案。</translation>
     </message>
@@ -7386,13 +7478,13 @@ Command-line usage:
         <translation type="obsolete">错误：目标属性必须以 {syntax} 的形式指定。</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <location line="+318"/>
+        <location line="+51"/>
+        <location line="+414"/>
         <source>Error: Unknown color scheme &apos;{scheme}&apos;. Use a matplotlib colormap name such as viridis; see &apos;spectrum help&apos; for the list.</source>
         <translation type="unfinished">错误：未知的配色方案“{scheme}”。请使用 matplotlib 颜色映射名称，例如 viridis；完整列表见 &apos;spectrum help&apos;。</translation>
     </message>
     <message>
-        <location line="-308"/>
+        <location line="-404"/>
         <source>Error: No metadata loaded in the viewer.</source>
         <translation type="unfinished">错误：查看器中未加载元数据。</translation>
     </message>
@@ -7402,24 +7494,23 @@ Command-line usage:
         <translation type="unfinished">错误：找不到属性“{property}”。可用的属性：{available}</translation>
     </message>
     <message>
-        <location line="+11"/>
         <source>Error: Property &apos;{property}&apos; is not numerical (type is &apos;{type}&apos;). Spectrum coloring requires a numerical property.</source>
-        <translation type="unfinished">错误：属性“{property}”不是数值型（类型为“{type}”）。渐变色着色需要数值型属性。</translation>
+        <translation type="obsolete">错误：属性“{property}”不是数值型（类型为“{type}”）。渐变色着色需要数值型属性。</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <location line="+284"/>
+        <location line="+52"/>
+        <location line="+376"/>
         <source>No nodes matched the selection criteria (only visible nodes are colored).</source>
         <translation type="unfinished">没有节点符合筛选条件（只为可见节点着色）。</translation>
     </message>
     <message>
-        <location line="-259"/>
+        <location line="-342"/>
         <source>Warning: No valid numerical values found in &apos;{property}&apos; for the selected nodes.</source>
         <translation type="unfinished">警告：所选节点的“{property}”中没有有效的数值。</translation>
     </message>
     <message>
-        <location line="+54"/>
-        <location line="+305"/>
+        <location line="+44"/>
+        <location line="+398"/>
         <source>(min: {min}, max: {max})</source>
         <translation type="unfinished">（最小值：{min}，最大值：{max}）</translation>
     </message>
@@ -9821,7 +9912,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">导出元数据需要打开文件对话框，而不显示任何窗口的查看器无法提供该对话框。</translation>
     </message>
     <message>
-        <location line="+384"/>
+        <location line="+390"/>
         <source>No nodes are selected in the chosen scope.</source>
         <translation type="unfinished">所选范围内没有选中任何节点。</translation>
     </message>
@@ -10348,7 +10439,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">+ 导入</translation>
     </message>
     <message>
-        <location line="+1126"/>
+        <location line="+1159"/>
         <source>Export Spreadsheet (CSV / Excel)</source>
         <translation type="unfinished">导出电子表格（CSV / Excel）</translation>
     </message>
@@ -10385,18 +10476,18 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+43"/>
-        <location line="+1301"/>
+        <location line="+1315"/>
         <source>NUM</source>
         <translation type="unfinished">数值</translation>
     </message>
     <message>
-        <location line="-1300"/>
-        <location line="+1290"/>
+        <location line="-1314"/>
+        <location line="+1304"/>
         <source>TXT</source>
         <translation type="unfinished">文本</translation>
     </message>
     <message>
-        <location line="-1187"/>
+        <location line="-1201"/>
         <location line="+1"/>
         <source>Delete metadata column {column}</source>
         <translation type="unfinished">删除元数据列 {column}</translation>
@@ -10409,12 +10500,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="+140"/>
         <location line="+1"/>
-        <location line="+1170"/>
+        <location line="+1184"/>
         <source>Sequence Header</source>
         <translation type="unfinished">序列标题</translation>
     </message>
     <message>
-        <location line="-903"/>
+        <location line="-917"/>
         <source>Connected</source>
         <translation type="unfinished">已连接</translation>
     </message>
@@ -10489,7 +10580,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
     <message>
-        <location line="+787"/>
+        <location line="+801"/>
         <source>Search Filter Rules</source>
         <translation type="unfinished">搜索过滤规则</translation>
     </message>
@@ -10498,12 +10589,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+0"/>
         <location line="+90"/>
         <location line="+0"/>
-        <location line="+100"/>
+        <location line="+105"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="-1386"/>
+        <location line="-1405"/>
         <source>Moved {column} to column {place} of {count}.</source>
         <translation type="unfinished">已将 {column} 移到第 {place} 列（共 {count} 列）。</translation>
     </message>
@@ -10522,7 +10613,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">元数据表格</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+76"/>
         <source>This column takes numbers only. Type a number, or leave the cell empty to clear it; Esc cancels the edit.</source>
         <translation type="unfinished">此列只接受数字。请输入数字，或将单元格留空以清除其值；按 Esc 可取消编辑。</translation>
     </message>
@@ -10612,7 +10703,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">各节点的匹配方式（标题 ID、UniParc MD5、NCBI 回退）、长度校验与候选命中数</translation>
     </message>
     <message>
-        <location line="+94"/>
+        <location line="+104"/>
         <source>No metadata columns available</source>
         <translation type="unfinished">没有可用的元数据列</translation>
     </message>
@@ -10682,7 +10773,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">全部节点（{n}）</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <location line="+50"/>
         <source>Fetching database metadata...</source>
         <translation type="unfinished">正在获取数据库元数据……</translation>
@@ -11008,7 +11099,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">跳过已存在的列</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Use NCBI E-utilities fallback for unmapped RefSeq/GenBank IDs</source>
         <translation type="unfinished">对未映射的 RefSeq/GenBank ID 使用 NCBI E-utilities 回退查询</translation>
     </message>
@@ -11018,7 +11109,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">绕过本地 30 天缓存（重新获取）</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+16"/>
         <source>Data retrieved on demand from UniProtKB / UniParc (CC BY 4.0) and NCBI E-utilities (Public Domain). Exact-sequence lookup transmits one-way MD5 checksums only, never raw sequences.</source>
         <translation type="unfinished">数据按需从 UniProtKB / UniParc（CC BY 4.0）和 NCBI E-utilities（公有领域）获取。精确序列匹配仅传输单向 MD5 校验和，绝不上传原始序列。</translation>
     </message>
@@ -11037,7 +11128,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">&lt;strong&gt;移动：&lt;/strong&gt;左右拖动元数据列的表头。行号和序列标题列始终位于最前。</translation>
     </message>
     <message>
-        <location line="-137"/>
+        <location line="-142"/>
         <source>&lt;strong&gt;Undo and Redo:&lt;/strong&gt; Ctrl+Z and Ctrl+Y, or the buttons above, step through the Viewer&apos;s history, which holds its commands as well as the edits made here.</source>
         <translation type="unfinished">&lt;strong&gt;撤销与重做：&lt;/strong&gt;Ctrl+Z 和 Ctrl+Y（或上方的按钮）在查看器的历史记录中前后移动，其中既有查看器的命令，也有在此所做的编辑。</translation>
     </message>
@@ -18317,7 +18408,7 @@ Fedora / RHEL：
         <translation type="unfinished">打开 ESMFold 与 Mol* 结构查看器</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/meta_backend.py" line="-526"/>
+        <location filename="../../../web_ui/meta_backend.py" line="-532"/>
         <source>Import Metadata Spreadsheet</source>
         <translation type="unfinished">导入元数据电子表格</translation>
     </message>
@@ -18342,7 +18433,7 @@ Fedora / RHEL：
         <translation type="unfinished">Excel 文件 (*.xlsx)</translation>
     </message>
     <message>
-        <location line="+602"/>
+        <location line="+608"/>
         <source>Meta Data</source>
         <translation type="unfinished">元数据</translation>
     </message>
