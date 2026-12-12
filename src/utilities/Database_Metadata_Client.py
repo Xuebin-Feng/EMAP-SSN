@@ -142,15 +142,43 @@ UNIPROT_DIRECT_NAMESPACES = frozenset({
 NCBI_FALLBACK_NAMESPACES = frozenset({NS_REFSEQ, NS_GENBANK})
 
 
+def default_database_metadata_dir(cache_root: str | None = None) -> str:
+    """Return the resolved directory for cached database metadata and BLASTp indexes.
+
+    When ``cache_root`` is supplied explicitly, returns ``<cache_root>/Database_Metadata``.
+    Otherwise resolves ``EMAPSSN_Config.DATABASE_METADATA_DIR`` (via
+    ``EMAPSSN_Config.resolve_directory_path``) when ``EMAPSSN_Config`` is importable,
+    falling back cleanly to ``Cache_Files/Database_Metadata`` when imported standalone.
+    """
+    if cache_root:
+        return os.path.abspath(os.path.join(os.fspath(cache_root), "Database_Metadata"))
+    try:
+        import EMAPSSN_Config as cfg
+
+        raw_dir = getattr(cfg, "DATABASE_METADATA_DIR", None)
+        if raw_dir:
+            resolve = getattr(cfg, "resolve_directory_path", None)
+            resolved = resolve(raw_dir) if callable(resolve) else raw_dir
+            if resolved and str(resolved).strip():
+                return os.path.abspath(os.fspath(resolved))
+        cfg_cache_root = (
+            getattr(cfg, "CACHE_FILE_DIR", None)
+            or getattr(cfg, "CACHE_DIR", None)
+            or "Cache_Files"
+        )
+        return os.path.abspath(os.path.join(os.fspath(cfg_cache_root), "Database_Metadata"))
+    except Exception:
+        return os.path.abspath(os.path.join("Cache_Files", "Database_Metadata"))
+
+
 def default_cache_db_path(cache_root: str | None = None) -> str:
     """Return the path to the local SQLite database-metadata cache."""
-    if not cache_root:
-        try:
-            import EMAPSSN_Config as cfg
-            cache_root = getattr(cfg, "CACHE_DIR", None) or "Cache_Files"
-        except Exception:
-            cache_root = "Cache_Files"
-    return os.path.abspath(os.path.join(cache_root, "Database_Metadata", "cache.sqlite3"))
+    return os.path.join(default_database_metadata_dir(cache_root=cache_root), "cache.sqlite3")
+
+
+def default_blast_db_cache_dir(cache_root: str | None = None) -> str:
+    """Return the directory where auto-indexed local BLASTp databases are cached."""
+    return os.path.join(default_database_metadata_dir(cache_root=cache_root), "blast_dbs")
 
 
 def _check_cancelled(job: Any) -> None:
@@ -2265,7 +2293,7 @@ def fetch_database_metadata(
             cache_base_dir = (
                 os.path.dirname(cache_obj.db_path)
                 if cache_obj.db_path
-                else os.path.dirname(default_cache_db_path())
+                else default_database_metadata_dir()
             )
             blast_cache_root = os.path.join(cache_base_dir, "blast_dbs")
             blast_hits: dict[int, tuple[str, float]] = {}

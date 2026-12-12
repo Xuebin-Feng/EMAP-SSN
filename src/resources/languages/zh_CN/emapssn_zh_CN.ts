@@ -683,7 +683,7 @@
         <translation type="unfinished">EMAP-SSN 配置</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="+198"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+199"/>
         <source>Input File Directory:</source>
         <translation type="unfinished">输入文件目录：</translation>
     </message>
@@ -738,7 +738,7 @@
         <translation type="unfinished">设置导出目录：</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Fewer Edges Drawn While Moving:</source>
         <translation type="unfinished">移动时减少绘制的边：</translation>
     </message>
@@ -765,23 +765,23 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+4189"/>
+        <location line="+4195"/>
         <source>Visual Effects</source>
         <translation type="unfinished">视觉效果</translation>
     </message>
     <message>
-        <location line="-4188"/>
+        <location line="-4194"/>
         <source>Simulation &amp; Physics</source>
         <translation type="unfinished">模拟与物理</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+4823"/>
+        <location line="+4829"/>
         <source>Directories</source>
         <translation type="unfinished">目录</translation>
     </message>
     <message>
-        <location line="-4815"/>
+        <location line="-4821"/>
         <source>(custom)</source>
         <translation type="unfinished">（自定义）</translation>
     </message>
@@ -822,7 +822,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
 {summary}</translation>
     </message>
     <message>
-        <location line="+731"/>
+        <location line="+732"/>
         <location line="+20"/>
         <location line="+50"/>
         <source>Missing examples: {examples}</source>
@@ -871,12 +871,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3806"/>
+        <location line="+3811"/>
         <source>Export Layout Settings</source>
         <translation type="unfinished">导出布局设置</translation>
     </message>
     <message>
-        <location line="-3803"/>
+        <location line="-3808"/>
         <source>Export a generation-only JSON file for the selected new layout cache.</source>
         <translation type="unfinished">为所选的新布局缓存导出仅用于生成布局的 JSON 文件。</translation>
     </message>
@@ -917,12 +917,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location line="+231"/>
-        <location line="+2547"/>
+        <location line="+2552"/>
         <source>Unavailable saved device [{device}]</source>
         <translation type="unfinished">不可用的已保存设备 [{device}]</translation>
     </message>
     <message>
-        <location line="-2460"/>
+        <location line="-2465"/>
         <source>this tab does not provide a default profile</source>
         <translation type="unfinished">此选项卡不提供默认配置方案</translation>
     </message>
@@ -1362,13 +1362,13 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     </message>
     <message>
         <location line="-225"/>
-        <location line="+411"/>
+        <location line="+416"/>
         <location line="+260"/>
         <source>(New Layout Cache)</source>
         <translation type="unfinished">（新建布局缓存）</translation>
     </message>
     <message>
-        <location line="-601"/>
+        <location line="-606"/>
         <source>While you pan, zoom or drag nodes, draws every 4th, 16th or 64th edge in score order, and every edge again a moment after the view stops.</source>
         <translation type="unfinished">平移、缩放或拖动节点时，按得分顺序每 4、16 或 64 条边只绘制 1 条；视图停下片刻后重新绘制全部边。</translation>
     </message>
@@ -1464,7 +1464,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">两者都只使用每个节点最强的边，因此都不使用“相似性阈值”或“保留高分边 %”。</translation>
     </message>
     <message>
-        <location line="+431"/>
+        <location line="+436"/>
         <source>Target Cache: Missing input files</source>
         <translation type="unfinished">目标缓存：缺少输入文件</translation>
     </message>
@@ -1667,7 +1667,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">正在计算网络统计…对于大型 HDF5 网络，这可能需要一点时间。</translation>
     </message>
     <message numerus="yes">
-        <location line="-2511"/>
+        <location line="-2516"/>
         <source>FASTA file is NOT a strict subset of the network file. The network lacks %n sequence(s).</source>
         <translation type="unfinished">
             <numerusform>FASTA 文件不是网络文件的真子集。网络中缺少 %n 条序列。</numerusform>
@@ -1678,12 +1678,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">开启“改用流形布局绘图”时，节点无法拖动，因此只有选择框适用。</translation>
     </message>
     <message>
-        <location line="+2788"/>
+        <location line="+2793"/>
         <source>Warning: No valid edges were found in the selected FASTA subset.</source>
         <translation type="unfinished">警告：在所选 FASTA 子集中未找到有效的边。</translation>
     </message>
     <message>
-        <location line="-3351"/>
+        <location line="-3356"/>
         <source>Metric: Log10(E-Value)</source>
         <translation type="unfinished">指标：Log10(期望值)</translation>
     </message>
@@ -1714,7 +1714,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">无缩放和侧边栏动画：</translation>
     </message>
     <message>
-        <location line="-621"/>
+        <location line="-622"/>
         <source>Update Colors After Mouse Release:</source>
         <translation type="unfinished">松开鼠标后再更新颜色：</translation>
     </message>
@@ -1729,7 +1729,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">显示帧率（FPS）：</translation>
     </message>
     <message>
-        <location line="+620"/>
+        <location line="+621"/>
         <source>Shorter Sequence</source>
         <comment>normalization</comment>
         <translation type="unfinished">较短序列长度</translation>
@@ -1829,7 +1829,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
 可显著提高大型网络的响应速度并降低绘制延迟。</translation>
     </message>
     <message>
-        <location line="+2600"/>
+        <location line="+2605"/>
         <source>Embedding Input (.h5):</source>
         <translation type="unfinished">Embedding 输入（.h5）：</translation>
     </message>
@@ -1940,12 +1940,12 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">选择颜色</translation>
     </message>
     <message>
-        <location line="-4191"/>
+        <location line="-4197"/>
         <source>No Zoom Animation:</source>
         <translation type="unfinished">无缩放动画：</translation>
     </message>
     <message>
-        <location line="+666"/>
+        <location line="+667"/>
         <source>Metric: EFI alignment score</source>
         <translation type="unfinished">指标：EFI 比对得分</translation>
     </message>
@@ -2722,7 +2722,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">作为布局缓存，重新打开网络时无需重新计算布局。</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+13"/>
         <source>Directory where uploaded node metadata spreadsheets and CSV files are stored and loaded.</source>
         <translation type="unfinished">存储和加载上传的节点元数据电子表格和 CSV 文件的目录。</translation>
     </message>
@@ -2861,7 +2861,12 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">自动</translation>
     </message>
     <message>
-        <location line="-2156"/>
+        <location line="-4509"/>
+        <source>Database Metadata Directory:</source>
+        <translation type="unfinished">数据库元数据目录：</translation>
+    </message>
+    <message>
+        <location line="+2348"/>
         <source>Minimum similarity score threshold (identity fraction, normalized score, -Log10 E-Value or EFI alignment score) to retain an edge.</source>
         <translation type="unfinished">保留一条边所需的最低相似性得分阈值（一致性比例、归一化得分、-Log10 期望值或 EFI 比对得分）。</translation>
     </message>
@@ -2881,7 +2886,17 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">点击此输入框旁的切换按钮，可切回“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+1045"/>
+        <location line="+248"/>
+        <source>Directory where cached UniProt/NCBI database metadata and local BLASTp indexes are stored.</source>
+        <translation type="unfinished">存放缓存的 UniProt/NCBI 数据库元数据以及本地 BLASTp 索引的目录。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The default uses `$cache_file$` and follows the Cache File Directory; stores the local SQLite cache (`cache.sqlite3`) and auto-indexed `blast_dbs`.</source>
+        <translation type="unfinished">默认使用 `$cache_file$`，并随“缓存文件目录”变化；用于存放本地 SQLite 缓存（`cache.sqlite3`）和自动构建索引的 `blast_dbs`。</translation>
+    </message>
+    <message>
+        <location line="+801"/>
         <source>Min Distance:</source>
         <translation type="unfinished">最小距离：</translation>
     </message>
@@ -5175,7 +5190,7 @@ Command-line usage:
         <location filename="../../../Metadata_Fetch.py" line="+457"/>
         <location line="+151"/>
         <location filename="../../../web_ui/agent_backend.py" line="+373"/>
-        <location filename="../../../web_ui/meta_backend.py" line="+80"/>
+        <location filename="../../../web_ui/meta_backend.py" line="+86"/>
         <source>Error: {error}</source>
         <translation type="unfinished">错误：{error}</translation>
     </message>
@@ -7721,7 +7736,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">SSN 应用程序故障</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-5163"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5168"/>
         <source>Enter a profile name.</source>
         <translation type="unfinished">请输入配置方案名称。</translation>
     </message>
@@ -7823,12 +7838,12 @@ The whole output is in {log}.</source>
         <translation type="unfinished">{key} 的颜色值无效：{value}</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+1917"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+1918"/>
         <source>Cmd: {command}</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
     <message>
-        <location line="+862"/>
+        <location line="+879"/>
         <source>Undo successful.</source>
         <translation type="unfinished">已撤销。</translation>
     </message>
@@ -7839,7 +7854,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可撤销的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+38"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+53"/>
         <source>Redo successful.</source>
         <translation type="unfinished">已重做。</translation>
     </message>
@@ -7850,7 +7865,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可重做的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+971"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+977"/>
         <source>Continued: type the rest and press Enter.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
@@ -7949,7 +7964,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
     <message>
-        <location filename="../../../Metadata_Core.py" line="+172"/>
+        <location filename="../../../Metadata_Core.py" line="+177"/>
         <source>Metadata columns must be supplied as a list of property names.</source>
         <translation type="unfinished">元数据列必须以属性名称列表的形式提供。</translation>
     </message>
@@ -7990,7 +8005,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">无法删除元数据列（{problems}）。可用的属性：{available}。</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+323"/>
         <source>File not found.</source>
         <translation type="unfinished">找不到文件。</translation>
     </message>
@@ -8006,18 +8021,18 @@ The whole output is in {log}.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+207"/>
+        <location line="+208"/>
         <source>Property names {names} contain illegal characters. Allowed characters are: letters, numbers, underscores (_), hyphens (-), and periods (.)</source>
         <translation type="unfinished">属性名称 {names} 含有非法字符。允许的字符为：字母、数字、下划线 (_)、连字符 (-) 和句点 (.)</translation>
     </message>
     <message>
-        <location line="-199"/>
-        <location line="+205"/>
+        <location line="-200"/>
+        <location line="+206"/>
         <source>Property names {names} are reserved for the metadata table&apos;s row index. Rename the column and upload the file again.</source>
         <translation type="unfinished">属性名称 {names} 保留给元数据表的行索引使用。请重命名该列，然后重新上传文件。</translation>
     </message>
     <message>
-        <location line="-153"/>
+        <location line="-154"/>
         <source>No matching sequence headers found. Enforced strict exact matching against full headers.</source>
         <translation type="unfinished">未找到匹配的序列标题。已对完整序列标题执行严格的精确匹配。</translation>
     </message>
@@ -8048,7 +8063,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">已合并属性：{properties}。</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>{file}: {error}</source>
         <translation type="unfinished">{file}：{error}</translation>
     </message>
@@ -8060,7 +8075,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="+205"/>
+        <location line="+207"/>
         <source>Metadata can only be downloaded as .csv or .xlsx, not &apos;{extension}&apos;.</source>
         <translation type="unfinished">元数据只能下载为 .csv 或 .xlsx，不能是“{extension}”。</translation>
     </message>
@@ -9917,7 +9932,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">加载失败，已恢复为之前的 embedding。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/meta_backend.py" line="+55"/>
+        <location filename="../../../web_ui/meta_backend.py" line="+56"/>
         <source>Importing metadata opens a file dialog, which a Viewer that shows no windows cannot offer.</source>
         <translation type="unfinished">导入元数据需要打开文件对话框，而不显示任何窗口的查看器无法提供该对话框。</translation>
     </message>
@@ -18511,7 +18526,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3233"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3271"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -18602,7 +18617,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2481"/>
+        <location line="+2519"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>

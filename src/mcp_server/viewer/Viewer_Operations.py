@@ -499,6 +499,7 @@ def _cache_choices(cache_path, limit=20):
     """Describe the selected cache and its folder's other caches by saved state."""
     import h5py
     from datetime import datetime, timezone
+    from Cache_Manifest import is_layout_cache_filename
     from mcp_server.pipeline.Pipeline_File_Inspection import layout_cache_contents
 
     def describe(path):
@@ -512,7 +513,7 @@ def _cache_choices(cache_path, limit=20):
 
     selected = Path(cache_path)
     others = sorted((path for path in selected.parent.iterdir()
-                     if path.is_file() and path.suffix.lower() == ".h5" and path != selected),
+                     if path.is_file() and is_layout_cache_filename(path.name) and path != selected),
                     key=lambda path: (-path.stat().st_mtime_ns, path.name))
     summaries = []
     for path in others[:limit]:

@@ -98,6 +98,7 @@ MSA_DIR = os.path.join(INPUT_FILE_ALIAS, "Multiple_Alignments")
 HDF5_DIR = os.path.join(INPUT_FILE_ALIAS, "Networks_EValues")
 SAVED_LAYOUT_DIR = os.path.join(CACHE_FILE_ALIAS, "Saved_Layouts")
 SETTING_EXPORT_DIR = os.path.join(CACHE_FILE_ALIAS, "Exported_Settings")
+DATABASE_METADATA_DIR = os.path.join(CACHE_FILE_ALIAS, "Database_Metadata")
 METADATA_DIR = os.path.join(INPUT_FILE_ALIAS, "Meta_Data")
 HEADER_LIST_DIR = os.path.join(INPUT_FILE_ALIAS, "Header_Lists")
 DEFAULT_SAVED_CONFIG_DIR = os.path.join(CACHE_FILE_ALIAS, "Saved_Config")
@@ -206,6 +207,7 @@ DIRECTORY_LABELS = {
     "HEADER_LIST_DIR": QT_TRANSLATE_NOOP("Config", "Header List Directory:"),
     "SAVED_LAYOUT_DIR": QT_TRANSLATE_NOOP("Config", "Layout Directory:"),
     "SETTING_EXPORT_DIR": QT_TRANSLATE_NOOP("Config", "Setting Export Directory:"),
+    "DATABASE_METADATA_DIR": QT_TRANSLATE_NOOP("Config", "Database Metadata Directory:"),
 }
 
 # The Visual Effects tab's Low Resource Mode section: a switch per category,
@@ -331,6 +333,7 @@ def _resolve_runtime_path_settings():
         "HEADER_LIST_DIR",
         "SAVED_LAYOUT_DIR",
         "SETTING_EXPORT_DIR",
+        "DATABASE_METADATA_DIR",
         "NODE_FASTA_FILE",
         "MSA_FILE",
         "EMBED_FILE",
@@ -2809,6 +2812,11 @@ if __name__ == "__main__":
                     translate("Config", "Directory where command-line layout generation JSON settings are exported."),
                     live=self._folder_note("SETTING_EXPORT_DIR", space=True),
                 ),
+                "DATABASE_METADATA_DIR": Tip(
+                    translate("Config", "Directory where cached UniProt/NCBI database metadata and local BLASTp indexes are stored."),
+                    details=(translate("Config", "The default uses `$cache_file$` and follows the Cache File Directory; stores the local SQLite cache (`cache.sqlite3`) and auto-indexed `blast_dbs`."),),
+                    live=self._folder_note("DATABASE_METADATA_DIR", space=True),
+                ),
                 "METADATA_DIR": Tip(
                     translate("Config", "Directory where uploaded node metadata spreadsheets and CSV files are stored and loaded."),
                     details=(translate("Config", "Used for custom node coloring, categorization, and annotation in the visualizer."),),
@@ -2967,7 +2975,7 @@ if __name__ == "__main__":
                 cache_files = [
                     (entry.name, entry.stat().st_mtime)
                     for entry in os.scandir(folder_path)
-                    if entry.is_file() and entry.name.lower().endswith(".h5")
+                    if entry.is_file() and cache_manifest.is_layout_cache_filename(entry.name)
                 ]
                 cache_files.sort(key=lambda item: item[1], reverse=True)
                 saved_layout_dir = os.path.abspath(
@@ -3171,7 +3179,7 @@ if __name__ == "__main__":
                     cache_files = [
                         entry.name
                         for entry in os.scandir(active_folder)
-                        if entry.is_file() and entry.name.lower().endswith(".h5")
+                        if entry.is_file() and cache_manifest.is_layout_cache_filename(entry.name)
                     ]
                     cache_files.sort(
                         key=lambda name: os.path.getmtime(os.path.join(active_folder, name)),
@@ -3375,7 +3383,7 @@ if __name__ == "__main__":
                         names = [
                             entry.name for entry in entries
                             if entry.name.lower() == cache_manifest.MANIFEST_FILENAME
-                            or entry.name.lower().endswith(".h5")
+                            or cache_manifest.is_layout_cache_filename(entry.name)
                         ]
             except OSError:
                 return None
@@ -5011,7 +5019,7 @@ if __name__ == "__main__":
                 "FASTA_DIR", "MSA_DIR", "HDF5_DIR", "METADATA_DIR",
                 "HEADER_LIST_DIR",
                 # Cache files
-                "SAVED_LAYOUT_DIR", "SETTING_EXPORT_DIR",
+                "SAVED_LAYOUT_DIR", "SETTING_EXPORT_DIR", "DATABASE_METADATA_DIR",
             ]
             
             for key in keys:

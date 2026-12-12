@@ -8,6 +8,10 @@ still change before version 1.0.0.
 
 ### Added
 
+- **Folder-Shared Metadata Persistence (`metadata.h5`) & Configurable Database Metadata Cache Directory.**
+  - **Live-synced folder metadata (`<layout_cache_dir>/metadata.h5`):** Metadata mutations (CSV/Excel upload, `Fetch from DB` / `meta fetch`, column deletion, spreadsheet cell edits, and metadata Undo/Redo) atomically persist the full metadata table (preserving exact column order, numeric/text types, `headers`, and `cache_manifest_id`) to a shared `<layout_cache_dir>/metadata.h5` file so every saved layout snapshot in the same cache folder shares the latest metadata automatically. Opening legacy cache folders without `metadata.h5` falls back transparently to each snapshot's embedded `hf["metadata"]`, and `save` continues embedding `hf["metadata"]` so standalone `.h5` files remain self-contained. `metadata.h5` is reserved and excluded from layout cache dropdowns and selection helpers.
+  - **Database Metadata Directory in Config GUI:** Added `DATABASE_METADATA_DIR` (default `$cache_file$/Database_Metadata`) to the **Directories** tab of `EMAPSSN_Config`, with live `$cache_file$` token expansion, open-folder/Browse buttons, profile support, and tip-panel path/free-space readouts. `Database_Metadata_Client` resolves both `cache.sqlite3` and auto-indexed `blast_dbs` through `DATABASE_METADATA_DIR`.
+
 - **Categorical Text Metadata Coloring in `spectrum`.**
   - `spectrum` now supports **text** metadata properties in addition to numerical gradients and single-node similarity mode (e.g., `spectrum {Organism}`, `spectrum {Pfam} 20`, `spectrum {Superkingdom} all Set2`).
   - Exact trimmed cell strings are ordered deterministically by descending node count (`(-count, value.lower(), value)`), keeping multi-value cells such as `"PF00194; PF03330"` intact. By default the top 12 distinct values receive colors from EMAP-SSN's built-in CVD-safe `cluster_colors` palette (or an explicitly supplied Matplotlib qualitative/continuous colormap), remaining tail values fold into a muted neutral `Other (N value(s))` bucket, and blank/missing cells receive translucent `NOISE_COLOR` (`No value`).

@@ -183,6 +183,7 @@ DIRECTORY_PROFILE_DEFAULTS = {
     "HEADER_LIST_DIR": os.path.join(INPUT_FILE_ALIAS, "Header_Lists"),
     "SAVED_LAYOUT_DIR": os.path.join(CACHE_FILE_ALIAS, "Saved_Layouts"),
     "SETTING_EXPORT_DIR": os.path.join(CACHE_FILE_ALIAS, "Exported_Settings"),
+    "DATABASE_METADATA_DIR": os.path.join(CACHE_FILE_ALIAS, "Database_Metadata"),
 }
 
 LEGACY_DEFAULT_DIRECTORY_PATHS = {
@@ -193,6 +194,7 @@ LEGACY_DEFAULT_DIRECTORY_PATHS = {
     "HEADER_LIST_DIR": os.path.join("Input_Files", "Header_Lists"),
     "SAVED_LAYOUT_DIR": os.path.join("Cache_Files", "Saved_Layouts"),
     "SETTING_EXPORT_DIR": os.path.join("Cache_Files", "Exported_Settings"),
+    "DATABASE_METADATA_DIR": os.path.join("Cache_Files", "Database_Metadata"),
 }
 
 PROFILE_ENUM_VALUES = {
@@ -257,6 +259,7 @@ OPTIONAL_DOCUMENT_KEYS = {
     "viewer": {
         "EMBED_FILE": INPUT_PROFILE_DEFAULTS["EMBED_FILE"],
         "EMBED_DIR": DIRECTORY_PROFILE_DEFAULTS["EMBED_DIR"],
+        "DATABASE_METADATA_DIR": DIRECTORY_PROFILE_DEFAULTS["DATABASE_METADATA_DIR"],
         # The Low Resource Mode categories and Show Frame Rate (FPS) came after
         # LOW_RESOURCE_MODE, which a document may hold instead
         # (migrate_low_resource_mode).

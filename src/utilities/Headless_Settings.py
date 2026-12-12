@@ -182,7 +182,7 @@ def newest_cache_for_inputs(values):
     skipped, because the desktop Viewer opens 2D caches only. The chosen cache's generation
     settings then come from its own verified provenance.
     """
-    from Cache_Manifest import fingerprint_file, is_3d_layout_mode, read_manifest
+    from Cache_Manifest import fingerprint_file, is_3d_layout_mode, is_layout_cache_filename, read_manifest
     fasta, network_file = values["NODE_FASTA_FILE"], values["INPUT_HDF5"]
     sequence = fingerprint_file(fasta)["sha256"]
     network = fingerprint_file(network_file)["sha256"]
@@ -197,7 +197,7 @@ def newest_cache_for_inputs(values):
         if is_3d_layout_mode(compatibility.get("layout_mode")):
             continue  # The desktop Viewer opens 2D caches only (resolve_cache_settings).
         if compatibility["sequence_sha256"] == sequence and compatibility["network_sha256"] == network:
-            candidates += [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".h5"]
+            candidates += [p for p in folder.iterdir() if p.is_file() and is_layout_cache_filename(p.name)]
         else:
             others.append(folder.name)
     if not candidates:
@@ -227,7 +227,7 @@ def config_export_document(kind, project_root, *, settings_path=None, overlay=No
         validate_viewer_document,
     )
     from Layout_Cache_Generator import LayoutGenerationSettings, resolve_layout_selection
-    from Cache_Manifest import find_matching_manifest_folders
+    from Cache_Manifest import find_matching_manifest_folders, is_layout_cache_filename
     if kind not in {"layout", "viewer"}:
         raise ValueError("kind must be layout or viewer.")
     saved = migrate_low_resource_mode(
@@ -281,7 +281,7 @@ def config_export_document(kind, project_root, *, settings_path=None, overlay=No
                 settings.CACHE_NAME_MODE = "auto"
                 manifest = resolve_layout_selection(settings)
                 matches = find_matching_manifest_folders(settings.SAVED_LAYOUT_DIR, manifest["compatibility"])
-                candidates = [] if not matches else [p for p in Path(matches[0]["folder"]).iterdir() if p.is_file() and p.suffix.lower() == ".h5"]
+                candidates = [] if not matches else [p for p in Path(matches[0]["folder"]).iterdir() if p.is_file() and is_layout_cache_filename(p.name)]
                 if not candidates:
                     raise ValueError("No compatible layout cache exists; generate a layout first.")
                 chosen = sorted(candidates, key=lambda p: (-p.stat().st_mtime_ns, p.name))[0]
