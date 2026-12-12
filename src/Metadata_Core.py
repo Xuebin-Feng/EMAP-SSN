@@ -36,6 +36,7 @@ engine in the other; both expose the reporting helpers and the selection
 grammar used below.
 """
 
+import json
 import math
 import os
 import re
@@ -45,8 +46,12 @@ import numpy as np
 import pandas as pd
 
 import Command_Engine
+from utilities.Job_Cancellation import remove_partial, replace_file
 from utilities.Localization import JoinedMessage, Message
 from utilities.Output_Names import validate_output_basename
+
+# Shared per-layout-folder HDF5 metadata store (sibling of version_XX.h5 caches).
+FOLDER_METADATA_FILENAME = "metadata.h5"
 
 # Spreadsheet formats `meta download` writes, matched in any case.
 METADATA_DOWNLOAD_EXTENSIONS = (".csv", ".xlsx")
@@ -239,6 +244,265 @@ def _resolve_metadata_column_names(viewer, requested_names):
         ))
     return resolved
 
+def folder_metadata_path(layout_cache_dir):
+    """Return ``<layout_cache_dir>/metadata.h5`` when ``layout_cache_dir`` is non-empty, else ``None``."""
+    if not layout_cache_dir:
+        return None
+    try:
+        folder = os.fspath(layout_cache_dir)
+    except TypeError:
+        return None
+    if not isinstance(folder, str) or not folder.strip():
+        return None
+    return os.path.join(folder, FOLDER_METADATA_FILENAME)
+
+
+def metadata_maps_equal(left, right):
+    """True when two ``viewer.metadata`` mappings hold identical columns, order, types, and values."""
+    left_map = left if isinstance(left, dict) else {}
+    right_map = right if isinstance(right, dict) else {}
+    if list(left_map.keys()) != list(right_map.keys()):
+        return False
+    for key, left_entry in left_map.items():
+        right_entry = right_map[key]
+        if left_entry.get("type") != right_entry.get("type"):
+            return False
+        left_vals = left_entry.get("values")
+        right_vals = right_entry.get("values")
+        if left_vals is right_vals:
+            continue
+        if len(left_vals) != len(right_vals):
+            return False
+        if left_entry.get("type") == "number":
+            if not np.array_equal(
+                np.asarray(left_vals, dtype=np.float64),
+                np.asarray(right_vals, dtype=np.float64),
+                equal_nan=True,
+            ):
+                return False
+        else:
+            if not np.array_equal(
+                np.asarray(left_vals, dtype=object),
+                np.asarray(right_vals, dtype=object),
+            ):
+                return False
+    return True
+
+
+def write_folder_metadata(layout_cache_dir, metadata, headers, *, cache_manifest_id=None):
+    """Atomically write shared folder-level metadata to ``<layout_cache_dir>/metadata.h5``.
+
+    Uses the exact same HDF5 ``metadata/`` group schema as ``commands/save.py`` and
+    ``EMAPSSN_Viewer.py`` (``type`` attr ``"number"`` / ``"text"``, float64 for numeric,
+    UTF-8 vlen strings for text), plus an explicit ``column_order`` attribute, UTF-8
+    ``headers`` dataset, and optional ``cache_manifest_id`` attribute for integrity checks.
+    """
+    target_path = folder_metadata_path(layout_cache_dir)
+    if not target_path:
+        return None
+
+    folder = os.path.dirname(target_path)
+    os.makedirs(folder, exist_ok=True)
+    metadata_dict = metadata if isinstance(metadata, dict) else {}
+    header_list = [
+        h.decode("utf-8") if isinstance(h, bytes) else str(h)
+        for h in (headers or ())
+    ]
+    n_nodes = len(header_list)
+
+    temp_path = os.path.join(
+        folder, f".{FOLDER_METADATA_FILENAME}.{uuid.uuid4().hex[:8]}.partial"
+    )
+    try:
+        import h5py
+
+        with h5py.File(temp_path, "w") as hf:
+            hf.attrs["format_version"] = 1
+            if cache_manifest_id:
+                hf.attrs["cache_manifest_id"] = str(cache_manifest_id)
+            dt_str = h5py.string_dtype(encoding="utf-8")
+            hf.create_dataset(
+                "headers",
+                data=np.array(header_list, dtype=object),
+                dtype=dt_str,
+                compression="gzip",
+            )
+            meta_group = hf.create_group("metadata")
+            column_order = list(metadata_dict.keys())
+            meta_group.attrs["column_order"] = json.dumps(column_order, ensure_ascii=False)
+            for prop_name in column_order:
+                prop_data = metadata_dict[prop_name]
+                prop_type = "number" if prop_data.get("type") == "number" else "text"
+                raw_values = prop_data["values"]
+                if len(raw_values) != n_nodes:
+                    raise ValueError(
+                        f"Metadata column '{prop_name}' length ({len(raw_values)}) "
+                        f"does not match header count ({n_nodes})."
+                    )
+                if prop_type == "number":
+                    arr = np.asarray(raw_values, dtype=np.float64)
+                    ds = meta_group.create_dataset(prop_name, data=arr, compression="gzip")
+                else:
+                    text_arr = np.array(
+                        [
+                            ""
+                            if v is None
+                            else (v.decode("utf-8") if isinstance(v, bytes) else str(v))
+                            for v in raw_values
+                        ],
+                        dtype=object,
+                    )
+                    ds = meta_group.create_dataset(
+                        prop_name, data=text_arr, dtype=dt_str, compression="gzip"
+                    )
+                ds.attrs["type"] = prop_type
+
+        replace_file(temp_path, target_path)
+        return target_path
+    except BaseException:
+        remove_partial(temp_path)
+        raise
+
+
+def read_folder_metadata(layout_cache_dir, expected_headers, *, expected_manifest_id=None):
+    """Read and validate shared ``<layout_cache_dir>/metadata.h5``.
+
+    Returns the ``viewer.metadata`` mapping (which may be an empty dict ``{}`` if
+    all columns were deleted) when present and valid, or ``None`` when absent,
+    mismatched, or unreadable (never raising during Viewer startup).
+    """
+    target_path = folder_metadata_path(layout_cache_dir)
+    if not target_path or not os.path.isfile(target_path):
+        return None
+
+    expected_header_list = [
+        h.decode("utf-8") if isinstance(h, bytes) else str(h)
+        for h in (expected_headers or ())
+    ]
+    try:
+        import h5py
+
+        with h5py.File(target_path, "r") as hf:
+            recorded_manifest_id = hf.attrs.get("cache_manifest_id", None)
+            if isinstance(recorded_manifest_id, bytes):
+                recorded_manifest_id = recorded_manifest_id.decode("utf-8")
+            if (
+                expected_manifest_id
+                and recorded_manifest_id
+                and str(recorded_manifest_id) != str(expected_manifest_id)
+            ):
+                print(
+                    f"Warning: Ignoring {target_path}: cache_manifest_id mismatch "
+                    f"(expected {expected_manifest_id}, found {recorded_manifest_id})."
+                )
+                return None
+
+            if "headers" not in hf:
+                print(f"Warning: Ignoring {target_path}: missing 'headers' dataset.")
+                return None
+            raw_headers = hf["headers"][:]
+            stored_headers = [
+                h.decode("utf-8") if isinstance(h, bytes) else str(h)
+                for h in raw_headers
+            ]
+            if stored_headers != expected_header_list:
+                print(
+                    f"Warning: Ignoring {target_path}: stored headers do not match "
+                    "the active layout cache."
+                )
+                return None
+
+            if "metadata" not in hf:
+                print(f"Warning: Ignoring {target_path}: missing 'metadata' group.")
+                return None
+            meta_group = hf["metadata"]
+            available_keys = list(meta_group.keys())
+            ordered_keys = []
+            raw_order = meta_group.attrs.get("column_order", None)
+            if raw_order is not None:
+                if isinstance(raw_order, bytes):
+                    raw_order = raw_order.decode("utf-8")
+                try:
+                    parsed_order = (
+                        json.loads(raw_order)
+                        if isinstance(raw_order, str)
+                        else list(raw_order)
+                    )
+                except Exception:
+                    parsed_order = []
+                if isinstance(parsed_order, list):
+                    for col in parsed_order:
+                        col_str = col.decode("utf-8") if isinstance(col, bytes) else str(col)
+                        if col_str in meta_group and col_str not in ordered_keys:
+                            ordered_keys.append(col_str)
+            for col in available_keys:
+                if col not in ordered_keys:
+                    ordered_keys.append(col)
+
+            loaded = {}
+            n_expected = len(expected_header_list)
+            for prop_name in ordered_keys:
+                ds = meta_group[prop_name]
+                prop_type = ds.attrs.get("type", "text")
+                if isinstance(prop_type, bytes):
+                    prop_type = prop_type.decode("utf-8")
+                prop_type = "number" if prop_type == "number" else "text"
+                raw_vals = ds[:]
+                if len(raw_vals) != n_expected:
+                    print(
+                        f"Warning: Ignoring {target_path}: column '{prop_name}' length "
+                        f"({len(raw_vals)}) does not match node count ({n_expected})."
+                    )
+                    return None
+                if prop_type == "number":
+                    values = raw_vals.astype(np.float64)
+                else:
+                    values = np.array(
+                        [
+                            v.decode("utf-8") if isinstance(v, bytes) else str(v)
+                            for v in raw_vals
+                        ],
+                        dtype=object,
+                    )
+                loaded[prop_name] = {
+                    "type": prop_type,
+                    "values": values,
+                }
+            return loaded
+    except Exception as error:
+        print(f"Warning: Failed to read shared folder metadata '{target_path}': {error}")
+        return None
+
+
+def sync_folder_metadata(viewer):
+    """Persist ``viewer.metadata`` to ``<viewer.layout_cache_dir>/metadata.h5`` when available.
+
+    Returns ``True`` on a successful write and ``False`` silently when the viewer has
+    no existing ``layout_cache_dir`` (such as headless mocks or unit tests), or with
+    a clear non-fatal warning on write/OS errors.
+    """
+    layout_cache_dir = getattr(viewer, "layout_cache_dir", None)
+    if not layout_cache_dir:
+        return False
+    try:
+        folder = os.fspath(layout_cache_dir)
+    except TypeError:
+        return False
+    if not isinstance(folder, str) or not folder.strip() or not os.path.isdir(folder):
+        return False
+    try:
+        written = write_folder_metadata(
+            folder,
+            getattr(viewer, "metadata", None) or {},
+            getattr(viewer, "full_headers", ()),
+            cache_manifest_id=getattr(viewer, "cache_manifest_id", None),
+        )
+        return bool(written)
+    except Exception as error:
+        print(f"Warning: Failed to sync shared folder metadata in '{folder}': {error}")
+        return False
+
+
 def delete_metadata_columns(viewer, requested_names, broadcast=True):
     """Atomically delete resolved metadata columns and record compact history."""
     resolved = _resolve_metadata_column_names(viewer, requested_names)
@@ -273,6 +537,8 @@ def delete_metadata_columns(viewer, requested_names, broadcast=True):
             display = getattr(viewer, "hud_displays", {}).get("meta_display")
             if display is not None:
                 display.hide()
+
+    sync_folder_metadata(viewer)
 
     if broadcast:
         broadcast_metadata_state(viewer)
@@ -489,6 +755,7 @@ def upload_metadata(viewer, file_paths):
             Message("Ignored %n row(s).", n=total_unmatched),
             Message("Merged properties: {properties}.", properties=", ".join(sorted(all_merged_props))),
         ]
+        sync_folder_metadata(viewer)
         broadcast_metadata_state(viewer)
     if failed_files:
         fail_details = JoinedMessage(
@@ -672,6 +939,8 @@ def apply_metadata_columns(
             cells_written += 1
             touched_nodes.add(node_idx)
         updated_columns.append(name)
+
+    sync_folder_metadata(viewer)
 
     if broadcast:
         broadcast_metadata_state(viewer)

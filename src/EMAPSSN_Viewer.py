@@ -168,6 +168,7 @@ if _startup_settings is not None:
 import Command_Declarations
 import Command_Engine
 import Cache_Manifest as cache_manifest
+import Metadata_Core
 from Background_Job_Scheduler import BackgroundJobScheduler
 from Command_Queue import CommandQueue
 from utilities.Sequence_Utils import (
@@ -2443,6 +2444,17 @@ class MainViewer:
                                 pass
                         self._saved_slider_state = saved_slider_state or None
 
+                    # Shared folder-level metadata.h5 takes precedence over the snapshot's
+                    # embedded metadata group so every saved layout in the folder sees the
+                    # latest metadata edits (falls back transparently when absent/invalid).
+                    folder_metadata = Metadata_Core.read_folder_metadata(
+                        self.layout_cache_dir,
+                        self.full_headers,
+                        expected_manifest_id=self.cache_manifest_id,
+                    )
+                    if folder_metadata is not None:
+                        self.metadata = folder_metadata
+
                     self.edges = expected_edges.astype(np.int32, copy=False)
                     self.edge_scores = expected_edge_scores.astype(np.float32, copy=False)
 
@@ -2766,21 +2778,33 @@ class MainViewer:
         """
         _finalize_viewer_repack(self)
         _stop_viewer_live_sim(self)
+        metadata_changed = False
         if len(self.position_history) > 0:
             state = self.position_history.pop()
             if state.get("_history_kind"):
                 self.redo_stack.append(state)
                 self._apply_metadata_history_entry(state, undo=True)
+                metadata_changed = True
             else:
+                before_metadata = getattr(self, "metadata", None)
                 # The current state differs from the one undo restores in
                 # what the undone command changed; it shares the rest.
                 self.redo_stack.append(self._get_current_state(share_with=state))
                 self._apply_state(state)
+                metadata_changed = not Metadata_Core.metadata_maps_equal(
+                    before_metadata, getattr(self, "metadata", None)
+                )
             msg = Message("Undo successful.")
             changed = True
         else:
             msg = Message("Nothing to undo.")
             changed = False
+        if metadata_changed:
+            if announce:
+                self._folder_metadata_dirty = False
+                Metadata_Core.sync_folder_metadata(self)
+            else:
+                self._folder_metadata_dirty = True
         self._refresh_history_buttons()
         if announce:
             Command_Engine.show_status(self, msg)
@@ -2790,7 +2814,10 @@ class MainViewer:
         return changed
 
     def _refresh_after_history(self):
-        """What follows undo or redo steps: the metadata HUD redrawn, the web pages told."""
+        """What follows undo or redo steps: folder metadata synced if dirty, the metadata HUD redrawn, the web pages told."""
+        if getattr(self, "_folder_metadata_dirty", False):
+            self._folder_metadata_dirty = False
+            Metadata_Core.sync_folder_metadata(self)
         self._redraw_metadata_hud()
         self.broadcast_metadata_state()
 
@@ -2809,19 +2836,31 @@ class MainViewer:
         """Redo one step; return whether there was one. announce is as for _do_undo."""
         _finalize_viewer_repack(self)
         _stop_viewer_live_sim(self)
+        metadata_changed = False
         if len(self.redo_stack) > 0:
             state = self.redo_stack.pop()
             if state.get("_history_kind"):
                 self.position_history.append(state)
                 self._apply_metadata_history_entry(state, undo=False)
+                metadata_changed = True
             else:
+                before_metadata = getattr(self, "metadata", None)
                 self.position_history.append(self._get_current_state(share_with=state))
                 self._apply_state(state)
+                metadata_changed = not Metadata_Core.metadata_maps_equal(
+                    before_metadata, getattr(self, "metadata", None)
+                )
             msg = Message("Redo successful.")
             changed = True
         else:
             msg = Message("Nothing to redo.")
             changed = False
+        if metadata_changed:
+            if announce:
+                self._folder_metadata_dirty = False
+                Metadata_Core.sync_folder_metadata(self)
+            else:
+                self._folder_metadata_dirty = True
         self._refresh_history_buttons()
         if announce:
             Command_Engine.show_status(self, msg)

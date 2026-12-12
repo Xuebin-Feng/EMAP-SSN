@@ -1126,5 +1126,306 @@ class MetadataHudRefreshTests(unittest.TestCase):
         display.on_node_clicked.assert_not_called()
 
 
+class FolderSharedMetadataTests(unittest.TestCase):
+    """Pure-Python folder-level metadata.h5 persistence and live mutation sync."""
+
+    def test_round_trip_preserves_types_nan_inf_unicode_and_column_order(self):
+        import Metadata_Core
+
+        self.assertIsNone(Metadata_Core.folder_metadata_path(None))
+        self.assertIsNone(Metadata_Core.folder_metadata_path(""))
+        self.assertIsNone(Metadata_Core.folder_metadata_path("   "))
+
+        headers = ["sp|P00918|CAH2_HUMAN", "seq_beta", "seq_gamma"]
+        original = {
+            "Z_Score": {
+                "type": "number",
+                "values": np.array([1.5, np.nan, np.inf], dtype=np.float64),
+            },
+            "A_Note": {
+                "type": "text",
+                "values": np.array(["α-helix", "", "NA / 大肠杆菌"], dtype=object),
+            },
+            "Length": {
+                "type": "number",
+                "values": np.array([260, 120, -np.inf], dtype=np.float64),
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            written = Metadata_Core.write_folder_metadata(
+                tmp, original, headers, cache_manifest_id="manifest-abc"
+            )
+            self.assertEqual(written, os.path.join(tmp, Metadata_Core.FOLDER_METADATA_FILENAME))
+            self.assertTrue(os.path.isfile(written))
+
+            loaded = Metadata_Core.read_folder_metadata(
+                tmp, headers, expected_manifest_id="manifest-abc"
+            )
+            self.assertIsNotNone(loaded)
+            # Explicit column order is preserved (not sorted alphabetically by HDF5 group keys).
+            self.assertEqual(list(loaded.keys()), ["Z_Score", "A_Note", "Length"])
+            self.assertEqual(loaded["Z_Score"]["type"], "number")
+            np.testing.assert_array_equal(loaded["Z_Score"]["values"][0], 1.5)
+            self.assertTrue(np.isnan(loaded["Z_Score"]["values"][1]))
+            self.assertTrue(np.isposinf(loaded["Z_Score"]["values"][2]))
+            self.assertEqual(loaded["A_Note"]["type"], "text")
+            self.assertEqual(loaded["A_Note"]["values"].tolist(), ["α-helix", "", "NA / 大肠杆菌"])
+            self.assertTrue(np.isneginf(loaded["Length"]["values"][2]))
+
+            # Empty metadata dict round-trips as {} (distinct from absent -> None).
+            Metadata_Core.write_folder_metadata(tmp, {}, headers, cache_manifest_id="manifest-abc")
+            empty_loaded = Metadata_Core.read_folder_metadata(
+                tmp, headers, expected_manifest_id="manifest-abc"
+            )
+            self.assertEqual(empty_loaded, {})
+
+    def test_atomic_write_failure_preserves_existing_file_and_cleans_partial(self):
+        import Metadata_Core
+
+        headers = ["A", "B"]
+        initial = {"Score": {"type": "number", "values": np.array([1.0, 2.0], dtype=np.float64)}}
+        updated = {"Score": {"type": "number", "values": np.array([9.0, 8.0], dtype=np.float64)}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            Metadata_Core.write_folder_metadata(tmp, initial, headers, cache_manifest_id="m1")
+            with mock.patch.object(Metadata_Core, "replace_file", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    Metadata_Core.write_folder_metadata(tmp, updated, headers, cache_manifest_id="m1")
+
+            # No leftover .partial siblings and original content stays intact.
+            self.assertEqual(os.listdir(tmp), [Metadata_Core.FOLDER_METADATA_FILENAME])
+            reloaded = Metadata_Core.read_folder_metadata(tmp, headers, expected_manifest_id="m1")
+            np.testing.assert_array_equal(reloaded["Score"]["values"], [1.0, 2.0])
+
+    def test_validation_rejects_manifest_header_column_mismatch_and_corrupt_file(self):
+        import Metadata_Core
+
+        headers = ["node-1", "node-2"]
+        meta = {"Length": {"type": "number", "values": np.array([10.0, 20.0], dtype=np.float64)}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # Missing file -> None silently.
+            self.assertIsNone(Metadata_Core.read_folder_metadata(tmp, headers, expected_manifest_id="m1"))
+
+            Metadata_Core.write_folder_metadata(tmp, meta, headers, cache_manifest_id="m1")
+
+            # Manifest mismatch -> warning & None.
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertIsNone(
+                    Metadata_Core.read_folder_metadata(tmp, headers, expected_manifest_id="m2")
+                )
+            self.assertIn("cache_manifest_id mismatch", buf.getvalue())
+
+            # Header order or length mismatch -> warning & None.
+            for bad_headers in (["node-2", "node-1"], ["node-1"], ["node-1", "other"]):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    self.assertIsNone(
+                        Metadata_Core.read_folder_metadata(tmp, bad_headers, expected_manifest_id="m1")
+                    )
+                self.assertIn("headers do not match", buf.getvalue())
+
+            # Corrupt / non-HDF5 file -> warning & None (never raises).
+            Path(tmp, Metadata_Core.FOLDER_METADATA_FILENAME).write_bytes(b"not an hdf5 file")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertIsNone(
+                    Metadata_Core.read_folder_metadata(tmp, headers, expected_manifest_id="m1")
+                )
+            self.assertIn("Failed to read shared folder metadata", buf.getvalue())
+
+    def test_sync_handles_missing_dir_silently_and_write_error_non_fatally(self):
+        import Metadata_Core
+
+        viewer = make_viewer()
+        self.assertFalse(Metadata_Core.sync_folder_metadata(viewer))
+        viewer.layout_cache_dir = os.path.join(tempfile.gettempdir(), "emapssn_nonexistent_dir_999999")
+        self.assertFalse(Metadata_Core.sync_folder_metadata(viewer))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            viewer.layout_cache_dir = tmp
+            buf = io.StringIO()
+            with mock.patch.object(Metadata_Core, "write_folder_metadata", side_effect=OSError("ro")), \
+                    contextlib.redirect_stdout(buf):
+                self.assertFalse(Metadata_Core.sync_folder_metadata(viewer))
+            self.assertIn("Failed to sync shared folder metadata", buf.getvalue())
+
+    def test_live_sync_on_upload_apply_delete_edit_and_undo_redo(self):
+        import Metadata_Core
+        from tests.viewer_fixtures import make_undo_viewer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            viewer = make_undo_viewer()
+            viewer.layout_cache_dir = tmp
+            viewer.cache_manifest_id = "manifest-live"
+            viewer.selected_node_idx = 0
+            viewer.hud_displays = {"meta_display": FakeDisplay()}
+            viewer.meta_display_prop = None
+            viewer.update_nodes = mock.Mock()
+            viewer.canvas = SimpleNamespace(update=mock.Mock())
+            viewer._refresh_history_buttons = mock.Mock()
+
+            # 1. upload_metadata
+            csv_path = os.path.join(tmp, "upload.csv")
+            pd.DataFrame([
+                ["", "Score"],
+                ["", "number"],
+                [viewer.full_headers[0], 42.5],
+                [viewer.full_headers[1], 15.0],
+            ]).to_csv(csv_path, header=False, index=False)
+            with mock.patch("Command_Engine.print_help"), mock.patch("Command_Engine.command_succeeded"):
+                Metadata_Core.upload_metadata(viewer, [csv_path])
+            loaded = Metadata_Core.read_folder_metadata(tmp, viewer.full_headers, expected_manifest_id="manifest-live")
+            self.assertIn("Score", loaded)
+            self.assertEqual(loaded["Score"]["values"][0], 42.5)
+
+            # 2. apply_metadata_columns (Fetch from DB / meta fetch path)
+            Metadata_Core.apply_metadata_columns(
+                viewer,
+                {"Organism": {"type": "text", "values": {0: "Homo sapiens", 2: "E. coli"}}},
+                broadcast=False,
+            )
+            loaded = Metadata_Core.read_folder_metadata(tmp, viewer.full_headers, expected_manifest_id="manifest-live")
+            self.assertEqual(loaded["Organism"]["values"][0], "Homo sapiens")
+            self.assertEqual(loaded["Organism"]["values"][2], "E. coli")
+
+            # 3. handle_edit_cell
+            self.assertTrue(
+                meta_backend.handle_edit_cell(viewer, {"row": 1, "column": "Organism", "value": "Yeast"})
+            )
+            loaded = Metadata_Core.read_folder_metadata(tmp, viewer.full_headers, expected_manifest_id="manifest-live")
+            self.assertEqual(loaded["Organism"]["values"][1], "Yeast")
+
+            # 4. Undo / redo compact cell edit
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertTrue(viewer._do_undo())
+            loaded = Metadata_Core.read_folder_metadata(tmp, viewer.full_headers, expected_manifest_id="manifest-live")
+            self.assertEqual(loaded["Organism"]["values"][1], "")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertTrue(viewer._do_redo())
+            loaded = Metadata_Core.read_folder_metadata(tmp, viewer.full_headers, expected_manifest_id="manifest-live")
+            self.assertEqual(loaded["Organism"]["values"][1], "Yeast")
+
+            # 5. delete_metadata_columns (even with broadcast=False) + undo/redo
+            Metadata_Core.delete_metadata_columns(viewer, ["Score"], broadcast=False)
+            loaded = Metadata_Core.read_folder_metadata(tmp, viewer.full_headers, expected_manifest_id="manifest-live")
+            self.assertNotIn("Score", loaded)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertTrue(viewer._do_undo())
+            loaded = Metadata_Core.read_folder_metadata(tmp, viewer.full_headers, expected_manifest_id="manifest-live")
+            self.assertIn("Score", loaded)
+            self.assertEqual(loaded["Score"]["values"][0], 42.5)
+
+            # 6. Full-state undo past apply_metadata_columns (using multi-step announce=False + _refresh_after_history)
+            self.assertTrue(viewer._do_undo(announce=False))  # undo cell edit
+            self.assertTrue(viewer._do_undo(announce=False))  # undo apply_metadata_columns
+            viewer._refresh_after_history()
+            loaded = Metadata_Core.read_folder_metadata(tmp, viewer.full_headers, expected_manifest_id="manifest-live")
+            self.assertNotIn("Organism", loaded)
+
+            # 7. Pure visual undo does NOT rewrite metadata.h5
+            viewer._save_state()
+            viewer.current_sizes[0] = 25.0
+            with mock.patch.object(Metadata_Core, "sync_folder_metadata") as sync_mock, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertTrue(viewer._do_undo())
+                sync_mock.assert_not_called()
+                self.assertTrue(viewer._do_redo())
+                sync_mock.assert_not_called()
+
+    def test_reserved_metadata_filename_is_refused_for_layout_caches(self):
+        import Cache_Manifest
+
+        self.assertFalse(Cache_Manifest.is_layout_cache_filename("metadata.h5"))
+        self.assertFalse(Cache_Manifest.is_layout_cache_filename("METADATA.H5"))
+        self.assertTrue(Cache_Manifest.is_layout_cache_filename("version_00.h5"))
+        with self.assertRaises(Cache_Manifest.CacheManifestError):
+            Cache_Manifest.validate_cache_filename("metadata.h5")
+        with self.assertRaises(Cache_Manifest.CacheManifestError):
+            Cache_Manifest.validate_cache_filename("Metadata.H5")
+
+
+class FolderSharedMetadataViewerIntegrationTests(unittest.TestCase):
+    """Two saved layouts in the same cache folder share live metadata.h5 while save still embeds hf['metadata']."""
+
+    def test_two_snapshots_share_folder_metadata_and_save_still_embeds_metadata(self):
+        import copy
+        import EMAPSSN_Viewer
+        import Metadata_Core
+        from desktop.Viewer_State import resolve_viewer_document
+        from tests.layout_fixtures import HeadlessSettingsFixture
+
+        class _Fixture(HeadlessSettingsFixture, unittest.TestCase):
+            def runTest(self):
+                pass
+
+        fx = _Fixture()
+        fx.setUp()
+        self.addCleanup(fx.tearDown)
+        fx.saved_config()
+        v0_path, document = fx.cache_and_viewer()
+        cache_dir = Path(v0_path).parent
+
+        def open_cache(cache_file_path):
+            doc = copy.deepcopy(document)
+            doc["inputs"]["TARGET_CACHE_PATH"] = str(cache_file_path)
+            resolved = resolve_viewer_document(doc, fx.root)
+            viewer = MainViewer.__new__(MainViewer)
+            viewer.position_history = []
+            viewer.redo_stack = []
+            viewer._refresh_history_buttons = mock.Mock()
+            with mock.patch.multiple(
+                EMAPSSN_Viewer.cfg,
+                create=True,
+                CACHE_MANIFEST_ID=None,
+                INPUT_IS_EVALUE=False,
+                **resolved,
+            ):
+                viewer.load_and_simulate()
+            return viewer
+
+        # Legacy folder without metadata.h5 loads embedded hf["metadata"] from version_00.h5.
+        v0 = open_cache(v0_path)
+        self.assertFalse((cache_dir / Metadata_Core.FOLDER_METADATA_FILENAME).exists())
+        self.assertIn("Length", v0.metadata)
+
+        # Save a second snapshot version_01.h5 BEFORE any metadata edit.
+        with mock.patch.object(save_command, "resolve_selected_cache", return_value=v0_path), \
+                mock.patch.object(save_command.Command_Engine, "print_help"), \
+                mock.patch.object(save_command.Command_Engine, "command_failed") as failed:
+            save_command.run(v0, ["version_01.h5"])
+        failed.assert_not_called()
+        v1_path = cache_dir / "version_01.h5"
+        self.assertTrue(v1_path.is_file())
+
+        # Mutate metadata while viewing version_00.h5 (no `save` required).
+        Metadata_Core.apply_metadata_columns(
+            v0,
+            {"EC_Number": {"type": "text", "values": {0: "4.2.1.1", 1: "2.7.1.1"}}},
+            broadcast=False,
+        )
+        self.assertTrue((cache_dir / Metadata_Core.FOLDER_METADATA_FILENAME).is_file())
+
+        # Opening version_01.h5 (whose own hf["metadata"] did NOT have EC_Number) sees shared metadata.h5!
+        v1 = open_cache(v1_path)
+        self.assertIn("EC_Number", v1.metadata)
+        self.assertEqual(v1.metadata["EC_Number"]["values"].tolist(), ["4.2.1.1", "2.7.1.1"])
+
+        # Saving version_02.h5 still embeds hf["metadata"] so standalone exports stay self-contained.
+        with mock.patch.object(save_command, "resolve_selected_cache", return_value=str(v1_path)), \
+                mock.patch.object(save_command.Command_Engine, "print_help"), \
+                mock.patch.object(save_command.Command_Engine, "command_failed") as failed:
+            save_command.run(v1, ["version_02.h5"])
+        failed.assert_not_called()
+        with h5py.File(cache_dir / "version_02.h5", "r") as hf:
+            self.assertIn("metadata", hf)
+            self.assertIn("EC_Number", hf["metadata"])
+            self.assertEqual(
+                [v.decode("utf-8") if isinstance(v, bytes) else str(v) for v in hf["metadata"]["EC_Number"][:]],
+                ["4.2.1.1", "2.7.1.1"],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

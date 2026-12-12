@@ -1976,6 +1976,60 @@ class MetaFetchCliTests(unittest.TestCase):
             ok_mock.assert_not_called()
             fail_mock.assert_called_once()
 
+    def test_default_cache_paths_honor_config_database_metadata_dir(self):
+        import EMAPSSN_Config as cfg
+        from utilities.Database_Metadata_Client import (
+            default_blast_db_cache_dir,
+            default_cache_db_path,
+            default_database_metadata_dir,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # Explicit cache_root argument still overrides config
+            self.assertEqual(
+                default_cache_db_path(cache_root=tmp),
+                os.path.abspath(os.path.join(tmp, "Database_Metadata", "cache.sqlite3")),
+            )
+            self.assertEqual(
+                default_blast_db_cache_dir(cache_root=tmp),
+                os.path.abspath(os.path.join(tmp, "Database_Metadata", "blast_dbs")),
+            )
+
+            # $cache_file$ alias resolves dynamically through cfg.CACHE_FILE_DIR
+            with mock.patch.object(cfg, "CACHE_FILE_DIR", tmp), \
+                    mock.patch.object(cfg, "DATABASE_METADATA_DIR", os.path.join("$cache_file$", "Database_Metadata")):
+                self.assertEqual(
+                    default_database_metadata_dir(),
+                    os.path.abspath(os.path.join(tmp, "Database_Metadata")),
+                )
+                self.assertEqual(
+                    default_cache_db_path(),
+                    os.path.abspath(os.path.join(tmp, "Database_Metadata", "cache.sqlite3")),
+                )
+                self.assertEqual(
+                    default_blast_db_cache_dir(),
+                    os.path.abspath(os.path.join(tmp, "Database_Metadata", "blast_dbs")),
+                )
+
+            # Direct custom absolute DATABASE_METADATA_DIR is honored directly
+            custom_dir = os.path.join(tmp, "shared_db_cache")
+            with mock.patch.object(cfg, "DATABASE_METADATA_DIR", custom_dir):
+                self.assertEqual(
+                    default_cache_db_path(),
+                    os.path.abspath(os.path.join(custom_dir, "cache.sqlite3")),
+                )
+                self.assertEqual(
+                    default_blast_db_cache_dir(),
+                    os.path.abspath(os.path.join(custom_dir, "blast_dbs")),
+                )
+
+            # Standalone import fallback when EMAPSSN_Config is unavailable
+            with mock.patch.dict(sys.modules, {"EMAPSSN_Config": None}):
+                self.assertEqual(
+                    default_cache_db_path(),
+                    os.path.abspath(os.path.join("Cache_Files", "Database_Metadata", "cache.sqlite3")),
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -267,6 +267,22 @@ class HeadlessSettingsTests(HeadlessSettingsFixture, unittest.TestCase):
         os.utime(second.cache_path, ns=(stamp, stamp))
         self.assertEqual(export_config_settings("viewer", self.root)["cache_path"], first.cache_path)
 
+    def test_shared_folder_metadata_h5_is_ignored_when_selecting_newest_cache(self):
+        saved = self.saved_config()
+        layout = export_config_settings("layout", self.root)["settings_document"]
+        generated = self.generate(layout)
+        folder_meta = Path(generated.cache_path).parent / "metadata.h5"
+        folder_meta.write_bytes(b"companion")
+        newest = os.path.getmtime(generated.cache_path) + 60
+        os.utime(folder_meta, (newest, newest))
+        exported = export_config_settings("viewer", self.root)
+        self.assertEqual(Path(exported["cache_path"]), Path(generated.cache_path))
+        # Also when newest_for_inputs=True without an edge filter.
+        no_filter = {**saved, "SIMILARITY_THRESHOLD": None, "TOP_EDGE_PERCENT": None}
+        (self.root / "viewer_settings.json").write_text(json.dumps(no_filter))
+        exported_newest = export_config_settings("viewer", self.root, newest_for_inputs=True)
+        self.assertEqual(Path(exported_newest["cache_path"]), Path(generated.cache_path))
+
     def test_mcp_viewer_export_names_its_inputs_inline_when_config_saves_none(self):
         import shutil
         from mcp.server.mcpserver.exceptions import ToolError

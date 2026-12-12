@@ -526,6 +526,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Database Metadata Directory:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Fewer Edges Drawn While Moving:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1422,6 +1426,14 @@
     </message>
     <message>
         <source>Directory where command-line layout generation JSON settings are exported.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Directory where cached UniProt/NCBI database metadata and local BLASTp indexes are stored.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The default uses `$cache_file$` and follows the Cache File Directory; stores the local SQLite cache (`cache.sqlite3`) and auto-indexed `blast_dbs`.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

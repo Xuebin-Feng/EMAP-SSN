@@ -54,6 +54,14 @@ class ConfigInputsTests(SharedConfigWindowCase):
             defaults["SETTING_EXPORT_DIR"],
             os.path.join("$cache_file$", "Exported_Settings"),
         )
+        self.assertEqual(
+            defaults["DATABASE_METADATA_DIR"],
+            os.path.join("$cache_file$", "Database_Metadata"),
+        )
+        self.assertEqual(
+            self.namespace["DATABASE_METADATA_DIR"],
+            os.path.join("Cache_Files", "Database_Metadata"),
+        )
         self.assertTrue(
             self.namespace["DEPRECATED_DIRECTORY_KEYS"].isdisjoint(defaults)
         )
@@ -131,6 +139,7 @@ class ConfigInputsTests(SharedConfigWindowCase):
             "FASTA_DIR": "Input FASTA Directory:",
             "SAVED_LAYOUT_DIR": "Layout Directory:",
             "SETTING_EXPORT_DIR": "Setting Export Directory:",
+            "DATABASE_METADATA_DIR": "Database Metadata Directory:",
         }
         for key, expected in expected_labels.items():
             with self.subTest(key=key):
@@ -585,6 +594,7 @@ class ConfigInputsTests(SharedConfigWindowCase):
             "HEADER_LIST_DIR",
             "SAVED_LAYOUT_DIR",
             "SETTING_EXPORT_DIR",
+            "DATABASE_METADATA_DIR",
         )
         form_layout = self.window.labels[ordered_keys[0]].parentWidget().layout()
         rows = [form_layout.getWidgetPosition(self.window.labels[key])[0] for key in ordered_keys]
@@ -675,6 +685,7 @@ class ConfigInputsTests(SharedConfigWindowCase):
         for key in (
             "FASTA_DIR", "MSA_DIR", "HDF5_DIR", "METADATA_DIR",
             "HEADER_LIST_DIR", "SAVED_LAYOUT_DIR", "SETTING_EXPORT_DIR",
+            "DATABASE_METADATA_DIR",
         ):
             with self.subTest(key=key):
                 self.assertGreater(row_of(window.labels[key]), separator_row)
@@ -684,6 +695,41 @@ class ConfigInputsTests(SharedConfigWindowCase):
             from desktop.Tip_Panel import tip_plain
 
             self.assertIn("$embedding$", tip_plain(window.tip_db[widget]))
+
+    def test_database_metadata_directory_follows_cache_root_and_resets_to_default(self):
+        from desktop.Tip_Panel import tip_plain
+
+        window = self.window
+        self.assertIn("DATABASE_METADATA_DIR", window.directory_open_buttons)
+        for widget in (window.inputs["DATABASE_METADATA_DIR"], window.labels["DATABASE_METADATA_DIR"]):
+            self.assertIn("$cache_file$", tip_plain(window.tip_db[widget]))
+
+        original_cache_base = window.inputs["CACHE_FILE_DIR"].text()
+        original_db_dir = window.inputs["DATABASE_METADATA_DIR"].text()
+        selector = window.profile_selectors["directories"]
+        original_profile = selector.currentText()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            try:
+                window.inputs["DATABASE_METADATA_DIR"].setText(
+                    os.path.join("$cache_file$", "Database_Metadata")
+                )
+                window.inputs["CACHE_FILE_DIR"].setText(temp_dir)
+                self.assertEqual(
+                    pathlib.Path(window._resolved_directory_input("DATABASE_METADATA_DIR")),
+                    pathlib.Path(temp_dir, "Database_Metadata"),
+                )
+                window.inputs["DATABASE_METADATA_DIR"].setText(os.path.join(temp_dir, "custom_db"))
+                selector.setCurrentText("(default)")
+                self.app.processEvents()
+                self.assertEqual(
+                    window.inputs["DATABASE_METADATA_DIR"].text(),
+                    os.path.join("$cache_file$", "Database_Metadata"),
+                )
+            finally:
+                selector.setCurrentText(original_profile)
+                window.inputs["CACHE_FILE_DIR"].setText(original_cache_base)
+                window.inputs["DATABASE_METADATA_DIR"].setText(original_db_dir)
+                self.app.processEvents()
 
     def test_embedding_alias_follows_the_live_embedding_directory(self):
         window = self.window

@@ -30,6 +30,7 @@ from web_ui.Plugin_Manager import ensure_registry
 # end can use it too; re-exported here so this module's own callers and
 # commands/meta.py keep importing them from where they always have.
 from Metadata_Core import (
+    FOLDER_METADATA_FILENAME,
     METADATA_CONFLICT_POLICIES,
     MetadataColumnDeleteError,
     _is_integral_number,
@@ -40,6 +41,10 @@ from Metadata_Core import (
     _record_metadata_cell_history,
     metadata_state_event,
     broadcast_metadata_state,
+    folder_metadata_path,
+    write_folder_metadata,
+    read_folder_metadata,
+    sync_folder_metadata,
     _resolve_metadata_column_names,
     delete_metadata_columns,
     upload_metadata,
@@ -125,6 +130,7 @@ def handle_edit_cell(viewer, data):
         return False
     _record_metadata_cell_history(viewer, col, row, old_value, parsed_val)
     meta_entry["values"][row] = parsed_val
+    sync_folder_metadata(viewer)
     viewer.update_nodes()
     viewer.canvas.update()
     _refresh_metadata_hud(viewer, col, row)

@@ -239,8 +239,21 @@ class ViewerSettingsDocumentTests(HeadlessSettingsFixture, unittest.TestCase):
         self.assertIn("alignment", schema["required"])
         self.assertEqual(schema["properties"]["embedding"]["required"], [])
         self.assertNotIn("EMBED_DIR", schema["properties"]["directories"]["required"])
+        self.assertNotIn("DATABASE_METADATA_DIR", schema["properties"]["directories"]["required"])
+        self.assertIn("DATABASE_METADATA_DIR", schema["properties"]["directories"]["properties"])
         self.assertIn("MSA_DIR", schema["properties"]["directories"]["required"])
         self.assertIn("EMBED_FILE", schema["properties"]["embedding"]["properties"])
+
+    def test_documents_exported_before_database_metadata_dir_still_decode(self):
+        _, viewer = self.cache_and_viewer()
+        del viewer["directories"]["DATABASE_METADATA_DIR"]
+        runtime = resolve_viewer_document(viewer, self.root)
+        self.assertEqual(
+            pathlib.Path(runtime["DATABASE_METADATA_DIR"]),
+            pathlib.Path(runtime["CACHE_FILE_DIR"]) / "Database_Metadata",
+        )
+        normalized = validate_viewer_document(viewer, self.root)
+        self.assertIn("DATABASE_METADATA_DIR", normalized["directories"])
 
     def test_an_embedding_file_breaking_the_interface_refuses_launch(self):
         _, viewer = self.cache_and_viewer()

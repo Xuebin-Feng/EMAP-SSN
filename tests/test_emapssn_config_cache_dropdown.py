@@ -28,10 +28,13 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             cache_folder.mkdir()
             older = cache_folder / "older.h5"
             newer = cache_folder / "newer.h5"
+            shared_meta = cache_folder / "metadata.h5"
             older.touch()
             newer.touch()
+            shared_meta.touch()
             os.utime(older, (1, 1))
             os.utime(newer, (2, 2))
+            os.utime(shared_meta, (3, 3))
 
             directory_input = self.window.inputs["SAVED_LAYOUT_DIR"]
             previous_directory = directory_input.text()

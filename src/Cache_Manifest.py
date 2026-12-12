@@ -27,6 +27,8 @@ from datetime import datetime, timezone
 
 
 MANIFEST_FILENAME = "cache_manifest.json"
+FOLDER_METADATA_FILENAME = "metadata.h5"
+RESERVED_CACHE_FILENAMES = frozenset({FOLDER_METADATA_FILENAME})
 HASH_CHUNK_SIZE = 8 * 1024 * 1024
 
 # The two ways of laying a network out from each node's strongest edges, instead of by
@@ -783,6 +785,14 @@ def next_cache_version_filename(folder_path):
     return f"version_{candidate:02d}.h5"
 
 
+def is_layout_cache_filename(filename):
+    """True when ``filename`` is a layout cache ``.h5`` file, not a reserved companion file."""
+    if not isinstance(filename, str):
+        return False
+    lowered = filename.lower()
+    return lowered.endswith(".h5") and lowered not in RESERVED_CACHE_FILENAMES
+
+
 def validate_cache_filename(filename):
     """Accept only one plain HDF5 basename."""
     if not isinstance(filename, str) or not filename:
@@ -793,6 +803,10 @@ def validate_cache_filename(filename):
         raise CacheManifestError("Cache filename cannot contain path components.")
     if not filename.lower().endswith(".h5"):
         raise CacheManifestError("Cache filename must end with .h5.")
+    if filename.lower() in RESERVED_CACHE_FILENAMES:
+        raise CacheManifestError(
+            f"Cache filename '{filename}' is reserved for shared folder metadata."
+        )
     return filename
 
 
