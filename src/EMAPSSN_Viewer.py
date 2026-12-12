@@ -4612,7 +4612,7 @@ class MainViewer:
         _finalize_viewer_repack(self)
         sim = getattr(self, 'live_sim', None)
         buttons = getattr(self, 'history_buttons', None)
-        if sim is None or (not sim.running and not sim.available):
+        if sim is None or (not sim.running and not getattr(sim, 'external_running', False) and not sim.available):
             if buttons is not None and buttons.simulate is not None:
                 buttons.simulate.show_checked(False)
             return False

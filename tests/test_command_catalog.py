@@ -27,7 +27,7 @@ from desktop.Viewer_Inspection import command_catalog, _command_syntax  # noqa: 
 # The commands that ship in src/commands. A test that names them checks what is known of them; none is a list that
 # a command added later has to join.
 SHIPPED = ('agent', 'alignment', 'cluster', 'color', 'console', 'distribution', 'embedding', 'esmfold', 'export', 'group', 'help', 'hide',
-           'jobs', 'label', 'logo', 'meta', 'offset', 'print', 'query', 'redo', 'reference', 'reset', 'run', 'save',
+           'jobs', 'label', 'layout', 'logo', 'meta', 'offset', 'print', 'query', 'redo', 'reference', 'reset', 'run', 'save',
            'select', 'spectrum', 'subcluster', 'undo', 'zoom')
 
 
@@ -343,7 +343,7 @@ class PluginWithoutMetadataTests(unittest.TestCase):
                 self.assertIs(self.entries[name]['background_work'], background)
 
     def test_the_shipped_commands_that_queue_or_compute_in_the_background_say_so(self):
-        for name in ('print', 'cluster', 'subcluster', 'label', 'logo', 'esmfold', 'run'):
+        for name in ('print', 'cluster', 'subcluster', 'label', 'layout', 'logo', 'esmfold', 'run'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], True)
         for name in ('select', 'zoom', 'jobs', 'color', 'save', 'export', 'meta', 'alignment', 'embedding', 'agent'):
@@ -400,6 +400,7 @@ TODAYS_POLICY = {
     'hide': ('run', {}),
     'jobs': ('run', {'cancel': 'approve'}),
     'label': ('approve', {'reset': 'run'}),
+    'layout': ('run', {}),
     'logo': ('approve', {}),
     'meta': ('approve', dict.fromkeys(
         ('', 'show', 'display', 'delete', 'remove', 'clear', 'help', '-h', '--help', '--register-only'), 'run')),
@@ -432,6 +433,7 @@ RUNS_WITHOUT_REVIEW = {
     'hide': {'*'},
     'jobs': {'*'},
     'label': {'reset'},
+    'layout': {'*'},
     'meta': {'', 'show', 'display', 'delete', 'remove', 'clear', 'help', '-h', '--help', '--register-only'},
     'offset': {'*'},
     'query': {'*'},
@@ -507,7 +509,8 @@ class AgentPolicyTests(unittest.TestCase):
             'run': ['select "a"', 'select invert', 'color "a" red', 'zoom 10', 'hide single', 'cluster',
                     'subcluster cluster_1', 'group "a" g1', 'spectrum {GRAVY}', 'query [1-3]', 'reset colors',
                     'undo', 'redo', 'offset 2', 'reference P12', 'label reset', 'meta', 'meta show GRAVY', 'jobs',
-                    'meta delete GRAVY', 'meta HELP'],
+                    'meta delete GRAVY', 'meta HELP', 'layout play', 'layout play until 1e-4',
+                    'layout play stop', 'layout repack circle', 'layout cutoff 0.85', 'layout cutoff reset'],
             'approve': ['select save picked.txt', 'SELECT Save picked.fasta', 'save', 'save x.h5', 'print svg',
                         'export clusters', 'logo [1-3]', 'label', 'label clusters 40 98', 'esmfold',
                         'esmfold large multi', 'run', 'alignment msa.fasta', 'embedding emb.h5', 'meta upload a.csv',

@@ -43,6 +43,7 @@ modules = [
     "test_job_cancellation",
     "test_label_analysis",
     "test_label_command",
+    "test_layout_command",
     "test_logo_command",
     "test_msa_sanitization",
     "test_node_colors",

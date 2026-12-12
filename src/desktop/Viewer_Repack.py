@@ -176,6 +176,7 @@ class RepackController(QtCore.QObject):
         self._anim_target_rect = None
         self._anim_last_camera_rect = None
         self._anim_camera_active = False
+        self._anim_announce = True
 
         self._packing_params, self._params_error = extract_ssn_packing_params(
             getattr(viewer, "_cache_provenance", None)
@@ -386,33 +387,52 @@ class RepackController(QtCore.QObject):
         if self._start_pos is None or current_pos.shape != self._start_pos.shape or not np.array_equal(current_pos, self._start_pos):
             return
 
-        # No-op detection: avoid pushing a redundant undo step when already packed.
-        max_delta = float(np.max(np.abs(target_pos[:, :2] - self._start_pos[:, :2]))) if len(target_pos) else 0.0
-        if max_delta < REPACK_NOOP_EPSILON:
-            msg = Message("Layout is already packed.")
-            Command_Engine.show_status(viewer, msg)
-            return
+        self.apply_computed_positions(self._start_pos, target_pos, animate=True, announce=True)
 
+    def apply_computed_positions(self, start_pos, target_pos, *, animate: bool = True, announce: bool = True) -> bool:
+        """Apply pre-computed packed positions with one undo step and optional smooth glide.
+
+        Returns ``True`` when coordinates changed and were applied (or animation started),
+        or ``False`` when coordinates are already packed within ``REPACK_NOOP_EPSILON``.
+        """
+        if self._closed:
+            return False
+        if self._animating:
+            self.cancel_or_finalize()
+
+        start_arr = np.asarray(start_pos, dtype=np.float32)
+        target_arr = np.asarray(target_pos, dtype=np.float32)
+        # No-op detection: avoid pushing a redundant undo step when already packed.
+        max_delta = float(np.max(np.abs(target_arr[:, :2] - start_arr[:, :2]))) if len(target_arr) else 0.0
+        if max_delta < REPACK_NOOP_EPSILON:
+            if announce:
+                msg = Message("Layout is already packed.")
+                Command_Engine.show_status(self._viewer, msg)
+            return False
+
+        viewer = self._viewer
         # Record exactly one undo step before applying the packed positions.
         save_state = getattr(viewer, "_save_state", None)
         if callable(save_state):
             save_state()
 
-        self._target_pos = target_pos.astype(np.float32, copy=False)
+        self._start_pos = start_arr.copy()
+        self._target_pos = target_arr.copy()
         camera = getattr(getattr(viewer, "view", None), "camera", None)
         canvas_size = getattr(getattr(viewer, "canvas", None), "size", None)
         start_rect = _camera_rect_tuple(camera)
         target_rect = repack_target_view_rect(self._target_pos, canvas_size)
 
-        animate = (
-            not low_resource_animations(cfg)
+        do_animate = (
+            bool(animate)
+            and not low_resource_animations(cfg)
             and self._duration_s > 0.0
             and not getattr(viewer, "headless", False)
         )
 
-        if not animate:
-            self._apply_final_state(target_rect)
-            return
+        if not do_animate:
+            self._apply_final_state(target_rect, announce=announce)
+            return True
 
         smooth_zoom = getattr(viewer, "smooth_wheel_zoom", None)
         if smooth_zoom is not None and hasattr(smooth_zoom, "stop"):
@@ -428,8 +448,10 @@ class RepackController(QtCore.QObject):
         self._anim_target_rect = target_rect
         self._anim_camera_active = start_rect is not None and target_rect is not None
         self._anim_last_camera_rect = start_rect
+        self._anim_announce = bool(announce)
         self._animating = True
         self._timer.start()
+        return True
 
     def step_animation(self):
         """Advance the cubic ease-out node and camera transition by one frame."""
@@ -440,7 +462,10 @@ class RepackController(QtCore.QObject):
         elapsed = max(0.0, float(self._clock()) - self._anim_started_at)
         progress = 1.0 if self._duration_s <= 0.0 else min(1.0, elapsed / self._duration_s)
         if progress >= 1.0:
-            self._finish_animation(apply_camera=self._anim_camera_active)
+            self._finish_animation(
+                apply_camera=self._anim_camera_active,
+                announce=self._anim_announce,
+            )
             return
 
         alpha = ease_out_cubic(progress)

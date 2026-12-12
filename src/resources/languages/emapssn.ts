@@ -4633,6 +4633,240 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Live SSN simulation converged after {steps} steps ({elapsed} s); moving-average RMSD ({window}-step): {rmsd} (&lt; {target}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Live SSN simulation completed {steps} steps ({elapsed} s); moving-average RMSD ({window}-step): {rmsd}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Live SSN simulation reached the {steps}-step cap ({elapsed} s) before RMSD fell below {target}; final moving-average RMSD ({window}-step): {rmsd}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Live SSN simulation stopped after {steps} steps ({elapsed} s); final moving-average RMSD ({window}-step): {rmsd}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Live SSN simulation stopped before any step completed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play stop&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;layout play until&apos; requires a target RMSD threshold (e.g. &apos;layout play until 1e-4&apos;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play until&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Target RMSD must be a positive finite number; got &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Max steps must be a positive integer; got &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Invalid play argument &apos;{value}&apos;. Use &apos;layout play &lt;steps&gt;&apos; (positive integer), &apos;layout play until &lt;rmsd&gt; [max_steps]&apos;, or &apos;layout play stop&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout repack&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unknown packing geometry &apos;{geometry}&apos;. Supported geometries: square, circle.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout cutoff reset&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout cutoff&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Invalid cutoff percentage &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cutoff percentage must be greater than 0% and at most 100%; got &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Invalid cutoff value &apos;{value}&apos;. Provide a numeric score, a percentage ending with &apos;%&apos;, or &apos;reset&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cutoff score must be a finite number; got &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unknown layout subcommand &apos;{subcommand}&apos;. Valid subcommands: play, repack, cutoff (threshold).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Live SSN simulation is unavailable because this layout cache does not contain valid SSN physics parameters ({detail}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Live SSN simulation is available in SSN mode only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Live SSN simulation is already running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Live SSN simulation is unavailable because this network has no edges.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Live SSN simulation is unavailable because no edges pass the active cutoff.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Could not start live SSN simulation ({reason}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Started live SSN simulation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopping live SSN simulation...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopped by layout play stop.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopped queued live SSN simulation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Cancelled %n queued layout simulation command(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No live SSN simulation is running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Live SSN simulation is unavailable because the network has no nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cannot run live SSN simulation because node positions are not finite.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running live SSN simulation until RMSD &lt; {target} (max {max_steps} steps)...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running live SSN simulation for {steps} steps...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: This layout cache has no saved packing settings. Specify a geometry explicitly (e.g. &apos;layout repack square&apos; or &apos;layout repack circle&apos;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Repack layout is available in SSN mode only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Repack layout is unavailable because the network has no nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Could not repack layout because node positions are not finite.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repacking layout ({geometry})...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout is already packed ({geometry}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repacked layout ({geometry}; {cutoff}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repacked layout ({geometry}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Layout cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff: score &gt;= {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff: display score &gt;= {score} ({percent} of pairs, {displayed} / {loaded} displayed edges; Effective Cutoff: OFF, all {loaded} loaded edges active).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff: score &gt;= {score} ({percent} of pairs, {loaded} / {loaded} edges; Effective Cutoff: OFF, baseline).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cannot set layout cutoff because this network has no scored edges.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cannot compute top-% cutoff with fewer than 2 nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Requested cutoff {requested} exceeds the loaded network&apos;s top-{limit} edge range ({loaded} of {pairs} possible pairs).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cutoff score {value} is below this layout&apos;s baseline threshold ({low}); edges below {low} are not loaded in this cache.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cutoff score {value} exceeds the maximum edge score ({high}). Valid range: {low} to {high}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff set to {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff reset to baseline ({cutoff}; {loaded} edges; Effective Cutoff: OFF).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unsupported layout plan.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unsupported layout apply result.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Identity threshold cannot be empty.</source>
         <translation type="unfinished"></translation>
     </message>

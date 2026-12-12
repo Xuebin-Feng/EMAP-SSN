@@ -8,6 +8,29 @@ still change before version 1.0.0.
 
 ### Added
 
+- **Unified `layout` Viewer CLI Command (`src/commands/layout.py`) for SSN Physics Simulation, Component Repacking, and Effective Cutoff Control.**
+  - **Live & target-driven physics (`layout play` / `play stop` / `play until <rmsd> [max_steps]` / `play <steps>`):**
+    Starts continuous real-time SSN simulation (`layout play`), interrupts an active continuous or
+    converging run immediately (`layout play stop`, wired with `queue_kind = 'instant'` and
+    `acts_on_jobs = True` so it preempts waiting portal/queue commands), or advances physics on a
+    worker thread until moving-average RMSD drops below `<rmsd>` (default safety cap `50000` steps)
+    or `<steps>` steps finish. Blocks subsequent queued commands in scripts, AI Agent turns, and MCP
+    batches, streams smooth live frames and RMSD readout when the GUI canvas is visible (also
+    cancellable via the top-right Stop button or `Ctrl+Z`), advances unthrottled without paint/draw
+    events when minimized, offscreen, or headless, and records one undo step.
+  - **CLI & Agent component repacking (`layout repack [square|circle]`):** Packs connected
+    components onto a boolean grid using either the cache's saved `PACKING_GEOMETRY` or an explicit
+    case-insensitive geometry (`square`/`circle`), respecting the Effective Cutoff switch and
+    packing visible and hidden nodes together. Stops any active live simulation first, records one
+    undo step when coordinates change, animates smoothly in interactive GUI mode (respecting
+    `LOW_RESOURCE_ANIMATIONS`), and completes sequentially before later queued commands.
+  - **Effective edge cutoff control (`layout cutoff` / `layout threshold`):** Bare `layout cutoff`
+    reports the active similarity score, equivalent top-% of all possible node pairs, edge counts,
+    and Effective Cutoff ON/OFF state. `layout cutoff <score|percent%>` updates the bottom cutoff
+    slider and edges, automatically turns Effective Cutoff **ON**, and propagates the new cutoff to
+    later queued script commands; `layout cutoff reset` turns Effective Cutoff **OFF** and restores
+    the layout's baseline cutoff.
+
 - **One-Click Database Metadata Enrichment (`Fetch from DB`) in the Meta Data Web Server.**
   - **EFI-EST-style protein annotations without hand-building spreadsheets:** A **Fetch from DB**
     button in the Meta Data spreadsheet (`meta.html`) enriches existing SSN nodes (either all nodes

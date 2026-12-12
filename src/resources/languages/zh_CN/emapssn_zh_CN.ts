@@ -5153,6 +5153,8 @@ Command-line usage:
         <location line="+96"/>
         <location filename="../../../commands/label.py" line="-115"/>
         <location line="+20"/>
+        <location filename="../../../commands/layout.py" line="+702"/>
+        <location line="+941"/>
         <location filename="../../../commands/logo.py" line="-222"/>
         <location line="+15"/>
         <location line="+72"/>
@@ -5190,6 +5192,10 @@ Command-line usage:
         <location filename="../../../commands/identity.py" line="-41"/>
         <location filename="../../../commands/jobs.py" line="+220"/>
         <location filename="../../../commands/label.py" line="+18"/>
+        <location filename="../../../commands/layout.py" line="-798"/>
+        <location line="+91"/>
+        <location line="+34"/>
+        <location line="+77"/>
         <location filename="../../../commands/logo.py" line="-149"/>
         <location filename="../../../commands/meta.py" line="-137"/>
         <location filename="../../../commands/offset.py" line="+111"/>
@@ -6058,6 +6064,7 @@ Command-line usage:
         <location filename="../../../commands/help.py" line="+73"/>
         <location filename="../../../commands/hide.py" line="+59"/>
         <location filename="../../../commands/jobs.py" line="+11"/>
+        <location filename="../../../commands/layout.py" line="-784"/>
         <location filename="../../../commands/meta.py" line="+10"/>
         <location filename="../../../commands/redo.py" line="+73"/>
         <location line="+27"/>
@@ -9821,7 +9828,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">导出元数据需要打开文件对话框，而不显示任何窗口的查看器无法提供该对话框。</translation>
     </message>
     <message>
-        <location line="+384"/>
+        <location line="+390"/>
         <source>No nodes are selected in the chosen scope.</source>
         <translation type="unfinished">所选范围内没有选中任何节点。</translation>
     </message>
@@ -10316,20 +10323,322 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">{tree}的进化枝 {clade}。</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Repack.py" line="+320"/>
+        <location filename="../../../desktop/Viewer_Repack.py" line="+321"/>
         <location line="+59"/>
         <source>Error: Could not repack layout: {error}</source>
         <translation type="unfinished">错误：无法重新排布布局：{error}</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+29"/>
         <source>Layout is already packed.</source>
         <translation type="unfinished">布局已处于紧密排布状态。</translation>
     </message>
     <message>
-        <location line="+120"/>
+        <location line="+128"/>
         <source>Repacked layout.</source>
         <translation type="unfinished">已重新排布布局。</translation>
+    </message>
+    <message>
+        <location filename="../../../commands/layout.py" line="+481"/>
+        <source>Live SSN simulation converged after {steps} steps ({elapsed} s); moving-average RMSD ({window}-step): {rmsd} (&lt; {target}).</source>
+        <translation type="unfinished">实时 SSN 模拟在 {steps} 步（{elapsed} 秒）后收敛；移动平均 RMSD（{window} 步）：{rmsd}（&lt; {target}）。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Live SSN simulation completed {steps} steps ({elapsed} s); moving-average RMSD ({window}-step): {rmsd}.</source>
+        <translation type="unfinished">实时 SSN 模拟已完成 {steps} 步（{elapsed} 秒）；移动平均 RMSD（{window} 步）：{rmsd}。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Live SSN simulation reached the {steps}-step cap ({elapsed} s) before RMSD fell below {target}; final moving-average RMSD ({window}-step): {rmsd}.</source>
+        <translation type="unfinished">实时 SSN 模拟达到 {steps} 步上限（{elapsed} 秒），RMSD 尚未低于 {target}；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+424"/>
+        <source>Live SSN simulation stopped after {steps} steps ({elapsed} s); final moving-average RMSD ({window}-step): {rmsd}.</source>
+        <translation type="unfinished">实时 SSN 模拟在 {steps} 步（{elapsed} 秒）后停止；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
+    </message>
+    <message>
+        <location line="-416"/>
+        <location line="+425"/>
+        <source>Live SSN simulation stopped before any step completed.</source>
+        <translation type="unfinished">实时 SSN 模拟在完成任何步之前已停止。</translation>
+    </message>
+    <message>
+        <location line="-352"/>
+        <location line="+295"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play stop&apos;.</source>
+        <translation type="unfinished">错误：&apos;layout play stop&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="-284"/>
+        <source>Error: &apos;layout play until&apos; requires a target RMSD threshold (e.g. &apos;layout play until 1e-4&apos;).</source>
+        <translation type="unfinished">错误：&apos;layout play until&apos; 需要目标 RMSD 阈值（例如 &apos;layout play until 1e-4&apos;）。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play until&apos;.</source>
+        <translation type="unfinished">错误：&apos;layout play until&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <location line="+7"/>
+        <source>Error: Target RMSD must be a positive finite number; got &apos;{value}&apos;.</source>
+        <translation type="unfinished">错误：目标 RMSD 必须是正有限数值；收到 &apos;{value}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Error: Max steps must be a positive integer; got &apos;{value}&apos;.</source>
+        <translation type="unfinished">错误：最大步数必须是正整数；收到 &apos;{value}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play&apos;.</source>
+        <translation type="unfinished">错误：&apos;layout play&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Error: Invalid play argument &apos;{value}&apos;. Use &apos;layout play &lt;steps&gt;&apos; (positive integer), &apos;layout play until &lt;rmsd&gt; [max_steps]&apos;, or &apos;layout play stop&apos;.</source>
+        <translation type="unfinished">错误：无效的 play 参数 &apos;{value}&apos;。请使用 &apos;layout play &lt;steps&gt;&apos;（正整数）、&apos;layout play until &lt;rmsd&gt; [max_steps]&apos; 或 &apos;layout play stop&apos;。</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout repack&apos;.</source>
+        <translation type="unfinished">错误：&apos;layout repack&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Error: Unknown packing geometry &apos;{geometry}&apos;. Supported geometries: square, circle.</source>
+        <translation type="unfinished">错误：未知的排布几何形状 &apos;{geometry}&apos;。支持的几何形状：square、circle。</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout cutoff reset&apos;.</source>
+        <translation type="unfinished">错误：&apos;layout cutoff reset&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout cutoff&apos;.</source>
+        <translation type="unfinished">错误：&apos;layout cutoff&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Error: Invalid cutoff percentage &apos;{value}&apos;.</source>
+        <translation type="unfinished">错误：无效的阈值百分比 &apos;{value}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Error: Cutoff percentage must be greater than 0% and at most 100%; got &apos;{value}&apos;.</source>
+        <translation type="unfinished">错误：阈值百分比必须大于 0% 且不超过 100%；收到 &apos;{value}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Error: Invalid cutoff value &apos;{value}&apos;. Provide a numeric score, a percentage ending with &apos;%&apos;, or &apos;reset&apos;.</source>
+        <translation type="unfinished">错误：无效的阈值 &apos;{value}&apos;。请提供数值分数、以 &apos;%&apos; 结尾的百分比或 &apos;reset&apos;。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Error: Cutoff score must be a finite number; got &apos;{value}&apos;.</source>
+        <translation type="unfinished">错误：阈值分数必须是有限数值；收到 &apos;{value}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Error: Unknown layout subcommand &apos;{subcommand}&apos;. Valid subcommands: play, repack, cutoff (threshold).</source>
+        <translation type="unfinished">错误：未知的 layout 子命令 &apos;{subcommand}&apos;。有效子命令：play、repack、cutoff（threshold）。</translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Error: Live SSN simulation is unavailable because this layout cache does not contain valid SSN physics parameters ({detail}).</source>
+        <translation type="unfinished">错误：实时 SSN 模拟不可用，因为此布局缓存不包含有效的 SSN 物理参数（{detail}）。</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <location line="+119"/>
+        <source>Error: Live SSN simulation is available in SSN mode only.</source>
+        <translation type="unfinished">错误：实时 SSN 模拟仅在 SSN 模式下可用。</translation>
+    </message>
+    <message>
+        <location line="-114"/>
+        <source>Live SSN simulation is already running.</source>
+        <translation type="unfinished">实时 SSN 模拟已在运行中。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+123"/>
+        <source>Error: Live SSN simulation is unavailable because this network has no edges.</source>
+        <translation type="unfinished">错误：实时 SSN 模拟不可用，因为此网络没有边。</translation>
+    </message>
+    <message>
+        <location line="-120"/>
+        <location line="+123"/>
+        <source>Error: Live SSN simulation is unavailable because no edges pass the active cutoff.</source>
+        <translation type="unfinished">错误：实时 SSN 模拟不可用，因为没有边通过当前生效阈值。</translation>
+    </message>
+    <message>
+        <location line="-106"/>
+        <source>Error: Could not start live SSN simulation ({reason}).</source>
+        <translation type="unfinished">错误：无法启动实时 SSN 模拟（{reason}）。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Started live SSN simulation.</source>
+        <translation type="unfinished">已启动实时 SSN 模拟。</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Stopping live SSN simulation...</source>
+        <translation type="unfinished">正在停止实时 SSN 模拟…</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+13"/>
+        <source>Stopped by layout play stop.</source>
+        <translation type="unfinished">已由 layout play stop 停止。</translation>
+    </message>
+    <message>
+        <location line="-10"/>
+        <source>Stopped queued live SSN simulation.</source>
+        <translation type="unfinished">已停止排队中的实时 SSN 模拟。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+13"/>
+        <source>Cancelled %n queued layout simulation command(s).</source>
+        <translation type="unfinished">
+            <numerusform>已取消 %n 条排队中的布局模拟命令。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>No live SSN simulation is running.</source>
+        <translation type="unfinished">当前没有正在运行的实时 SSN 模拟。</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Error: Live SSN simulation is unavailable because the network has no nodes.</source>
+        <translation type="unfinished">错误：实时 SSN 模拟不可用，因为此网络没有节点。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Error: Cannot run live SSN simulation because node positions are not finite.</source>
+        <translation type="unfinished">错误：无法运行实时 SSN 模拟，因为节点坐标包含非有限值。</translation>
+    </message>
+    <message>
+        <location line="+41"/>
+        <source>Running live SSN simulation until RMSD &lt; {target} (max {max_steps} steps)...</source>
+        <translation type="unfinished">正在运行实时 SSN 模拟直至 RMSD &lt; {target}（最多 {max_steps} 步）…</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Running live SSN simulation for {steps} steps...</source>
+        <translation type="unfinished">正在运行实时 SSN 模拟，共 {steps} 步…</translation>
+    </message>
+    <message>
+        <location line="+398"/>
+        <source>Error: This layout cache has no saved packing settings. Specify a geometry explicitly (e.g. &apos;layout repack square&apos; or &apos;layout repack circle&apos;).</source>
+        <translation type="unfinished">错误：此布局缓存未保存排布设置。请显式指定几何形状（例如 &apos;layout repack square&apos; 或 &apos;layout repack circle&apos;）。</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Error: Repack layout is available in SSN mode only.</source>
+        <translation type="unfinished">错误：重新排布布局仅在 SSN 模式下可用。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Error: Repack layout is unavailable because the network has no nodes.</source>
+        <translation type="unfinished">错误：重新排布布局不可用，因为此网络没有节点。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Error: Could not repack layout because node positions are not finite.</source>
+        <translation type="unfinished">错误：无法重新排布布局，因为节点坐标包含非有限值。</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Repacking layout ({geometry})...</source>
+        <translation type="unfinished">正在重新排布布局（{geometry}）…</translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Layout is already packed ({geometry}).</source>
+        <translation type="unfinished">布局已处于紧密排布状态（{geometry}）。</translation>
+    </message>
+    <message>
+        <location line="+51"/>
+        <source>Repacked layout ({geometry}; {cutoff}).</source>
+        <translation type="unfinished">已重新排布布局（{geometry}；{cutoff}）。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Repacked layout ({geometry}).</source>
+        <translation type="unfinished">已重新排布布局（{geometry}）。</translation>
+    </message>
+    <message>
+        <location line="+61"/>
+        <location line="+54"/>
+        <location line="+117"/>
+        <source>Error: Layout cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold).</source>
+        <translation type="unfinished">错误：布局阈值仅在 SSN 模式下可用（UMAP/PaCMAP 布局没有相似性阈值）。</translation>
+    </message>
+    <message>
+        <location line="-147"/>
+        <source>Cutoff: score &gt;= {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
+        <translation type="unfinished">阈值：分数 &gt;= {score}（占可能节点对的 {percent}，{active} / {loaded} 条边；生效阈值：开启）。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Cutoff: display score &gt;= {score} ({percent} of pairs, {displayed} / {loaded} displayed edges; Effective Cutoff: OFF, all {loaded} loaded edges active).</source>
+        <translation type="unfinished">阈值：显示分数 &gt;= {score}（占可能节点对的 {percent}，显示 {displayed} / {loaded} 条边；生效阈值：关闭，全部 {loaded} 条已加载边均生效）。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Cutoff: score &gt;= {score} ({percent} of pairs, {loaded} / {loaded} edges; Effective Cutoff: OFF, baseline).</source>
+        <translation type="unfinished">阈值：分数 &gt;= {score}（占可能节点对的 {percent}，{loaded} / {loaded} 条边；生效阈值：关闭，基准阈值）。</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Error: Cannot set layout cutoff because this network has no scored edges.</source>
+        <translation type="unfinished">错误：无法设置布局阈值，因为此网络没有带分数的边。</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Error: Cannot compute top-% cutoff with fewer than 2 nodes.</source>
+        <translation type="unfinished">错误：节点数少于 2 时无法计算前百分比阈值。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Error: Requested cutoff {requested} exceeds the loaded network&apos;s top-{limit} edge range ({loaded} of {pairs} possible pairs).</source>
+        <translation type="unfinished">错误：请求的阈值 {requested} 超出了已加载网络的前 {limit} 边范围（已加载 {loaded} 条边，共 {pairs} 个可能节点对）。</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Error: Cutoff score {value} is below this layout&apos;s baseline threshold ({low}); edges below {low} are not loaded in this cache.</source>
+        <translation type="unfinished">错误：阈值分数 {value} 低于此布局的基准阈值（{low}）；低于 {low} 的边未加载在此缓存中。</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Error: Cutoff score {value} exceeds the maximum edge score ({high}). Valid range: {low} to {high}.</source>
+        <translation type="unfinished">错误：阈值分数 {value} 超出最大边分数（{high}）。有效范围：{low} 至 {high}。</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Cutoff set to {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
+        <translation type="unfinished">已将阈值设为 {score}（占可能节点对的 {percent}，{active} / {loaded} 条边；生效阈值：开启）。</translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Cutoff reset to baseline ({cutoff}; {loaded} edges; Effective Cutoff: OFF).</source>
+        <translation type="unfinished">已将阈值重置为基准值（{cutoff}；{loaded} 条边；生效阈值：关闭）。</translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Error: Unsupported layout plan.</source>
+        <translation type="unfinished">错误：不支持的布局执行计划。</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Error: Unsupported layout apply result.</source>
+        <translation type="unfinished">错误：不支持的布局应用结果。</translation>
     </message>
 </context>
 <context>
@@ -10348,7 +10657,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">+ 导入</translation>
     </message>
     <message>
-        <location line="+1126"/>
+        <location line="+1159"/>
         <source>Export Spreadsheet (CSV / Excel)</source>
         <translation type="unfinished">导出电子表格（CSV / Excel）</translation>
     </message>
@@ -10385,18 +10694,18 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+43"/>
-        <location line="+1301"/>
+        <location line="+1315"/>
         <source>NUM</source>
         <translation type="unfinished">数值</translation>
     </message>
     <message>
-        <location line="-1300"/>
-        <location line="+1290"/>
+        <location line="-1314"/>
+        <location line="+1304"/>
         <source>TXT</source>
         <translation type="unfinished">文本</translation>
     </message>
     <message>
-        <location line="-1187"/>
+        <location line="-1201"/>
         <location line="+1"/>
         <source>Delete metadata column {column}</source>
         <translation type="unfinished">删除元数据列 {column}</translation>
@@ -10409,12 +10718,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="+140"/>
         <location line="+1"/>
-        <location line="+1170"/>
+        <location line="+1184"/>
         <source>Sequence Header</source>
         <translation type="unfinished">序列标题</translation>
     </message>
     <message>
-        <location line="-903"/>
+        <location line="-917"/>
         <source>Connected</source>
         <translation type="unfinished">已连接</translation>
     </message>
@@ -10489,7 +10798,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
     <message>
-        <location line="+787"/>
+        <location line="+801"/>
         <source>Search Filter Rules</source>
         <translation type="unfinished">搜索过滤规则</translation>
     </message>
@@ -10498,12 +10807,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+0"/>
         <location line="+90"/>
         <location line="+0"/>
-        <location line="+100"/>
+        <location line="+105"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="-1386"/>
+        <location line="-1405"/>
         <source>Moved {column} to column {place} of {count}.</source>
         <translation type="unfinished">已将 {column} 移到第 {place} 列（共 {count} 列）。</translation>
     </message>
@@ -10522,7 +10831,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">元数据表格</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+76"/>
         <source>This column takes numbers only. Type a number, or leave the cell empty to clear it; Esc cancels the edit.</source>
         <translation type="unfinished">此列只接受数字。请输入数字，或将单元格留空以清除其值；按 Esc 可取消编辑。</translation>
     </message>
@@ -10612,7 +10921,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">各节点的匹配方式（标题 ID、UniParc MD5、NCBI 回退）、长度校验与候选命中数</translation>
     </message>
     <message>
-        <location line="+94"/>
+        <location line="+104"/>
         <source>No metadata columns available</source>
         <translation type="unfinished">没有可用的元数据列</translation>
     </message>
@@ -10682,7 +10991,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">全部节点（{n}）</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+10"/>
         <location line="+50"/>
         <source>Fetching database metadata...</source>
         <translation type="unfinished">正在获取数据库元数据……</translation>
@@ -11008,7 +11317,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">跳过已存在的列</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Use NCBI E-utilities fallback for unmapped RefSeq/GenBank IDs</source>
         <translation type="unfinished">对未映射的 RefSeq/GenBank ID 使用 NCBI E-utilities 回退查询</translation>
     </message>
@@ -11018,7 +11327,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">绕过本地 30 天缓存（重新获取）</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+16"/>
         <source>Data retrieved on demand from UniProtKB / UniParc (CC BY 4.0) and NCBI E-utilities (Public Domain). Exact-sequence lookup transmits one-way MD5 checksums only, never raw sequences.</source>
         <translation type="unfinished">数据按需从 UniProtKB / UniParc（CC BY 4.0）和 NCBI E-utilities（公有领域）获取。精确序列匹配仅传输单向 MD5 校验和，绝不上传原始序列。</translation>
     </message>
@@ -11037,7 +11346,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">&lt;strong&gt;移动：&lt;/strong&gt;左右拖动元数据列的表头。行号和序列标题列始终位于最前。</translation>
     </message>
     <message>
-        <location line="-137"/>
+        <location line="-142"/>
         <source>&lt;strong&gt;Undo and Redo:&lt;/strong&gt; Ctrl+Z and Ctrl+Y, or the buttons above, step through the Viewer&apos;s history, which holds its commands as well as the edits made here.</source>
         <translation type="unfinished">&lt;strong&gt;撤销与重做：&lt;/strong&gt;Ctrl+Z 和 Ctrl+Y（或上方的按钮）在查看器的历史记录中前后移动，其中既有查看器的命令，也有在此所做的编辑。</translation>
     </message>
@@ -18317,7 +18626,7 @@ Fedora / RHEL：
         <translation type="unfinished">打开 ESMFold 与 Mol* 结构查看器</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/meta_backend.py" line="-526"/>
+        <location filename="../../../web_ui/meta_backend.py" line="-532"/>
         <source>Import Metadata Spreadsheet</source>
         <translation type="unfinished">导入元数据电子表格</translation>
     </message>
@@ -18342,7 +18651,7 @@ Fedora / RHEL：
         <translation type="unfinished">Excel 文件 (*.xlsx)</translation>
     </message>
     <message>
-        <location line="+602"/>
+        <location line="+608"/>
         <source>Meta Data</source>
         <translation type="unfinished">元数据</translation>
     </message>
@@ -18854,7 +19163,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished">RMSD：{value}</translation>
     </message>
     <message>
-        <location line="+754"/>
+        <location line="+768"/>
         <source>Play unavailable: this layout cache does not contain SSN physics parameters.</source>
         <translation type="unfinished">无法播放：此布局缓存不包含 SSN 物理参数。</translation>
     </message>
@@ -18878,7 +19187,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     </message>
     <message>
         <location line="+86"/>
-        <location filename="../../../desktop/Viewer_Repack.py" line="-277"/>
+        <location filename="../../../desktop/Viewer_Repack.py" line="-301"/>
         <source>Repacking layout...</source>
         <translation type="unfinished">正在重新排布布局……</translation>
     </message>
