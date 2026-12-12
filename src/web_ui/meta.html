@@ -69,6 +69,7 @@
             --text-badge-text: #4e4ac4;
             --highlight-bg: rgba(245, 158, 11, 0.15);
             --highlight-ring: #f59e0b;
+            --frozen-shadow: 2px 0 4px -2px rgba(9, 9, 11, 0.08);
             --overlay: rgba(9, 9, 11, 0.45);
             --scroll: #d4d4d8;
             --scroll-hover: #a1a1aa;
@@ -118,6 +119,7 @@
             --text-badge-text: #a7b0ff;
             --highlight-bg: rgba(245, 158, 11, 0.18);
             --highlight-ring: #fbbf24;
+            --frozen-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.45);
             --overlay: rgba(0, 0, 0, 0.6);
             --scroll: #3f3f46;
             --scroll-hover: #52525b;
@@ -259,7 +261,8 @@
 
         .btn:hover { background-color: var(--bg-muted); }
         .btn:active { background-color: var(--border-color); }
-        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn:disabled:hover { background-color: var(--bg-card); }
         /* The outline, clear here, is the ring where Windows' contrast
            themes take off shadows and recolour borders. */
         .btn:focus-visible { position: relative; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); outline: 2px solid transparent; }
@@ -589,6 +592,43 @@
             color: var(--text-primary);
         }
 
+        /* Frozen left columns (Row # and Sequence Header): opaque surfaces so
+           scrolled columns never bleed underneath, with a crisp 1 px Studio
+           divider on the right edge of the last frozen column. */
+        .tabulator .tabulator-header .tabulator-col.tabulator-frozen {
+            background-color: var(--bg-table-header);
+            z-index: 12;
+        }
+        .tabulator .tabulator-header .tabulator-col.tabulator-frozen.tabulator-sortable.tabulator-col-sorter-element:hover,
+        .tabulator .tabulator-header .tabulator-col.tabulator-frozen.tabulator-range-highlight {
+            background-color: var(--bg-muted);
+        }
+        .tabulator .tabulator-header .tabulator-col.tabulator-frozen.tabulator-range-selected {
+            background-color: var(--accent-soft);
+        }
+        .tabulator .tabulator-header .tabulator-frozen + .tabulator-col-resize-handle {
+            z-index: 13;
+        }
+        .tabulator-row .tabulator-cell.tabulator-frozen {
+            background-color: var(--bg-card);
+        }
+        .tabulator-row.tabulator-selectable:hover .tabulator-cell.tabulator-frozen {
+            background-color: var(--bg-muted);
+        }
+        .tabulator-row.tabulator-range-highlight .tabulator-cell.tabulator-frozen.tabulator-range-row-header {
+            background-color: var(--bg-muted);
+            color: var(--text-primary);
+        }
+        .tabulator .tabulator-header .tabulator-col.tabulator-frozen.tabulator-frozen-left,
+        .tabulator-row .tabulator-cell.tabulator-frozen.tabulator-frozen-left {
+            border-right: 1px solid var(--field-border);
+            box-shadow: var(--frozen-shadow);
+        }
+        .tabulator-row .tabulator-cell.db-link-cell:hover {
+            text-decoration: underline dotted var(--text-subtle);
+            text-underline-offset: 2px;
+        }
+
         /* The keyboard's focus in the table, whose outline Tabulator's style
            takes off. The table is one stop for Tab, its body, where the
            arrow keys move the selected cell and Enter edits it. The ring goes
@@ -670,6 +710,10 @@
         .tabulator-cell.tabulator-range-selected {
             background-color: var(--selection) !important;
         }
+        .tabulator-cell.tabulator-frozen.tabulator-range-selected {
+            background-color: var(--bg-card) !important;
+            background-image: linear-gradient(var(--selection), var(--selection));
+        }
         .tabulator-cell.tabulator-range-selected-top {
             border-top: 1px solid var(--accent) !important;
         }
@@ -693,6 +737,10 @@
         .tabulator-row.tabulator-selected .tabulator-cell {
             background-color: transparent !important;
         }
+        .tabulator-row.tabulator-selected .tabulator-cell.tabulator-frozen {
+            background-color: var(--bg-card) !important;
+            background-image: linear-gradient(var(--selection), var(--selection));
+        }
         .tabulator-row.tabulator-selected::after {
             content: "";
             position: absolute;
@@ -700,7 +748,7 @@
             border: 1px solid var(--accent);
             box-sizing: border-box;
             pointer-events: none;
-            z-index: 9;
+            z-index: 12;
         }
 
         /* Row highlight style: bounded to existing columns with uniform 2px border on all sides */
@@ -712,6 +760,10 @@
         .tabulator-row.row-highlighted .tabulator-cell {
             background-color: transparent !important;
         }
+        .tabulator-row.row-highlighted .tabulator-cell.tabulator-frozen {
+            background-color: var(--bg-card) !important;
+            background-image: linear-gradient(var(--highlight-bg), var(--highlight-bg));
+        }
         .tabulator-row.row-highlighted::after {
             content: "";
             position: absolute;
@@ -719,7 +771,7 @@
             border: 2px solid var(--highlight-ring);
             box-sizing: border-box;
             pointer-events: none;
-            z-index: 10;
+            z-index: 13;
         }
 
         /* Windows' contrast themes take off backgrounds and shadows and give
@@ -728,7 +780,23 @@
         @media (forced-colors: active) {
             .status-badge::before { background: ButtonText; }
             /* Not adjusted, or the browser draws a Canvas backplate behind the HighlightText text and hides it. */
-            .tabulator-cell.tabulator-range-selected { forced-color-adjust: none; background-color: Highlight !important; color: HighlightText; }
+            .tabulator-cell.tabulator-range-selected,
+            .tabulator-cell.tabulator-frozen.tabulator-range-selected {
+                forced-color-adjust: none;
+                background-color: Highlight !important;
+                background-image: none;
+                color: HighlightText;
+            }
+            .tabulator-row.tabulator-selected .tabulator-cell.tabulator-frozen,
+            .tabulator-row.row-highlighted .tabulator-cell.tabulator-frozen {
+                background-color: Canvas !important;
+                background-image: none;
+            }
+            .tabulator .tabulator-header .tabulator-col.tabulator-frozen.tabulator-frozen-left,
+            .tabulator-row .tabulator-cell.tabulator-frozen.tabulator-frozen-left {
+                border-right-color: CanvasText;
+                box-shadow: none;
+            }
             .tabulator-row.tabulator-selected::after { border: 2px solid Highlight; }
             .tabulator-row.row-highlighted::after { border: 2px solid Highlight; }
             .tabulator-row .tabulator-cell.tabulator-editing { border-color: Highlight; }
@@ -1126,6 +1194,9 @@
             color: var(--danger);
             border-color: var(--danger);
         }
+        .btn-danger:hover:not(:disabled) {
+            background-color: var(--danger-soft);
+        }
         .db-extras-row {
             display: grid;
             grid-template-columns: minmax(0, 1fr) auto;
@@ -1157,6 +1228,78 @@
             min-height: 24px;
             padding: 0 8px;
             font-size: 12px;
+        }
+
+        /* Bulk Column Management dialog */
+        .columns-modal {
+            width: 560px;
+        }
+        .columns-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 16px;
+        }
+        .columns-toolbar-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .columns-toolbar .btn {
+            min-height: 28px;
+            padding: 0 10px;
+            font-size: 12px;
+        }
+        .columns-selection-summary {
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+        }
+        .columns-list {
+            margin-top: 10px;
+            max-height: 320px;
+            overflow-y: auto;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            background-color: var(--bg-main);
+        }
+        .columns-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 12px;
+            border-bottom: 1px solid var(--border-color);
+            background-color: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .columns-item:last-child {
+            border-bottom: none;
+        }
+        .columns-item:hover {
+            background-color: var(--bg-muted);
+        }
+        .columns-item input[type="checkbox"] {
+            margin: 0;
+            accent-color: var(--accent);
+            flex-shrink: 0;
+        }
+        .columns-item-name {
+            min-width: 0;
+            flex: 1 1 auto;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .columns-empty {
+            margin: 0;
+            padding: 20px 16px;
+            text-align: center;
+            font-size: 13px;
+            color: var(--text-subtle);
         }
         @media (max-width: 720px) {
             .db-form-grid,
@@ -1206,6 +1349,8 @@
         <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></symbol>
         <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
         <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+        <symbol id="i-sliders-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+        <symbol id="i-trash-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
     </svg>
 
     <header>
@@ -1213,6 +1358,7 @@
         <div class="header-actions">
             <button class="btn btn-primary" id="import-btn"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n>Import</span></button>
             <button class="btn" id="db-fetch-btn" title="Fetch Protein Annotations from UniProt / UniParc / NCBI"><svg class="icon" aria-hidden="true"><use href="#i-database"/></svg><span data-i18n>Fetch from DB</span></button>
+            <button class="btn" id="columns-btn" title="Manage Metadata Columns"><svg class="icon" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg><span data-i18n>Columns</span></button>
             <button class="btn" id="export-btn" title="Export Spreadsheet (CSV / Excel)"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span data-i18n>Export</span></button>
             <div class="btn-group">
                 <button class="btn" id="undo-btn" title="Undo (Ctrl+Z)" aria-keyshortcuts="Control+Z Meta+Z"><svg class="icon" aria-hidden="true"><use href="#i-undo-2"/></svg><span data-i18n>Undo</span></button>
@@ -1245,6 +1391,97 @@
         let currentSelectionIndices = null;
         let currentSelectionIndicesSet = null;
         let pendingNodeNameGesture = null;
+        let currentColumnTypes = {};
+
+        // Cap initial auto-fitted column widths so long fetched annotations
+        // (GO terms, pathways, protein names) stay readable without blocking
+        // manual drag-resizing via Tabulator's resize handle.
+        const MAX_INITIAL_METADATA_COL_WIDTH = 280;
+        const MAX_INITIAL_SEQ_COL_WIDTH = 320;
+
+        // Known database enrichment columns (matched case-insensitively) used
+        // by the "Select DB Columns" quick-select action in the Columns dialog.
+        const KNOWN_DB_COLUMNS = new Set([
+            "db_accession", "reviewed", "protein_name", "gene_name", "organism",
+            "superkingdom", "kingdom", "phylum", "class", "order", "family", "genus", "species",
+            "taxon_id", "ec_number", "pfam", "pathway", "catalytic_activity",
+            "kegg_id", "rhea_id", "interpro", "gene3d", "superfamily", "prosite",
+            "pdb", "alphafold", "fragment", "annotation_score", "uniparc_id",
+            "uniref90", "uniref50", "db_hit_count",
+        ]);
+
+        function isKnownDbColumn(columnName) {
+            if (!columnName) return false;
+            const lower = String(columnName).trim().toLowerCase();
+            return KNOWN_DB_COLUMNS.has(lower) || /^(?:go_|db_match_|domain_)/.test(lower);
+        }
+
+        // Resolve a public database URL for Ctrl+Click / Cmd+Click inspection
+        // without interfering with normal selection, editing, or copying.
+        function resolveDbLink(field, rawValue) {
+            if (!field || rawValue === null || rawValue === undefined) return null;
+            const text = String(rawValue).trim();
+            if (!text) return null;
+            const firstToken = text.split(/[;,\s]+/)[0];
+            if (!firstToken || !/^[A-Za-z0-9._-]+$/.test(firstToken)) return null;
+            const encoded = encodeURIComponent(firstToken);
+            switch (field) {
+                case "DB_Accession":
+                    if (/^UPI[0-9A-F]{10}$/i.test(firstToken)) {
+                        return { url: "https://www.uniprot.org/uniparc/" + encoded, database: t("UniParc") };
+                    }
+                    if (/^(?:[A-Z]{2}_\d+(?:\.\d+)?|[A-Z]{3}\d{5,}(?:\.\d+)?)$/.test(firstToken)) {
+                        return { url: "https://www.ncbi.nlm.nih.gov/protein/" + encoded, database: t("NCBI Protein") };
+                    }
+                    return { url: "https://www.uniprot.org/uniprotkb/" + encoded, database: t("UniProtKB") };
+                case "UniParc_ID":
+                    return { url: "https://www.uniprot.org/uniparc/" + encoded, database: t("UniParc") };
+                case "UniRef90":
+                case "UniRef50":
+                    return { url: "https://www.uniprot.org/uniref/" + encoded, database: t("UniRef") };
+                case "PDB":
+                    return { url: "https://www.rcsb.org/structure/" + encoded, database: t("RCSB PDB") };
+                case "AlphaFold":
+                    return { url: "https://alphafold.ebi.ac.uk/entry/" + encoded, database: t("AlphaFold DB") };
+                case "Pfam":
+                    return { url: "https://www.ebi.ac.uk/interpro/entry/pfam/" + encoded, database: t("Pfam") };
+                case "InterPro":
+                    return { url: "https://www.ebi.ac.uk/interpro/entry/InterPro/" + encoded, database: t("InterPro") };
+                case "Taxon_ID":
+                    if (!/^\d+$/.test(firstToken)) return null;
+                    return { url: "https://www.ncbi.nlm.nih.gov/Taxonomy/Browser/wwwtax.cgi?id=" + encoded, database: t("NCBI Taxonomy") };
+                default:
+                    return null;
+            }
+        }
+
+        function applyCellTooltipAndLink(cell, rawValue) {
+            const el = cell.getElement();
+            if (!el) return;
+            const text = rawValue === null || rawValue === undefined ? "" : String(rawValue);
+            const trimmed = text.trim();
+            const link = trimmed ? resolveDbLink(cell.getField(), trimmed) : null;
+            if (link) {
+                el.classList.add("db-link-cell");
+                el.title = t("{value} — Ctrl+Click to open in {database}", {
+                    value: trimmed,
+                    database: link.database,
+                });
+            } else {
+                el.classList.remove("db-link-cell");
+                if (trimmed) {
+                    el.title = text;
+                } else {
+                    el.removeAttribute("title");
+                }
+            }
+        }
+
+        function metadataCellFormatter(cell) {
+            const raw = cell.getValue();
+            applyCellTooltipAndLink(cell, raw);
+            return this.emptyToSpace(this.sanitizeHTML(raw));
+        }
 
         // An icon from the page's sprite (its <symbol id="i-NAME">), drawn
         // in the text colour.
@@ -1515,18 +1752,22 @@
                     hoversort: false,
                     width: 50,
                     hozAlign: "center",
-                    movable: false
+                    movable: false,
+                    frozen: true
                 },
                 {
                     title: t("Sequence Header"),
                     titleFormatter: () => columnTitleButton(t("Sequence Header"), false),
                     field: "Node ID",
+                    formatter: metadataCellFormatter,
                     headerFilter: headerFilterInput,
                     headerFilterLiveFilter: false,
                     sorter: "string",
                     hozAlign: "left",
                     minWidth: 200,
+                    maxInitialWidth: MAX_INITIAL_SEQ_COL_WIDTH,
                     movable: false,
+                    frozen: true,
                     headerFilterFunc: textFilterFunc
                 }
             ];
@@ -1538,6 +1779,8 @@
                     titleFormatter: () => buildMetadataColumnTitle(columnName),
                     field: columnName,
                     cssClass: `metadata-typed-column metadata-${type === "number" ? "number" : "text"}-column`,
+                    formatter: metadataCellFormatter,
+                    maxInitialWidth: type === "number" ? undefined : MAX_INITIAL_METADATA_COL_WIDTH,
                     // A number is edited as text too, which isNumberText
                     // checks as typed: a number input reads text it cannot
                     // parse, such as "1e", as "", which emptied the cell.
@@ -1850,6 +2093,7 @@
         // nodes from state, in the table made already.
         function refreshTable(rows, state) {
             isEditingFromVispy = true;
+            if (state.types) currentColumnTypes = { ...state.types };
             // The data first: the fitData layout fits a column to what it
             // holds as the column is made, so the columns rebuilt after it
             // fit the new values, apart from those the user resized.
@@ -1863,6 +2107,8 @@
                 currentVisibleMask = state.visible_mask;
                 applyCombinedFilter();
                 restoreFocus();
+                const columnsModal = document.getElementById("columns-modal");
+                if (columnsModal && columnsModal.open) renderColumnsModalList(true);
                 isEditingFromVispy = false;
             });
         }
@@ -1877,6 +2123,7 @@
                 return;
             }
 
+            currentColumnTypes = { ...(data.types || {}) };
             const columns = buildTableColumns(data.columns, data.types);
 
             table = new Tabulator("#spreadsheet-table", {
@@ -1963,6 +2210,15 @@
                     nodeIndex: nodeIndex,
                     dragged: false
                 };
+            });
+
+            table.on("cellClick", (event, cell) => {
+                if (!(event.ctrlKey || event.metaKey)) return;
+                const link = resolveDbLink(cell.getField(), cell.getValue());
+                if (!link) return;
+                event.preventDefault();
+                event.stopPropagation();
+                window.open(link.url, "_blank", "noopener,noreferrer");
             });
 
             table.on("rangeChanged", (range) => {
@@ -2063,11 +2319,15 @@
             // button as it closes. Its buttons close it as a form's.
             const helpModal = document.getElementById("help-modal");
             const dbFetchModal = document.getElementById("db-fetch-modal");
+            const columnsModal = document.getElementById("columns-modal");
             document.getElementById("help-btn").addEventListener("click", () => {
                 helpModal.showModal();
             });
             document.getElementById("db-fetch-btn").addEventListener("click", () => {
                 openDbFetchModal();
+            });
+            document.getElementById("columns-btn").addEventListener("click", () => {
+                openColumnsModal();
             });
 
             // A click outside the help closes it; closedby="any" asks the
@@ -2075,7 +2335,7 @@
             // help's own padding is part of it, so where the press and the
             // release fall decides, not what they fall on.
             if (!("closedBy" in HTMLDialogElement.prototype)) {
-                [helpModal, dbFetchModal].forEach((modal) => {
+                [helpModal, dbFetchModal, columnsModal].forEach((modal) => {
                     const outside = (event) => {
                         const box = modal.getBoundingClientRect();
                         return event.clientX < box.left || event.clientX > box.right ||
@@ -2090,12 +2350,13 @@
             }
 
             setupDbFetchControls();
+            setupColumnsModalControls();
 
             document.addEventListener("keydown", (e) => {
                 // In a field, a column's filter or a cell being edited, the
                 // keys undo and redo its typing; behind a modal they leave
                 // the table alone.
-                if (helpModal.open || dbFetchModal.open || e.target.closest("input, textarea, select, [contenteditable]")) return;
+                if (helpModal.open || dbFetchModal.open || columnsModal.open || e.target.closest("input, textarea, select, [contenteditable]")) return;
                 if (e.ctrlKey || e.metaKey) {
                     if (e.key.toLowerCase() === "z") {
                         e.preventDefault();
@@ -2189,7 +2450,138 @@
             });
         }
 
+        // ─── Bulk Column Management Dialog ───────────────────────────────────
+        let columnsModalControlsReady = false;
+
+        function getManagedColumns() {
+            if (!table) return [];
+            const items = [];
+            table.getColumns().forEach((col) => {
+                const field = col.getField();
+                if (field === undefined || field === "Node ID") return;
+                const def = col.getDefinition();
+                const isNum = currentColumnTypes[field] === "number" ||
+                    (def.cssClass && def.cssClass.includes("metadata-number-column"));
+                items.push({ name: field, type: isNum ? "number" : "text" });
+            });
+            return items;
+        }
+
+        function updateColumnsSelectionUi() {
+            const checkboxes = Array.from(document.querySelectorAll('input[name="columns-manage-item"]'));
+            const selected = checkboxes.filter((cb) => cb.checked).map((cb) => cb.value);
+            const summary = document.getElementById("columns-selection-summary");
+            const deleteBtn = document.getElementById("columns-delete-btn");
+            const deleteLabel = document.getElementById("columns-delete-label");
+            const selectAllBtn = document.getElementById("columns-select-all-btn");
+            const clearBtn = document.getElementById("columns-clear-btn");
+            const selectDbBtn = document.getElementById("columns-select-db-btn");
+
+            const total = checkboxes.length;
+            const dbCount = checkboxes.filter((cb) => isKnownDbColumn(cb.value)).length;
+            if (summary) {
+                summary.textContent = total > 0
+                    ? t("{selected} of {total} selected", { selected: selected.length, total: total })
+                    : "";
+            }
+            if (selectAllBtn) selectAllBtn.disabled = total === 0 || selected.length === total;
+            if (clearBtn) clearBtn.disabled = selected.length === 0;
+            if (selectDbBtn) selectDbBtn.disabled = dbCount === 0;
+            if (deleteBtn) deleteBtn.disabled = selected.length === 0;
+            if (deleteLabel) {
+                deleteLabel.textContent = selected.length > 0
+                    ? t("Delete Selected ({n})", { n: selected.length })
+                    : t("Delete Selected");
+            }
+        }
+
+        function renderColumnsModalList(preserveChecked = false) {
+            const container = document.getElementById("columns-list");
+            if (!container) return;
+            const previouslyChecked = preserveChecked
+                ? new Set(Array.from(document.querySelectorAll('input[name="columns-manage-item"]:checked')).map(el => el.value))
+                : new Set();
+            const columns = getManagedColumns();
+            container.textContent = "";
+            if (columns.length === 0) {
+                const empty = document.createElement("p");
+                empty.className = "columns-empty";
+                empty.textContent = t("No metadata columns to manage.");
+                container.appendChild(empty);
+                updateColumnsSelectionUi();
+                return;
+            }
+            columns.forEach((col) => {
+                const row = document.createElement("label");
+                row.className = "columns-item";
+                const cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.name = "columns-manage-item";
+                cb.value = col.name;
+                cb.checked = previouslyChecked.has(col.name);
+                const badge = document.createElement("span");
+                badge.className = "type-badge " + (col.type === "number" ? "type-badge-number" : "type-badge-text");
+                badge.textContent = col.type === "number" ? t("NUM") : t("TXT");
+                const nameEl = document.createElement("span");
+                nameEl.className = "columns-item-name";
+                nameEl.textContent = col.name;
+                nameEl.title = col.name;
+                row.appendChild(cb);
+                row.appendChild(badge);
+                row.appendChild(nameEl);
+                container.appendChild(row);
+            });
+            updateColumnsSelectionUi();
+        }
+
+        function setupColumnsModalControls() {
+            if (columnsModalControlsReady) return;
+            columnsModalControlsReady = true;
+            document.getElementById("columns-list").addEventListener("change", (event) => {
+                if (event.target && event.target.name === "columns-manage-item") {
+                    updateColumnsSelectionUi();
+                }
+            });
+            document.getElementById("columns-select-all-btn").addEventListener("click", () => {
+                document.querySelectorAll('input[name="columns-manage-item"]').forEach((cb) => { cb.checked = true; });
+                updateColumnsSelectionUi();
+            });
+            document.getElementById("columns-clear-btn").addEventListener("click", () => {
+                document.querySelectorAll('input[name="columns-manage-item"]').forEach((cb) => { cb.checked = false; });
+                updateColumnsSelectionUi();
+            });
+            document.getElementById("columns-select-db-btn").addEventListener("click", () => {
+                document.querySelectorAll('input[name="columns-manage-item"]').forEach((cb) => {
+                    cb.checked = isKnownDbColumn(cb.value);
+                });
+                updateColumnsSelectionUi();
+            });
+            document.getElementById("columns-delete-btn").addEventListener("click", () => {
+                const selectedCols = Array.from(document.querySelectorAll('input[name="columns-manage-item"]:checked'))
+                    .map((cb) => cb.value);
+                if (!selectedCols.length) return;
+                const promptText = selectedCols.length === 1
+                    ? t('Delete metadata column "{column}"?', { column: selectedCols[0] })
+                    : t("Delete {n} selected metadata columns? You can undo this with Ctrl+Z.", { n: selectedCols.length });
+                if (window.confirm(promptText)) {
+                    sendAction({
+                        action: "delete_columns",
+                        columns: selectedCols,
+                    });
+                    const modal = document.getElementById("columns-modal");
+                    if (modal && modal.open) modal.close();
+                }
+            });
+        }
+
+        function openColumnsModal() {
+            renderColumnsModalList(false);
+            const modal = document.getElementById("columns-modal");
+            if (modal && !modal.open) modal.showModal();
+        }
+
         // ─── Database Metadata Fetch Dialog ───────────────────────────────────
+        const DB_FETCH_PREFS_KEY = "ssn_db_fetch_prefs";
         let dbFetchRunning = false;
         let dbFetchGroupsBuilt = false;
         let dbFetchControlsReady = false;
@@ -2249,6 +2641,72 @@
                 .catch(() => {});
         }
 
+        function loadDbFetchPrefs() {
+            try {
+                const raw = localStorage.getItem(DB_FETCH_PREFS_KEY);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+            } catch (error) {
+                return null;
+            }
+        }
+
+        function saveDbFetchPrefs() {
+            const prev = loadDbFetchPrefs();
+            const groups = dbFetchGroupsBuilt
+                ? Array.from(document.querySelectorAll('input[name="db-field-group"]:checked')).map((el) => el.value)
+                : (prev && Array.isArray(prev.field_groups) ? prev.field_groups : undefined);
+            const prefs = {
+                scope: document.getElementById("db-scope-select").value,
+                mode: document.getElementById("db-mode-select").value,
+                conflict_policy: document.getElementById("db-conflict-select").value,
+                use_ncbi_fallback: document.getElementById("db-ncbi-fallback").checked,
+            };
+            if (groups !== undefined) prefs.field_groups = groups;
+            try {
+                localStorage.setItem(DB_FETCH_PREFS_KEY, JSON.stringify(prefs));
+            } catch (error) {}
+        }
+
+        function applyDbFieldGroupPrefs(prefs) {
+            if (!prefs || !Array.isArray(prefs.field_groups)) return;
+            const boxes = Array.from(document.querySelectorAll('input[name="db-field-group"]'));
+            if (!boxes.length) return;
+            const wanted = new Set(prefs.field_groups.map((value) => String(value)));
+            if (!boxes.some((cb) => wanted.has(cb.value))) return;
+            boxes.forEach((cb) => { cb.checked = wanted.has(cb.value); });
+        }
+
+        function applyDbFetchPrefs() {
+            const prefs = loadDbFetchPrefs();
+            if (!prefs) return;
+            const scopeSelect = document.getElementById("db-scope-select");
+            const selOpt = document.getElementById("db-scope-selected");
+            const hasSelection = Array.isArray(currentSelectionIndices) && currentSelectionIndices.length > 0;
+            if (prefs.scope === "selected" && hasSelection && !(selOpt && selOpt.disabled)) {
+                scopeSelect.value = "selected";
+            } else if (prefs.scope === "all" || prefs.scope === "selected") {
+                scopeSelect.value = "all";
+            }
+            const modeSelect = document.getElementById("db-mode-select");
+            if (typeof prefs.mode === "string" && Array.from(modeSelect.options).some((opt) => opt.value === prefs.mode)) {
+                modeSelect.value = prefs.mode;
+            }
+            const conflictSelect = document.getElementById("db-conflict-select");
+            if (typeof prefs.conflict_policy === "string" &&
+                Array.from(conflictSelect.options).some((opt) => opt.value === prefs.conflict_policy)) {
+                conflictSelect.value = prefs.conflict_policy;
+            }
+            if (typeof prefs.use_ncbi_fallback === "boolean") {
+                document.getElementById("db-ncbi-fallback").checked = prefs.use_ncbi_fallback;
+            }
+            if (dbFetchGroupsBuilt) {
+                applyDbFieldGroupPrefs(prefs);
+            }
+            updateDbModeVisibility();
+        }
+
         function dbGroupLabel(group) {
             const labels = {
                 core: t("Core Identity & Taxonomy"),
@@ -2301,6 +2759,7 @@
                 container.appendChild(label);
             });
             dbFetchGroupsBuilt = true;
+            applyDbFieldGroupPrefs(loadDbFetchPrefs());
         }
 
         function updateDbModeVisibility() {
@@ -2463,16 +2922,22 @@
                 if (body.field_groups) buildDbFieldGroups(body.field_groups);
                 if (body.available_columns) syncDbColumnsDropdown(body.available_columns);
                 const selOpt = document.getElementById("db-scope-selected");
+                let scopeFallbackTriggered = false;
                 if (selOpt) {
                     selOpt.textContent = t("Selected nodes only ({n})", { n: body.selected_count || 0 });
                     selOpt.disabled = (body.selected_count || 0) === 0;
                     if (selOpt.disabled && document.getElementById("db-scope-select").value === "selected") {
                         document.getElementById("db-scope-select").value = "all";
+                        scopeFallbackTriggered = true;
                     }
                 }
                 const allOpt = document.getElementById("db-scope-all");
                 if (allOpt) {
                     allOpt.textContent = t("All nodes ({n})", { n: body.total_nodes || 0 });
+                }
+                if (scopeFallbackTriggered) {
+                    requestDbPreview();
+                    return;
                 }
                 if (body.preview) {
                     renderDbPreview(body.preview);
@@ -2504,7 +2969,16 @@
             dbFetchControlsReady = true;
             loadSavedNcbiApiKey();
             ["db-scope-select", "db-mode-select", "db-column-select", "db-bypass-cache", "db-verify-seq"].forEach((id) => {
-                document.getElementById(id).addEventListener("change", requestDbPreview);
+                document.getElementById(id).addEventListener("change", () => {
+                    if (id === "db-scope-select" || id === "db-mode-select") saveDbFetchPrefs();
+                    requestDbPreview();
+                });
+            });
+            ["db-conflict-select", "db-ncbi-fallback"].forEach((id) => {
+                document.getElementById(id).addEventListener("change", saveDbFetchPrefs);
+            });
+            document.getElementById("db-groups-grid").addEventListener("change", (event) => {
+                if (event.target && event.target.name === "db-field-group") saveDbFetchPrefs();
             });
             ["db-custom-delim", "db-custom-index", "db-custom-regex"].forEach((id) => {
                 document.getElementById(id).addEventListener("input", scheduleDbPreview);
@@ -2545,6 +3019,7 @@
                     setDbStatusBox("warn", t("Select at least one metadata field group to fetch."), null);
                     return;
                 }
+                saveDbFetchPrefs();
                 setDbFetchRunningUi(true);
                 setDbStatusBox("", t("Starting database metadata fetch..."), 2);
                 sendAction({ action: "start_database_fetch", ...payload });
@@ -2556,6 +3031,7 @@
         }
 
         function openDbFetchModal() {
+            applyDbFetchPrefs();
             const modal = document.getElementById("db-fetch-modal");
             loadSavedNcbiApiKey();
             if (!modal.open) modal.showModal();
@@ -2717,7 +3193,8 @@
                 <li data-i18n><strong>Move:</strong> Drag a metadata column's header sideways, or press Alt+Left or Alt+Right on its name. The row numbers and Sequence Header stay first.</li>
                 <li data-i18n><strong>Undo and Redo:</strong> Ctrl+Z and Ctrl+Y, or the buttons above, step through the Viewer's history, which holds its commands as well as the edits made here.</li>
                 <li data-i18n><strong>Delete a Column:</strong> Click the X in its header. The page asks first, and Undo brings the column back.</li>
-                <li class="wide" data-i18n><strong>Copy:</strong> Drag across cells to select them, then press Ctrl+C. The values are copied tab-separated, ready to paste into a spreadsheet.</li>
+                <li data-i18n><strong>Copy:</strong> Drag across cells to select them, then press Ctrl+C. The values are copied tab-separated, ready to paste into a spreadsheet.</li>
+                <li class="wide" data-i18n><strong>Columns &amp; Database Links:</strong> Row numbers and Sequence Header stay pinned on the left when scrolling. Use <strong>Columns</strong> to delete multiple columns at once, hover any cell for its full text, and Ctrl+Click a database identifier (UniProt, PDB, AlphaFold, Pfam, InterPro, or Taxon ID) to open its record in a new tab.</li>
             </ul>
         </section>
 
@@ -2872,6 +3349,33 @@
             </form>
             <button class="btn btn-danger db-hidden" id="db-cancel-btn" type="button" data-i18n>Cancel Fetch</button>
             <button class="btn btn-primary" id="db-start-btn" type="button" data-i18n>Fetch Annotations</button>
+        </div>
+    </dialog>
+
+    <!-- Bulk Column Management dialog -->
+    <dialog id="columns-modal" class="modal-content columns-modal" aria-labelledby="columns-modal-title" closedby="any">
+        <h2 id="columns-modal-title"><svg class="icon" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg><span data-i18n>Manage Metadata Columns</span></h2>
+        <form method="dialog">
+            <button id="columns-close-btn" class="btn btn-ghost btn-icon modal-close" title="Close" aria-label="Close" autofocus><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </form>
+        <p class="modal-intro" data-i18n>Select metadata columns to remove in one undoable step. Sequence Header is protected and always stays pinned on the left.</p>
+
+        <div class="columns-toolbar">
+            <div class="columns-toolbar-actions">
+                <button class="btn" id="columns-select-all-btn" type="button" data-i18n>Select All</button>
+                <button class="btn" id="columns-clear-btn" type="button" data-i18n>Clear</button>
+                <button class="btn" id="columns-select-db-btn" type="button" data-i18n>Select DB Columns</button>
+            </div>
+            <span id="columns-selection-summary" class="columns-selection-summary" role="status"></span>
+        </div>
+
+        <div id="columns-list" class="columns-list"></div>
+
+        <div class="modal-footer">
+            <form method="dialog">
+                <button class="btn" id="columns-done-btn" data-i18n>Close</button>
+            </form>
+            <button class="btn btn-danger" id="columns-delete-btn" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#i-trash-2"/></svg><span id="columns-delete-label" data-i18n>Delete Selected</span></button>
         </div>
     </dialog>
 </body>

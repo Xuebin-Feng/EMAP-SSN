@@ -54,6 +54,25 @@ still change before version 1.0.0.
     UniProt (`--verify-seq` / dialog checkbox, cached under a separate `uniprotkb_seq` namespace so
     unverified entries never bypass residue checks) reporting `exact_seq`, `subsequence_match`, or
     `id_match_seq_differs` in `DB_Match_Status`.
+  - **Wide-table usability in `meta.html` (Phase 2.1):**
+    - **Frozen left columns:** Pins `Row #` and `Sequence Header` (`Node ID`) on the left while
+      horizontally scrolling wide annotation tables, with opaque Studio-Theme surfaces across
+      light, dark, high-contrast, hover, selected, and highlighted row states plus a crisp 1 px
+      divider.
+    - **Initial width capping & hover tooltips:** Caps initial auto-fitted widths of long metadata
+      text columns (`280 px`) and `Sequence Header` (`320 px`) without preventing manual column
+      widening (user-dragged widths stay persisted), and adds full-text hover tooltips on cells.
+    - **Bulk column management (`Columns` dialog):** Adds a **Columns** button and modal dialog
+      listing all non-protected metadata columns with `NUM`/`TXT` badges, quick-select buttons
+      (**Select All**, **Clear**, **Select DB Columns**), and single-step undoable atomic bulk
+      deletion.
+    - **Clickable external database links:** Supports non-intrusive `Ctrl+Click` / `Cmd+Click`
+      inspection on known database ID columns (`DB_Accession`, `UniParc_ID`, `UniRef90`,
+      `UniRef50`, `PDB`, `AlphaFold`, `Pfam`, `InterPro`, `Taxon_ID`) with tooltip hints while
+      leaving normal selection, editing, and copy untouched.
+    - **Remembered Fetch dialog preferences:** Persists `scope`, `mode`, `field_groups`,
+      `conflict_policy`, and `use_ncbi_fallback` in `localStorage` (`ssn_db_fetch_prefs`) and
+      falls back gracefully from `selected` to `all` when no nodes are selected.
 
 - **One-Click Animated SSN Re-Packing Button in the desktop 2D Viewer.**
   - **Top-right Repack button (`[Legend] [Play/Stop] [Repack] [Undo] [Redo]`):** In SSN mode

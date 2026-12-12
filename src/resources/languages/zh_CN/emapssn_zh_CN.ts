@@ -10455,7 +10455,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">+ 导入</translation>
     </message>
     <message>
-        <location line="+1193"/>
+        <location line="+1339"/>
         <source>Export Spreadsheet (CSV / Excel)</source>
         <translation type="unfinished">导出电子表格（CSV / Excel）</translation>
     </message>
@@ -10491,37 +10491,40 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">正在连接…</translation>
     </message>
     <message>
-        <location line="+43"/>
-        <location line="+1415"/>
+        <location line="+134"/>
+        <location line="+1021"/>
+        <location line="+633"/>
         <source>NUM</source>
         <translation type="unfinished">数值</translation>
     </message>
     <message>
-        <location line="-1414"/>
-        <location line="+1404"/>
+        <location line="-1653"/>
+        <location line="+1020"/>
+        <location line="+623"/>
         <source>TXT</source>
         <translation type="unfinished">文本</translation>
     </message>
     <message>
-        <location line="-1301"/>
+        <location line="-1540"/>
         <location line="+1"/>
         <source>Delete metadata column {column}</source>
         <translation type="unfinished">删除元数据列 {column}</translation>
     </message>
     <message>
         <location line="+10"/>
+        <location line="+946"/>
         <source>Delete metadata column &quot;{column}&quot;?</source>
         <translation type="unfinished">要删除元数据列“{column}”吗？</translation>
     </message>
     <message>
-        <location line="+140"/>
+        <location line="-805"/>
         <location line="+1"/>
-        <location line="+1284"/>
+        <location line="+1523"/>
         <source>Sequence Header</source>
         <translation type="unfinished">序列标题</translation>
     </message>
     <message>
-        <location line="-1017"/>
+        <location line="-1251"/>
         <source>Connected</source>
         <translation type="unfinished">已连接</translation>
     </message>
@@ -10536,7 +10539,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">元数据操作失败。</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+63"/>
         <source>No network data loaded</source>
         <translation type="unfinished">未加载网络数据</translation>
     </message>
@@ -10545,7 +10548,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">🔍 搜索过滤规则</translation>
     </message>
     <message>
-        <location line="-679"/>
+        <location line="-781"/>
         <source>EMAP-SSN Metadata Spreadsheet</source>
         <translation type="unfinished">EMAP-SSN 元数据电子表格</translation>
     </message>
@@ -10566,6 +10569,17 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+1996"/>
+        <source>Manage Metadata Columns</source>
+        <translation type="unfinished">管理元数据列</translation>
+    </message>
+    <message>
+        <location line="-1996"/>
+        <source>Columns</source>
+        <translation type="unfinished">列管理</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Export</source>
         <translation type="unfinished">导出</translation>
     </message>
@@ -10581,36 +10595,90 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+545"/>
+        <location line="+642"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
     <message>
-        <location line="-544"/>
+        <location line="-641"/>
         <source>Help</source>
         <translation type="unfinished">帮助</translation>
     </message>
     <message>
-        <location line="+544"/>
+        <location line="+63"/>
+        <location line="+7"/>
+        <source>UniParc</source>
+        <translation type="unfinished">UniParc</translation>
+    </message>
+    <message>
+        <location line="-4"/>
+        <source>NCBI Protein</source>
+        <translation type="unfinished">NCBI Protein</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>UniProtKB</source>
+        <translation type="unfinished">UniProtKB</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>UniRef</source>
+        <translation type="unfinished">UniRef</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>RCSB PDB</source>
+        <translation type="unfinished">RCSB PDB</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>AlphaFold DB</source>
+        <translation type="unfinished">AlphaFold DB</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Pfam</source>
+        <translation type="unfinished">Pfam</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>InterPro</source>
+        <translation type="unfinished">InterPro</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>NCBI Taxonomy</source>
+        <translation type="unfinished">NCBI 分类库</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>{value} — Ctrl+Click to open in {database}</source>
+        <translation type="unfinished">{value} — 按住 Ctrl 并点击以在 {database} 中打开</translation>
+    </message>
+    <message>
+        <location line="+543"/>
         <source>Light Mode</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
     <message>
-        <location line="+901"/>
+        <location line="+1134"/>
         <source>Search Filter Rules</source>
         <translation type="unfinished">搜索过滤规则</translation>
     </message>
     <message>
         <location line="-5"/>
         <location line="+0"/>
-        <location line="+90"/>
+        <location line="+91"/>
         <location line="+0"/>
         <location line="+119"/>
+        <location line="+11"/>
+        <location line="+0"/>
+        <location line="+17"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="-1519"/>
+        <location line="-1787"/>
         <source>Moved {column} to column {place} of {count}.</source>
         <translation type="unfinished">已将 {column} 移到第 {place} 列（共 {count} 列）。</translation>
     </message>
@@ -10619,22 +10687,22 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">筛选</translation>
     </message>
     <message>
-        <location line="+223"/>
+        <location line="+229"/>
         <source>Filter {column}</source>
         <translation type="unfinished">筛选 {column}</translation>
     </message>
     <message>
-        <location line="+352"/>
+        <location line="+356"/>
         <source>Metadata table</source>
         <translation type="unfinished">元数据表格</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+85"/>
         <source>This column takes numbers only. Type a number, or leave the cell empty to clear it; Esc cancels the edit.</source>
         <translation type="unfinished">此列只接受数字。请输入数字，或将单元格留空以清除其值；按 Esc 可取消编辑。</translation>
     </message>
     <message>
-        <location line="+174"/>
+        <location line="+179"/>
         <source>The Viewer did not get this change: {reason}</source>
         <translation type="unfinished">查看器未收到此更改：{reason}</translation>
     </message>
@@ -10649,7 +10717,33 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">查看器未收到此更改：页面无法连接到查看器。</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+44"/>
+        <source>{selected} of {total} selected</source>
+        <translation type="unfinished">已选择 {selected} / {total} 列</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Delete Selected ({n})</source>
+        <translation type="unfinished">删除所选（{n}）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+884"/>
+        <source>Delete Selected</source>
+        <translation type="unfinished">删除所选</translation>
+    </message>
+    <message>
+        <location line="-869"/>
+        <source>No metadata columns to manage.</source>
+        <translation type="unfinished">没有可管理的元数据列。</translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Delete {n} selected metadata columns? You can undo this with Ctrl+Z.</source>
+        <translation type="unfinished">要删除所选的 {n} 个元数据列吗？可用 Ctrl+Z 撤销。</translation>
+    </message>
+    <message>
+        <location line="+45"/>
         <source>{n} B</source>
         <translation type="unfinished">{n} B</translation>
     </message>
@@ -10665,17 +10759,17 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+620"/>
+        <location line="+705"/>
         <source>Local cache: empty</source>
         <translation type="unfinished">本地缓存：空</translation>
     </message>
     <message>
-        <location line="-618"/>
+        <location line="-703"/>
         <source>Local cache: {count} entries ({size})</source>
         <translation type="unfinished">本地缓存：{count} 条（{size}）</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+87"/>
         <source>Core Identity &amp; Taxonomy</source>
         <translation type="unfinished">核心标识与分类</translation>
     </message>
@@ -10745,7 +10839,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">各节点的匹配方式（标题 ID、UniParc MD5、NCBI 回退）、长度校验与候选命中数</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+115"/>
         <source>No metadata columns available</source>
         <translation type="unfinished">没有可用的元数据列</translation>
     </message>
@@ -10805,28 +10899,28 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">无法计算预览。</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+8"/>
         <source>Selected nodes only ({n})</source>
         <translation type="unfinished">仅所选节点（{n}）</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>All nodes ({n})</source>
         <translation type="unfinished">全部节点（{n}）</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <location line="+82"/>
+        <location line="+17"/>
+        <location line="+93"/>
         <source>Fetching database metadata...</source>
         <translation type="unfinished">正在获取数据库元数据……</translation>
     </message>
     <message>
-        <location line="-77"/>
+        <location line="-88"/>
         <source>Could not reach the Viewer to preview database IDs.</source>
         <translation type="unfinished">无法连接查看器以预览数据库 ID。</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+38"/>
         <source>Clear all cached database metadata entries?</source>
         <translation type="unfinished">清除所有已缓存的数据库元数据条目？</translation>
     </message>
@@ -10846,7 +10940,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">请至少选择一个要获取的元数据字段组。</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Starting database metadata fetch...</source>
         <translation type="unfinished">正在启动数据库元数据获取……</translation>
     </message>
@@ -10856,7 +10950,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">正在停止获取……</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+27"/>
         <source>Matched {matched}/{total} nodes ({added} new, {updated} updated columns; {cached} cached). Undo with Ctrl+Z.</source>
         <translation type="unfinished">已匹配 {matched}/{total} 个节点（新增 {added} 列，更新 {updated} 列；命中缓存 {cached} 条）。可按 Ctrl+Z 撤销。</translation>
     </message>
@@ -11026,7 +11120,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">&lt;strong&gt;移动：&lt;/strong&gt;左右拖动元数据列的表头，或在列名上按 Alt+左方向键 或 Alt+右方向键。行号和序列标题列始终位于最前。</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+4"/>
+        <source>&lt;strong&gt;Columns &amp;amp; Database Links:&lt;/strong&gt; Row numbers and Sequence Header stay pinned on the left when scrolling. Use &lt;strong&gt;Columns&lt;/strong&gt; to delete multiple columns at once, hover any cell for its full text, and Ctrl+Click a database identifier (UniProt, PDB, AlphaFold, Pfam, InterPro, or Taxon ID) to open its record in a new tab.</source>
+        <translation type="unfinished">&lt;strong&gt;列管理与数据库链接：&lt;/strong&gt;水平滚动时，行号和序列标题会始终固定在左侧。点击&lt;strong&gt;列管理&lt;/strong&gt;可一次删除多个元数据列；将鼠标悬停在任意单元格上可查看完整内容；按住 Ctrl 并点击数据库标识符（UniProt、PDB、AlphaFold、Pfam、InterPro 或 Taxon ID）可在新标签页中打开对应记录。</translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>Fetch Metadata from Databases</source>
         <translation type="unfinished">从数据库获取元数据</translation>
     </message>
@@ -11201,11 +11300,31 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">获取注释</translation>
     </message>
     <message>
+        <location line="+10"/>
+        <source>Select metadata columns to remove in one undoable step. Sequence Header is protected and always stays pinned on the left.</source>
+        <translation type="unfinished">选择要在单个可撤销步骤中删除的元数据列。序列标题列受保护，并始终固定在左侧。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Select All</source>
+        <translation type="unfinished">全选</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Clear</source>
+        <translation type="unfinished">清除</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Select DB Columns</source>
+        <translation type="unfinished">选择数据库列</translation>
+    </message>
+    <message>
         <source>&lt;strong&gt;Move:&lt;/strong&gt; Drag a metadata column&apos;s header sideways. The row numbers and Sequence Header stay first.</source>
         <translation type="obsolete">&lt;strong&gt;移动：&lt;/strong&gt;左右拖动元数据列的表头。行号和序列标题列始终位于最前。</translation>
     </message>
     <message>
-        <location line="-156"/>
+        <location line="-173"/>
         <source>&lt;strong&gt;Undo and Redo:&lt;/strong&gt; Ctrl+Z and Ctrl+Y, or the buttons above, step through the Viewer&apos;s history, which holds its commands as well as the edits made here.</source>
         <translation type="unfinished">&lt;strong&gt;撤销与重做：&lt;/strong&gt;Ctrl+Z 和 Ctrl+Y（或上方的按钮）在查看器的历史记录中前后移动，其中既有查看器的命令，也有在此所做的编辑。</translation>
     </message>
@@ -11220,7 +11339,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">&lt;strong&gt;复制：&lt;/strong&gt;拖动选中单元格，然后按 Ctrl+C。各值以制表符分隔复制，可直接粘贴到电子表格中。</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Import and Export</source>
         <translation type="unfinished">导入与导出</translation>
     </message>

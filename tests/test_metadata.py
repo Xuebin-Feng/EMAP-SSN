@@ -394,6 +394,7 @@ class MetadataWebMarkupTests(unittest.TestCase):
         self.assertRegex(style, r"\.metadata-delete-column:focus-visible \{\s*outline: 2px solid var\(--accent\);")
         contrast = style[style.index("@media (forced-colors: active)"):]
         for selector in (".tabulator-cell.tabulator-range-selected", ".tabulator-cell.tabulator-editing",
+                         ".tabulator-cell.tabulator-frozen.tabulator-frozen-left",
                          "[aria-sort=ascending]", "[aria-sort=descending]"):
             self.assertIn(selector, contrast)
         # The ring round the row the Viewer highlights, in the page's amber.

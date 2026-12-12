@@ -7369,6 +7369,14 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Manage Metadata Columns</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Columns</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Export Spreadsheet (CSV / Excel)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7402,6 +7410,46 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>Connecting...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UniParc</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>NCBI Protein</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UniProtKB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UniRef</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>RCSB PDB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>AlphaFold DB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pfam</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>InterPro</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>NCBI Taxonomy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{value} — Ctrl+Click to open in {database}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7470,6 +7518,26 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>The Viewer did not get this change: the page can&apos;t reach it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{selected} of {total} selected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete Selected ({n})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete Selected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No metadata columns to manage.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Delete {n} selected metadata columns? You can undo this with Ctrl+Z.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7793,6 +7861,10 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>&lt;strong&gt;Columns &amp;amp; Database Links:&lt;/strong&gt; Row numbers and Sequence Header stay pinned on the left when scrolling. Use &lt;strong&gt;Columns&lt;/strong&gt; to delete multiple columns at once, hover any cell for its full text, and Ctrl+Click a database identifier (UniProt, PDB, AlphaFold, Pfam, InterPro, or Taxon ID) to open its record in a new tab.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Import and Export</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7970,6 +8042,22 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>Fetch Annotations</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select metadata columns to remove in one undoable step. Sequence Header is protected and always stays pinned on the left.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select DB Columns</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
