@@ -530,7 +530,9 @@ class ColorHelpTests(unittest.TestCase):
         self.assertIn("never with both", text)
         self.assertIn("Loose shorthand", text)
         self.assertIn("Alpha", text)
-        self.assertIn("color reset", text)
+        self.assertNotIn("color reset", text)
+        self.assertIn("reset color", text)
+        self.assertIn("reset alpha", text)
 
     def test_every_example_of_the_help_is_read_as_typed(self):
         # Only the syntax is read: the clusters, positions and metadata the examples name need not exist.
@@ -1123,13 +1125,29 @@ class ColorAlphaPortalTests(PortalFixture, unittest.TestCase):
         np.testing.assert_array_equal(self.viewer.current_colors[2], np.ones(4))
         self.assertEqual(list(self.viewer.current_sizes), [cfg.NODE_SIZE * 2] * 2 + [1.0])
 
-    def test_color_reset_restores_the_alpha_too(self):
-        viewer = Viewer(self.directory.name)
-        viewer.process_command('color #cluster_0# <red,25%>')
-        np.testing.assert_array_equal(viewer.current_colors[0], rgba('red', 0.25))
-        viewer.process_command('color reset')
+    def test_color_reset_shortcut_is_refused_and_reset_color_or_alpha_works(self):
+        self.viewer.process_command('color #cluster_0# <red,25%>')
+        before = self.viewer.current_colors.copy()
+        np.testing.assert_array_equal(before[0], rgba('red', 0.25))
+
+        for idx, shortcut in enumerate(('color reset', 'colour reset', 'COLOR RESET extra')):
+            with self.subTest(shortcut=shortcut):
+                saved_before = self.viewer.saved
+                result = self.finish(self.portal.submit(f'refuse-{idx}', shortcut)['request_id'])
+                self.assertEqual(result['status'], 'failed', result)
+                self.assertIn("reset color", result['commands'][0]['messages'][-1]['text'])
+                self.assertEqual(self.viewer.saved, saved_before)
+                np.testing.assert_array_equal(self.viewer.current_colors, before)
+
+        # reset alpha restores opacity to 100% while keeping RGB colors and the Legend key.
+        self.viewer.process_command('reset alpha')
+        np.testing.assert_array_equal(self.viewer.current_colors[0], rgba('red', 1.0))
+
+        # reset colors restores default colors and full opacity.
+        self.viewer.process_command('color #cluster_0# <red,25%>')
+        self.viewer.process_command('reset colors')
         np.testing.assert_array_equal(
-            viewer.current_colors, np.tile(mcolors.to_rgba(cfg.INITIAL_NODE_COLOR), (3, 1))
+            self.viewer.current_colors, np.tile(mcolors.to_rgba(cfg.INITIAL_NODE_COLOR), (3, 1))
         )
 
 

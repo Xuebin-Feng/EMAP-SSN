@@ -115,8 +115,14 @@ class RemovingAnyOneCommandTests(unittest.TestCase):
         self.assertEqual(baseline["console_buttons"], ["agent", "esmfold", "meta", "tree"])
         self.assertEqual(baseline["pickers"], {"embedding": "embedding", "msa": "alignment"})
         self.assertEqual(baseline["help"], ALL_COMMAND_NAMES)
-        self.assertEqual(baseline["reset_targets"], ["cluster", "color", "group", "hidden", "hide", "layer", "network", "order",
-                                                     "shape", "size"])
+        self.assertEqual(
+            baseline["reset_targets"],
+            [
+                "alpha", "cluster", "color", "cutoff", "group", "hidden", "hide", "layer",
+                "network", "opacity", "order", "select", "selection", "shape", "size",
+                "threshold", "view", "zoom",
+            ],
+        )
 
     def test_every_central_module_imports_while_no_command_can_be_imported(self):
         imported = self.probe["imported"]
@@ -205,7 +211,7 @@ class RenamedCommandTests(unittest.TestCase):
 
     def test_the_review_policy_follows_the_name(self):
         lines = {"meta": ["meta", "meta upload a.csv", "meta show x"], "agent": ["agent", "agent hello", "agent off"],
-                 "label": ["label", "label reset"], "print": ["print"], "color": ["color red"],
+                 "label": ["label", "label clusters"], "print": ["print"], "color": ["color red"],
                  "esmfold": ["esmfold", "esmfold stop"]}
         with scratch_commands(copies()):
             for name, commands in lines.items():

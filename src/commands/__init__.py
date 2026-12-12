@@ -52,8 +52,8 @@ What it is also called (desktop.Command_Metadata.alias_map, which reads the lite
         of each command, `help` shows them beside it, and the Agent's instructions teach only the real names.
 
 What it resets (Core_Commands, which imports the modules that mention RESET_TARGETS; import ResetOutcome from Core_Commands):
-    RESET_TARGETS = ('cluster',), reset(viewer, target), reset_changes_state(viewer, target)
-        the reset targets it owns, how it restores each, and when that changes nothing.
+    RESET_TARGETS = ('cluster',), RESET_ALIASES = {'alias': 'canonical'}, reset(viewer, target), reset_changes_state(viewer, target), reset_validate(viewer, target)
+        the reset targets it owns, optional alias canonicalization, how it restores each, when that changes nothing, and optional pre-validation before saving undo state.
     RESET_HELP = {'clusters': (40, 'Clears all cluster labels.')}
         what `reset help` and the usage line of a refusal list for its targets.
 

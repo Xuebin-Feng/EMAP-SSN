@@ -353,6 +353,13 @@ class PortalTests(PortalFixture, unittest.TestCase):
 class LookupTests(PortalFixture, unittest.TestCase):
     def test_reset_choices_and_aliases_match_behavior(self):
         self.viewer.original_pos = self.viewer.pos.copy()
+        self.viewer.slider_cutoff_active = False
+        self.viewer.min_threshold = 0.4
+        self.viewer.max_threshold = 0.95
+        self.viewer.current_slider_threshold = 0.4
+        self.viewer.edges = np.empty((0, 2), dtype=np.int32)
+        self.viewer.edge_scores = np.empty(0, dtype=np.float32)
+        self.viewer.view = SimpleNamespace(camera=SimpleNamespace(rect=(-50.0, -50.0, 100.0, 100.0)))
         for item in get_command_metadata('reset')['arguments'][0]['choices']:
             for token in [item['value'], *item['aliases']]:
                 with self.subTest(token=token), redirect_stdout(io.StringIO()):
@@ -360,7 +367,10 @@ class LookupTests(PortalFixture, unittest.TestCase):
                     self.assertEqual(result['status'], 'succeeded', result)
                     text = result['commands'][0]['messages'][0]['text']
                     expected = {'hide': 'hidden', 'order': 'node order'}.get(item['value'], item['value'])
-                    self.assertEqual(text, 'Reset successful: ' + expected + '.')
+                    if expected == 'cutoff':
+                        self.assertTrue(text.startswith('Reset successful: cutoff. Cutoff restored to baseline'), text)
+                    else:
+                        self.assertEqual(text, 'Reset successful: ' + expected + '.')
 
     def test_status_output_paging_and_retry_equivalence(self):
         with redirect_stdout(io.StringIO()):

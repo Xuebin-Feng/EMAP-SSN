@@ -24,7 +24,7 @@ from desktop.Command_Metadata import argument, choice, entry, EXPRESSION
 AGENT_POLICY = 'run'
 
 CATALOG_ENTRY = entry('Assign overlapping custom group labels or manage existing groups.',
-    argument('action', 'Omit to assign names; list prints statistics, remove deletes named groups (all of which must exist, or nothing is removed), reset clears all groups.', choice('list'), choice('remove', 'delete'), choice('reset')),
+    argument('action', 'Omit to assign names; list prints statistics, remove deletes named groups (all of which must exist, or nothing is removed). Use reset group to clear all groups.', choice('list'), choice('remove', 'delete')),
     argument('expression', EXPRESSION + ' Pair each expression with a group name; a single name targets selected nodes. Only visible nodes are labelled: hidden matches are skipped, as in color, and an expression matching only hidden nodes labels none.'),
     argument('names', 'Names use letters, digits, underscores, hyphens or periods, without spaces. Reserved command names, canonical cluster_N names of clusters that currently exist, and every subcluster_N_M name in the generated form (positive IDs without leading zeros) cannot be assigned. remove accepts multiple names, each bare or as #name# as in an expression.'))
 
@@ -151,8 +151,9 @@ def print_help():
 
 def run(viewer, args):
     if args and args[0].lower() == 'reset':
-        msg = Command_Engine.execute_reset(viewer, ["groups"])
-        Command_Engine.command_succeeded(viewer, msg)
+        msg = Message("Error: 'group reset' is not supported. Use 'reset group' instead.")
+        Command_Engine.command_failed(viewer, msg)
+        Command_Engine.print_help(viewer, msg, report_message=False)
         return
 
     if not args or args[0].lower() in ['help', '-h', '--help']:

@@ -347,7 +347,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-cutoff" data-source-sha256="77525550353e69b756dddae2434cf406a297f8ffba0f1dcab9d0960f137de5f8">
+            <section class="command-card" id="cmd-cutoff" data-source-sha256="a13323abc46e652f0bf5906c3b784d95a74f42e08a15206fb1edfbcb5aa91142">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">cutoff</span>
@@ -355,23 +355,21 @@
                     </div>
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">cutoff [&lt;score|percent%&gt; | reset]</div>
+                    <div class="syntax-content">cutoff [&lt;score|percent%&gt;]</div>
                     <button class="copy-btn" onclick="copyText('cutoff', this)">复制</button>
                 </div>
                 <p><strong>别名：</strong><code>threshold</code> 与本命令等效，参数相同。</p>
-                <p><strong>功能：</strong>在 SSN（物理）模式下查询或调整底部相似性/前百分比边阈值滑块及生效阈值开关。在 UMAP 和 PaCMAP 布局中不可用。</p>
+                <p><strong>功能：</strong>在 SSN（物理）模式下查询或调整底部相似性/前百分比边阈值滑块及生效阈值开关。在 UMAP 和 PaCMAP 布局中不可用。使用 <code>reset cutoff</code>（或 <code>reset threshold</code>）可<strong>关闭</strong>生效阈值开关并恢复布局的基准阈值。</p>
                 <div class="subheading">用法形式</div>
                 <ul>
                     <li><strong><code>cutoff</code>（无参数）：</strong>报告当前相似性阈值分数、对应的所有可能节点对前百分比、生效边数和总已加载边数，以及生效阈值当前是开启还是关闭。</li>
                     <li><strong><code>cutoff &lt;score|percent%&gt;</code>：</strong>将阈值滑块和显示边更新为原始相似性分数（如 <code>0.85</code>）或以 <code>%</code> 结尾的可能节点对前百分比（如 <code>5%</code>），并自动<strong>开启</strong>生效阈值开关，使后续命令（<code>play</code>、<code>repack</code>、<code>cluster</code>、<code>subcluster</code>、<code>hide single</code>）使用当前阈值边。</li>
-                    <li><strong><code>cutoff reset</code>：</strong><strong>关闭</strong>生效阈值开关，并将阈值滑块恢复为布局的基准阈值。</li>
                 </ul>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
                     <li class="example-item"><span>cutoff</span><button class="copy-btn" onclick="copyText('cutoff', this)">复制</button></li>
                     <li class="example-item"><span>cutoff 0.85</span><button class="copy-btn" onclick="copyText('cutoff 0.85', this)">复制</button></li>
                     <li class="example-item"><span>threshold 5%</span><button class="copy-btn" onclick="copyText('threshold 5%', this)">复制</button></li>
-                    <li class="example-item"><span>cutoff reset</span><button class="copy-btn" onclick="copyText('cutoff reset', this)">复制</button></li>
                 </ul>
             </section>
 
@@ -397,7 +395,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-reset" data-source-sha256="e3f71f5975a42a666b6cbe5fd9d0ee4dca3351634100d0e86b2ddb9afb254d38">
+            <section class="command-card" id="cmd-reset" data-source-sha256="603caf1f7881ae8f8e84ccb69da07338c26b21b8fcf02f40e82ebddcecb2bded">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">reset</span>
@@ -412,27 +410,31 @@
                 <p><strong>功能：</strong>把选定的属性重置为初始状态。支持的目标包括：</p>
                 <div class="subheading">支持的目标</div>
                 <ul>
-                    <li><code>color / colors</code>：把所有节点的颜色恢复为配置的初始节点颜色。</li>
+                    <li><code>color / colors</code>：把所有节点的颜色和不透明度恢复为配置的初始节点颜色，并清空图例。</li>
+<li><code>alpha / opacity</code>：把所有节点的不透明度恢复为 100%，同时保留 RGB 颜色和图例（支持单复数形式，包括 <code>opacities</code>）。</li>
 <li><code>size / sizes</code>：把所有节点的大小重置为配置中定义的基准大小。</li>
 <li><code>shape / shapes</code>：把所有节点恢复为标准的圆形 'disc' 形状。</li>
 <li><code>cluster / clusters</code>：清除所有簇标签，移除簇的界面显示，并清除簇的提示框数据。同时还会移除 <code>subcluster_N_M</code> 分组（由 <code>subcluster</code> 命令为这些簇生成）并报告数量；名称相似的自定义分组（如 <code>subcluster_0_2</code>）会保留。</li>
 <li><code>group / groups</code>：清除分配给节点的所有自定义分组标签集合。</li>
 <li><code>hide / hidden</code>：通过把整个可见性掩码重新设为 True，取消隐藏所有被隐藏的节点。</li>
+<li><code>selection / select</code>：清除当前的节点选择和临时左键点击焦点（不创建撤销步骤）。</li>
 <li><code>network / networks</code>：把所有节点位置还原为最初的布局坐标（或上次保存的 .h5 文件所加载的状态）。</li>
 <li><code>order / orders / layer / layers</code>：把持久的节点渲染顺序恢复为内部的节点索引顺序。当前选中或点击的节点及其邻居会暂时保持在上层，直到清除焦点。</li>
+<li><code>cutoff / threshold</code>：<strong>关闭</strong>生效阈值开关并将 SSN 相似性阈值滑块恢复为布局的基准阈值（仅限 SSN 模式；UMAP/PaCMAP 和 VR 中不可用；不创建撤销步骤）。</li>
+<li><code>zoom / view</code>：重置相机缩放和平移以适配整个网络（与 <code>network</code> 组合使用时，先恢复位置再适配视图；仅限桌面 2D 查看器；不创建撤销步骤）。</li>
                 </ul>
-                <p><strong>验证：</strong>无法识别的目标会使整条命令中止：不会重置任何内容，也不会记录撤销步骤。</p>
-                <p><strong>快捷方式：</strong><code>color reset</code>、<code>group reset</code>、<code>hide reset</code> 和 <code>label reset</code> 分别等同于 <code>reset colors</code>、<code>reset groups</code>、<code>reset hidden</code> 和 <code>reset clusters</code>。请注意，<code>label reset</code> 因此会清除所有拓扑簇，而不是运行保守性（conservation）报告。</p>
+                <p><strong>验证与语法：</strong>无法识别或当前不可用的目标会以原子方式中止整条命令：不会重置任何内容，也不会记录撤销步骤。不支持倒置的 <code>&lt;command&gt; reset</code> 快捷方式（如 <code>color reset</code>、<code>cutoff reset</code>、<code>hide reset</code>、<code>group reset</code>、<code>label reset</code>）；请统一使用 <code>reset &lt;target&gt;</code>。</p>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
                     <li class="example-item"><span>reset colors sizes</span><button class="copy-btn" onclick="copyText('reset colors sizes', this)">复制</button></li>
-                    <li class="example-item"><span>reset network hide</span><button class="copy-btn" onclick="copyText('reset network hide', this)">复制</button></li>
-                    <li class="example-item"><span>reset order</span><button class="copy-btn" onclick="copyText('reset order', this)">复制</button></li>
+                    <li class="example-item"><span>reset alpha</span><button class="copy-btn" onclick="copyText('reset alpha', this)">复制</button></li>
+                    <li class="example-item"><span>reset network zoom</span><button class="copy-btn" onclick="copyText('reset network zoom', this)">复制</button></li>
+                    <li class="example-item"><span>reset cutoff selection</span><button class="copy-btn" onclick="copyText('reset cutoff selection', this)">复制</button></li>
                 </ul>
             </section>
 
 
-            <section class="command-card" id="cmd-hide" data-source-sha256="4602a84078be78ad2170c163d76dcbd9513cbfe566ef539549dfb8bddd21ba62">
+            <section class="command-card" id="cmd-hide" data-source-sha256="5d93b279fb3bed8cc9df760681ac7ee76c39ab542ec0d2d81d5844f701b89127">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">hide</span>
@@ -448,7 +450,7 @@
                 <div class="subheading">参数与模式</div>
                 <ul>
                     <li><strong>不带参数：</strong>立即隐藏当前所有选中的节点及其相连的边。</li>
-                    <li><strong>带 <code>single</code> 或 <code>free</code>：</strong>隐藏不再有可见边相连的所有可见节点。默认情况下（滑块闪电阈值开关关闭），该操作使用已加载网络的全部可见边，不受相似性滑块影响；当 SSN 滑块的闪电阈值开关开启时，则仅使用达到或高于当前滑块阈值的可见边。与 <code>reset</code> 一样，它们不接受其他参数：后面再跟任何词都会被拒绝。</li>
+                    <li><strong>带 <code>single</code> 或 <code>free</code>：</strong>隐藏不再有可见边相连的所有可见节点。默认情况下（滑块闪电阈值开关关闭），该操作使用已加载网络的全部可见边，不受相似性滑块影响；当 SSN 滑块的闪电阈值开关开启时，则仅使用达到或高于当前滑块阈值的可见边。它们不接受其他参数：后面再跟任何词都会被拒绝。</li>
                     <li><strong>带 <code>expression</code>：</strong>隐藏匹配该逻辑表达式的所有可见节点（例如 <code>hide #noise#</code>）。表达式必须恰好是一个不含空格的词：多于一个词会被拒绝，因此带空格的带引号序列标题（<code>"node 1"</code>）会被拒绝，而不是什么都匹配不到。</li>
                 </ul>
                 <div class="callout callout-tip">
@@ -976,7 +978,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-color" data-source-sha256="fb39637f3daef763b3b39fa9f689cbdd182b8889c33f10dbeccb1625e0cf4e03">
+            <section class="command-card" id="cmd-color" data-source-sha256="ba7c71c3fcf1b6a630b98ac52a038943c6fd8455ae1343c39e53a6344d706f1f">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">color</span>
@@ -1005,7 +1007,7 @@
                 <div class="subheading">属性</div>
                 <ul>
                     <li><strong>颜色：</strong>标准颜色名称（<code>red</code>、<code>blue</code>、<code>green</code> 等）或十六进制代码（<code>#ff0000</code>）。8 位（<code>#ff000080</code>）或 4 位（<code>#f008</code>）的十六进制代码同时设置 alpha。仅给出颜色时只改变红、绿、蓝，保留各节点原有的 alpha。</li>
-                    <li><strong>Alpha：</strong>不透明度，写作 0 到 100 之间的数字加 <code>%</code>（<code>50%</code>、<code>12.5%</code>、<code>0%</code>）。仅给出 alpha 时只改变 alpha，保留各节点原有的颜色。单独的数字（例如 <code>0.5</code>）不是 alpha：Matplotlib 把它读作灰度颜色，因此 <code>&lt;green,0.5&gt;</code> 会被当作两个颜色而拒绝；请写成 <code>50%</code>。颜色与 alpha 相互独立：给半透明节点（例如 <code>cluster</code> 和 <code>subcluster</code> 以 40% 绘制的噪声节点）重新着色后，它仍保持半透明，直到给出 <code>100%</code>；<code>reset colors</code> 会恢复完全不透明。来自 8 位十六进制颜色的 alpha 不能与同一目标的 <code>N%</code> 同时使用。</li>
+                    <li><strong>Alpha：</strong>不透明度，写作 0 到 100 之间的数字加 <code>%</code>（<code>50%</code>、<code>12.5%</code>、<code>0%</code>）。仅给出 alpha 时只改变 alpha，保留各节点原有的颜色。单独的数字（例如 <code>0.5</code>）不是 alpha：Matplotlib 把它读作灰度颜色，因此 <code>&lt;green,0.5&gt;</code> 会被当作两个颜色而拒绝；请写成 <code>50%</code>。颜色与 alpha 相互独立：给半透明节点（例如 <code>cluster</code> 和 <code>subcluster</code> 以 40% 绘制的噪声节点）重新着色后，它仍保持半透明，直到给出 <code>100%</code>；<code>reset alpha</code> 可恢复完全不透明同时保留 RGB 颜色，<code>reset colors</code> 则会恢复默认颜色并恢复完全不透明。来自 8 位十六进制颜色的 alpha 不能与同一目标的 <code>N%</code> 同时使用。</li>
                     <li><strong>缩放倍数：</strong>以小写 <code>x</code> 结尾的大小倍数（如 <code>2x</code> 表示两倍大小，<code>0.5x</code> 表示一半大小），相对于配置的默认节点大小，而不是累积的。缩放倍数必须是有限的非负数，因此 <code>-2x</code>、<code>nanx</code> 和 <code>infx</code> 会被拒绝。<code>0x</code> 会把节点缩小到零大小但不隐藏它们；可用 <code>reset sizes</code> 恢复，或用 <code>hide</code> 隐藏节点。旧的前缀写法已被移除：<code>x2</code> 现在选中位置 2 处为残基 X 的节点。</li>
                     <li><strong>形状：</strong>circle、square、triangle、star、diamond、cross、x、vbar（竖条）和 hbar（横条），以及 <code>^</code>、<code>|</code>、<code>*</code>、<code>+</code> 等 VisPy 标记符号。这些符号是形状，不是通配符。</li>
                     <li><strong>Alpha 为 0%：</strong>alpha 为 0 的节点没有可见的填充，但保留细轮廓；与缩放为 <code>0x</code> 的节点不同，它仍然可以被悬停和点击（悬停时以悬停颜色显示）。如需让节点不碍事，请使用 <code>0x</code> 或 <code>hide</code>。</li>

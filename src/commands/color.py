@@ -32,7 +32,6 @@ AGENT_POLICY = 'run'
 ALIASES = ('colour',)
 
 CATALOG_ENTRY = entry('Apply color, alpha, scale, or shape assignments to visible nodes.',
-    argument('action', 'reset restores configured node colors, alpha included.', choice('reset')),
     argument('expression', EXPRESSION + ' Omission targets the selected nodes, and is allowed only when the command has one target; with several targets every target needs its expression ($sele$ for the selected nodes).'),
     argument('attributes', 'The attributes of one target as a set, written with literal angle brackets: <ITEM,ITEM,...> or <ITEM ITEM ...>, 1 to 4 items in any order, at most one color, one alpha, one scale and one shape. Separate the items all with commas (spaces around the commas are ignored) or all with spaces, never both. An attribute left out stays as each node has it. A set follows its expression as a word of its own or glued to it (#cluster_1# <red,50%> or #cluster_1#<red 50%>); with no expression it targets the selected nodes (only as the one target of a command). Nothing in a set is read as an expression, so <C53> is a color. An empty set, a set never closed, a mixed-separator set, two items of one kind, an unknown item and a set beside loose attributes for one target are refused and nothing changes.'),
     argument('color', 'Optional Matplotlib color name or hex color; at least one visual attribute is needed. A color alone keeps each node\'s alpha. An 8-digit hex such as #ff000080 sets the color and the alpha. Outside a set, a valid selection expression takes precedence, so C53 selects cysteine 53 and x2 selects residue X at position 2.'),
@@ -60,7 +59,6 @@ def print_help():
     =====================================
     Usage: color [EXPR] <ATTRIBUTES> [EXPR <ATTRIBUTES> ...]
            color [EXPR] COLOR ALPHA SCALE SHAPE     (loose shorthand, see below)
-           color reset
            color help
 
     Description:
@@ -72,7 +70,8 @@ def print_help():
         for a command with one target; with several targets, every target needs its
         expression (write $sele$ for the selected nodes).
 
-      * color reset restores every node's configured color, with full alpha.
+      * To restore defaults, use 'reset color' (colors and alpha), 'reset alpha'
+        (opacity only, keeping RGB colors), 'reset size', or 'reset shape'.
 
     Attribute sets:
       The attributes of one target go in a set: <ITEM,ITEM,...> or <ITEM ITEM ...>,
@@ -558,8 +557,12 @@ def _read_arguments(args):
 
 def run(viewer, args):
     if args and args[0].lower() == 'reset':
-        msg = Command_Engine.execute_reset(viewer, ["colors"])
-        Command_Engine.command_succeeded(viewer, msg)
+        msg = Message(
+            "Error: 'color reset' is not supported. Use 'reset color' instead "
+            "(or 'reset alpha', 'reset size', 'reset shape')."
+        )
+        Command_Engine.command_failed(viewer, msg)
+        Command_Engine.print_help(viewer, msg, report_message=False)
         return
 
     if not args:

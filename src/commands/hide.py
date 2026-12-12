@@ -25,7 +25,7 @@ from desktop.Command_Metadata import argument, choice, entry, EXPRESSION
 AGENT_POLICY = 'run'
 
 CATALOG_ENTRY = entry('Hide selected or matching visible nodes and their connected edges.',
-    argument('action', 'single hides visible nodes with no remaining visible edges (using all loaded edges by default, or edges at or above the slider cutoff when the SSN Apply switch is ON); reset unhides all nodes. Without arguments, hide selected nodes. single, free and reset take no other arguments: a word after one is refused.', choice('single', 'free'), choice('reset')),
+    argument('action', 'single hides visible nodes with no remaining visible edges (using all loaded edges by default, or edges at or above the slider cutoff when the SSN Apply switch is ON). Without arguments, hide selected nodes. single and free take no other arguments: a word after one is refused. Use reset hide to unhide all nodes.', choice('single', 'free')),
     argument('expression', EXPRESSION + ' Exactly one expression word: more are refused, so a quoted header with a space, as in "node 1", is refused rather than matching nothing.'))
 
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
@@ -33,7 +33,7 @@ AGENT_PROMPT_ORDER = 30
 AGENT_PROMPT = """
 `hide [EXPRESSION | single | free]`
 - With no argument, hides the current selection. With an expression, hides visible matching nodes and their connected edges. The expression is exactly one word without spaces: more words, such as a quoted header with a space (`"node 1"`), are refused.
-- `single` and `free` are aliases that hide visible nodes with no remaining visible edge. By default (`Apply` cutoff switch OFF), they use all loaded visible edges regardless of the similarity slider; when the SSN slider `Apply` switch is ON, they use only visible edges at or above the active slider cutoff. They and `reset` take no other arguments: a word after one is refused.
+- `single` and `free` are aliases that hide visible nodes with no remaining visible edge. By default (`Apply` cutoff switch OFF), they use all loaded visible edges regardless of the similarity slider; when the SSN slider `Apply` switch is ON, they use only visible edges at or above the active slider cutoff. They take no other arguments: a word after one is refused.
 - Use `reset hide` to make hidden nodes visible again.
 """
 
@@ -64,7 +64,7 @@ def run(viewer, args):
             "  the SSN slider Apply switch is ON).\n"
             "  With EXPRESSION: Hides all visible nodes matching the logical expression.\n"
             "  The expression is one word: do not use spaces inside it.\n"
-            "  'single', 'free' and 'reset' take no other arguments.\n\n"
+            "  'single' and 'free' take no other arguments.\n\n"
             "Validation:\n"
             "  Referenced clusters, groups, alignment positions, metadata properties, and files must exist.\n"
             "  An invalid reference aborts without hiding nodes; a valid expression may match zero nodes.\n\n"
@@ -74,20 +74,21 @@ def run(viewer, args):
         Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
         return
 
-    # reset, single and free are whole commands: a word after one would be
+    if args and args[0].lower() == 'reset':
+        msg = Message("Error: 'hide reset' is not supported. Use 'reset hide' instead.")
+        Command_Engine.command_failed(viewer, msg)
+        Command_Engine.print_help(viewer, msg, report_message=False)
+        return
+
+    # single and free are whole commands: a word after one would be
     # ignored, so it is refused before anything changes.
-    if len(args) > 1 and args[0].lower() in ['reset', 'single', 'free']:
+    if len(args) > 1 and args[0].lower() in ['single', 'free']:
         msg = Message(
             "Error: Unrecognized hide argument '{argument}'. '{keyword}' takes no other arguments.",
             argument=args[1], keyword=args[0],
         )
         Command_Engine.command_failed(viewer, msg)
         Command_Engine.print_help(viewer, msg)
-        return
-
-    if args and args[0].lower() == 'reset':
-        msg = Command_Engine.execute_reset(viewer, ["hidden"])
-        Command_Engine.command_succeeded(viewer, msg)
         return
 
     if args and args[0].lower() in ['single', 'free']:
@@ -240,8 +241,9 @@ def run(viewer, args):
     Command_Engine.command_succeeded(viewer, msg)
 
 
-# What "reset hide" restores: commands/reset.py asks each command module for its targets.
+# What "reset hide" restores: Core_Commands asks each command module for its targets.
 RESET_TARGETS = ('hide', 'hidden')
+RESET_ALIASES = {'hidden': 'hide'}
 # "hidden" is another spelling of "hide", which the help need not list.
 RESET_HELP = {'hide': (60, 'Makes all hidden nodes visible.'), 'hidden': None}
 

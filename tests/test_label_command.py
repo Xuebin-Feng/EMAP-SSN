@@ -1109,14 +1109,44 @@ class LabelWorkbookPercentTests(unittest.TestCase):
                     viewer.console_text.text, "Help information printed to the Console"
                 )
 
-    def test_help_describes_reset_and_the_exclusive_gmax(self):
+    def test_help_describes_exclusive_gmax_and_omits_removed_label_reset(self):
         with redirect_stdout(io.StringIO()) as output:
             label.print_help()
 
-        self.assertIn("label reset", output.getvalue())
+        self.assertNotIn("label reset", output.getvalue())
         self.assertIn("is rejected when its outside frequency is >= gmax", " ".join(
             output.getvalue().split()
         ))
+
+    def test_label_reset_shortcut_is_refused_and_leaves_clusters_untouched(self):
+        for args in (["reset"], ["RESET"], ["reset", "extra"]):
+            with self.subTest(args=args):
+                viewer = SimpleNamespace(
+                    n_nodes=2,
+                    full_headers=["a", "b"],
+                    cluster_labels=np.array([1, 2]),
+                    last_cluster_params=("LEIDEN_1.0", 10),
+                    group_labels=[{"subcluster_1_1", "kinases"}, set()],
+                    alignment=None,
+                    console_text=SimpleNamespace(text=""),
+                    _save_state=mock.Mock(),
+                    background_job_scheduler=mock.Mock(),
+                )
+                with mock.patch.object(label.Command_Engine, "command_succeeded") as succeeded, \
+                        mock.patch.object(label.Command_Engine, "command_failed") as failed, \
+                        redirect_stdout(io.StringIO()):
+                    label.run(viewer, args)
+
+                succeeded.assert_not_called()
+                failed.assert_called_once()
+                expected = "Error: 'label reset' is not supported. Use 'reset cluster' instead."
+                self.assertEqual(str(failed.call_args.args[1]), expected)
+                self.assertEqual(viewer.console_text.text, expected)
+                np.testing.assert_array_equal(viewer.cluster_labels, [1, 2])
+                self.assertEqual(viewer.last_cluster_params, ("LEIDEN_1.0", 10))
+                self.assertEqual(viewer.group_labels[0], {"subcluster_1_1", "kinases"})
+                viewer._save_state.assert_not_called()
+                viewer.background_job_scheduler.enqueue.assert_not_called()
 
     def test_mistyped_assignments_are_rejected_not_taken_as_filenames(self):
         for args in (

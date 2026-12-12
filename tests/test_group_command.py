@@ -460,6 +460,21 @@ class GroupHiddenNodeTests(unittest.TestCase):
         self.assertIn("one that matches only hidden nodes labels none", text)
         self.assertNotIn("Hidden nodes are included", text)
 
+    def test_group_reset_shortcut_is_refused_and_leaves_groups_untouched(self):
+        for args in (["reset"], ["RESET"], ["reset", "extra"]):
+            with self.subTest(args=args):
+                viewer = self.make_viewer(hidden=())
+                viewer.group_labels = [{"kinases"}, set(), {"basic"}, set()]
+                with reported_outcomes() as (succeeded, failed), redirect_stdout(io.StringIO()):
+                    group_command.run(viewer, args)
+
+                expected = "Error: 'group reset' is not supported. Use 'reset group' instead."
+                succeeded.assert_not_called()
+                failed.assert_called_once_with(viewer, expected)
+                self.assertEqual(viewer.console_text.text, expected)
+                self.assertEqual(viewer.group_labels, [{"kinases"}, set(), {"basic"}, set()])
+                viewer._save_state.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

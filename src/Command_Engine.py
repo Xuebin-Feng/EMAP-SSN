@@ -1842,9 +1842,6 @@ def _dispatch_user_command(viewer, cmd_str, record_history=True, silent=False):
         command_failed(viewer, "Empty command")
         return
 
-    # Normalize reverse commands (e.g., 'color reset' -> 'reset color', 'help color' -> 'color help')
-
-
     # --- 0. FILE-BACKED HISTORY ---
     # Only record if it's different from the very last command typed
     if record_history:

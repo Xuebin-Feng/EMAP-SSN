@@ -115,7 +115,11 @@ reset hide
         for part in ('Network Reset Tool', 'Targets:', '<each target the commands declare', 'Notes:', 'Examples:'):
             self.assertIn(part, detailed['help'])
         choices = {word for item in detailed['arguments'][0]['choices'] for word in (item['value'], *item['aliases'])}
-        for target in ('colors', 'sizes', 'shapes', 'clusters', 'groups', 'hide', 'network', 'order', 'layer'):
+        for target in (
+            'colors', 'alpha', 'opacity', 'sizes', 'shapes', 'clusters', 'groups',
+            'hide', 'selection', 'select', 'network', 'order', 'layer',
+            'cutoff', 'threshold', 'zoom', 'view',
+        ):
             self.assertIn(target, choices)
         self.assertIn('arguments={"command":"reset"}', general['note'])
         with self.assertRaisesRegex(ValueError, 'Unknown command'):
@@ -412,7 +416,7 @@ TODAYS_POLICY = {
     'help': ('refuse', {}),
     'hide': ('run', {}),
     'jobs': ('run', {'cancel': 'approve'}),
-    'label': ('approve', {'reset': 'run'}),
+    'label': ('approve', {}),
     'logo': ('approve', {}),
     'meta': ('approve', dict.fromkeys(
         ('', 'show', 'display', 'delete', 'remove', 'clear', 'help', '-h', '--help', '--register-only'), 'run')),
@@ -447,7 +451,6 @@ RUNS_WITHOUT_REVIEW = {
     'group': {'*'},
     'hide': {'*'},
     'jobs': {'*'},
-    'label': {'reset'},
     'meta': {'', 'show', 'display', 'delete', 'remove', 'clear', 'help', '-h', '--help', '--register-only'},
     'offset': {'*'},
     'play': {'*'},
@@ -524,11 +527,12 @@ class AgentPolicyTests(unittest.TestCase):
         cases = {
             'run': ['select "a"', 'select invert', 'color "a" red', 'zoom 10', 'hide single', 'cluster',
                     'subcluster cluster_1', 'group "a" g1', 'spectrum {GRAVY}', 'query [1-3]', 'reset colors',
-                    'undo', 'redo', 'offset 2', 'reference P12', 'label reset', 'meta', 'meta show GRAVY', 'jobs',
+                    'reset alpha', 'reset selection', 'reset cutoff', 'reset zoom',
+                    'undo', 'redo', 'offset 2', 'reference P12', 'meta', 'meta show GRAVY', 'jobs',
                     'meta delete GRAVY', 'meta HELP', 'play', 'play until 1e-4',
-                    'play stop', 'repack circle', 'cutoff 0.85', 'cutoff reset', 'threshold 5%'],
+                    'play stop', 'repack circle', 'cutoff 0.85', 'threshold 5%'],
             'approve': ['select save picked.txt', 'SELECT Save picked.fasta', 'save', 'save x.h5', 'print svg',
-                        'export clusters', 'logo [1-3]', 'label', 'label clusters 40 98', 'esmfold',
+                        'export clusters', 'logo [1-3]', 'label', 'label clusters 40 98', 'label reset', 'esmfold',
                         'esmfold large multi', 'run', 'alignment msa.fasta', 'embedding emb.h5', 'meta upload a.csv',
                         'meta download', 'meta table.csv', 'unknown_command', 'jobs cancel', 'JOBS cancel all'],
             'refuse': ['agent', 'agent off', 'agent <Local>', 'agent "hello"', 'AGENT help'],

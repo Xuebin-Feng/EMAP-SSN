@@ -88,11 +88,8 @@ class HideCommandTests(unittest.TestCase):
                 viewer.update_selection_visual.assert_not_called()
                 viewer.update_edges.assert_not_called()
 
-    def test_a_word_after_single_free_or_reset_is_refused_before_anything_changes(self):
-        # The extra word used to be ignored: "hide reset oops" unhid every node.
+    def test_a_word_after_single_or_free_is_refused_before_anything_changes(self):
         for args, argument, keyword in (
-            (['reset', 'oops'], 'oops', 'reset'),
-            (['RESET', '"node0"', 'more'], '"node0"', 'RESET'),
             (['single', 'extra'], 'extra', 'single'),
             (['free', '#noise#'], '#noise#', 'free'),
             (['Single', 'free'], 'free', 'Single'),
@@ -114,8 +111,8 @@ class HideCommandTests(unittest.TestCase):
                 viewer.update_nodes.assert_not_called()
                 viewer.update_edges.assert_not_called()
 
-    def test_single_free_and_reset_alone_still_work(self):
-        for word in ("single", "free", "reset", "RESET"):
+    def test_single_and_free_alone_still_work(self):
+        for word in ("single", "free"):
             with self.subTest(word=word):
                 viewer = graph_viewer([False, True, True], [], [])
                 succeeded, failed = run_hide(viewer, [word])
@@ -286,27 +283,21 @@ class HideCommandTests(unittest.TestCase):
                 failed.assert_not_called()
                 succeeded.assert_called_once_with(viewer, expected_msg)
 
-    def test_hide_reset_shows_every_node_again(self):
-        viewer = graph_viewer([False, True, False], [], [])
-        succeeded, failed = run_hide(viewer, ["RESET"])
+    def test_hide_reset_shortcut_is_refused_and_leaves_state_untouched(self):
+        for args in (["reset"], ["RESET"], ["reset", "oops"], ["RESET", '"node0"', "more"]):
+            with self.subTest(args=args):
+                viewer = graph_viewer([False, True, False], [], [], selected=[1])
+                succeeded, failed = run_hide(viewer, args)
 
-        np.testing.assert_array_equal(viewer.visible_mask, [True, True, True])
-        viewer._save_state.assert_called_once_with()
-        viewer.update_nodes.assert_called_once_with()
-        viewer.update_edges.assert_called_once_with()
-        failed.assert_not_called()
-        succeeded.assert_called_once_with(viewer, "Reset successful: hidden.")
-        self.assertEqual(viewer.console_text.text, "Reset successful: hidden.")
-
-    def test_hide_reset_with_nothing_hidden_adds_no_undo_step(self):
-        # An empty undo step would push a real one out of the 50 the Viewer keeps.
-        viewer = graph_viewer([True, True], [], [])
-        succeeded, failed = run_hide(viewer, ["reset"])
-
-        np.testing.assert_array_equal(viewer.visible_mask, [True, True])
-        viewer._save_state.assert_not_called()
-        failed.assert_not_called()
-        succeeded.assert_called_once_with(viewer, "Reset successful: hidden.")
+                expected = "Error: 'hide reset' is not supported. Use 'reset hide' instead."
+                np.testing.assert_array_equal(viewer.visible_mask, [False, True, False])
+                self.assertEqual(viewer.selected_indices, [1])
+                viewer._save_state.assert_not_called()
+                viewer.update_nodes.assert_not_called()
+                viewer.update_edges.assert_not_called()
+                succeeded.assert_not_called()
+                failed.assert_called_once_with(viewer, expected)
+                self.assertEqual(viewer.console_text.text, expected)
 
 
 if __name__ == "__main__":

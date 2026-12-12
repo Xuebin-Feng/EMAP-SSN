@@ -500,7 +500,7 @@ class _BaseLayoutTest(unittest.TestCase):
 
 class CoreMetadataAndParsingTests(_BaseLayoutTest):
     def test_declarations_catalog_policy_and_prompt(self):
-        for cmd in ("play", "play until 1e-4", "play stop", "repack circle", "cutoff 0.85", "cutoff reset", "threshold 5%"):
+        for cmd in ("play", "play until 1e-4", "play stop", "repack circle", "cutoff 0.85", "threshold 5%", "reset cutoff", "reset zoom"):
             self.assertEqual(agent_policy(cmd), "run", cmd)
 
         play_entry = command_catalog("play")["commands"][0]
@@ -525,7 +525,7 @@ class CoreMetadataAndParsingTests(_BaseLayoutTest):
         self.assertIs(cutoff_entry["opens_interface"], False)
         self.assertIs(cutoff_entry["background_work"], False)
         self.assertIn("cutoff <score|percent%>", cutoff_entry["syntax"])
-        self.assertIn("cutoff reset", cutoff_entry["syntax"])
+        self.assertNotIn("cutoff reset", cutoff_entry["syntax"])
         self.assertEqual(command_catalog("threshold")["commands"][0]["command"], "cutoff")
 
         for source in ("typed", "script", "portal"):
@@ -593,7 +593,9 @@ class CoreMetadataAndParsingTests(_BaseLayoutTest):
             "cutoff nan%",
             "cutoff nan",
             "cutoff inf",
+            "cutoff reset",
             "cutoff reset extra",
+            "threshold reset",
             "cutoff 0.8 extra",
             "threshold 0.8 extra",
         ]
@@ -962,7 +964,7 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
     def test_cutoff_rejects_umap_and_empty_edges(self):
         viewer = self.make_viewer()
         with mock.patch.object(cfg, "UMAP_MODE", True):
-            for cmd in ("cutoff", "cutoff 0.8", "cutoff reset", "threshold 0.8"):
+            for cmd in ("cutoff", "cutoff 0.8", "threshold 0.8", "reset cutoff", "reset threshold"):
                 status, out = self.run_direct(viewer, cmd)
                 self.assertEqual(status, "failed")
                 self.assertIn("SSN mode only", out)
@@ -1019,12 +1021,24 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
         self.assertIn("exceeds the loaded network", out_pct_hi)
         self.assertEqual(viewer.current_slider_threshold, prev_thr)
 
-        # 6. `cutoff reset` turns Effective Cutoff OFF and restores baseline.
-        out_reset = self.run_via_engine(viewer, "cutoff reset")
+        # 6. `cutoff reset` / `threshold reset` are refused and leave active cutoff untouched.
+        for shortcut in ("cutoff reset", "threshold reset", "CUTOFF RESET extra"):
+            with self.subTest(shortcut=shortcut):
+                status_sc, out_sc = self.run_direct(viewer, shortcut)
+                self.assertEqual(status_sc, "failed")
+                self.assertIn("reset cutoff", out_sc)
+                self.assertTrue(viewer.slider_cutoff_active)
+                self.assertEqual(viewer.current_slider_threshold, prev_thr)
+
+        # 7. `reset cutoff` turns Effective Cutoff OFF, restores baseline, and pushes no undo step.
+        history_before = len(viewer.position_history)
+        out_reset = self.run_via_engine(viewer, "reset cutoff")
         self.assertFalse(viewer.slider_cutoff_active)
         self.assertFalse(viewer.cutoff_mode_button.isChecked())
         self.assertAlmostEqual(viewer.current_slider_threshold, viewer.min_threshold, places=5)
+        self.assertIn("Reset successful: cutoff.", out_reset)
         self.assertIn("Effective Cutoff: OFF", out_reset)
+        self.assertEqual(len(viewer.position_history), history_before)
 
     def test_cutoff_top_percent_slider_mode_score_and_reset(self):
         n_nodes = 20
@@ -1048,12 +1062,16 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
             self.assertTrue(viewer.slider_cutoff_active)
             self.assertAlmostEqual(viewer.current_slider_threshold, 7.0, places=5)
 
-            # Reset restores top-% baseline (10%) and turns Effective Cutoff OFF.
-            self.run_via_engine(viewer, "threshold reset")
+            # Reset restores top-% baseline (10%) and turns Effective Cutoff OFF without pushing undo.
+            history_before = len(viewer.position_history)
+            out_reset = self.run_via_engine(viewer, "reset threshold")
             self.assertFalse(viewer.slider_cutoff_active)
             self.assertAlmostEqual(viewer.current_slider_percent, 10.0, places=5)
             self.assertAlmostEqual(viewer.current_slider_threshold, viewer.min_threshold, places=5)
             self.assertEqual(viewer.threshold_box.text(), "10.00%")
+            self.assertIn("Reset successful: cutoff.", out_reset)
+            self.assertIn("Effective Cutoff: OFF", out_reset)
+            self.assertEqual(len(viewer.position_history), history_before)
 
     def test_sequential_pipeline_cutoff_play_until_repack_in_portal_and_script(self):
         # 1. MCP / Agent portal sequential workflow (headless, no draw events).

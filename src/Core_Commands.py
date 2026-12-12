@@ -127,23 +127,22 @@ CORE_COMMANDS = {
         'ALIASES': ('threshold',),
         'AGENT_POLICY': 'run',
         'CATALOG_ENTRY': entry(
-            'Inspect, set, or reset the effective similarity/top-% edge cutoff (SSN mode only).',
+            'Inspect or set the effective similarity/top-% edge cutoff (SSN mode only).',
             argument(
                 'value',
                 'Omit to report the current cutoff, active edge count, and Effective Cutoff state; '
                 'give a numeric score (e.g. 0.85) or top percentage of possible node pairs ending with % (e.g. 5%) '
-                'to set the slider and automatically turn Effective Cutoff ON; give reset to turn Effective Cutoff '
+                'to set the slider and automatically turn Effective Cutoff ON. Use reset cutoff to turn Effective Cutoff '
                 'OFF and restore the baseline cutoff.',
-                choice('reset'),
             ),
         ),
         'AGENT_PROMPT_ORDER': 56,
         'AGENT_PROMPT': """
-`cutoff [<SCORE|PERCENT%> | reset]`
-- Inspects, sets, or resets the effective similarity/top-% edge cutoff (`threshold` is an alias). Available in SSN (physics) mode only; UMAP and PaCMAP layouts have no similarity cutoff.
+`cutoff [<SCORE|PERCENT%>]`
+- Inspects or sets the effective similarity/top-% edge cutoff (`threshold` is an alias). Available in SSN (physics) mode only; UMAP and PaCMAP layouts have no similarity cutoff.
 - `cutoff` (no value) reports the current score cutoff, equivalent top-% of all possible node pairs, edge counts, and whether Effective Cutoff is ON or OFF.
 - `cutoff <SCORE|PERCENT%>` updates the cutoff slider and automatically turns Effective Cutoff ON (`cutoff 0.85` or `cutoff 5%`).
-- `cutoff reset` turns Effective Cutoff OFF and restores the layout's baseline cutoff.
+- Use `reset cutoff` (or `reset threshold`) to turn Effective Cutoff OFF and restore the layout's baseline cutoff.
 """,
     },
     'undo': {
@@ -217,30 +216,38 @@ CORE_COMMANDS = {
     'reset': {
         'AGENT_POLICY': 'run',
         'CATALOG_ENTRY': entry(
-            'Restore selected network properties in one undoable action.',
+            'Restore selected network or view properties; state-changing targets share one undoable step.',
             argument(
                 'targets',
-                'One or more targets: reset colors/sizes to configured defaults, shapes to discs, clear clusters/groups '
-                '(clearing clusters also removes the generated subcluster_N_M groups), unhide nodes, restore '
-                'original/last-saved positions, or reset render order. Keywords are case-insensitive; an unknown '
-                'target fails the command without resetting anything.',
+                'One or more targets: reset colors/sizes to configured defaults, alpha/opacity to 100% '
+                '(keeping RGB colors and the legend), shapes to discs, clear clusters/groups '
+                '(clearing clusters also removes the generated subcluster_N_M groups), unhide nodes, '
+                'clear the current selection, restore original/last-saved positions, reset render order, '
+                'turn Effective Cutoff OFF and restore baseline cutoff (SSN mode only), or reset camera '
+                'zoom/pan to fit the whole network. Keywords are case-insensitive; an unknown or '
+                'unavailable target fails the whole command without resetting anything.',
                 choice('colors', 'color'),
+                choice('alpha', 'alphas', 'opacity', 'opacities'),
                 choice('sizes', 'size'),
                 choice('shapes', 'shape'),
                 choice('clusters', 'cluster'),
                 choice('groups', 'group'),
                 choice('hide', 'hides', 'hidden', 'hiddens'),
+                choice('selection', 'selections', 'select', 'selects'),
                 choice('network', 'networks'),
                 choice('order', 'orders', 'layer', 'layers'),
+                choice('cutoff', 'cutoffs', 'threshold', 'thresholds'),
+                choice('zoom', 'zooms', 'view', 'views'),
             ),
         ),
         'AGENT_PROMPT_ORDER': 40,
         'AGENT_PROMPT': """
 `reset <TARGET_1> [TARGET_2 ...]`
-- Resets any requested combination of `colors`, `sizes`, `shapes`, `clusters`, `groups`, `hide`/`hidden`, `network`, and `order`/`layer`; singular and plural target names are accepted. An unknown target fails the whole command, and nothing is reset.
-- Visual targets restore configured defaults, cluster/group targets clear those labels (clearing clusters also removes the generated `subcluster_N_M` groups), hide restores visibility, network restores layout positions to the original or most recently saved baseline, and order/layer restores node rendering to index order.
-- The command name must precede all targets.
-- Never emit `COMMAND reset` shortcuts such as `label reset`, which clears all topology clusters; use `reset TARGET` instead.
+- Resets any requested combination of `colors`, `alpha`/`opacity`, `sizes`, `shapes`, `clusters`, `groups`, `hide`/`hidden`, `selection`/`select`, `network`, `order`/`layer`, `cutoff`/`threshold`, and `zoom`/`view`; singular and plural target names are accepted. An unknown or unavailable target fails the whole command atomically, and nothing is reset.
+- `colors` restores configured default colors and full opacity (clearing the legend); `alpha`/`opacity` restores 100% opacity while keeping RGB colors and the legend; `sizes` and `shapes` restore configured default size and disc shapes.
+- `clusters` and `groups` clear those labels (`clusters` also removes generated `subcluster_N_M` groups); `hide`/`hidden` restores visibility; `selection`/`select` clears the current node selection; `network` restores layout positions to the original or most recently saved baseline; `order`/`layer` restores node rendering to index order.
+- `cutoff`/`threshold` turns Effective Cutoff OFF and restores the baseline cutoff slider (SSN mode only; unavailable in UMAP/PaCMAP); `zoom`/`view` resets camera zoom and pan to fit the whole network (when combined with `network`, positions are restored before fitting).
+- `selection`, `cutoff`, and `zoom` do not create undo snapshots. Never emit `<COMMAND> reset` shortcuts (`color reset`, `cutoff reset`, `hide reset`, `group reset`, `label reset` are not supported); always use `reset <TARGET>`.
 """,
     },
     'save': {
@@ -1249,11 +1256,6 @@ class CutoffSetPlan:
     heavy = False
 
 
-@dataclass(frozen=True)
-class CutoffResetPlan:
-    heavy = False
-
-
 def _print_help_cutoff():
     print("""
     Cutoff / Threshold (Effective Edge Cutoff)
@@ -1261,7 +1263,6 @@ def _print_help_cutoff():
     Usage:
       cutoff
       cutoff <score|percent%>
-      cutoff reset
       cutoff help
 
     Alias:
@@ -1274,15 +1275,15 @@ def _print_help_cutoff():
       percentage of all possible node pairs (e.g. 5%) updates the cutoff slider
       and automatically enables Effective Cutoff (ON) so live simulation,
       repack, cluster, subcluster, hide single/free, and connected-node
-      highlighting use only edges at or above the cutoff. Use 'cutoff reset' to
-      disable Effective Cutoff (OFF) and restore the layout's baseline cutoff.
+      highlighting use only edges at or above the cutoff. Use 'reset cutoff'
+      (or 'reset threshold') to disable Effective Cutoff (OFF) and restore the
+      layout's baseline cutoff.
 
     Examples:
       cutoff
       cutoff 0.85
       cutoff 5%
       threshold 0.90
-      cutoff reset
     """)
 
 
@@ -1297,14 +1298,11 @@ def _plan_cutoff(viewer, args):
         return None
 
     if head == 'reset':
-        if len(args) > 1:
-            _fail(
-                viewer,
-                Message("Error: Unexpected argument '{argument}' for 'cutoff reset'.", argument=args[1]),
-                usage="cutoff reset",
-            )
-            return None
-        return CutoffResetPlan()
+        _fail(
+            viewer,
+            Message("Error: 'cutoff reset' is not supported. Use 'reset cutoff' instead."),
+        )
+        return None
 
     # Support optional space before '%', e.g. 'cutoff 10 %' as well as 'cutoff 10%'.
     if len(args) == 2 and str(args[1]).strip() == '%':
@@ -1315,7 +1313,7 @@ def _plan_cutoff(viewer, args):
         _fail(
             viewer,
             Message("Error: Unexpected argument '{argument}' for 'cutoff'.", argument=args[1]),
-            usage="cutoff [<score|percent%> | reset]",
+            usage="cutoff [<score|percent%>]",
         )
         return None
 
@@ -1348,10 +1346,10 @@ def _plan_cutoff(viewer, args):
         _fail(
             viewer,
             Message(
-                "Error: Invalid cutoff value '{value}'. Provide a numeric score, a percentage ending with '%', or 'reset'.",
+                "Error: Invalid cutoff value '{value}'. Provide a numeric score or a percentage ending with '%'.",
                 value=raw_text,
             ),
-            usage="cutoff [<score|percent%> | reset]",
+            usage="cutoff [<score|percent%>]",
         )
         return None
     if not math.isfinite(score):
@@ -1585,14 +1583,8 @@ def _run_cutoff_set(viewer, cutoff_plan):
     _succeed(viewer, msg)
 
 
-def _run_cutoff_reset(viewer):
-    if knn_topology_layout(cfg):
-        _fail(
-            viewer,
-            Message("Error: Cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold)."),
-        )
-        return
-
+def _restore_cutoff_baseline(viewer):
+    """Turn Effective Cutoff OFF, restore the baseline slider cutoff, and return a summary Message."""
     old_job = _current_command_job()
     old_snapshot = (
         old_job.cutoff_snapshot
@@ -1619,12 +1611,11 @@ def _run_cutoff_reset(viewer):
         cutoff_label = f"Top {_format_edge_percent(baseline_pct)} (score >= {_format_score(min_thr)})"
     else:
         cutoff_label = f"score >= {_format_score(min_thr)}"
-    msg = Message(
-        "Cutoff reset to baseline ({cutoff}; {loaded} edges; Effective Cutoff: OFF).",
+    return Message(
+        "Cutoff restored to baseline ({cutoff}; {loaded} edges; Effective Cutoff: OFF).",
         cutoff=cutoff_label,
         loaded=f"{snap.loaded_edge_count:,}",
     )
-    _succeed(viewer, msg)
 
 
 def _start_cutoff(viewer, cutoff_plan):
@@ -1633,9 +1624,6 @@ def _start_cutoff(viewer, cutoff_plan):
         return None
     if isinstance(cutoff_plan, CutoffSetPlan):
         _run_cutoff_set(viewer, cutoff_plan)
-        return None
-    if isinstance(cutoff_plan, CutoffResetPlan):
-        _run_cutoff_reset(viewer)
         return None
     _fail(viewer, Message("Error: Unsupported cutoff plan."))
     return None
@@ -1934,12 +1922,31 @@ def _run_help(viewer, args):
 # 8. reset — Viewer State Reset Orchestrator
 # =====================================================================
 
-RESET_TARGETS = ("size", "shape", "network", "order", "layer")
+RESET_TARGETS = (
+    "alpha", "opacity",
+    "size", "shape",
+    "selection", "select",
+    "network",
+    "order", "layer",
+    "cutoff", "threshold",
+    "zoom", "view",
+)
+RESET_ALIASES = {
+    "opacity": "alpha",
+    "select": "selection",
+    "layer": "order",
+    "threshold": "cutoff",
+    "view": "zoom",
+}
 RESET_HELP = {
+    "alpha, opacity": (15, "Restores all node opacities to 100% while keeping node colors."),
     "sizes": (20, "Restores all node sizes to the configured default size."),
     "shapes": (30, "Restores all node shapes to discs."),
+    "selection, select": (65, "Clears the current node selection."),
     "network": (70, "Restores node positions to the original or last saved layout."),
     "order, layer": (80, "Restores persistent node rendering to internal-index order."),
+    "cutoff, threshold": (90, "Turns Effective Cutoff OFF and restores the SSN similarity cutoff slider to baseline (SSN mode only)."),
+    "zoom, view": (95, "Resets the camera zoom and pan to fit the whole network."),
 }
 
 
@@ -1964,13 +1971,15 @@ def _print_help_reset():
 
     Notes:
       Multiple targets may be reset in one command. Singular and plural target
-      names are accepted. The reset is stored as one undoable action. An
-      unknown target aborts the command, and nothing is reset.
+      names are accepted. State-changing targets are stored as one undoable
+      action; selection, cutoff, and zoom do not create undo steps. An unknown
+      or unavailable target aborts the command, and nothing is reset.
 
     Examples:
       reset network hide
       reset colors sizes shapes
-      reset order
+      reset alpha
+      reset cutoff zoom
     """.replace("\n      <each target the commands declare, with what it restores>", targets_help()))
 
 
@@ -2066,17 +2075,70 @@ def usage(owners=None):
 
 
 def target_name(target, owners=None):
-    """Return the name a typed target stands for ('Colors' -> 'color')."""
+    """Return the name a typed target stands for ('Colors' -> 'color', 'opacities' -> 'opacity')."""
     word = target.lower()
     if owners is None:
         owners = declared_targets()
     if word in owners:
         return word
+    if word.endswith("ies") and (word[:-3] + "y") in owners:
+        return word[:-3] + "y"
     return word[:-1] if word.endswith("s") else word
 
 
-def check_targets(targets, owners=None):
-    """Raise ValueError unless at least one target is given and every target is known."""
+def _canonical_target(module, name):
+    """Return ``name`` normalized through ``module.RESET_ALIASES`` when declared."""
+    aliases = getattr(module, "RESET_ALIASES", None)
+    if isinstance(aliases, dict):
+        return aliases.get(name, name)
+    return name
+
+
+def _deduplicated_reset_actions(names, owners):
+    """Return unique ``(index, canonical_name, module)`` actions in requested order."""
+    actions = []
+    seen = set()
+    for name in names:
+        for module in owners[name]:
+            canonical = _canonical_target(module, name)
+            key = (module, canonical)
+            if key in seen:
+                continue
+            seen.add(key)
+            actions.append((len(actions), canonical, module))
+    return actions
+
+
+def _ordered_reset_actions(actions):
+    """Execute ``network`` before ``zoom`` when both are requested so zoom fits restored positions."""
+    network_positions = [pos for pos, (_idx, name, _mod) in enumerate(actions) if name == "network"]
+    if not network_positions:
+        return actions
+    last_network = max(network_positions)
+    before_or_non_zoom = []
+    deferred_zoom = []
+    after_network = []
+    for pos, item in enumerate(actions):
+        if pos <= last_network:
+            if item[1] == "zoom":
+                deferred_zoom.append(item)
+            else:
+                before_or_non_zoom.append(item)
+        else:
+            after_network.append(item)
+    return before_or_non_zoom + deferred_zoom + after_network
+
+
+def _validate_targets(viewer, names, owners):
+    """Run every declaring module's optional ``reset_validate(viewer, target)`` hook before any mutation."""
+    for _idx, name, module in _deduplicated_reset_actions(names, owners):
+        validator = getattr(module, "reset_validate", None)
+        if callable(validator):
+            validator(viewer, name)
+
+
+def check_targets(targets, owners=None, *, viewer=None):
+    """Raise ValueError unless at least one target is given, every target is known, and all are available on ``viewer``."""
     if owners is None:
         owners = declared_targets()
     if not targets:
@@ -2087,6 +2149,9 @@ def check_targets(targets, owners=None):
             Message("Unknown reset target(s): {targets}. Nothing was reset.", targets=", ".join(unknown)),
             usage(owners),
         ], separator="\n"))
+    if viewer is not None:
+        names = [target_name(target, owners) for target in targets]
+        _validate_targets(viewer, names, owners)
 
 
 def reset_node_render_order(viewer):
@@ -2099,14 +2164,45 @@ def reset_node_render_order(viewer):
     return changed
 
 
+def _reset_validate(viewer, target):
+    """Reject reset targets that are unavailable on ``viewer`` before saving state or mutating anything."""
+    if target in ("cutoff", "threshold"):
+        if not (
+            hasattr(viewer, 'slider_cutoff_active')
+            or hasattr(viewer, 'set_slider_cutoff_active')
+            or hasattr(viewer, 'slider')
+        ):
+            raise ValueError(Message("Cutoff reset is not available in this viewer."))
+        if knn_topology_layout(cfg):
+            raise ValueError(
+                Message("Cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold).")
+            )
+    elif target in ("zoom", "view"):
+        if getattr(getattr(viewer, 'view', None), 'camera', None) is None:
+            raise ValueError(Message("Zoom/view reset is not available in this viewer."))
+        pos = getattr(viewer, 'pos', None)
+        if pos is None or len(pos) == 0:
+            raise ValueError(Message("Zoom/view reset is unavailable because the network has no nodes."))
+
+
 def _reset_changes_state(viewer, target):
     """Core reset targets: False only when resetting leaves everything an undo step saves as it is."""
+    if target in ("alpha", "opacity"):
+        colors = getattr(viewer, 'current_colors', None)
+        if colors is None or len(colors) == 0:
+            return False
+        colors_arr = np.asarray(colors)
+        if colors_arr.ndim != 2 or colors_arr.shape[1] < 4:
+            return False
+        return bool(np.any(colors_arr[:, 3] != np.asarray(1.0, dtype=colors_arr.dtype)))
     if target == "size":
         sizes = getattr(viewer, 'current_sizes', None)
         return sizes is not None and bool(np.any(sizes != np.asarray(cfg.NODE_SIZE, dtype=sizes.dtype)))
     if target == "shape":
         shapes = getattr(viewer, 'current_shapes', None)
         return shapes is not None and bool(np.any(shapes != 'disc'))
+    if target in ("selection", "select", "cutoff", "threshold", "zoom", "view"):
+        return False
     if target == "network":
         original = getattr(viewer, 'original_pos', None)
         if original is None:
@@ -2117,8 +2213,83 @@ def _reset_changes_state(viewer, target):
     return not np.array_equal(getattr(viewer, 'node_render_order', identity_order), identity_order)
 
 
+def _reset_selection(viewer):
+    """Clear the current node selection, temporary click focus, and metadata HUD readout."""
+    updated = Command_Engine.set_command_selection(viewer, [])
+    if updated:
+        had_click_focus = (
+            getattr(viewer, 'selected_node_idx', None) is not None
+            or getattr(viewer, 'left_click_highlight_indices', None) is not None
+        )
+        if had_click_focus:
+            clear_focus = getattr(viewer, 'clear_left_click_focus', None)
+            if callable(clear_focus):
+                clear_focus(redraw=False)
+            else:
+                if hasattr(viewer, 'selected_node_idx'):
+                    viewer.selected_node_idx = None
+                if hasattr(viewer, 'left_click_highlight_indices'):
+                    viewer.left_click_highlight_indices = None
+                tooltip = getattr(viewer, 'tooltip', None)
+                if tooltip is not None and hasattr(tooltip, 'text'):
+                    tooltip.text = ""
+        meta_prop = getattr(viewer, 'meta_display_prop', None)
+        if meta_prop:
+            hud_displays = getattr(viewer, 'hud_displays', None)
+            meta_display = hud_displays.get('meta_display') if isinstance(hud_displays, dict) else None
+            if (
+                meta_display is not None
+                and getattr(meta_display, 'visible', False)
+                and callable(getattr(meta_display, 'show', None))
+            ):
+                meta_display.show(f"{meta_prop}: -")
+        updater = getattr(viewer, 'update_selection_visual', None)
+        if callable(updater):
+            updater()
+    return ResetOutcome("selection", nodes=False, edges=False)
+
+
+def _reset_zoom(viewer):
+    """Reset the 2D camera zoom and pan to the opening fit-all view."""
+    for attr in ('_wheel_zoom', '_smooth_zoom', 'smooth_wheel_zoom'):
+        wheel_zoom = getattr(viewer, attr, None)
+        if wheel_zoom is not None and callable(getattr(wheel_zoom, 'stop', None)):
+            wheel_zoom.stop()
+
+    from desktop.Viewer_Zoom import MAX_ZOOM_PERCENT, current_zoom, opening_view, zoom_limits
+
+    camera = viewer.view.camera
+    camera.rect = opening_view(viewer.pos)
+
+    box = getattr(viewer, 'zoom_box', None)
+    spin_box = getattr(box, 'spin_box', None)
+    if spin_box is not None and callable(getattr(spin_box, 'show_zoom', None)):
+        zoom = current_zoom(viewer)
+        if zoom is not None:
+            if getattr(getattr(viewer, 'canvas', None), 'size', None) is not None:
+                spin_box.show_zoom(zoom, *zoom_limits(viewer))
+            else:
+                spin_box.show_zoom(zoom, None, MAX_ZOOM_PERCENT)
+
+    hud_timer = getattr(viewer, '_hud_timer', None)
+    if hud_timer is not None and callable(getattr(hud_timer, 'start', None)):
+        hud_timer.start()
+    elif callable(getattr(viewer, '_update_hud_elements', None)):
+        viewer._update_hud_elements()
+
+    canvas = getattr(viewer, 'canvas', None)
+    if canvas is not None and callable(getattr(canvas, 'update', None)):
+        canvas.update()
+    return ResetOutcome("zoom", nodes=False, edges=False)
+
+
 def _reset_own_target(viewer, target):
-    """Reset one of reset's own targets: node sizes, node shapes, the layout, or the render order."""
+    """Reset one of reset's own targets."""
+    if target in ("alpha", "opacity"):
+        colors = getattr(viewer, 'current_colors', None)
+        if colors is not None:
+            colors[:, 3] = 1.0
+        return ResetOutcome("alpha", nodes=True)
     if target == "size":
         if hasattr(viewer, 'current_sizes'):
             viewer.current_sizes.fill(cfg.NODE_SIZE)
@@ -2127,10 +2298,17 @@ def _reset_own_target(viewer, target):
         if hasattr(viewer, 'current_shapes'):
             viewer.current_shapes.fill('disc')
         return ResetOutcome("shapes", nodes=True)
+    if target in ("selection", "select"):
+        return _reset_selection(viewer)
     if target == "network":
         if hasattr(viewer, 'original_pos'):
             viewer.pos = viewer.original_pos.copy()
         return ResetOutcome("network", nodes=True, edges=True)
+    if target in ("cutoff", "threshold"):
+        note = _restore_cutoff_baseline(viewer)
+        return ResetOutcome("cutoff", nodes=False, edges=False, note=note)
+    if target in ("zoom", "view"):
+        return _reset_zoom(viewer)
     reset_node_render_order(viewer)
     return ResetOutcome("node order", nodes=True)
 
@@ -2143,25 +2321,30 @@ def _changes_state(module, viewer, name):
 def execute_reset(viewer, targets):
     """Executes reset on the specified targets."""
     owners = declared_targets()
-    check_targets(targets, owners)
+    check_targets(targets, owners, viewer=viewer)
     names = [target_name(target, owners) for target in targets]
+    actions = _deduplicated_reset_actions(names, owners)
 
-    if any(_changes_state(module, viewer, name) for name in names for module in owners[name]):
+    if any(_changes_state(module, viewer, name) for _idx, name, module in actions):
         viewer._save_state()
+
+    execution_order = _ordered_reset_actions(actions)
+    outcomes = {}
+    for idx, name, module in execution_order:
+        outcomes[idx] = module.reset(viewer, name)
 
     reported, notes = [], []
     redraw_nodes = redraw_edges = False
-    for name in names:
-        for module in owners[name]:
-            outcome = module.reset(viewer, name)
-            if outcome is None:
-                continue
-            if getattr(outcome, "reported", None):
-                reported.append(outcome.reported)
-            if getattr(outcome, "note", None) is not None:
-                notes.append(outcome.note)
-            redraw_nodes = redraw_nodes or bool(getattr(outcome, "nodes", False))
-            redraw_edges = redraw_edges or bool(getattr(outcome, "edges", False))
+    for idx, _name, _module in actions:
+        outcome = outcomes.get(idx)
+        if outcome is None:
+            continue
+        if getattr(outcome, "reported", None):
+            reported.append(outcome.reported)
+        if getattr(outcome, "note", None) is not None:
+            notes.append(outcome.note)
+        redraw_nodes = redraw_nodes or bool(getattr(outcome, "nodes", False))
+        redraw_edges = redraw_edges or bool(getattr(outcome, "edges", False))
 
     if redraw_nodes:
         viewer.update_nodes()
@@ -2187,14 +2370,14 @@ def _run_reset(viewer, args):
         return
 
     try:
-        check_targets(args)
+        check_targets(args, viewer=viewer)
+        msg = Command_Engine.execute_reset(viewer, args)
     except ValueError as error:
         msg = Message("Error: {error}", error=error)
         Command_Engine.command_failed(viewer, msg)
         Command_Engine.print_help(viewer, msg, report_message=False)
         return
 
-    msg = Command_Engine.execute_reset(viewer, args)
     Command_Engine.command_succeeded(viewer, msg)
 
 
@@ -2828,9 +3011,11 @@ class CoreCommand:
         STARTS_MODEL_REQUEST=None,
         starts_model_request=None,
         RESET_TARGETS=None,
+        RESET_ALIASES=None,
         RESET_HELP=None,
         reset=None,
         reset_changes_state=None,
+        reset_validate=None,
         extra=None,
     ):
         self.__name__ = f"Core_Commands.{name}"
@@ -2860,12 +3045,16 @@ class CoreCommand:
             self.starts_model_request = starts_model_request
         if RESET_TARGETS is not None:
             self.RESET_TARGETS = RESET_TARGETS
+        if RESET_ALIASES is not None:
+            self.RESET_ALIASES = RESET_ALIASES
         if RESET_HELP is not None:
             self.RESET_HELP = RESET_HELP
         if reset is not None:
             self.reset = reset
         if reset_changes_state is not None:
             self.reset_changes_state = reset_changes_state
+        if reset_validate is not None:
+            self.reset_validate = reset_validate
         if extra:
             for attr, val in extra.items():
                 setattr(self, attr, val)
@@ -2912,7 +3101,6 @@ _CORE_REGISTRY = {
         extra={
             'CutoffStatusPlan': CutoffStatusPlan,
             'CutoffSetPlan': CutoffSetPlan,
-            'CutoffResetPlan': CutoffResetPlan,
         },
     ),
     'undo': CoreCommand(
@@ -2949,9 +3137,11 @@ _CORE_REGISTRY = {
         run=_run_reset,
         print_help=_print_help_reset,
         RESET_TARGETS=RESET_TARGETS,
+        RESET_ALIASES=RESET_ALIASES,
         RESET_HELP=RESET_HELP,
         reset=_reset_own_target,
         reset_changes_state=_reset_changes_state,
+        reset_validate=_reset_validate,
         extra={
             'ResetOutcome': ResetOutcome,
             'declared_targets': declared_targets,
@@ -3019,7 +3209,6 @@ def core_command_names():
 __all__ = [
     'CORE_COMMANDS',
     'CoreCommand',
-    'CutoffResetPlan',
     'CutoffSetPlan',
     'CutoffStatusPlan',
     'DEFAULT_PLAY_UNTIL_MAX_STEPS',

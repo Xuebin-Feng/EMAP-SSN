@@ -8,6 +8,15 @@ still change before version 1.0.0.
 
 ### Added
 
+- **Unified `reset` Command & New Reset Targets (`alpha`, `cutoff`, `selection`, `zoom`).**
+  - **Removed all five `<command> reset` shortcuts:** `color reset`/`colour reset`, `cutoff reset`/`threshold reset`, `hide reset`, `group reset`, and `label reset` are no longer supported and now fail atomically with clear errors pointing to `reset <target>` (without changing state or pushing undo). `label` is now uniformly `approve` in the Agent review policy (`label reset` exception removed), `"reset"` remains a reserved group name, and `subcluster clear` / `meta show clear|off` remain unchanged.
+  - **Four new `reset` targets in `src/Core_Commands.py`:**
+    - `alpha` / `opacity` (including `opacities`): restores node alpha to `100%` while preserving RGB colors and the Legend (undoable; works in desktop and VR).
+    - `cutoff` / `threshold`: turns Effective Cutoff **OFF** and restores the SSN similarity cutoff slider to baseline (SSN mode only; atomically pre-validated before saving undo or mutating any target in multi-target resets).
+    - `selection` / `select`: clears the current node selection, temporary left-click focus, and active `meta show` clicked-node readout (no undo snapshot; works in desktop and VR).
+    - `zoom` / `view`: resets the 2D camera zoom and pan to the opening fit-all view and syncs the Zoom box (desktop 2D viewer only, atomically pre-validated; runs after `network` when combined as `reset zoom network` so the camera fits the restored layout).
+  - **Canonical deduplication:** Repeated or synonymous reset targets (e.g. `reset cutoff threshold`, `reset zoom view`, `reset alpha opacity`, `reset selection select`, `reset hide hidden`, `reset order layer`) each execute once per canonical action.
+
 - **Built-In Core Commands Module (`src/Core_Commands.py`), Top-Level `play` / `repack` / `cutoff` Commands, and Removal of the `console` CLI Command.**
   - **Two-tier built-in vs. plugin command architecture:** Consolidated the 11 permanent Viewer
     control and shell commands (`play`, `repack`, `cutoff` [alias `threshold`], `undo`, `redo`,
@@ -37,8 +46,8 @@ still change before version 1.0.0.
     reports the active similarity score, equivalent top-% of all possible node pairs, edge counts,
     and Effective Cutoff ON/OFF state. `cutoff <score|percent%>` updates the bottom cutoff
     slider and edges, automatically turns Effective Cutoff **ON**, and propagates the new cutoff to
-    later queued script commands; `cutoff reset` turns Effective Cutoff **OFF** and restores
-    the layout's baseline cutoff.
+    later queued script commands; `reset cutoff` (or `reset threshold`) turns Effective Cutoff
+    **OFF** and restores the layout's baseline cutoff.
   - **Removed `console` CLI command (Viewer Console button kept):** Removed the `console` CLI
     command across both the desktop and VR viewers; the Viewer's bottom-left **Console** button
     continues to open the Console window directly. Replaced the pre-release `layout` wrapper

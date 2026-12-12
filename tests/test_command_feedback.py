@@ -63,8 +63,8 @@ class FeedbackTests(PortalFixture, unittest.TestCase):
 
     def test_a_reset_with_nothing_to_reset_saves_no_undo_state(self):
         saved = self.viewer.saved
-        for command in ('reset hide', 'hide reset', 'reset hide hidden', 'reset shapes', 'reset order',
-                        'reset network', 'reset groups'):
+        for command in ('reset hide', 'reset hide hidden', 'reset alpha', 'reset selection', 'reset shapes',
+                        'reset order', 'reset network', 'reset groups'):
             with self.subTest(command=command):
                 record = self.execute(command)
                 self.assertTrue(self.success_text(record).startswith('Reset successful: '), record)
@@ -72,7 +72,7 @@ class FeedbackTests(PortalFixture, unittest.TestCase):
         self.assertEqual(self.success_text(self.execute('reset hide hidden')), 'Reset successful: hidden.')
 
         self.viewer.visible_mask[1] = False
-        self.execute('hide reset')
+        self.execute('reset hide')
         self.assertEqual(self.viewer.saved, saved + 1)
         np.testing.assert_array_equal(self.viewer.visible_mask, [True] * 3)
 
@@ -95,7 +95,9 @@ class FeedbackTests(PortalFixture, unittest.TestCase):
                 self.assertEqual(len(texts), len(set(texts)), record)
 
     def test_failures_never_append_success_messages(self):
-        for command in ('color', 'select', 'select {Missing=1}', 'query', 'logo',
+        for command in ('color', 'color reset', 'colour reset', 'cutoff reset', 'threshold reset',
+                        'hide reset', 'group reset', 'label reset',
+                        'select', 'select {Missing=1}', 'query', 'logo',
                         'label', 'run', 'alignment', 'embedding', 'reference absent', 'zoom invalid',
                         'hide "one 1"', 'hide reset oops', 'hide single extra',
                         'select add subtract "one"', 'select save my list.txt'):

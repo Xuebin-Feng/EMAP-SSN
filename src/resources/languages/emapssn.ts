@@ -3799,6 +3799,10 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Error: &apos;color reset&apos; is not supported. Use &apos;reset color&apos; instead (or &apos;reset alpha&apos;, &apos;reset size&apos;, &apos;reset shape&apos;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Error: Color command requires at least one property (color, alpha, scale, or shape) or expression.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4233,6 +4237,10 @@ Command-line usage:
         </translation>
     </message>
     <message>
+        <source>Error: &apos;group reset&apos; is not supported. Use &apos;reset group&apos; instead.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>No groups are currently defined.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4310,6 +4318,10 @@ Command-line usage:
     </message>
     <message>
         <source>No nodes matched criteria for grouping.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;hide reset&apos; is not supported. Use &apos;reset hide&apos; instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4552,6 +4564,10 @@ Command-line usage:
     </message>
     <message>
         <source>Label generation did not produce an artifact.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&apos;label reset&apos; is not supported. Use &apos;reset cluster&apos; instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5507,7 +5523,7 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;cutoff reset&apos;.</source>
+        <source>Error: &apos;cutoff reset&apos; is not supported. Use &apos;reset cutoff&apos; instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5523,7 +5539,7 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Error: Invalid cutoff value &apos;{value}&apos;. Provide a numeric score, a percentage ending with &apos;%&apos;, or &apos;reset&apos;.</source>
+        <source>Error: Invalid cutoff value &apos;{value}&apos;. Provide a numeric score or a percentage ending with &apos;%&apos;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5571,7 +5587,7 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Cutoff reset to baseline ({cutoff}; {loaded} edges; Effective Cutoff: OFF).</source>
+        <source>Cutoff restored to baseline ({cutoff}; {loaded} edges; Effective Cutoff: OFF).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5626,6 +5642,22 @@ Command-line usage:
     </message>
     <message>
         <source>Unknown reset target(s): {targets}. Nothing was reset.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff reset is not available in this viewer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Zoom/view reset is not available in this viewer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Zoom/view reset is unavailable because the network has no nodes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

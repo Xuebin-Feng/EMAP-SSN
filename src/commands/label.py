@@ -52,11 +52,10 @@ from desktop.Command_Metadata import argument, choice, entry, HELP_DESCRIPTION
 from desktop.Viewer_State import format_cutoff_summary
 
 # --- What this command declares about itself ---
-# Writes a report file; `label reset` only clears the cluster labels in memory.
-AGENT_POLICY = {'default': 'approve', 'first_argument': {'reset': 'run'}}
+# Writes a report file.
+AGENT_POLICY = 'approve'
 
 CATALOG_ENTRY = entry('Queue an XLSX subset-conservation report; requires a nonempty MSA, active reference and background scheduler.',
-    argument('action', 'reset clears cluster labels without running analysis.', choice('reset')),
     argument('target', 'Omit to analyze all available cluster/group results; an explicit target requires its memberships.', choice('clusters', 'cluster'), choice('groups', 'group')),
     argument('keys', 'Each key takes a finite number written as a fraction (0.4) or a percentage (40 or 40%): a trailing % always means percent, and a bare value above 1 is a percentage. gmax defaults to 40%, cmin to 98%, identity reweighting is off by default. The ambiguity codes X, B, Z and J are never reported as conserved but still count as occupied positions. gmin is fixed at 97% and cannot be supplied.', choice('gmax', 'global_max', 'g_max'), choice('cmin', 'cluster_min', 'c_min'), choice('id')),
     argument('numbers', 'Alternatively supply gmax, cmin, then optional identity positionally. Do not put positional numbers after keyword arguments. A key and its value may be joined with an =, as cmin=90% for cmin 90%.'),
@@ -458,7 +457,6 @@ def print_help():
       label groups cmin 90%       (Keyword: Analyzes groups, sets cmin to 90%)
       label groups report         (Writes report.xlsx)
       label 0.4 0.9 report        (Sets thresholds and writes report.xlsx)
-      label reset                 (Clears the topology clusters, like 'reset clusters')
       
     Note: Do not mix positional numbers after using keywords. The first two
           positional numbers remain gmax and cmin. A custom filename must be final.
@@ -1835,8 +1833,10 @@ def _report_label_error(viewer, error):
 def run(viewer, args):
     """Validate and snapshot label inputs before enqueuing the heavy work."""
     if args and args[0].lower() == "reset":
-        msg = Command_Engine.execute_reset(viewer, ["clusters"])
-        Command_Engine.command_succeeded(viewer, msg)
+        _report_label_error(
+            viewer,
+            Message("'label reset' is not supported. Use 'reset cluster' instead."),
+        )
         return
     if args and args[0].lower() in {"help", "-h", "-?", "--help"}:
         print_help()

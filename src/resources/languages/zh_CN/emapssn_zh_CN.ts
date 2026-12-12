@@ -4841,7 +4841,7 @@ Command-line usage:
         <location line="+2"/>
         <location filename="../../../commands/identity.py" line="+777"/>
         <location line="+15"/>
-        <location filename="../../../commands/label.py" line="+1324"/>
+        <location filename="../../../commands/label.py" line="+1322"/>
         <location line="+459"/>
         <location filename="../../../commands/logo.py" line="+260"/>
         <location line="+79"/>
@@ -4852,7 +4852,7 @@ Command-line usage:
     <message>
         <location line="+3"/>
         <location filename="../../../commands/identity.py" line="-239"/>
-        <location filename="../../../commands/label.py" line="+138"/>
+        <location filename="../../../commands/label.py" line="+140"/>
         <location filename="../../../commands/logo.py" line="+621"/>
         <location filename="../../../commands/print.py" line="+231"/>
         <source>Output file is already reserved by a background job: {path}</source>
@@ -5133,7 +5133,7 @@ Command-line usage:
         <translation type="unfinished">布尔表达式没有为每个 SSN 节点得出一个选择值。请检查是否有空的或格式错误的目标。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="+2171"/>
+        <location filename="../../../Core_Commands.py" line="+2354"/>
         <source>Reset successful: {targets}.</source>
         <translation type="unfinished">已重置：{targets}。</translation>
     </message>
@@ -5143,7 +5143,7 @@ Command-line usage:
         <translation type="unfinished">错误：脚本第 {line} 行以反斜杠结尾，但其后没有可供该命令续写的行。未运行任何命令。</translation>
     </message>
     <message>
-        <location line="+217"/>
+        <location line="+214"/>
         <source>Running {command}...</source>
         <translation type="unfinished">正在运行 {command}…</translation>
     </message>
@@ -5154,7 +5154,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+64"/>
-        <location filename="../../../Core_Commands.py" line="-269"/>
+        <location filename="../../../Core_Commands.py" line="-464"/>
         <source>Unknown command: {command}</source>
         <translation type="unfinished">未知命令：{command}</translation>
     </message>
@@ -5171,7 +5171,7 @@ Command-line usage:
         <location line="+87"/>
         <location filename="../../../commands/identity.py" line="-302"/>
         <location line="+96"/>
-        <location filename="../../../commands/label.py" line="-115"/>
+        <location filename="../../../commands/label.py" line="-117"/>
         <location line="+20"/>
         <location filename="../../../commands/logo.py" line="-222"/>
         <location line="+15"/>
@@ -5186,8 +5186,8 @@ Command-line usage:
         <location line="+10"/>
         <location filename="../../../commands/query.py" line="+578"/>
         <location filename="../../../commands/select.py" line="-196"/>
-        <location filename="../../../Core_Commands.py" line="-989"/>
-        <location line="+1279"/>
+        <location filename="../../../Core_Commands.py" line="-970"/>
+        <location line="+1456"/>
         <location filename="../../../desktop/Viewer_Live_Sim.py" line="+1844"/>
         <location filename="../../../Metadata_Fetch.py" line="+457"/>
         <location line="+151"/>
@@ -5204,14 +5204,14 @@ Command-line usage:
         <location filename="../../../commands/agent.py" line="-93"/>
         <location filename="../../../commands/alignment.py" line="+74"/>
         <location filename="../../../commands/cluster.py" line="+575"/>
-        <location filename="../../../commands/color.py" line="+578"/>
+        <location filename="../../../commands/color.py" line="+581"/>
         <location filename="../../../commands/distribution.py" line="+42"/>
         <location filename="../../../commands/embedding.py" line="+82"/>
         <location filename="../../../commands/esmfold.py" line="-240"/>
         <location filename="../../../commands/export.py" line="+142"/>
-        <location filename="../../../commands/group.py" line="+161"/>
+        <location filename="../../../commands/group.py" line="+162"/>
         <location filename="../../../commands/identity.py" line="-41"/>
-        <location filename="../../../commands/label.py" line="+18"/>
+        <location filename="../../../commands/label.py" line="+20"/>
         <location filename="../../../commands/logo.py" line="-149"/>
         <location filename="../../../commands/meta.py" line="-163"/>
         <location line="+17"/>
@@ -5222,7 +5222,7 @@ Command-line usage:
         <location filename="../../../commands/spectrum.py" line="+343"/>
         <location filename="../../../commands/subcluster.py" line="+235"/>
         <location filename="../../../commands/tree.py" line="+130"/>
-        <location filename="../../../Core_Commands.py" line="-1811"/>
+        <location filename="../../../Core_Commands.py" line="-1988"/>
         <source>Help information printed to the Console</source>
         <translation type="unfinished">帮助信息已打印到控制台</translation>
     </message>
@@ -5244,7 +5244,7 @@ Command-line usage:
     <message>
         <location filename="../../../commands/alignment.py" line="+22"/>
         <location filename="../../../commands/embedding.py" line="+20"/>
-        <location filename="../../../Core_Commands.py" line="+2360"/>
+        <location filename="../../../Core_Commands.py" line="+2536"/>
         <source>Error opening file dialog: {error}</source>
         <translation type="unfinished">打开文件对话框出错：{error}</translation>
     </message>
@@ -5408,7 +5408,7 @@ Command-line usage:
         <translation type="obsolete">错误：color 命令至少需要一个属性（颜色、缩放倍数或形状）或表达式。</translation>
     </message>
     <message>
-        <location filename="../../../commands/color.py" line="-329"/>
+        <location filename="../../../commands/color.py" line="-333"/>
         <source>Error: Invalid scale &apos;{scale}&apos;. A scale is a finite, non-negative number followed by x, e.g. 2x, 0.5x or 0x.</source>
         <translation type="unfinished">错误：无效的缩放倍数“{scale}”。缩放倍数是一个有限的非负数，后接 x，例如 2x、0.5x 或 0x。</translation>
     </message>
@@ -5419,7 +5419,7 @@ Command-line usage:
     </message>
     <message>
         <location line="-82"/>
-        <location line="+442"/>
+        <location line="+446"/>
         <source>Color</source>
         <translation type="unfinished">着色</translation>
     </message>
@@ -5428,7 +5428,7 @@ Command-line usage:
         <translation type="obsolete">错误：无法识别的 color 参数“{argument}”。应为布尔表达式、颜色、以 x 结尾的缩放倍数或形状。</translation>
     </message>
     <message>
-        <location line="-417"/>
+        <location line="-421"/>
         <source>Error: &apos;{first}&apos; and &apos;{second}&apos; both set the alpha of one target. Give the alpha once, either in an 8-digit hex color or as N%.</source>
         <translation type="unfinished">错误：“{first}”和“{second}”都为同一目标设置了不透明度。不透明度只能给出一次，要么写在 8 位十六进制颜色中，要么写成 N%。</translation>
     </message>
@@ -5509,7 +5509,12 @@ Command-line usage:
         <translation type="unfinished">错误：指定多个目标时，每个目标都需要各自的表达式，但“{words}”没有。请用 $sele$ 表示所选节点，例如 color $sele$ red #noise# 20%。</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+10"/>
+        <source>Error: &apos;color reset&apos; is not supported. Use &apos;reset color&apos; instead (or &apos;reset alpha&apos;, &apos;reset size&apos;, &apos;reset shape&apos;).</source>
+        <translation type="unfinished">错误：不支持 &apos;color reset&apos;。请改用 &apos;reset color&apos;（或 &apos;reset alpha&apos;、&apos;reset size&apos;、&apos;reset shape&apos;）。</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Error: Color command requires at least one property (color, alpha, scale, or shape) or expression.</source>
         <translation type="unfinished">错误：color 命令至少需要一个属性（颜色、不透明度、缩放倍数或形状）或表达式。</translation>
     </message>
@@ -5976,7 +5981,12 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <location filename="../../../commands/group.py" line="+7"/>
+        <location filename="../../../commands/group.py" line="-8"/>
+        <source>Error: &apos;group reset&apos; is not supported. Use &apos;reset group&apos; instead.</source>
+        <translation type="unfinished">错误：不支持 &apos;group reset&apos;。请改用 &apos;reset group&apos;。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <location line="+11"/>
         <location filename="../../../commands/subcluster.py" line="-68"/>
         <source>No groups are currently defined.</source>
@@ -6082,21 +6092,21 @@ Command-line usage:
         <location filename="../../../commands/reference.py" line="+106"/>
         <location filename="../../../commands/subcluster.py" line="-255"/>
         <location filename="../../../commands/tree.py" line="+6"/>
-        <location filename="../../../Core_Commands.py" line="-2391"/>
-        <location line="+1326"/>
+        <location filename="../../../Core_Commands.py" line="-2567"/>
+        <location line="+1307"/>
         <location line="+14"/>
         <location line="+38"/>
         <location line="+25"/>
         <location line="+33"/>
         <location line="+118"/>
-        <location line="+292"/>
+        <location line="+487"/>
         <location line="+329"/>
         <location line="+164"/>
         <source>Usage: {syntax}</source>
         <translation type="unfinished">用法：{syntax}</translation>
     </message>
     <message>
-        <location filename="../../../commands/hide.py" line="+21"/>
+        <location filename="../../../commands/hide.py" line="+27"/>
         <source>Error: Unrecognized hide argument &apos;{argument}&apos;. &apos;{keyword}&apos; takes no other arguments.</source>
         <translation type="unfinished">错误：无法识别的 hide 参数“{argument}”。&apos;{keyword}&apos; 不接受其他参数。</translation>
     </message>
@@ -6105,7 +6115,12 @@ Command-line usage:
         <translation type="obsolete">在当前边阈值下，没有可隐藏的孤立节点。</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="-8"/>
+        <source>Error: &apos;hide reset&apos; is not supported. Use &apos;reset hide&apos; instead.</source>
+        <translation type="unfinished">错误：不支持 &apos;hide reset&apos;。请改用 &apos;reset hide&apos;。</translation>
+    </message>
+    <message>
+        <location line="+56"/>
         <source>No single/free nodes found to hide at the active edge cutoff.</source>
         <translation type="unfinished">在当前生效边阈值下，没有可隐藏的孤立节点。</translation>
     </message>
@@ -6156,7 +6171,7 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <location filename="../../../commands/label.py" line="-1320"/>
+        <location filename="../../../commands/label.py" line="-1322"/>
         <source>The {argument} threshold &apos;{value}&apos; is outside the supported range of 0 to 100%.</source>
         <translation type="unfinished">{argument} 阈值“{value}”超出了支持的范围 0 到 100%。</translation>
     </message>
@@ -6255,7 +6270,12 @@ Command-line usage:
         <translation type="unfinished">标签生成未产生任何结果文件。</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+20"/>
+        <source>&apos;label reset&apos; is not supported. Use &apos;reset cluster&apos; instead.</source>
+        <translation type="unfinished">不支持 &apos;label reset&apos;。请改用 &apos;reset cluster&apos;。</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Global Alignment not loaded.</source>
         <translation type="unfinished">未加载全局比对。</translation>
     </message>
@@ -7056,7 +7076,7 @@ Command-line usage:
         <translation type="unfinished">错误：找不到参考序列“{reference}”。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-618"/>
+        <location filename="../../../Core_Commands.py" line="-739"/>
         <source>Specify at least one reset target.</source>
         <translation type="unfinished">请至少指定一个重置目标。</translation>
     </message>
@@ -7066,7 +7086,27 @@ Command-line usage:
         <translation type="unfinished">未知的重置目标：{targets}。未重置任何内容。</translation>
     </message>
     <message>
-        <location line="+516"/>
+        <location line="+26"/>
+        <source>Cutoff reset is not available in this viewer.</source>
+        <translation type="unfinished">当前查看器不支持重置阈值。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold).</source>
+        <translation type="unfinished">阈值控制仅在 SSN 模式下可用（UMAP/PaCMAP 布局没有相似性阈值）。</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Zoom/view reset is not available in this viewer.</source>
+        <translation type="unfinished">当前查看器不支持重置缩放/视图。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Zoom/view reset is unavailable because the network has no nodes.</source>
+        <translation type="unfinished">网络中没有节点，无法重置缩放/视图。</translation>
+    </message>
+    <message>
+        <location line="+601"/>
         <source>Error: The script holds {count} commands, more than the {limit} a script may run. None were run.</source>
         <translation type="unfinished">错误：该脚本含有 {count} 条命令，超过了脚本最多可运行的 {limit} 条。未运行任何命令。</translation>
     </message>
@@ -7163,7 +7203,12 @@ Command-line usage:
         <translation type="unfinished">文件名不能包含 &apos;:&apos;。</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="-1111"/>
+        <source>Error: &apos;cutoff reset&apos; is not supported. Use &apos;reset cutoff&apos; instead.</source>
+        <translation type="unfinished">错误：不支持 &apos;cutoff reset&apos;。请改用 &apos;reset cutoff&apos;。</translation>
+    </message>
+    <message>
+        <location line="+1227"/>
         <source>State successfully saved: {name}</source>
         <translation type="unfinished">状态已保存：{name}</translation>
     </message>
@@ -7650,7 +7695,7 @@ Command-line usage:
         <translation type="unfinished">错误：缩放必须介于 {lowest}% 和 {highest}% 之间，下限是能显示所有节点的缩放。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-530"/>
+        <location filename="../../../Core_Commands.py" line="-725"/>
         <source>Zoom set to {zoom}%</source>
         <translation type="unfinished">缩放已设为 {zoom}%</translation>
     </message>
@@ -10227,7 +10272,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">已用 jobs cancel 取消。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="+759"/>
+        <location filename="../../../Core_Commands.py" line="+954"/>
         <source>Error: &apos;{word}&apos; is not a job number. Use jobs cancel N, or jobs cancel all.</source>
         <translation type="unfinished">错误：“{word}”不是任务编号。请使用 jobs cancel N 或 jobs cancel all。</translation>
     </message>
@@ -10258,7 +10303,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         </translation>
     </message>
     <message>
-        <location line="-1707"/>
+        <location line="-1883"/>
         <location line="+13"/>
         <source>Stopped by play stop.</source>
         <translation type="unfinished">已通过 play stop 停止。</translation>
@@ -10286,34 +10331,42 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：此布局缓存未保存排布设置。请显式指定几何形状（例如 &apos;repack square&apos; 或 &apos;repack circle&apos;）。</translation>
     </message>
     <message>
-        <location line="+255"/>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;cutoff reset&apos;.</source>
-        <translation type="unfinished">错误：&apos;cutoff reset&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
+        <translation type="obsolete">错误：&apos;cutoff reset&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+260"/>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;cutoff&apos;.</source>
         <translation type="unfinished">错误：&apos;cutoff&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+33"/>
+        <source>Error: Invalid cutoff value &apos;{value}&apos;. Provide a numeric score or a percentage ending with &apos;%&apos;.</source>
+        <translation type="unfinished">错误：无效的阈值 &apos;{value}&apos;。请提供数值分数或以 &apos;%&apos; 结尾的百分比。</translation>
+    </message>
+    <message>
+        <location line="+71"/>
         <location line="+54"/>
-        <location line="+117"/>
         <source>Error: Cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold).</source>
         <translation type="unfinished">错误：阈值控制仅在 SSN 模式下可用（UMAP/PaCMAP 布局没有相似性阈值）。</translation>
     </message>
     <message>
-        <location line="-110"/>
+        <location line="+7"/>
         <source>Error: Cannot set cutoff because this network has no scored edges.</source>
         <translation type="unfinished">错误：无法设置阈值，因为此网络没有带分数的边。</translation>
     </message>
     <message>
-        <location line="+158"/>
+        <location line="+134"/>
+        <source>Cutoff restored to baseline ({cutoff}; {loaded} edges; Effective Cutoff: OFF).</source>
+        <translation type="unfinished">已将阈值恢复为基准值（{cutoff}；{loaded} 条边；生效阈值：关闭）。</translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>Error: Unsupported cutoff plan.</source>
         <translation type="unfinished">错误：不支持的 cutoff 计划。</translation>
     </message>
     <message>
-        <location line="+828"/>
+        <location line="+1023"/>
         <source>No background job waits or runs.</source>
         <translation type="unfinished">没有等待或运行中的后台任务。</translation>
     </message>
@@ -10372,7 +10425,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">控制台不可用：此查看器没有这种窗口。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-621"/>
+        <location filename="../../../Core_Commands.py" line="-816"/>
         <source>Error: help takes at most one command name, not &apos;{argument}&apos;.</source>
         <translation type="unfinished">错误：help 最多接受一个命令名，不能是“{argument}”。</translation>
     </message>
@@ -10528,7 +10581,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">实时 SSN 模拟达到 {steps} 步上限（{elapsed} 秒），RMSD 尚未低于 {target}；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-1132"/>
+        <location filename="../../../Core_Commands.py" line="-1113"/>
         <location filename="../../../desktop/Viewer_Live_Sim.py" line="+10"/>
         <source>Live SSN simulation stopped after {steps} steps ({elapsed} s); final moving-average RMSD ({window}-step): {rmsd}.</source>
         <translation type="unfinished">实时 SSN 模拟在 {steps} 步（{elapsed} 秒）后停止；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
@@ -10588,7 +10641,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">错误：&apos;layout cutoff&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+307"/>
+        <location line="+298"/>
         <source>Error: Invalid cutoff percentage &apos;{value}&apos;.</source>
         <translation type="unfinished">错误：无效的阈值百分比 &apos;{value}&apos;。</translation>
     </message>
@@ -10598,12 +10651,11 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：阈值百分比必须大于 0% 且不超过 100%；收到 &apos;{value}&apos;。</translation>
     </message>
     <message>
-        <location line="+14"/>
         <source>Error: Invalid cutoff value &apos;{value}&apos;. Provide a numeric score, a percentage ending with &apos;%&apos;, or &apos;reset&apos;.</source>
-        <translation type="unfinished">错误：无效的阈值 &apos;{value}&apos;。请提供数值分数、以 &apos;%&apos; 结尾的百分比或 &apos;reset&apos;。</translation>
+        <translation type="obsolete">错误：无效的阈值 &apos;{value}&apos;。请提供数值分数、以 &apos;%&apos; 结尾的百分比或 &apos;reset&apos;。</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+24"/>
         <source>Error: Cutoff score must be a finite number; got &apos;{value}&apos;.</source>
         <translation type="unfinished">错误：阈值分数必须是有限数值；收到 &apos;{value}&apos;。</translation>
     </message>
@@ -10612,7 +10664,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">错误：未知的 layout 子命令 &apos;{subcommand}&apos;。有效子命令：play、repack、cutoff（threshold）。</translation>
     </message>
     <message>
-        <location line="-772"/>
+        <location line="-763"/>
         <source>Error: Live SSN simulation is unavailable because this layout cache does not contain valid SSN physics parameters ({detail}).</source>
         <translation type="unfinished">错误：实时 SSN 模拟不可用，因为此布局缓存不包含有效的 SSN 物理参数（{detail}）。</translation>
     </message>
@@ -10764,7 +10816,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">错误：布局阈值仅在 SSN 模式下可用（UMAP/PaCMAP 布局没有相似性阈值）。</translation>
     </message>
     <message>
-        <location line="+226"/>
+        <location line="+217"/>
         <source>Cutoff: score &gt;= {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
         <translation type="unfinished">阈值：分数 &gt;= {score}（占可能节点对的 {percent}，{active} / {loaded} 条边；生效阈值：开启）。</translation>
     </message>
@@ -10808,9 +10860,8 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">已将阈值设为 {score}（占可能节点对的 {percent}，{active} / {loaded} 条边；生效阈值：开启）。</translation>
     </message>
     <message>
-        <location line="+44"/>
         <source>Cutoff reset to baseline ({cutoff}; {loaded} edges; Effective Cutoff: OFF).</source>
-        <translation type="unfinished">已将阈值重置为基准值（{cutoff}；{loaded} 条边；生效阈值：关闭）。</translation>
+        <translation type="obsolete">已将阈值重置为基准值（{cutoff}；{loaded} 条边；生效阈值：关闭）。</translation>
     </message>
     <message>
         <source>Error: Unsupported layout plan.</source>
@@ -18828,7 +18879,7 @@ Fedora / RHEL：
     <message>
         <location line="+1"/>
         <location filename="../../../commands/embedding.py" line="-126"/>
-        <location filename="../../../Core_Commands.py" line="+1115"/>
+        <location filename="../../../Core_Commands.py" line="+1344"/>
         <source>All Files (*)</source>
         <translation type="unfinished">所有文件 (*)</translation>
     </message>
