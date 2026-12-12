@@ -442,7 +442,7 @@ def reset_changes_state(viewer, target):
 
 def reset(viewer, target):
     """Take every node out of every group."""
-    from commands.reset import ResetOutcome
+    from Core_Commands import ResetOutcome
     viewer.group_labels = [set() for _ in range(viewer.n_nodes)]
     clear_label_visuals(viewer)
     return ResetOutcome("groups")

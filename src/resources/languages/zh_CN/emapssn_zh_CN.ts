@@ -5133,7 +5133,7 @@ Command-line usage:
         <translation type="unfinished">布尔表达式没有为每个 SSN 节点得出一个选择值。请检查是否有空的或格式错误的目标。</translation>
     </message>
     <message>
-        <location filename="../../../commands/reset.py" line="+357"/>
+        <location filename="../../../Core_Commands.py" line="+2171"/>
         <source>Reset successful: {targets}.</source>
         <translation type="unfinished">已重置：{targets}。</translation>
     </message>
@@ -5143,7 +5143,7 @@ Command-line usage:
         <translation type="unfinished">错误：脚本第 {line} 行以反斜杠结尾，但其后没有可供该命令续写的行。未运行任何命令。</translation>
     </message>
     <message>
-        <location line="+207"/>
+        <location line="+217"/>
         <source>Running {command}...</source>
         <translation type="unfinished">正在运行 {command}…</translation>
     </message>
@@ -5154,7 +5154,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+64"/>
-        <location filename="../../../commands/help.py" line="+139"/>
+        <location filename="../../../Core_Commands.py" line="-269"/>
         <source>Unknown command: {command}</source>
         <translation type="unfinished">未知命令：{command}</translation>
     </message>
@@ -5173,8 +5173,6 @@ Command-line usage:
         <location line="+96"/>
         <location filename="../../../commands/label.py" line="-115"/>
         <location line="+20"/>
-        <location filename="../../../commands/layout.py" line="+702"/>
-        <location line="+941"/>
         <location filename="../../../commands/logo.py" line="-222"/>
         <location line="+15"/>
         <location line="+72"/>
@@ -5187,8 +5185,10 @@ Command-line usage:
         <location line="+15"/>
         <location line="+10"/>
         <location filename="../../../commands/query.py" line="+578"/>
-        <location filename="../../../commands/reset.py" line="+25"/>
         <location filename="../../../commands/select.py" line="-196"/>
+        <location filename="../../../Core_Commands.py" line="-989"/>
+        <location line="+1279"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+1844"/>
         <location filename="../../../Metadata_Fetch.py" line="+457"/>
         <location line="+151"/>
         <location filename="../../../web_ui/agent/agent_backend.py" line="+373"/>
@@ -5205,31 +5205,24 @@ Command-line usage:
         <location filename="../../../commands/alignment.py" line="+74"/>
         <location filename="../../../commands/cluster.py" line="+575"/>
         <location filename="../../../commands/color.py" line="+578"/>
-        <location filename="../../../commands/console.py" line="+64"/>
         <location filename="../../../commands/distribution.py" line="+42"/>
         <location filename="../../../commands/embedding.py" line="+82"/>
         <location filename="../../../commands/esmfold.py" line="-240"/>
         <location filename="../../../commands/export.py" line="+142"/>
         <location filename="../../../commands/group.py" line="+161"/>
-        <location filename="../../../commands/help.py" line="-60"/>
         <location filename="../../../commands/identity.py" line="-41"/>
-        <location filename="../../../commands/jobs.py" line="+220"/>
         <location filename="../../../commands/label.py" line="+18"/>
-        <location filename="../../../commands/layout.py" line="-798"/>
-        <location line="+91"/>
-        <location line="+34"/>
-        <location line="+77"/>
         <location filename="../../../commands/logo.py" line="-149"/>
         <location filename="../../../commands/meta.py" line="-163"/>
         <location line="+17"/>
         <location filename="../../../commands/offset.py" line="+111"/>
         <location filename="../../../commands/print.py" line="-152"/>
         <location filename="../../../commands/query.py" line="-251"/>
-        <location filename="../../../commands/reset.py" line="-9"/>
         <location filename="../../../commands/select.py" line="-26"/>
         <location filename="../../../commands/spectrum.py" line="+343"/>
         <location filename="../../../commands/subcluster.py" line="+235"/>
         <location filename="../../../commands/tree.py" line="+130"/>
+        <location filename="../../../Core_Commands.py" line="-1811"/>
         <source>Help information printed to the Console</source>
         <translation type="unfinished">帮助信息已打印到控制台</translation>
     </message>
@@ -5251,7 +5244,7 @@ Command-line usage:
     <message>
         <location filename="../../../commands/alignment.py" line="+22"/>
         <location filename="../../../commands/embedding.py" line="+20"/>
-        <location filename="../../../commands/run.py" line="+271"/>
+        <location filename="../../../Core_Commands.py" line="+2360"/>
         <source>Error opening file dialog: {error}</source>
         <translation type="unfinished">打开文件对话框出错：{error}</translation>
     </message>
@@ -5263,7 +5256,7 @@ Command-line usage:
     <message>
         <location line="+6"/>
         <location filename="../../../commands/embedding.py" line="+12"/>
-        <location filename="../../../commands/run.py" line="+12"/>
+        <location filename="../../../Core_Commands.py" line="+12"/>
         <source>Error: File &apos;{file}&apos; does not exist.</source>
         <translation type="unfinished">错误：文件“{file}”不存在。</translation>
     </message>
@@ -6084,22 +6077,21 @@ Command-line usage:
     </message>
     <message>
         <location filename="../../../commands/cluster.py" line="-719"/>
-        <location filename="../../../commands/console.py" line="+6"/>
-        <location filename="../../../commands/help.py" line="+73"/>
         <location filename="../../../commands/hide.py" line="+59"/>
-        <location filename="../../../commands/jobs.py" line="+11"/>
-        <location filename="../../../commands/layout.py" line="-784"/>
         <location filename="../../../commands/meta.py" line="+19"/>
-        <location filename="../../../commands/redo.py" line="+73"/>
-        <location line="+27"/>
         <location filename="../../../commands/reference.py" line="+106"/>
-        <location filename="../../../commands/run.py" line="-50"/>
-        <location filename="../../../commands/save.py" line="+49"/>
         <location filename="../../../commands/subcluster.py" line="-255"/>
         <location filename="../../../commands/tree.py" line="+6"/>
-        <location filename="../../../commands/undo.py" line="+73"/>
-        <location line="+15"/>
-        <location filename="../../../commands/zoom.py" line="+88"/>
+        <location filename="../../../Core_Commands.py" line="-2391"/>
+        <location line="+1326"/>
+        <location line="+14"/>
+        <location line="+38"/>
+        <location line="+25"/>
+        <location line="+33"/>
+        <location line="+118"/>
+        <location line="+292"/>
+        <location line="+329"/>
+        <location line="+164"/>
         <source>Usage: {syntax}</source>
         <translation type="unfinished">用法：{syntax}</translation>
     </message>
@@ -7064,7 +7056,7 @@ Command-line usage:
         <translation type="unfinished">错误：找不到参考序列“{reference}”。</translation>
     </message>
     <message>
-        <location filename="../../../commands/reset.py" line="-114"/>
+        <location filename="../../../Core_Commands.py" line="-618"/>
         <source>Specify at least one reset target.</source>
         <translation type="unfinished">请至少指定一个重置目标。</translation>
     </message>
@@ -7074,36 +7066,36 @@ Command-line usage:
         <translation type="unfinished">未知的重置目标：{targets}。未重置任何内容。</translation>
     </message>
     <message>
-        <location filename="../../../commands/run.py" line="-96"/>
+        <location line="+516"/>
         <source>Error: The script holds {count} commands, more than the {limit} a script may run. None were run.</source>
         <translation type="unfinished">错误：该脚本含有 {count} 条命令，超过了脚本最多可运行的 {limit} 条。未运行任何命令。</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+20"/>
         <source>Batch stopped at command {index} of {total}: &apos;{command}&apos; failed.</source>
         <translation type="unfinished">批量执行在第 {index} 条命令（共 {total} 条）处停止：“{command}”失败。</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
         <source>Batch stopped at command {index} of {total}: &apos;{command}&apos; was cancelled.</source>
         <translation type="unfinished">批量执行在第 {index} 条命令（共 {total} 条）处停止：“{command}”已取消。</translation>
     </message>
     <message numerus="yes">
-        <location line="+4"/>
+        <location line="+6"/>
         <source>Not run: the remaining %n command(s).</source>
         <translation type="unfinished">
             <numerusform>未运行：其余 %n 条命令。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Batch given: %n command(s). Waiting their turn: {waiting}; the first of them that fails cancels the ones after it.</source>
         <translation type="unfinished">
             <numerusform>已提交批处理：%n 条命令。排队等待：{waiting} 条；其中第一条失败的命令会取消其后的命令。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+39"/>
         <source>Cancelled by run stop.</source>
         <translation type="unfinished">已被 run stop 取消。</translation>
     </message>
@@ -7127,12 +7119,12 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+58"/>
         <source>File selection cancelled.</source>
         <translation type="unfinished">已取消选择文件。</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+18"/>
         <source>A Python script is already running; wait for it to finish before running another.</source>
         <translation type="unfinished">已有一个 Python 脚本正在运行；请等它结束后再运行另一个。</translation>
     </message>
@@ -7142,7 +7134,7 @@ Command-line usage:
         <translation type="unfinished">正在执行 Python 脚本…</translation>
     </message>
     <message>
-        <location line="-112"/>
+        <location line="-107"/>
         <source>Error: Python script failed (exit code {code}):</source>
         <translation type="unfinished">错误：Python 脚本运行失败（退出代码 {code}）：</translation>
     </message>
@@ -7153,25 +7145,25 @@ Command-line usage:
         </translation>
     </message>
     <message numerus="yes">
-        <location line="-17"/>
+        <location line="-13"/>
         <source>Batch execution completed: %n command(s) run.</source>
         <translation type="unfinished">
             <numerusform>批量执行完成：已运行 %n 条命令。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+25"/>
-        <location line="+138"/>
+        <location line="+21"/>
+        <location line="+130"/>
         <source>Error reading/executing command file: {error}</source>
         <translation type="unfinished">读取或执行命令文件出错：{error}</translation>
     </message>
     <message>
-        <location filename="../../../commands/save.py" line="+24"/>
+        <location line="-570"/>
         <source>Filename cannot contain &apos;:&apos;.</source>
         <translation type="unfinished">文件名不能包含 &apos;:&apos;。</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+116"/>
         <source>State successfully saved: {name}</source>
         <translation type="unfinished">状态已保存：{name}</translation>
     </message>
@@ -7658,7 +7650,7 @@ Command-line usage:
         <translation type="unfinished">错误：缩放必须介于 {lowest}% 和 {highest}% 之间，下限是能显示所有节点的缩放。</translation>
     </message>
     <message>
-        <location filename="../../../commands/zoom.py" line="+25"/>
+        <location filename="../../../Core_Commands.py" line="-530"/>
         <source>Zoom set to {zoom}%</source>
         <translation type="unfinished">缩放已设为 {zoom}%</translation>
     </message>
@@ -7855,7 +7847,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">已撤销。</translation>
     </message>
     <message>
-        <location filename="../../../commands/undo.py" line="+30"/>
+        <location filename="../../../Core_Commands.py" line="-94"/>
         <location filename="../../../EMAPSSN_Viewer.py" line="+3"/>
         <source>Nothing to undo.</source>
         <translation type="unfinished">没有可撤销的操作。</translation>
@@ -7866,13 +7858,13 @@ The whole output is in {log}.</source>
         <translation type="unfinished">已重做。</translation>
     </message>
     <message>
-        <location filename="../../../commands/redo.py" line="+13"/>
+        <location filename="../../../Core_Commands.py" line="+48"/>
         <location filename="../../../EMAPSSN_Viewer.py" line="+3"/>
         <source>Nothing to redo.</source>
         <translation type="unfinished">没有可重做的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+977"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+981"/>
         <source>Continued: type the rest and press Enter.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
@@ -8270,7 +8262,7 @@ EMAP-SSN 的集成代码采用 Apache-2.0 许可，但单独下载的模型权�
         <translation type="unfinished">HDF5 残基编码 {code} 必须映射到字符串。</translation>
     </message>
     <message>
-        <location filename="../../../Viewer_Command_Portal.py" line="+309"/>
+        <location filename="../../../Viewer_Command_Portal.py" line="+325"/>
         <source>Viewer command portal is shutting down.</source>
         <translation type="unfinished">查看器的命令入口正在关闭。</translation>
     </message>
@@ -9712,19 +9704,17 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">将 FASTA 加载到内存时出错：{error}</translation>
     </message>
     <message>
-        <location filename="../../../commands/redo.py" line="-56"/>
-        <location filename="../../../commands/undo.py" line="-61"/>
+        <location filename="../../../Core_Commands.py" line="-112"/>
         <source>Error: {syntax} takes a positive whole number of steps, not &apos;{value}&apos;.</source>
         <translation type="unfinished">错误：{syntax} 的步数必须为正整数，而不是“{value}”。</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location filename="../../../commands/undo.py" line="+5"/>
         <source>Error: {syntax} takes one number of steps; &apos;{argument}&apos; was not used.</source>
         <translation type="unfinished">错误：{syntax} 只接受一个步数；未使用“{argument}”。</translation>
     </message>
     <message numerus="yes">
-        <location line="+24"/>
+        <location line="+80"/>
         <location filename="../../../EMAPSSN_Viewer.py" line="+39"/>
         <source>Nothing to redo: the undone steps were followed by %n waiting command(s).</source>
         <translation type="unfinished">
@@ -9739,7 +9729,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         </translation>
     </message>
     <message numerus="yes">
-        <location filename="../../../commands/undo.py" line="+54"/>
+        <location line="-48"/>
         <source>Undid %n step(s).</source>
         <translation type="unfinished">
             <numerusform>已撤销 %n 步。</numerusform>
@@ -10237,7 +10227,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">已用 jobs cancel 取消。</translation>
     </message>
     <message>
-        <location filename="../../../commands/jobs.py" line="-44"/>
+        <location filename="../../../Core_Commands.py" line="+759"/>
         <source>Error: &apos;{word}&apos; is not a job number. Use jobs cancel N, or jobs cancel all.</source>
         <translation type="unfinished">错误：“{word}”不是任务编号。请使用 jobs cancel N 或 jobs cancel all。</translation>
     </message>
@@ -10254,21 +10244,76 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">没有可取消的内容：没有等待或运行中的命令。</translation>
     </message>
     <message numerus="yes">
-        <location line="+14"/>
+        <location line="+22"/>
         <source>Cancelled %n job(s): {jobs}.</source>
         <translation type="unfinished">
             <numerusform>已取消 %n 个任务：{jobs}。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <location line="-39"/>
+        <location line="-42"/>
         <source>%n job(s) waiting or running; the list is in the Console.</source>
         <translation type="unfinished">
             <numerusform>有 %n 个任务在等待或运行；列表已输出到控制台。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-1707"/>
+        <location line="+13"/>
+        <source>Stopped by play stop.</source>
+        <translation type="unfinished">已通过 play stop 停止。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>Cancelled %n queued simulation command(s).</source>
+        <translation type="unfinished">
+            <numerusform>已取消 %n 条排队中的模拟命令。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>Error: Unsupported play plan.</source>
+        <translation type="unfinished">错误：不支持的 play 计划。</translation>
+    </message>
+    <message>
+        <location line="+204"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;repack&apos;.</source>
+        <translation type="unfinished">错误：&apos;repack&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Error: This layout cache has no saved packing settings. Specify a geometry explicitly (e.g. &apos;repack square&apos; or &apos;repack circle&apos;).</source>
+        <translation type="unfinished">错误：此布局缓存未保存排布设置。请显式指定几何形状（例如 &apos;repack square&apos; 或 &apos;repack circle&apos;）。</translation>
+    </message>
+    <message>
+        <location line="+255"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;cutoff reset&apos;.</source>
+        <translation type="unfinished">错误：&apos;cutoff reset&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;cutoff&apos;.</source>
+        <translation type="unfinished">错误：&apos;cutoff&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+104"/>
+        <location line="+54"/>
+        <location line="+117"/>
+        <source>Error: Cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold).</source>
+        <translation type="unfinished">错误：阈值控制仅在 SSN 模式下可用（UMAP/PaCMAP 布局没有相似性阈值）。</translation>
+    </message>
+    <message>
+        <location line="-110"/>
+        <source>Error: Cannot set cutoff because this network has no scored edges.</source>
+        <translation type="unfinished">错误：无法设置阈值，因为此网络没有带分数的边。</translation>
+    </message>
+    <message>
+        <location line="+158"/>
+        <source>Error: Unsupported cutoff plan.</source>
+        <translation type="unfinished">错误：不支持的 cutoff 计划。</translation>
+    </message>
+    <message>
+        <location line="+828"/>
         <source>No background job waits or runs.</source>
         <translation type="unfinished">没有等待或运行中的后台任务。</translation>
     </message>
@@ -10278,14 +10323,14 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：没有等待或运行中的后台任务 #{job}；未取消任何任务。</translation>
     </message>
     <message numerus="yes">
-        <location line="+11"/>
+        <location line="+13"/>
         <source>Told %n running job(s) to stop: {jobs}. Each ends at its next step; until then jobs lists it as stopping.</source>
         <translation type="unfinished">
             <numerusform>已要求 %n 个运行中的任务停止：{jobs}。每个任务会在下一步结束；在此之前 jobs 会将其列为正在停止。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
         <source>Already stopping: {jobs}.</source>
         <translation type="unfinished">已在停止：{jobs}。</translation>
     </message>
@@ -10295,7 +10340,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">没有可取消的内容：没有等待或运行中的后台任务。</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+19"/>
         <source>Error: Unrecognized jobs argument &apos;{argument}&apos;.</source>
         <translation type="unfinished">错误：无法识别的 jobs 参数“{argument}”。</translation>
     </message>
@@ -10307,31 +10352,27 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         </translation>
     </message>
     <message>
-        <location filename="../../../commands/console.py" line="-1"/>
         <source>Error: console takes no arguments, not &apos;{argument}&apos;.</source>
-        <translation type="unfinished">错误：console 不带参数，不能是“{argument}”。</translation>
+        <translation type="obsolete">错误：console 不带参数，不能是“{argument}”。</translation>
     </message>
     <message>
-        <location line="+10"/>
         <source>Opened the Console.</source>
-        <translation type="unfinished">已打开控制台。</translation>
+        <translation type="obsolete">已打开控制台。</translation>
     </message>
     <message>
-        <location line="+4"/>
         <source>The Console needs a window, and this Viewer shows none; its log file has the output.</source>
-        <translation type="unfinished">控制台需要窗口，而此查看器没有显示窗口；输出在它的日志文件中。</translation>
+        <translation type="obsolete">控制台需要窗口，而此查看器没有显示窗口；输出在它的日志文件中。</translation>
     </message>
     <message>
         <source>The Console is not available: this Viewer&apos;s output goes to the terminal it was started from.</source>
         <translation type="obsolete">控制台不可用：此查看器的输出进入启动它的终端。</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>The Console is not available: this Viewer has no window of that kind.</source>
-        <translation type="unfinished">控制台不可用：此查看器没有这种窗口。</translation>
+        <translation type="obsolete">控制台不可用：此查看器没有这种窗口。</translation>
     </message>
     <message>
-        <location filename="../../../commands/help.py" line="-1"/>
+        <location filename="../../../Core_Commands.py" line="-621"/>
         <source>Error: help takes at most one command name, not &apos;{argument}&apos;.</source>
         <translation type="unfinished">错误：help 最多接受一个命令名，不能是“{argument}”。</translation>
     </message>
@@ -10472,7 +10513,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">已重新排布布局。</translation>
     </message>
     <message>
-        <location filename="../../../commands/layout.py" line="+481"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="-287"/>
         <source>Live SSN simulation converged after {steps} steps ({elapsed} s); moving-average RMSD ({window}-step): {rmsd} (&lt; {target}).</source>
         <translation type="unfinished">实时 SSN 模拟在 {steps} 步（{elapsed} 秒）后收敛；移动平均 RMSD（{window} 步）：{rmsd}（&lt; {target}）。</translation>
     </message>
@@ -10487,35 +10528,31 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">实时 SSN 模拟达到 {steps} 步上限（{elapsed} 秒），RMSD 尚未低于 {target}；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+424"/>
+        <location filename="../../../Core_Commands.py" line="-1132"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+10"/>
         <source>Live SSN simulation stopped after {steps} steps ({elapsed} s); final moving-average RMSD ({window}-step): {rmsd}.</source>
         <translation type="unfinished">实时 SSN 模拟在 {steps} 步（{elapsed} 秒）后停止；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
     </message>
     <message>
-        <location line="-416"/>
-        <location line="+425"/>
+        <location line="+9"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+8"/>
         <source>Live SSN simulation stopped before any step completed.</source>
         <translation type="unfinished">实时 SSN 模拟在完成任何步之前已停止。</translation>
     </message>
     <message>
-        <location line="-352"/>
-        <location line="+295"/>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play stop&apos;.</source>
-        <translation type="unfinished">错误：&apos;layout play stop&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+        <translation type="obsolete">错误：&apos;layout play stop&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="-284"/>
         <source>Error: &apos;layout play until&apos; requires a target RMSD threshold (e.g. &apos;layout play until 1e-4&apos;).</source>
-        <translation type="unfinished">错误：&apos;layout play until&apos; 需要目标 RMSD 阈值（例如 &apos;layout play until 1e-4&apos;）。</translation>
+        <translation type="obsolete">错误：&apos;layout play until&apos; 需要目标 RMSD 阈值（例如 &apos;layout play until 1e-4&apos;）。</translation>
     </message>
     <message>
-        <location line="+7"/>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play until&apos;.</source>
-        <translation type="unfinished">错误：&apos;layout play until&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+        <translation type="obsolete">错误：&apos;layout play until&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="-153"/>
         <location line="+7"/>
         <source>Error: Target RMSD must be a positive finite number; got &apos;{value}&apos;.</source>
         <translation type="unfinished">错误：目标 RMSD 必须是正有限数值；收到 &apos;{value}&apos;。</translation>
@@ -10526,37 +10563,32 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：最大步数必须是正整数；收到 &apos;{value}&apos;。</translation>
     </message>
     <message>
-        <location line="+10"/>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play&apos;.</source>
-        <translation type="unfinished">错误：&apos;layout play&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+        <translation type="obsolete">错误：&apos;layout play&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+9"/>
         <source>Error: Invalid play argument &apos;{value}&apos;. Use &apos;layout play &lt;steps&gt;&apos; (positive integer), &apos;layout play until &lt;rmsd&gt; [max_steps]&apos;, or &apos;layout play stop&apos;.</source>
-        <translation type="unfinished">错误：无效的 play 参数 &apos;{value}&apos;。请使用 &apos;layout play &lt;steps&gt;&apos;（正整数）、&apos;layout play until &lt;rmsd&gt; [max_steps]&apos; 或 &apos;layout play stop&apos;。</translation>
+        <translation type="obsolete">错误：无效的 play 参数 &apos;{value}&apos;。请使用 &apos;layout play &lt;steps&gt;&apos;（正整数）、&apos;layout play until &lt;rmsd&gt; [max_steps]&apos; 或 &apos;layout play stop&apos;。</translation>
     </message>
     <message>
-        <location line="+26"/>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout repack&apos;.</source>
-        <translation type="unfinished">错误：&apos;layout repack&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+        <translation type="obsolete">错误：&apos;layout repack&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+366"/>
         <source>Error: Unknown packing geometry &apos;{geometry}&apos;. Supported geometries: square, circle.</source>
         <translation type="unfinished">错误：未知的排布几何形状 &apos;{geometry}&apos;。支持的几何形状：square、circle。</translation>
     </message>
     <message>
-        <location line="+26"/>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout cutoff reset&apos;.</source>
-        <translation type="unfinished">错误：&apos;layout cutoff reset&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+        <translation type="obsolete">错误：&apos;layout cutoff reset&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+14"/>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout cutoff&apos;.</source>
-        <translation type="unfinished">错误：&apos;layout cutoff&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
+        <translation type="obsolete">错误：&apos;layout cutoff&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+307"/>
         <source>Error: Invalid cutoff percentage &apos;{value}&apos;.</source>
         <translation type="unfinished">错误：无效的阈值百分比 &apos;{value}&apos;。</translation>
     </message>
@@ -10576,40 +10608,65 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：阈值分数必须是有限数值；收到 &apos;{value}&apos;。</translation>
     </message>
     <message>
-        <location line="+27"/>
         <source>Error: Unknown layout subcommand &apos;{subcommand}&apos;. Valid subcommands: play, repack, cutoff (threshold).</source>
-        <translation type="unfinished">错误：未知的 layout 子命令 &apos;{subcommand}&apos;。有效子命令：play、repack、cutoff（threshold）。</translation>
+        <translation type="obsolete">错误：未知的 layout 子命令 &apos;{subcommand}&apos;。有效子命令：play、repack、cutoff（threshold）。</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="-772"/>
         <source>Error: Live SSN simulation is unavailable because this layout cache does not contain valid SSN physics parameters ({detail}).</source>
         <translation type="unfinished">错误：实时 SSN 模拟不可用，因为此布局缓存不包含有效的 SSN 物理参数（{detail}）。</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+119"/>
+        <location line="+24"/>
+        <location line="+124"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;play stop&apos;.</source>
+        <translation type="unfinished">错误：&apos;play stop&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="-113"/>
+        <source>Error: &apos;play until&apos; requires a target RMSD threshold (e.g. &apos;play until 1e-4&apos;).</source>
+        <translation type="unfinished">错误：&apos;play until&apos; 需要目标 RMSD 阈值（例如 &apos;play until 1e-4&apos;）。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;play until&apos;.</source>
+        <translation type="unfinished">错误：&apos;play until&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;play&apos;.</source>
+        <translation type="unfinished">错误：&apos;play&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Error: Invalid play argument &apos;{value}&apos;. Use &apos;play &lt;steps&gt;&apos; (positive integer), &apos;play until &lt;rmsd&gt; [max_steps]&apos;, or &apos;play stop&apos;.</source>
+        <translation type="unfinished">错误：无效的 play 参数 &apos;{value}&apos;。请使用 &apos;play &lt;steps&gt;&apos;（正整数）、&apos;play until &lt;rmsd&gt; [max_steps]&apos; 或 &apos;play stop&apos;。</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+124"/>
         <source>Error: Live SSN simulation is available in SSN mode only.</source>
         <translation type="unfinished">错误：实时 SSN 模拟仅在 SSN 模式下可用。</translation>
     </message>
     <message>
-        <location line="-114"/>
+        <location line="-119"/>
         <source>Live SSN simulation is already running.</source>
         <translation type="unfinished">实时 SSN 模拟已在运行中。</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+123"/>
+        <location line="+128"/>
         <source>Error: Live SSN simulation is unavailable because this network has no edges.</source>
         <translation type="unfinished">错误：实时 SSN 模拟不可用，因为此网络没有边。</translation>
     </message>
     <message>
-        <location line="-120"/>
-        <location line="+123"/>
+        <location line="-125"/>
+        <location line="+128"/>
         <source>Error: Live SSN simulation is unavailable because no edges pass the active cutoff.</source>
         <translation type="unfinished">错误：实时 SSN 模拟不可用，因为没有边通过当前生效阈值。</translation>
     </message>
     <message>
-        <location line="-106"/>
+        <location line="-111"/>
         <source>Error: Could not start live SSN simulation ({reason}).</source>
         <translation type="unfinished">错误：无法启动实时 SSN 模拟（{reason}）。</translation>
     </message>
@@ -10624,30 +10681,27 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">正在停止实时 SSN 模拟…</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+13"/>
         <source>Stopped by layout play stop.</source>
-        <translation type="unfinished">已由 layout play stop 停止。</translation>
+        <translation type="obsolete">已由 layout play stop 停止。</translation>
     </message>
     <message>
-        <location line="-10"/>
+        <location line="+7"/>
         <source>Stopped queued live SSN simulation.</source>
         <translation type="unfinished">已停止排队中的实时 SSN 模拟。</translation>
     </message>
     <message numerus="yes">
-        <location line="+13"/>
         <source>Cancelled %n queued layout simulation command(s).</source>
-        <translation type="unfinished">
+        <translation type="obsolete">
             <numerusform>已取消 %n 条排队中的布局模拟命令。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+33"/>
         <source>No live SSN simulation is running.</source>
         <translation type="unfinished">当前没有正在运行的实时 SSN 模拟。</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+28"/>
         <source>Error: Live SSN simulation is unavailable because the network has no nodes.</source>
         <translation type="unfinished">错误：实时 SSN 模拟不可用，因为此网络没有节点。</translation>
     </message>
@@ -10657,7 +10711,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：无法运行实时 SSN 模拟，因为节点坐标包含非有限值。</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+45"/>
         <source>Running live SSN simulation until RMSD &lt; {target} (max {max_steps} steps)...</source>
         <translation type="unfinished">正在运行实时 SSN 模拟直至 RMSD &lt; {target}（最多 {max_steps} 步）…</translation>
     </message>
@@ -10667,12 +10721,11 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">正在运行实时 SSN 模拟，共 {steps} 步…</translation>
     </message>
     <message>
-        <location line="+398"/>
         <source>Error: This layout cache has no saved packing settings. Specify a geometry explicitly (e.g. &apos;layout repack square&apos; or &apos;layout repack circle&apos;).</source>
-        <translation type="unfinished">错误：此布局缓存未保存排布设置。请显式指定几何形状（例如 &apos;layout repack square&apos; 或 &apos;layout repack circle&apos;）。</translation>
+        <translation type="obsolete">错误：此布局缓存未保存排布设置。请显式指定几何形状（例如 &apos;layout repack square&apos; 或 &apos;layout repack circle&apos;）。</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+195"/>
         <source>Error: Repack layout is available in SSN mode only.</source>
         <translation type="unfinished">错误：重新排布布局仅在 SSN 模式下可用。</translation>
     </message>
@@ -10687,17 +10740,17 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：无法重新排布布局，因为节点坐标包含非有限值。</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+28"/>
         <source>Repacking layout ({geometry})...</source>
         <translation type="unfinished">正在重新排布布局（{geometry}）…</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+49"/>
         <source>Layout is already packed ({geometry}).</source>
         <translation type="unfinished">布局已处于紧密排布状态（{geometry}）。</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+49"/>
         <source>Repacked layout ({geometry}; {cutoff}).</source>
         <translation type="unfinished">已重新排布布局（{geometry}；{cutoff}）。</translation>
     </message>
@@ -10707,14 +10760,11 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">已重新排布布局（{geometry}）。</translation>
     </message>
     <message>
-        <location line="+61"/>
-        <location line="+54"/>
-        <location line="+117"/>
         <source>Error: Layout cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold).</source>
-        <translation type="unfinished">错误：布局阈值仅在 SSN 模式下可用（UMAP/PaCMAP 布局没有相似性阈值）。</translation>
+        <translation type="obsolete">错误：布局阈值仅在 SSN 模式下可用（UMAP/PaCMAP 布局没有相似性阈值）。</translation>
     </message>
     <message>
-        <location line="-147"/>
+        <location line="+226"/>
         <source>Cutoff: score &gt;= {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
         <translation type="unfinished">阈值：分数 &gt;= {score}（占可能节点对的 {percent}，{active} / {loaded} 条边；生效阈值：开启）。</translation>
     </message>
@@ -10729,12 +10779,11 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">阈值：分数 &gt;= {score}（占可能节点对的 {percent}，{loaded} / {loaded} 条边；生效阈值：关闭，基准阈值）。</translation>
     </message>
     <message>
-        <location line="+20"/>
         <source>Error: Cannot set layout cutoff because this network has no scored edges.</source>
-        <translation type="unfinished">错误：无法设置布局阈值，因为此网络没有带分数的边。</translation>
+        <translation type="obsolete">错误：无法设置布局阈值，因为此网络没有带分数的边。</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+33"/>
         <source>Error: Cannot compute top-% cutoff with fewer than 2 nodes.</source>
         <translation type="unfinished">错误：节点数少于 2 时无法计算前百分比阈值。</translation>
     </message>
@@ -10764,14 +10813,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">已将阈值重置为基准值（{cutoff}；{loaded} 条边；生效阈值：关闭）。</translation>
     </message>
     <message>
-        <location line="+29"/>
         <source>Error: Unsupported layout plan.</source>
-        <translation type="unfinished">错误：不支持的布局执行计划。</translation>
+        <translation type="obsolete">错误：不支持的布局执行计划。</translation>
     </message>
     <message>
-        <location line="+21"/>
         <source>Error: Unsupported layout apply result.</source>
-        <translation type="unfinished">错误：不支持的布局应用结果。</translation>
+        <translation type="obsolete">错误：不支持的布局应用结果。</translation>
     </message>
 </context>
 <context>
@@ -10790,7 +10837,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">+ 导入</translation>
     </message>
     <message>
-        <location line="+1356"/>
+        <location line="+1345"/>
         <source>Export Spreadsheet (CSV / Excel)</source>
         <translation type="unfinished">导出电子表格（CSV / Excel）</translation>
     </message>
@@ -10828,19 +10875,19 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="+134"/>
         <location line="+1021"/>
-        <location line="+664"/>
+        <location line="+672"/>
         <source>NUM</source>
         <translation type="unfinished">数值</translation>
     </message>
     <message>
-        <location line="-1684"/>
+        <location line="-1692"/>
         <location line="+1020"/>
-        <location line="+654"/>
+        <location line="+662"/>
         <source>TXT</source>
         <translation type="unfinished">文本</translation>
     </message>
     <message>
-        <location line="-1571"/>
+        <location line="-1579"/>
         <location line="+1"/>
         <source>Delete metadata column {column}</source>
         <translation type="unfinished">删除元数据列 {column}</translation>
@@ -10854,12 +10901,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="-805"/>
         <location line="+1"/>
-        <location line="+1554"/>
+        <location line="+1562"/>
         <source>Sequence Header</source>
         <translation type="unfinished">序列标题</translation>
     </message>
     <message>
-        <location line="-1282"/>
+        <location line="-1290"/>
         <source>Connected</source>
         <translation type="unfinished">已连接</translation>
     </message>
@@ -10904,12 +10951,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+2041"/>
+        <location line="+2050"/>
         <source>Manage Metadata Columns</source>
         <translation type="unfinished">管理元数据列</translation>
     </message>
     <message>
-        <location line="-2041"/>
+        <location line="-2050"/>
         <source>Columns</source>
         <translation type="unfinished">列管理</translation>
     </message>
@@ -11001,7 +11048,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">有序结构域架构与数量，以及 InterPro、Gene3D、SUPERFAMILY 和 PROSITE 标识符</translation>
     </message>
     <message>
-        <location line="+431"/>
+        <location line="+439"/>
         <source>Search Filter Rules</source>
         <translation type="unfinished">搜索过滤规则</translation>
     </message>
@@ -11010,7 +11057,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+0"/>
         <location line="+91"/>
         <location line="+0"/>
-        <location line="+133"/>
+        <location line="+134"/>
         <location line="+11"/>
         <location line="+0"/>
         <location line="+17"/>
@@ -11018,7 +11065,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="-1832"/>
+        <location line="-1841"/>
         <source>Moved {column} to column {place} of {count}.</source>
         <translation type="unfinished">已将 {column} 移到第 {place} 列（共 {count} 列）。</translation>
     </message>
@@ -11068,12 +11115,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+929"/>
+        <location line="+938"/>
         <source>Delete Selected</source>
         <translation type="unfinished">删除所选</translation>
     </message>
     <message>
-        <location line="-914"/>
+        <location line="-923"/>
         <source>No metadata columns to manage.</source>
         <translation type="unfinished">没有可管理的元数据列。</translation>
     </message>
@@ -11099,12 +11146,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+742"/>
+        <location line="+751"/>
         <source>Local cache: empty</source>
         <translation type="unfinished">本地缓存：空</translation>
     </message>
     <message>
-        <location line="-740"/>
+        <location line="-749"/>
         <source>Local cache: {count} entries ({size})</source>
         <translation type="unfinished">本地缓存：{count} 条（{size}）</translation>
     </message>
@@ -11178,7 +11225,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">各节点的匹配方式（标题 ID、UniParc MD5、NCBI 回退）、长度校验与候选命中数</translation>
     </message>
     <message>
-        <location line="+127"/>
+        <location line="+135"/>
         <source>No metadata columns available</source>
         <translation type="unfinished">没有可用的元数据列</translation>
     </message>
@@ -11574,7 +11621,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">2. 注释列与合并策略</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Existing Columns</source>
         <translation type="unfinished">已存在的列</translation>
     </message>
@@ -11594,7 +11641,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">跳过已存在的列</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+8"/>
         <source>Use NCBI E-utilities fallback for unmapped RefSeq/GenBank IDs</source>
         <translation type="unfinished">对未映射的 RefSeq/GenBank ID 使用 NCBI E-utilities 回退查询</translation>
     </message>
@@ -11684,7 +11731,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">&lt;strong&gt;移动：&lt;/strong&gt;左右拖动元数据列的表头。行号和序列标题列始终位于最前。</translation>
     </message>
     <message>
-        <location line="-187"/>
+        <location line="-188"/>
         <source>&lt;strong&gt;Undo and Redo:&lt;/strong&gt; Ctrl+Z and Ctrl+Y, or the buttons above, step through the Viewer&apos;s history, which holds its commands as well as the edits made here.</source>
         <translation type="unfinished">&lt;strong&gt;撤销与重做：&lt;/strong&gt;Ctrl+Z 和 Ctrl+Y（或上方的按钮）在查看器的历史记录中前后移动，其中既有查看器的命令，也有在此所做的编辑。</translation>
     </message>
@@ -11842,7 +11889,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">正在启动…</translation>
     </message>
     <message>
-        <location line="+517"/>
+        <location line="+521"/>
         <source>The window could not be started.</source>
         <translation type="unfinished">无法启动窗口。</translation>
     </message>
@@ -18781,7 +18828,7 @@ Fedora / RHEL：
     <message>
         <location line="+1"/>
         <location filename="../../../commands/embedding.py" line="-126"/>
-        <location filename="../../../commands/run.py" line="-70"/>
+        <location filename="../../../Core_Commands.py" line="+1115"/>
         <source>All Files (*)</source>
         <translation type="unfinished">所有文件 (*)</translation>
     </message>
@@ -18802,7 +18849,7 @@ Fedora / RHEL：
         <translation type="unfinished">无</translation>
     </message>
     <message>
-        <location filename="../../../commands/run.py" line="-6"/>
+        <location filename="../../../Core_Commands.py" line="-6"/>
         <source>Select Command File</source>
         <translation type="unfinished">选择命令文件</translation>
     </message>
@@ -18835,7 +18882,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3271"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3275"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -18926,7 +18973,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2519"/>
+        <location line="+2523"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -19495,7 +19542,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="obsolete">RMSD：正在启动...</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+85"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="-1492"/>
         <location line="+187"/>
         <source>RMSD: {value}</source>
         <translation type="unfinished">RMSD：{value}</translation>

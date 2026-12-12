@@ -1118,8 +1118,8 @@ and its usage line show for the target. `args` is the list of words after the co
 request, acts on no jobs, has no Console button, picks no file and resets nothing; a declaration that raises or
 returns the wrong kind of value counts as undeclared, except that an unreadable `STARTS_MODEL_REQUEST` refuses the
 command. The convention is written out in `src/Command_Declarations.py` (the reset declarations in
-`src/commands/reset.py`), and the docstring of `src/commands/__init__.py` lists every declaration a module can make
-beside the catalog and Agent ones above. The rest of the program names no command, apart from the few cases
+`src/Core_Commands.py`), and the docstring of `src/commands/__init__.py` lists every declaration a plugin module can make
+beside the catalog and Agent ones above (permanent built-in commands live in `src/Core_Commands.py`). The rest of the program names no command, apart from the few cases
 `tests/test_command_declarations.py` lists with their reasons.
 Finite choices contain `value` and `aliases`; an empty choices list denotes an
 open-ended argument such as a filename, expression or number. Descriptions explain

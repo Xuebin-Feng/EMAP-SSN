@@ -83,9 +83,13 @@ forget_the_commands()
 
 import Command_Declarations  # noqa: E402
 import Command_Engine  # noqa: E402
+import Core_Commands  # noqa: E402
 import EMAPSSN_Viewer  # noqa: E402
 from desktop import Command_Metadata, Viewer_Inspection, Viewer_Widgets  # noqa: E402
 from web_ui.agent import agent_prompt  # noqa: E402
+
+CORE_NAMES = sorted(Command_Metadata.core_command_names())
+ALL_NAMES = sorted(set(NAMES) | set(CORE_NAMES))
 
 TEMPLATE = (SRC / "resources" / "agent" / "system_prompt.md").read_text(encoding="utf-8")
 REAL_CATALOG = Viewer_Inspection.command_catalog
@@ -147,7 +151,7 @@ def read_from_the_source():
     plain, by_form = Command_Metadata.agent_policy_summary()
     return {
         "names": names,
-        "catalog": {entry["command"]: entry for entry in Viewer_Inspection.command_catalog(commands_dir=PACKAGE)["commands"]},
+        "catalog": {entry["command"]: entry for entry in Viewer_Inspection.command_catalog(commands_dir=PACKAGE, include_core=True)["commands"]},
         "policies": {name: Command_Metadata.agent_policy(name) for name in names},
         "unknown_policy": Command_Metadata.agent_policy("nosuchcommand"),
         "plain": plain,
@@ -161,7 +165,7 @@ def read_from_the_source():
 def read_by_importing():
     """What the modules declare, which needs them imported: dispatch, Console buttons, pick buttons, reset targets."""
     dispatch = {}
-    for name in NAMES:
+    for name in ALL_NAMES:
         module = Command_Declarations.command_module(name)
         dispatch[name] = None if module is None else {
             "queue": [[Command_Engine.queue_kind(name, list(args), source) for source in SOURCES] for args in ARGUMENTS],
@@ -170,36 +174,29 @@ def read_by_importing():
             "console_button": Command_Declarations.registers_console_button(name),
         }
     taken = {"dispatch": dispatch, "pickers": quietly(Command_Declarations.session_file_pickers),
-             "console_buttons": sorted(name for name in NAMES if Command_Declarations.registers_console_button(name)),
-             "unimportable": sorted(name for name in NAMES if dispatch[name] is None)}
-    try:
-        reset = importlib.import_module("commands.reset")
-    except ImportError:
-        taken["reset"] = None
-    else:
-        owners = reset.declared_targets()
-        usage = reset.usage().removeprefix("Usage: reset [").removesuffix("]").split(" | ")
-        lines = [line.strip() for line in reset.targets_help().split("\n") if line.startswith("      ") and not line.startswith("          ")]
-        taken["reset"] = {"targets": {name: [module.__name__.rpartition(".")[2] for module in modules]
-                                      for name, modules in owners.items()},
-                          "usage_words": usage, "help_lines": lines,
-                          "word_targets": {word: reset.target_name(word, owners)
-                                           for word in usage + [w for line in lines for w in line.split(", ")]}}
+             "console_buttons": sorted(name for name in ALL_NAMES if Command_Declarations.registers_console_button(name)),
+             "unimportable": sorted(name for name in ALL_NAMES if dispatch[name] is None)}
+    reset = Core_Commands.get_command("reset")
+    owners = reset.declared_targets()
+    usage = reset.usage().removeprefix("Usage: reset [").removesuffix("]").split(" | ")
+    lines = [line.strip() for line in reset.targets_help().split("\n") if line.startswith("      ") and not line.startswith("          ")]
+    taken["reset"] = {"targets": {name: [getattr(module, "__name__", getattr(module, "name", "")).rpartition(".")[2] for module in modules]
+                                  for name, modules in owners.items()},
+                      "usage_words": usage, "help_lines": lines,
+                      "word_targets": {word: reset.target_name(word, owners)
+                                       for word in usage + [w for line in lines for w in line.split(", ")]}}
     return taken
 
 
 def read_help():
     """What `help` lists, and what `help <a name that is no command>` says."""
-    try:
-        help_command = importlib.import_module("commands.help")
-    except ImportError:
-        return None
+    help_command = Core_Commands.get_command("help")
     refusals = []
     viewer = SimpleNamespace(console_text=SimpleNamespace(text=""))
     output = io.StringIO()
 
-    def catalog(command=None, commands_dir=None):
-        return REAL_CATALOG(command, commands_dir=PACKAGE)
+    def catalog(command=None, commands_dir=None, include_core=None):
+        return REAL_CATALOG(command, commands_dir=PACKAGE, include_core=True)
 
     with mock.patch.object(Viewer_Inspection, "command_catalog", catalog), \
             mock.patch.object(Command_Engine, "command_succeeded", lambda *a, **k: None), \

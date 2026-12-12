@@ -33,7 +33,7 @@ modules = [
     "test_command_queue",
     "test_command_removal",
     "test_command_selection",
-    "test_console_command",
+    "test_core_commands",
     "test_export_command",
     "test_group_command",
     "test_help_command",
@@ -43,7 +43,6 @@ modules = [
     "test_job_cancellation",
     "test_label_analysis",
     "test_label_command",
-    "test_layout_command",
     "test_logo_command",
     "test_msa_sanitization",
     "test_node_colors",
@@ -538,7 +537,7 @@ paths = ["tests/__init__.py", "tests/session_folder.py", "tests/desktop_openers.
 # Files the reference scan cannot connect to tests, because the code reaches them
 # through a folder scan or by name at run time.
 [[rules]]
-paths = ["src/commands/*.py"]
+paths = ["src/Core_Commands.py", "src/commands/*.py"]
 sections = ["commands"]
 
 [[rules]]

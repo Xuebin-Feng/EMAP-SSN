@@ -2247,7 +2247,8 @@ class FoldQueueProcessTests(ProcessCase):
         self.assertFalse((self.root / "structures" / "two.pdb").exists())
 
     def test_jobs_cancel_reaches_a_fold_by_the_number_it_shares_with_every_job(self):
-        from commands import jobs as jobs_command
+        import Core_Commands
+        jobs_command = Core_Commands.get_command("jobs")
         processes = self.hold_the_lane()
         second, _, _ = self.run_in_portal(STAND_IN_FOLDING, selected=(1,), name="second")
         self.wait_for(lambda: bool(self.jobs(second)), "The fold was never queued")

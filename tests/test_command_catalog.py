@@ -24,15 +24,22 @@ from desktop.Command_Metadata import (  # noqa: E402
     agent_prompt_items, declarations_of, default_command_metadata, entry, get_command_metadata, read_declarations)
 from desktop.Viewer_Inspection import command_catalog, _command_syntax  # noqa: E402
 
-# The commands that ship in src/commands. A test that names them checks what is known of them; none is a list that
-# a command added later has to join.
-SHIPPED = ('agent', 'alignment', 'cluster', 'color', 'console', 'distribution', 'embedding', 'esmfold', 'export', 'group', 'help', 'hide',
-           'jobs', 'label', 'layout', 'logo', 'meta', 'offset', 'print', 'query', 'redo', 'reference', 'reset', 'run', 'save',
+# The commands that ship in Core_Commands.py and src/commands. A test that names them checks what is known of them;
+# none is a list that a command added later has to join.
+SHIPPED = ('agent', 'alignment', 'cluster', 'color', 'cutoff', 'distribution', 'embedding', 'esmfold', 'export', 'group', 'help', 'hide',
+           'jobs', 'label', 'logo', 'meta', 'offset', 'play', 'print', 'query', 'redo', 'reference', 'repack', 'reset', 'run', 'save',
            'select', 'spectrum', 'subcluster', 'undo', 'zoom')
 
 
 def string_literals(command):
     """The string constants of a command's source other than its declarations: what its parser can match."""
+    if command in Command_Metadata.core_command_names():
+        tree = ast.parse(Command_Metadata.CORE_COMMANDS_PATH.read_text(encoding='utf-8'))
+        declared = {id(node) for statement in tree.body if isinstance(statement, ast.Assign)
+                    and any(isinstance(target, ast.Name) and target.id == 'CORE_COMMANDS' for target in statement.targets)
+                    for node in ast.walk(statement)}
+        return {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                and id(n) not in declared}
     tree = ast.parse((COMMANDS_DIR / (command + '.py')).read_text(encoding='utf-8'))
     declared = {id(node) for statement in tree.body if isinstance(statement, ast.Assign)
                 and any(isinstance(target, ast.Name) and target.id in DECLARATIONS for target in statement.targets)
@@ -135,9 +142,15 @@ reset hide
                       command_catalog('label')['commands'][0]['syntax'])
 
 
+def _source_tree_for(command):
+    if command in Command_Metadata.core_command_names():
+        return ast.parse(Command_Metadata.CORE_COMMANDS_PATH.read_text(encoding='utf-8'))
+    return ast.parse((COMMANDS_DIR / (command + '.py')).read_text(encoding='utf-8'))
+
+
 def calls_function(command, name):
     """Whether the command's source calls NAME, as a bare name or an attribute."""
-    tree = ast.parse((COMMANDS_DIR / (command + '.py')).read_text(encoding='utf-8'))
+    tree = _source_tree_for(command)
     return any(
         isinstance(node, ast.Call) and (
             (isinstance(node.func, ast.Name) and node.func.id == name)
@@ -149,7 +162,7 @@ def calls_function(command, name):
 
 def tests_for_missing_alignment_rows(command):
     """Whether the command's source refuses to run when the alignment has no rows (alignment.aln is None)."""
-    tree = ast.parse((COMMANDS_DIR / (command + '.py')).read_text(encoding='utf-8'))
+    tree = _source_tree_for(command)
     return any(
         isinstance(node, ast.Compare) and isinstance(node.left, ast.Attribute) and node.left.attr == 'aln'
         and any(isinstance(op, ast.Is) for op in node.ops)
@@ -286,7 +299,7 @@ class PluginWithoutMetadataTests(unittest.TestCase):
         shutil.copytree(COMMANDS_DIR, cls.commands, ignore=shutil.ignore_patterns('__pycache__'))
         for name, source in PLUGINS.items():
             (cls.commands / (name + '.py')).write_text(source, encoding='utf-8')
-        cls.catalog = command_catalog(commands_dir=cls.commands)
+        cls.catalog = command_catalog(commands_dir=cls.commands, include_core=True)
         cls.entries = {entry['command']: entry for entry in cls.catalog['commands']}
         cls.shipped = {entry['command']: entry for entry in command_catalog()['commands']}
 
@@ -297,7 +310,7 @@ class PluginWithoutMetadataTests(unittest.TestCase):
                 self.assertEqual(self.entries[name], expected)
                 self.assertEqual(list(self.entries[name]), list(expected))
         for name in self.shipped:
-            detailed = command_catalog(name, commands_dir=self.commands)['commands']
+            detailed = command_catalog(name, commands_dir=self.commands, include_core=True)['commands']
             self.assertEqual(detailed, command_catalog(name)['commands'])
 
     def test_only_modules_with_a_run_entry_point_become_commands(self):
@@ -343,10 +356,10 @@ class PluginWithoutMetadataTests(unittest.TestCase):
                 self.assertIs(self.entries[name]['background_work'], background)
 
     def test_the_shipped_commands_that_queue_or_compute_in_the_background_say_so(self):
-        for name in ('print', 'cluster', 'subcluster', 'label', 'layout', 'logo', 'esmfold', 'run', 'meta'):
+        for name in ('print', 'cluster', 'subcluster', 'label', 'play', 'repack', 'logo', 'esmfold', 'run', 'meta'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], True)
-        for name in ('select', 'zoom', 'jobs', 'color', 'save', 'export', 'alignment', 'embedding', 'agent'):
+        for name in ('select', 'zoom', 'jobs', 'color', 'cutoff', 'save', 'export', 'alignment', 'embedding', 'agent'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], False)
 
@@ -390,8 +403,8 @@ TODAYS_POLICY = {
     'alignment': ('approve', {}),
     'cluster': ('run', {}),
     'color': ('run', {}),
+    'cutoff': ('run', {}),
     'distribution': ('run', {}),
-    'console': ('refuse', {}),
     'embedding': ('approve', {}),
     'esmfold': ('approve', {}),
     'export': ('approve', {}),
@@ -400,15 +413,16 @@ TODAYS_POLICY = {
     'hide': ('run', {}),
     'jobs': ('run', {'cancel': 'approve'}),
     'label': ('approve', {'reset': 'run'}),
-    'layout': ('run', {}),
     'logo': ('approve', {}),
     'meta': ('approve', dict.fromkeys(
         ('', 'show', 'display', 'delete', 'remove', 'clear', 'help', '-h', '--help', '--register-only'), 'run')),
     'offset': ('run', {}),
+    'play': ('run', {}),
     'print': ('approve', {}),
     'query': ('run', {}),
     'redo': ('run', {}),
     'reference': ('run', {}),
+    'repack': ('run', {}),
     'reset': ('run', {}),
     'run': ('approve', {}),
     'save': ('approve', {}),
@@ -419,7 +433,7 @@ TODAYS_POLICY = {
     'zoom': ('run', {}),
 }
 
-# THE REVIEW POINT. Every command and form of src/commands that an Agent reply runs at once, with no review by the
+# THE REVIEW POINT. Every command and form of Core_Commands.py and src/commands that an Agent reply runs at once, with no review by the
 # user. A command is listed by name; '*' is every form of it that its default covers, a word is the first word after
 # the command, and '' no word at all. A module that declares AGENT_POLICY = 'run' (or a form that runs) fails
 # test_only_the_pinned_commands_and_forms_run_without_review until it is added here, which is the moment to ask
@@ -428,17 +442,19 @@ TODAYS_POLICY = {
 RUNS_WITHOUT_REVIEW = {
     'cluster': {'*'},
     'color': {'*'},
+    'cutoff': {'*'},
     'distribution': {'*'},
     'group': {'*'},
     'hide': {'*'},
     'jobs': {'*'},
     'label': {'reset'},
-    'layout': {'*'},
     'meta': {'', 'show', 'display', 'delete', 'remove', 'clear', 'help', '-h', '--help', '--register-only'},
     'offset': {'*'},
+    'play': {'*'},
     'query': {'*'},
     'redo': {'*'},
     'reference': {'*'},
+    'repack': {'*'},
     'reset': {'*'},
     'select': {'*'},
     'spectrum': {'*'},
@@ -509,8 +525,8 @@ class AgentPolicyTests(unittest.TestCase):
             'run': ['select "a"', 'select invert', 'color "a" red', 'zoom 10', 'hide single', 'cluster',
                     'subcluster cluster_1', 'group "a" g1', 'spectrum {GRAVY}', 'query [1-3]', 'reset colors',
                     'undo', 'redo', 'offset 2', 'reference P12', 'label reset', 'meta', 'meta show GRAVY', 'jobs',
-                    'meta delete GRAVY', 'meta HELP', 'layout play', 'layout play until 1e-4',
-                    'layout play stop', 'layout repack circle', 'layout cutoff 0.85', 'layout cutoff reset'],
+                    'meta delete GRAVY', 'meta HELP', 'play', 'play until 1e-4',
+                    'play stop', 'repack circle', 'cutoff 0.85', 'cutoff reset', 'threshold 5%'],
             'approve': ['select save picked.txt', 'SELECT Save picked.fasta', 'save', 'save x.h5', 'print svg',
                         'export clusters', 'logo [1-3]', 'label', 'label clusters 40 98', 'esmfold',
                         'esmfold large multi', 'run', 'alignment msa.fasta', 'embedding emb.h5', 'meta upload a.csv',
@@ -534,15 +550,15 @@ class AgentPolicyTests(unittest.TestCase):
             commands = Path(folder) / 'commands'
             shutil.copytree(COMMANDS_DIR, commands, ignore=shutil.ignore_patterns('__pycache__'))
             (commands / 'zrunner.py').write_text("AGENT_POLICY = 'run'\n\n\ndef run(viewer, args):\n    return None\n", encoding='utf-8')
-            for name, old, new in (('save', "AGENT_POLICY = 'approve'", "AGENT_POLICY = 'run'"),
+            for name, old, new in (('export', "AGENT_POLICY = 'approve'", "AGENT_POLICY = 'run'"),
                                    ('select', "{'save': 'approve'}", "{'save': 'approve', 'wipe': 'run'}"),
-                                   ('zoom', "AGENT_POLICY = 'run'", "AGENT_POLICY = 'approve'")):
+                                   ('color', "AGENT_POLICY = 'run'", "AGENT_POLICY = 'approve'")):
                 source = (commands / f'{name}.py').read_text(encoding='utf-8')
                 self.assertEqual(source.count(old), 1, (name, old))
                 (commands / f'{name}.py').write_text(source.replace(old, new), encoding='utf-8')
             with mock.patch.object(Command_Metadata, 'command_directories', return_value=[commands]):
                 changed = unreviewed()
-        self.assertEqual(set(changed) ^ set(RUNS_WITHOUT_REVIEW), {'zrunner', 'save', 'zoom'})
+        self.assertEqual(set(changed) ^ set(RUNS_WITHOUT_REVIEW), {'zrunner', 'export', 'color'})
         self.assertEqual(changed['select'], {'*', 'wipe'})
         self.assertNotEqual(changed, RUNS_WITHOUT_REVIEW)
 
@@ -594,16 +610,29 @@ def run(viewer, args):
         self.assertEqual(namespace['CATALOG_ENTRY'], declared.catalog_entry)
         self.assertEqual(namespace['AGENT_PROMPT'], declared.agent_prompt)
         # ... and so does each shipped command: its import of the helpers and its declarations, run alone.
+        core_names = set(Command_Metadata.core_command_names())
+        core_tree = ast.parse(Command_Metadata.CORE_COMMANDS_PATH.read_text(encoding='utf-8'))
+        core_keep = [statement for statement in core_tree.body
+                     if (isinstance(statement, ast.ImportFrom) and statement.module == 'desktop.Command_Metadata')
+                     or (isinstance(statement, ast.Assign) and isinstance(statement.targets[0], ast.Name)
+                         and statement.targets[0].id == 'CORE_COMMANDS')]
+        core_values = {}
+        exec(compile(ast.Module(core_keep, []), 'Core_Commands', 'exec'), core_values)
+        core_read = Command_Metadata.core_declarations()
         for name in SHIPPED:
             with self.subTest(command=name):
-                tree = ast.parse((COMMANDS_DIR / f'{name}.py').read_text(encoding='utf-8'))
-                keep = [statement for statement in tree.body
-                        if (isinstance(statement, ast.ImportFrom) and statement.module == 'desktop.Command_Metadata')
-                        or (isinstance(statement, ast.Assign) and isinstance(statement.targets[0], ast.Name)
-                            and statement.targets[0].id in DECLARATIONS)]
-                values = {}
-                exec(compile(ast.Module(keep, []), name, 'exec'), values)
-                found = read_declarations(tree)
+                if name in core_names:
+                    values = core_values['CORE_COMMANDS'][name]
+                    found = core_read[name]
+                else:
+                    tree = ast.parse((COMMANDS_DIR / f'{name}.py').read_text(encoding='utf-8'))
+                    keep = [statement for statement in tree.body
+                            if (isinstance(statement, ast.ImportFrom) and statement.module == 'desktop.Command_Metadata')
+                            or (isinstance(statement, ast.Assign) and isinstance(statement.targets[0], ast.Name)
+                                and statement.targets[0].id in DECLARATIONS)]
+                    values = {}
+                    exec(compile(ast.Module(keep, []), name, 'exec'), values)
+                    found = read_declarations(tree)
                 self.assertEqual(values['CATALOG_ENTRY'], found.catalog_entry)
                 run_as = values['AGENT_POLICY']
                 self.assertEqual({'default': run_as, 'first_argument': {}} if isinstance(run_as, str) else run_as,
@@ -829,7 +858,7 @@ class PluginDeclarationsTests(unittest.TestCase):
         shutil.copytree(COMMANDS_DIR, cls.commands, ignore=shutil.ignore_patterns('__pycache__'))
         for name, source in {'zplain': PLAIN, 'zfull': FULL, 'zbroken': BROKEN, 'zhelper': HELPER, 'zpolicyonly': POLICY_ONLY}.items():
             (cls.commands / f'{name}.py').write_text(source, encoding='utf-8')
-        cls.entries = {e['command']: e for e in command_catalog(commands_dir=cls.commands)['commands']}
+        cls.entries = {e['command']: e for e in command_catalog(commands_dir=cls.commands, include_core=True)['commands']}
 
     def setUp(self):
         self.enterContext(mock.patch.object(Command_Metadata, 'command_directories', return_value=[self.commands]))
@@ -906,15 +935,15 @@ class PluginDeclarationsTests(unittest.TestCase):
         # a later one when the dispatch imports it, so it is its declarations that apply, or none.
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / 'zoom.py').write_text('def run(viewer, args):\n    return None\n', encoding='utf-8')
-            with mock.patch.object(Command_Metadata, 'command_directories', return_value=[Path(folder), self.commands]):
+            with mock.patch.object(Command_Metadata, 'COMMANDS_DIR', self.commands), \
+                    mock.patch.object(Command_Metadata, 'command_directories', return_value=[Path(folder), self.commands]):
                 self.assertEqual(agent_policy('zoom 200'), 'approve')
                 self.assertNotIn('zoom', AGENT_POLICY)
                 self.assertEqual([(i.name, i.text) for i in agent_prompt_items() if i.name == 'zoom'], [('zoom', None)])
                 self.assertEqual(agent_policy('color red'), 'run')
                 # The main program's own catalog, which the VR viewer's help reads, is not hidden by it.
-                with mock.patch.object(Command_Metadata, 'COMMANDS_DIR', self.commands):
-                    self.assertIn('zoom', COMMAND_METADATA)
-                    self.assertEqual(get_command_metadata('zoom')['agent_policy']['default'], 'run')
+                self.assertIn('zoom', COMMAND_METADATA)
+                self.assertEqual(get_command_metadata('zoom')['agent_policy']['default'], 'run')
 
     def test_only_export_and_label_take_the_question_mark_for_help(self):
         for name in SHIPPED:

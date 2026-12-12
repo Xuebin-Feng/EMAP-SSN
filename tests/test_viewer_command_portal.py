@@ -32,14 +32,21 @@ from desktop.Command_Metadata import get_command_metadata
 
 
 def fake_test_command(run, command='test'):
-    """Resolve ``command`` (by default `test`) to a module whose run() is ``run``.
+    """Resolve ``command`` (by default `test`) to a command whose run() is ``run``.
 
-    The stand-in is the real command's module with its run() replaced, so it
-    keeps what the module declares about how it is dispatched (a stop command
-    stays one); a command with no module of its own has only run(). Every other
-    import_module call, including the real command modules the Command_Engine
-    imports for the commands that follow, is left unchanged.
+    The stand-in is the real command with its run() replaced, so it keeps what
+    the command declares about how it is dispatched (a stop command stays one);
+    a command with no module of its own has only run(). Works for both built-in
+    core commands (Core_Commands) and plugin modules (commands.<name>).
     """
+    import Core_Commands
+
+    if Core_Commands.is_core_command(command):
+        real = Core_Commands.get_command(command)
+        kept = {key: value for key, value in vars(real).items() if not key.startswith('__')}
+        stand_in = SimpleNamespace(**{**kept, 'run': run})
+        return mock.patch.dict(Core_Commands._CORE_REGISTRY, {command.lower(): stand_in})
+
     real_import = importlib.import_module
 
     def import_module(name, package=None):

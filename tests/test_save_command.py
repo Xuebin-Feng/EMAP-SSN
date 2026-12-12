@@ -24,7 +24,8 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 import Cache_Manifest
-from commands import save as save_command
+import Core_Commands
+save_command = Core_Commands.get_command("save")
 from desktop.Viewer_State import resolve_viewer_document
 from utilities.Cache_Metadata import read_cache_metadata, validate_cache_provenance
 from tests.held_file_fixtures import transient_hold
@@ -51,10 +52,10 @@ class InteractiveSaveTests(unittest.TestCase):
             )
 
             with mock.patch.object(
-                save_command,
+                Core_Commands,
                 "resolve_selected_cache",
                 return_value=str(default_path),
-            ), mock.patch.object(save_command.Command_Engine, "print_help"):
+            ), mock.patch.object(Core_Commands.Command_Engine, "print_help"):
                 save_command.run(viewer, [])
 
             self.assertTrue(default_path.exists())
@@ -86,9 +87,9 @@ class InteractiveSaveTests(unittest.TestCase):
             original_pos=np.ones((2, 2), dtype=np.float32),
             node_render_order=np.array([1, 0], dtype=np.int32),
         )
-        with mock.patch.object(save_command, "resolve_selected_cache", return_value=str(folder / "version_00.h5")), \
-                mock.patch.object(save_command.Command_Engine, "print_help"), \
-                mock.patch.object(save_command.Command_Engine, "command_failed") as failed, \
+        with mock.patch.object(Core_Commands, "resolve_selected_cache", return_value=str(folder / "version_00.h5")), \
+                mock.patch.object(Core_Commands.Command_Engine, "print_help"), \
+                mock.patch.object(Core_Commands.Command_Engine, "command_failed") as failed, \
                 transient_hold(held_renames) as (attempts, pauses):
             save_command.run(viewer, [])
         return folder, failed, attempts, pauses
@@ -133,10 +134,10 @@ class InteractiveSaveTests(unittest.TestCase):
             )
 
             with mock.patch.object(
-                save_command,
+                Core_Commands,
                 "resolve_selected_cache",
                 return_value=str(default_path),
-            ), mock.patch.object(save_command.Command_Engine, "print_help"):
+            ), mock.patch.object(Core_Commands.Command_Engine, "print_help"):
                 save_command.run(viewer, [])
 
             with h5py.File(default_path, "r") as cache:
@@ -155,11 +156,11 @@ class InteractiveSaveTests(unittest.TestCase):
             )
             messages = []
             with mock.patch.object(
-                save_command,
+                Core_Commands,
                 "resolve_selected_cache",
                 return_value=str(folder / "version_00.h5"),
             ), mock.patch.object(
-                save_command.Command_Engine,
+                Core_Commands.Command_Engine,
                 "print_help",
                 side_effect=lambda _viewer, message: messages.append(str(message)),
             ):
@@ -182,10 +183,10 @@ class InteractiveSaveTests(unittest.TestCase):
                 pos=np.zeros((2, 2), dtype=np.float32),
             )
             with mock.patch.object(
-                save_command,
+                Core_Commands,
                 "resolve_selected_cache",
                 return_value=str(folder / "version_00.h5"),
-            ), mock.patch.object(save_command.Command_Engine, "print_help"):
+            ), mock.patch.object(Core_Commands.Command_Engine, "print_help"):
                 save_command.run(viewer, ["Snap.H5"])
 
             self.assertTrue((folder / "Snap.H5").exists())
@@ -203,11 +204,11 @@ class InteractiveSaveTests(unittest.TestCase):
             )
             messages = []
             with mock.patch.object(
-                save_command,
+                Core_Commands,
                 "resolve_selected_cache",
                 return_value=str(folder / "version_00.h5"),
             ), mock.patch.object(
-                save_command.Command_Engine,
+                Core_Commands.Command_Engine,
                 "print_help",
                 side_effect=lambda _viewer, message: messages.append(str(message)),
             ):
@@ -256,10 +257,10 @@ class SnapshotProvenanceTests(HeadlessSettingsFixture, unittest.TestCase):
                     viewer.load_and_simulate()
                 original = dict(viewer._cache_provenance)
                 for filename in ("snapshot.h5", "snapshot.h5", Path(source).name):
-                    with mock.patch.object(save_command, "resolve_selected_cache", return_value=source), \
-                         mock.patch.object(save_command.cfg, "BOX_SCALE", 999), \
-                         mock.patch.object(save_command.Command_Engine, "print_help"), \
-                         mock.patch.object(save_command.Command_Engine, "command_failed") as failed:
+                    with mock.patch.object(Core_Commands, "resolve_selected_cache", return_value=source), \
+                         mock.patch.object(Core_Commands.cfg, "BOX_SCALE", 999), \
+                         mock.patch.object(Core_Commands.Command_Engine, "print_help"), \
+                         mock.patch.object(Core_Commands.Command_Engine, "command_failed") as failed:
                         save_command.run(viewer, [filename])
                     failed.assert_not_called()
                     saved = Path(source).parent / filename
@@ -286,9 +287,9 @@ class SnapshotProvenanceTests(HeadlessSettingsFixture, unittest.TestCase):
         self.assertEqual(viewer.current_colors.shape[1], 4)
         viewer.current_colors[0] = [1.0, 0.0, 0.0, 0.25]
         viewer.current_colors[1, 3] = 0.0
-        with mock.patch.object(save_command, "resolve_selected_cache", return_value=source), \
-             mock.patch.object(save_command.Command_Engine, "print_help"), \
-             mock.patch.object(save_command.Command_Engine, "command_failed") as failed:
+        with mock.patch.object(Core_Commands, "resolve_selected_cache", return_value=source), \
+             mock.patch.object(Core_Commands.Command_Engine, "print_help"), \
+             mock.patch.object(Core_Commands.Command_Engine, "command_failed") as failed:
             save_command.run(viewer, ["alpha.h5"])
         failed.assert_not_called()
         saved = Path(source).parent / "alpha.h5"
@@ -322,9 +323,9 @@ class SnapshotProvenanceTests(HeadlessSettingsFixture, unittest.TestCase):
                 else:
                     viewer.cache_manifest_id = "bad"
                     viewer._cache_provenance["cache_manifest_id"] = "bad"
-                with mock.patch.object(save_command, "resolve_selected_cache", return_value=source), \
-                     mock.patch.object(save_command.Command_Engine, "print_help"), \
-                     mock.patch.object(save_command.Command_Engine, "command_failed") as failed:
+                with mock.patch.object(Core_Commands, "resolve_selected_cache", return_value=source), \
+                     mock.patch.object(Core_Commands.Command_Engine, "print_help"), \
+                     mock.patch.object(Core_Commands.Command_Engine, "command_failed") as failed:
                     save_command.run(viewer, [destination.name])
                 failed.assert_called_once()
                 self.assertEqual(destination.read_bytes(), b"existing destination")
@@ -366,9 +367,9 @@ class CustomDatasetLoadingTests(HeadlessSettingsFixture, unittest.TestCase):
         return viewer, output.getvalue()
 
     def save(self, viewer, name):
-        with mock.patch.object(save_command, "resolve_selected_cache", return_value=self.source), \
-                mock.patch.object(save_command.Command_Engine, "print_help"), \
-                mock.patch.object(save_command.Command_Engine, "command_failed") as failed:
+        with mock.patch.object(Core_Commands, "resolve_selected_cache", return_value=self.source), \
+                mock.patch.object(Core_Commands.Command_Engine, "print_help"), \
+                mock.patch.object(Core_Commands.Command_Engine, "command_failed") as failed:
             save_command.run(viewer, [name])
         failed.assert_not_called()
         return Path(self.source).parent / name
@@ -619,10 +620,10 @@ class CustomDatasetLoadingTests(HeadlessSettingsFixture, unittest.TestCase):
             )
 
             with mock.patch.object(
-                save_command,
+                Core_Commands,
                 "resolve_selected_cache",
                 return_value=str(default_path),
-            ), mock.patch.object(save_command.Command_Engine, "print_help"):
+            ), mock.patch.object(Core_Commands.Command_Engine, "print_help"):
                 save_command.run(viewer, ["version_01.h5"])
 
             # cache_manifest.json and layout_compatibility_json are untouched.

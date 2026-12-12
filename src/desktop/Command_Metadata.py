@@ -128,6 +128,7 @@ UNLISTED_POLICY = policy('approve')
 # --- Reading what a module declares ---------------------------------------------------------------------------------
 
 COMMANDS_DIR = Path(__file__).resolve().parents[1] / 'commands'
+CORE_COMMANDS_PATH = Path(__file__).resolve().parents[1] / 'Core_Commands.py'
 DECLARATIONS = ('CATALOG_ENTRY', 'AGENT_POLICY', 'AGENT_PROMPT', 'AGENT_PROMPT_ORDER', 'ALIASES')
 
 # The words that ask a command for its help (the dispatch's own list): never a command's alias.
@@ -360,7 +361,109 @@ def declarations_of(path):
     return declared
 
 
+# What reading Core_Commands.py gave, valid while its modification time and size are the same.
+_core_cache = None
+
+
+def _read_core_declarations_from_tree(tree):
+    """Read the static literal ``CORE_COMMANDS`` table from ``Core_Commands.py``'s AST without importing it."""
+    found = None
+    spoiled = False
+    plain_ids = set()
+    for statement in tree.body:
+        if (isinstance(statement, ast.Assign) and len(statement.targets) == 1
+                and isinstance(statement.targets[0], ast.Name)
+                and statement.targets[0].id == 'CORE_COMMANDS'):
+            plain_ids.add(id(statement.targets[0]))
+            found = statement.value
+        elif (isinstance(statement, ast.AnnAssign) and statement.value is not None
+              and isinstance(statement.target, ast.Name)
+              and statement.target.id == 'CORE_COMMANDS'):
+            plain_ids.add(id(statement.target))
+            found = statement.value
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id == 'CORE_COMMANDS' and not isinstance(node.ctx, ast.Load):
+            if id(node) not in plain_ids:
+                spoiled = True
+        elif isinstance(node, (ast.Global, ast.Nonlocal)) and 'CORE_COMMANDS' in node.names:
+            spoiled = True
+    if spoiled or not isinstance(found, ast.Dict):
+        return {}
+    result = {}
+    for key_node, val_node in zip(found.keys, found.values):
+        if key_node is None or not isinstance(val_node, ast.Dict):
+            continue
+        try:
+            cmd_name = _evaluate(key_node)
+        except Exception:
+            continue
+        if not _valid_name(cmd_name):
+            continue
+        fields = {}
+        for fkey, fval in zip(val_node.keys, val_node.values):
+            if fkey is None:
+                continue
+            try:
+                fname = _evaluate(fkey)
+            except Exception:
+                continue
+            if isinstance(fname, str) and fname in DECLARATIONS:
+                fields[fname] = fval
+
+        def read_field(field_name, validator):
+            node = fields.get(field_name)
+            if node is None:
+                return None
+            try:
+                return validator(_evaluate(node))
+            except Exception:
+                return None
+
+        aliases = read_field('ALIASES', _valid_aliases)
+        result[cmd_name] = Declarations(
+            True,
+            read_field('CATALOG_ENTRY', _valid_entry),
+            read_field('AGENT_POLICY', _valid_policy),
+            read_field('AGENT_PROMPT', _valid_prompt),
+            read_field('AGENT_PROMPT_ORDER', _valid_order),
+            aliases,
+            aliases is None and 'ALIASES' in fields,
+        )
+    return result
+
+
+def core_declarations():
+    """{command name: Declarations} for every built-in core command, read via AST from ``CORE_COMMANDS_PATH``."""
+    global _core_cache
+    try:
+        status = CORE_COMMANDS_PATH.stat()
+    except OSError:
+        return {}
+    signature = (status.st_mtime_ns, status.st_size)
+    if _core_cache is not None and _core_cache[0] == signature:
+        return _core_cache[1]
+    try:
+        tree = ast.parse(CORE_COMMANDS_PATH.read_text(encoding='utf-8'), filename=str(CORE_COMMANDS_PATH))
+        parsed = _read_core_declarations_from_tree(tree)
+    except (OSError, SyntaxError, ValueError, RecursionError):
+        parsed = {}
+    _core_cache = (signature, parsed)
+    return parsed
+
+
+def core_command_names():
+    """Sorted tuple of built-in core command names, read via AST without importing Core_Commands."""
+    return tuple(sorted(core_declarations()))
+
+
 # --- Where the commands are ---------------------------------------------------------------------------------------
+
+def _same_dir(first, second):
+    try:
+        return Path(first).resolve() == Path(second).resolve()
+    except OSError:
+        return Path(first) == Path(second)
+
 
 def command_directories():
     """The folders a command's module is searched for, in the order the dispatch searches them.
@@ -373,34 +476,94 @@ def command_directories():
     return directories or [COMMANDS_DIR]
 
 
+def override_directories(directories=None):
+    """Command folders placed ahead of ``COMMANDS_DIR`` (e.g. ``opt_vr/src/commands``).
+
+    When ``COMMANDS_DIR`` is first on the path or absent, there are no override
+    folders ahead of the built-in core commands.
+    """
+    folders = [Path(directory) for directory in (command_directories() if directories is None else directories)]
+    overrides = []
+    for folder in folders:
+        if _same_dir(folder, COMMANDS_DIR):
+            return overrides
+        overrides.append(folder)
+    return []
+
+
+def _include_core(directories, include_core=None):
+    if include_core is not None:
+        return bool(include_core)
+    if directories is None:
+        return True
+    return any(_same_dir(directory, COMMANDS_DIR) for directory in directories)
+
+
 def _valid_name(name):
     return isinstance(name, str) and name.isidentifier() and not name.startswith('_')
 
 
-def command_paths(directories=None):
-    """[(name, path)] of every module in the folders, by name; where two folders have one, the first folder's."""
+def command_declarations(directories=None, include_core=None):
+    """[(name, path, Declarations)] for every command in precedence order, sorted by name.
+
+    Precedence:
+      1. Active override directories ahead of ``COMMANDS_DIR`` (e.g. ``opt_vr/src/commands``).
+      2. Built-in core commands in ``CORE_COMMANDS_PATH`` (when ``use_core`` is True).
+      3. Plugin command modules in ``COMMANDS_DIR`` and any appended folders.
+    """
+    folders = [Path(directory) for directory in (command_directories() if directories is None else directories)]
+    use_core = _include_core(directories, include_core)
+    overrides = override_directories(folders) if use_core else []
+    rest = folders[len(overrides):]
     found = {}
-    for directory in (command_directories() if directories is None else directories):
-        try:
-            candidates = sorted(Path(directory).glob('*.py'))
-        except OSError:
-            continue
-        for path in candidates:
-            if _valid_name(path.stem):
-                found.setdefault(path.stem, path)
-    return sorted(found.items())
+
+    def scan(dirs):
+        for directory in dirs:
+            try:
+                candidates = sorted(Path(directory).glob('*.py'))
+            except OSError:
+                continue
+            for path in candidates:
+                if _valid_name(path.stem) and path.stem not in found:
+                    found[path.stem] = (path, declarations_of(path))
+
+    scan(overrides)
+    if use_core:
+        for name, declared in core_declarations().items():
+            found.setdefault(name, (CORE_COMMANDS_PATH, declared))
+    scan(rest)
+    return [(name, path, declared) for name, (path, declared) in sorted(found.items())]
 
 
-def declarations(name, directories=None):
-    """The declarations of command ``name`` (the first module of that name in the folders), NO_DECLARATIONS if
-    there is none or it has no run(): what is not a command declares nothing. With no ``directories``, ``name``
-    may be an alias of the command (Command_Declarations.canonical_command)."""
+def command_paths(directories=None, include_core=None):
+    """[(name, path)] of every command in precedence order, by name."""
+    return [(name, path) for name, path, _declared in command_declarations(directories, include_core=include_core)]
+
+
+def declarations(name, directories=None, include_core=None):
+    """The declarations of command ``name`` in precedence order, NO_DECLARATIONS if there is none or it has no run().
+
+    With no ``directories``, ``name`` may be an alias of the command (Command_Declarations.canonical_command).
+    """
     if directories is None:
         from Command_Declarations import canonical_command
         name = canonical_command(name)
     if not _valid_name(name):
         return NO_DECLARATIONS
-    for directory in (command_directories() if directories is None else directories):
+    folders = [Path(directory) for directory in (command_directories() if directories is None else directories)]
+    use_core = _include_core(directories, include_core)
+    overrides = override_directories(folders) if use_core else []
+    rest = folders[len(overrides):]
+    for directory in overrides:
+        path = Path(directory) / f'{name}.py'
+        if path.is_file():
+            declared = declarations_of(path)
+            return declared if declared.has_run else NO_DECLARATIONS
+    if use_core:
+        core = core_declarations().get(name)
+        if core is not None:
+            return core
+    for directory in rest:
         path = Path(directory) / f'{name}.py'
         if path.is_file():
             declared = declarations_of(path)
@@ -420,9 +583,15 @@ _alias_cache = {}
 _ALIAS_CACHE_LIMIT = 8
 
 
-def _listing(directories):
-    """[(path, modification time, size)] of every module of the folders, which is when the aliases must be read again."""
+def _listing(directories, use_core=False):
+    """[(path, modification time, size)] of every module of the folders (and Core_Commands.py when ``use_core``)."""
     listing = []
+    if use_core:
+        try:
+            status = CORE_COMMANDS_PATH.stat()
+            listing.append((str(CORE_COMMANDS_PATH), status.st_mtime_ns, status.st_size))
+        except OSError:
+            pass
     for directory in directories:
         try:
             paths = sorted(Path(directory).glob('*.py'))
@@ -439,25 +608,40 @@ def _listing(directories):
     return tuple(listing)
 
 
-def alias_map(directories=None):
-    """The aliases every module of the folders declares, read from their source (no module is imported).
+def alias_map(directories=None, include_core=None):
+    """The aliases every command declares (both built-in core commands and plugin modules), read without importing.
 
-    A command declares ``ALIASES = ('name', ...)``, a literal; an alias is keyed by the command's file name, so a
-    folder that holds another file of the same name (the VR viewer's) needs no declaration of its own. A command's
+    A command declares ``ALIASES = ('name', ...)``, a literal; an alias is keyed by the command's name, so a
+    folder that holds an override of the same name (the VR viewer's) needs no declaration of its own. A command's
     own name always wins, so an alias never hides one; an alias that two commands declare is given to neither; and a
     module whose ALIASES cannot be used has none. Each of these says so once on stderr. The result is kept until a
-    module of the folders changes.
+    command source file changes.
     """
     folders = [Path(directory) for directory in (command_directories() if directories is None else directories)]
-    listing = _listing(folders)
-    cache_key = tuple(str(folder) for folder in folders)
+    use_core = _include_core(directories, include_core)
+    listing = _listing(folders, use_core=use_core)
+    cache_key = (tuple(str(folder) for folder in folders), use_core)
     cached = _alias_cache.get(cache_key)
     if cached is not None and cached[0] == listing:
         return cached[1]
-    stems = {Path(path).stem for path, _time, _size in listing}
+    core = core_declarations() if use_core else {}
+    core_path_str = str(CORE_COMMANDS_PATH)
+    stems = set(core)
     claims = {}
+    for name, declared in core.items():
+        if not declared.has_run:
+            continue
+        if declared.aliases_invalid:
+            print(f"The aliases of the command {name} (ALIASES in {CORE_COMMANDS_PATH}) cannot be used: they must be a tuple of "
+                  "different lower-case names that are not help words, so the command has none.", file=sys.stderr)
+        for alias in declared.aliases or ():
+            if alias != name:
+                claims.setdefault(alias, set()).add(name)
     for path, _time, _size in listing:
+        if path == core_path_str:
+            continue
         stem = Path(path).stem
+        stems.add(stem)
         declared = declarations_of(path)
         if not declared.has_run:
             continue
@@ -510,8 +694,11 @@ class _Declared(Mapping):
     def __init__(self, directories, attribute, build):
         self._directories, self._attribute, self._build = directories, attribute, build
 
+    def _resolved_directories(self):
+        return None if self._directories is None else self._directories()
+
     def _declared(self, name):
-        declared = declarations(name, self._directories())
+        declared = declarations(name, self._resolved_directories())
         return declared if getattr(declared, self._attribute) is not None else None
 
     def __getitem__(self, name):
@@ -521,8 +708,7 @@ class _Declared(Mapping):
         return self._build(declared)
 
     def __iter__(self):
-        for name, path in command_paths(self._directories()):
-            declared = declarations_of(path)
+        for name, _path, declared in command_declarations(self._resolved_directories()):
             if declared.has_run and getattr(declared, self._attribute) is not None:
                 yield name
 
@@ -537,8 +723,8 @@ class _Declared(Mapping):
 # commands package's path and holds modules that declare nothing, which must not hide the main program's entries.
 COMMAND_METADATA = _Declared(lambda: [COMMANDS_DIR], 'catalog_entry', catalog_entry)
 # How a command of an Agent reply is handled, for every command whose module declares it, in the order of the
-# dispatch's search.
-AGENT_POLICY = _Declared(lambda: command_directories(), 'agent_policy', lambda declared: deepcopy(declared.agent_policy))
+# dispatch's search (live command_directories() plus built-in core commands).
+AGENT_POLICY = _Declared(None, 'agent_policy', lambda declared: deepcopy(declared.agent_policy))
 
 
 def get_command_metadata(name):
@@ -625,8 +811,7 @@ def agent_prompt_items():
     AGENT_PROMPT_ORDER, smaller first, then by name, with a command that declares none last.
     """
     items = []
-    for name, path in command_paths():
-        declared = declarations_of(path)
+    for name, path, declared in command_declarations():
         if declared.has_run and not refused_in_every_form(declared.agent_policy or UNLISTED_POLICY):
             items.append(PromptItem(name, path, declared.agent_prompt, declared.agent_prompt_order))
     return sorted(items, key=lambda item: (item.order is None, item.order or 0, item.name))

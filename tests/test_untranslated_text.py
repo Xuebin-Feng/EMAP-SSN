@@ -70,6 +70,7 @@ CANVAS_MARKED = frozenset({
     "Background_Job_Scheduler.py",
     "Command_Engine.py",
     "Command_Queue.py",
+    "Core_Commands.py",
     "EMAPSSN_Viewer.py",
     "Metadata_Core.py",
     "Metadata_Fetch.py",
@@ -77,34 +78,25 @@ CANVAS_MARKED = frozenset({
     "commands/alignment.py",
     "commands/cluster.py",
     "commands/color.py",
-    "commands/console.py",
     "commands/distribution.py",
     "commands/embedding.py",
     "commands/esmfold.py",
     "commands/export.py",
     "commands/group.py",
-    "commands/help.py",
     "commands/hide.py",
     "commands/identity.py",
-    "commands/jobs.py",
     "commands/label.py",
-    "commands/layout.py",
     "commands/logo.py",
     "commands/meta.py",
     "commands/offset.py",
     "commands/print.py",
     "commands/query.py",
-    "commands/redo.py",
     "commands/reference.py",
-    "commands/reset.py",
-    "commands/run.py",
-    "commands/save.py",
     "commands/select.py",
     "commands/spectrum.py",
     "commands/subcluster.py",
     "commands/tree.py",
-    "commands/undo.py",
-    "commands/zoom.py",
+    "desktop/Viewer_Live_Sim.py",
     "desktop/Viewer_Repack.py",
     "web_ui/Browser_Page.py",
     "web_ui/agent/agent_backend.py",
@@ -961,6 +953,7 @@ class ViewerCanvasTextTests(WindowTestCase):
         # JoinedMessage, whose parts the code alone can't show.
         import importlib
 
+        import Core_Commands
         import EMAPSSN_Config
 
         folder = tempfile.mkdtemp()  # meta and print make their folders first.
@@ -979,14 +972,25 @@ class ViewerCanvasTextTests(WindowTestCase):
                 shown = viewer.console_text.text
                 self.assertTrue(shown)
                 self.assertEqual(outside_the_catalog(shown), "", shown)
+        for name in Core_Commands.core_command_names():
+            cmd = Core_Commands.get_command(name)
+            viewer = mock.MagicMock()
+            viewer.console_text.text = ""
+            with self.subTest(command=f"core:{name}"), contextlib.redirect_stdout(io.StringIO()):
+                cmd.run(viewer, ["help"])
+                shown = viewer.console_text.text
+                self.assertTrue(shown)
+                self.assertEqual(outside_the_catalog(shown), "", shown)
 
     def test_command_messages_put_together_from_parts(self):
         # An error raised with a message, a message a helper returns, a first
         # line in a JoinedMessage: what the console line shows, the code alone can't.
         from types import SimpleNamespace
 
-        from commands import esmfold, offset, reference, reset
+        import Core_Commands
+        from commands import esmfold, offset, reference
 
+        reset = Core_Commands.get_command("reset")
         cases = (
             (reset, []),
             (reset, ["123"]),
@@ -998,7 +1002,8 @@ class ViewerCanvasTextTests(WindowTestCase):
             viewer = SimpleNamespace(
                 console_text=SimpleNamespace(text=""), alignment=None, active_reference=None, alignment_offset=0,
             )
-            with self.subTest(command=module.__name__, args=args), contextlib.redirect_stdout(io.StringIO()):
+            label = getattr(module, "__name__", getattr(module, "name", str(module)))
+            with self.subTest(command=label, args=args), contextlib.redirect_stdout(io.StringIO()):
                 module.run(viewer, args)
                 shown = viewer.console_text.text
                 self.assertTrue(shown)

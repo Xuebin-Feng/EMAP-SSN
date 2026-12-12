@@ -27,9 +27,12 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 import Command_Engine  # noqa: E402
-from commands import redo as redo_command, undo as undo_command  # noqa: E402
+import Core_Commands  # noqa: E402
 from EMAPSSN_Viewer import MainViewer  # noqa: E402
 from tests.viewer_fixtures import UNDO_BLUE as BLUE, make_undo_viewer as make_viewer, quietly  # noqa: E402
+
+redo_command = Core_Commands.get_command("redo")
+undo_command = Core_Commands.get_command("undo")
 
 
 RED = [1.0, 0.0, 0.0, 1.0]

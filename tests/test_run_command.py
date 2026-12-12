@@ -619,7 +619,8 @@ class TypedRunOutcomeTests(RunPaths, unittest.TestCase):
         # As a cancelled command ends a request sent through the command portal.
         def dispatch(viewer, line, **options):
             (ce.command_cancelled if line == 'cancel' else ce.command_succeeded)(viewer, line)
-        run_module = importlib.import_module('commands.run')
+        import Core_Commands
+        run_module = Core_Commands.get_command('run')
         with mock.patch.object(ce, '_dispatch_user_command', side_effect=dispatch) as dispatched, \
                 mock.patch.object(ce, 'command_cancelled', wraps=ce.command_cancelled) as cancelled, \
                 redirect_stdout(io.StringIO()):

@@ -13,9 +13,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""The Viewer's commands: each module here is one command, named by its file, with run(viewer, args).
+"""The Viewer's plugin commands: each module here is one removable command, named by its file, with run(viewer, args).
 
-A command is a plug-in. What the program needs to know about it, the module says
+Permanent built-in Viewer commands live in ``src/Core_Commands.py`` (outside this folder) and cannot be
+shadowed by drop-in plugins here. Everything in this folder is a plug-in. What the program needs to know about it, the module says
 itself, in declarations at its top level, and the program asks the module instead
 of naming the command: a module dropped into this folder is dispatched, listed,
 described to the Agent, put on the Session card and made resettable by what it
@@ -50,7 +51,7 @@ What it is also called (desktop.Command_Metadata.alias_map, which reads the lite
         be used is left out, each with a note on stderr. The history keeps what was typed; the catalog lists the aliases
         of each command, `help` shows them beside it, and the Agent's instructions teach only the real names.
 
-What it resets (commands/reset.py, which imports the modules that mention RESET_TARGETS):
+What it resets (Core_Commands, which imports the modules that mention RESET_TARGETS; import ResetOutcome from Core_Commands):
     RESET_TARGETS = ('cluster',), reset(viewer, target), reset_changes_state(viewer, target)
         the reset targets it owns, how it restores each, and when that changes nothing.
     RESET_HELP = {'clusters': (40, 'Clears all cluster labels.')}

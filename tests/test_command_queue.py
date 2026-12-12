@@ -361,7 +361,8 @@ class CancelAndUndoTests(QueueTestCase):
 
     def test_an_undo_from_a_script_waits_its_turn_and_undoes(self):
         viewer = self.viewer
-        from commands import run as run_command
+        import Core_Commands
+        run_command = Core_Commands.get_command("run")
         viewer.type(CLUSTER)
         run_command.run_script_lines(viewer, ["undo"])
         self.assertEqual([job.line for job in viewer.queue.pending()], [CLUSTER, "undo"])
@@ -386,7 +387,8 @@ class FailureTests(QueueTestCase):
         self.assertEqual(viewer.saved, 1)
 
     def test_a_failing_script_line_cancels_the_rest_of_the_script(self):
-        from commands import run as run_command
+        import Core_Commands
+        run_command = Core_Commands.get_command("run")
         viewer = self.viewer
         viewer.type(CLUSTER)
         run_command.run_script_lines(viewer, ["select #cluster_7#", "color red"])
@@ -1182,9 +1184,6 @@ class ZoomOrderTests(QueueTestCase):
         patch = mock.patch("desktop.Viewer_Zoom.set_zoom",
                            side_effect=lambda viewer, text: viewer.camera_log.append("zoom") or 200.0)
         patch.start()
-        # The command module takes the patched name when it loads: load it again once the patch is gone.
-        # (the module object itself, which other tests hold).
-        self.addCleanup(lambda: importlib.reload(sys.modules["commands.zoom"]))
         self.addCleanup(patch.stop)
 
     def test_a_zoom_from_a_script_waits_behind_the_command_ahead_of_it(self):

@@ -253,6 +253,6 @@ def reset_changes_state(viewer, target):
 
 def reset(viewer, target):
     """Show every hidden node."""
-    from commands.reset import ResetOutcome
+    from Core_Commands import ResetOutcome
     viewer.visible_mask.fill(True)
     return ResetOutcome("hidden", nodes=True, edges=True)

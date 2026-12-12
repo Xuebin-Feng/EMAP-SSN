@@ -46,6 +46,8 @@ PROJECT_ROOT = SRC_DIR.parent
 COMMANDS_DIR = SRC_DIR / "commands"
 PROBE = Path(__file__).resolve().with_name("command_removal_probe.py")
 COMMAND_NAMES = sorted(path.stem for path in COMMANDS_DIR.glob("*.py") if not path.stem.startswith("_"))
+CORE_NAMES = sorted(Command_Metadata.core_command_names())
+ALL_COMMAND_NAMES = sorted(set(COMMAND_NAMES) | set(CORE_NAMES))
 # The probe takes about 20 s when the machine is quiet, and the first import of what it loads can take longer.
 PROBE_TIMEOUT = 600
 BLOW_UP = 240
@@ -107,12 +109,12 @@ class RemovingAnyOneCommandTests(unittest.TestCase):
 
     def test_the_probe_read_the_real_commands(self):
         baseline = self.probe["baseline"]
-        self.assertEqual(baseline["names"], COMMAND_NAMES)
+        self.assertEqual(baseline["names"], ALL_COMMAND_NAMES)
         self.assertEqual(sorted(self.probe["removed"]), COMMAND_NAMES)
         self.assertEqual(baseline["unimportable"], [])
         self.assertEqual(baseline["console_buttons"], ["agent", "esmfold", "meta", "tree"])
         self.assertEqual(baseline["pickers"], {"embedding": "embedding", "msa": "alignment"})
-        self.assertEqual(baseline["help"], COMMAND_NAMES)
+        self.assertEqual(baseline["help"], ALL_COMMAND_NAMES)
         self.assertEqual(baseline["reset_targets"], ["cluster", "color", "group", "hidden", "hide", "layer", "network", "order",
                                                      "shape", "size"])
 
@@ -170,7 +172,7 @@ class RemovingAnyOneCommandTests(unittest.TestCase):
         self.assertLess(seconds["total"], BLOW_UP)
 
 
-REAL_COPIES = ("meta", "alignment", "color", "jobs", "agent", "zoom", "esmfold")
+REAL_COPIES = ("meta", "alignment", "color", "agent", "esmfold", "label", "print")
 
 
 def renamed(name):
@@ -203,7 +205,7 @@ class RenamedCommandTests(unittest.TestCase):
 
     def test_the_review_policy_follows_the_name(self):
         lines = {"meta": ["meta", "meta upload a.csv", "meta show x"], "agent": ["agent", "agent hello", "agent off"],
-                 "jobs": ["jobs", "jobs cancel all"], "zoom": ["zoom 200"], "color": ["color red"],
+                 "label": ["label", "label reset"], "print": ["print"], "color": ["color red"],
                  "esmfold": ["esmfold", "esmfold stop"]}
         with scratch_commands(copies()):
             for name, commands in lines.items():
@@ -219,24 +221,22 @@ class RenamedCommandTests(unittest.TestCase):
         from web_ui.agent.agent_prompt import render_system_prompt
 
         template = (SRC_DIR / "resources" / "agent" / "system_prompt.md").read_text(encoding="utf-8")
-        with scratch_commands(copies(("meta", "color", "jobs"))):
+        with scratch_commands(copies(("meta", "color", "label"))):
             items = {item.name: item for item in Command_Metadata.agent_prompt_items()}
             text = render_system_prompt(template)
-        for name in ("meta", "color", "jobs"):
+        for name in ("meta", "color", "label"):
             with self.subTest(command=name):
                 real = Command_Metadata.declarations(name)
                 self.assertEqual((items[renamed(name)].text, items[renamed(name)].order), (real.agent_prompt, real.agent_prompt_order))
                 self.assertIn(items[renamed(name)].text.strip().splitlines()[0], text)
-        self.assertTrue({"zz_meta", "zz_color", "zz_jobs"} <= set(items))
+        self.assertTrue({"zz_meta", "zz_color", "zz_label"} <= set(items))
 
     def test_the_dispatch_declarations_follow_the_name(self):
         import Command_Engine as engine
 
         with scratch_commands(copies()):
-            self.assertEqual(engine.queue_kind("zz_zoom", ["200"], "typed"), "instant")
             self.assertEqual(engine.queue_kind("zz_meta", ["upload", "a.csv"], "typed"), "ordered")
             self.assertEqual(engine.queue_kind("zz_meta", [], "portal"), "instant")
-            self.assertTrue(declarations.acts_on_jobs("zz_jobs", []))
             self.assertTrue(declarations.acts_on_jobs("zz_esmfold", ["stop"]))
             self.assertFalse(declarations.acts_on_jobs("zz_esmfold", []))
             self.assertTrue(declarations.starts_model_request("zz_agent", ["hello"]))
@@ -253,7 +253,8 @@ class RenamedCommandTests(unittest.TestCase):
             self.assertEqual(declarations.session_file_pickers(), {"msa": "zz_alignment", "embedding": "zz_embedding"})
 
     def test_a_reset_target_follows_the_name_and_is_listed_by_the_help(self):
-        from commands import reset
+        import Core_Commands
+        reset = Core_Commands.get_command("reset")
 
         with only_commands(copies(("color",))):
             owners = reset.declared_targets()
@@ -274,7 +275,8 @@ class RenamedCommandTests(unittest.TestCase):
             self.assertNotIn("colors", reset.usage())
 
     def test_help_lists_a_renamed_command_under_its_new_name(self):
-        from commands import help as help_command
+        import Core_Commands
+        help_command = Core_Commands.get_command("help")
 
         with scratch_commands(copies(("meta",))):
             folder = self.folder()

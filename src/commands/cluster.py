@@ -973,7 +973,7 @@ def reset_changes_state(viewer, target):
 
 def reset(viewer, target):
     """Clear the clusters, the parameters they were made with, and the subcluster groups generated for them."""
-    from commands.reset import ResetOutcome
+    from Core_Commands import ResetOutcome
     viewer.cluster_labels = None
     # The parameters belong to the clusters just cleared, and so do the groups
     # the subcluster command generated for them.

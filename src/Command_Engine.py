@@ -1566,12 +1566,12 @@ def print_help(viewer, msg, *, terminal_msg=None, report_message=True):
 def execute_reset(viewer, targets):
     """Executes reset on the specified targets, and returns the reply's text.
 
-    The reset command's own code is commands/reset.py, which finds what can be
+    The reset command's own code lives in Core_Commands, which finds what can be
     reset in the modules of the commands that own it. This is the name the
     other commands call, and the one the VR viewer aliases, so it stays.
     """
-    from commands import reset as reset_command
-    return reset_command.execute_reset(viewer, targets)
+    import Core_Commands
+    return Core_Commands.execute_reset(viewer, targets)
 
 
 # Shared command dispatch and explicit outcome reporting.
@@ -1810,14 +1810,24 @@ def execute_command(viewer, cmd_str, record_history=True, silent=False):
         viewer._command_dispatch_active = False
 
 def load_command_module(viewer, command_name):
-    """The module of command ``command_name`` (commands.<name>), freshly loaded as a dispatch loads it.
+    """The built-in core command or plugin module for ``command_name``, freshly loaded as a dispatch loads it.
 
-    Raises ModuleNotFoundError for a name that is no command module. The module is imported and, as a plugin
-    being edited needs, reloaded, except while a command waiting in the Viewer's queue still has to run it:
-    that one is not reloaded under it. The dispatch loads the module it runs this way, and so does a command
-    that shows another command's help.
+    Precedence:
+      1. Active override directories ahead of ``src/commands`` (e.g. ``opt_vr/src/commands``).
+      2. Built-in core commands in ``Core_Commands`` (no ``importlib.reload`` overhead, cannot be shadowed
+         by drop-in plugins in ``src/commands``).
+      3. Plugin modules ``commands.<name>``, reloaded when not held by a waiting command in the queue.
+
+    Raises ModuleNotFoundError for a name that is no command module. The dispatch loads the module it runs
+    this way, and so does a command that shows another command's help.
     """
     import importlib
+    import Command_Declarations
+    if not Command_Declarations._has_override_module(command_name):
+        import Core_Commands
+        core = Core_Commands.get_command(command_name)
+        if core is not None:
+            return core
     module = importlib.import_module(f"commands.{command_name}")
     queue = getattr(viewer, 'command_queue', None)
     if getattr(module, "__spec__", None) is not None and not (

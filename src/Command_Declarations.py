@@ -79,8 +79,8 @@ script typed there (run), 'portal' for MCP and the Agent page.
 
 * What the command resets, and what `reset help` says of it. ``RESET_TARGETS = ('cluster',)``
   with ``reset(viewer, target)``, and optionally ``reset_changes_state(viewer, target)`` and
-  ``RESET_HELP = {'clusters': (40, 'what it restores')}``, are not read here: commands/reset.py
-  imports the modules that mention RESET_TARGETS, and its docstring says what each means.
+  ``RESET_HELP = {'clusters': (40, 'what it restores')}``, are not read here: Core_Commands.py
+  imports the modules that mention RESET_TARGETS, and its reset helpers say what each means.
 
 * Other names for the command, ALIASES = ('colour',): a literal tuple that is read from the module's source by
   desktop.Command_Metadata.alias_map and resolved in one place, canonical_command(name), which each function below
@@ -134,8 +134,22 @@ def canonical_command(name):
         return name
 
 
+def _has_override_module(name):
+    """True when an override folder ahead of ``src/commands`` holds ``<name>.py`` (e.g. ``opt_vr/src/commands``)."""
+    try:
+        from desktop.Command_Metadata import override_directories
+        return any((folder / f'{name}.py').is_file() for folder in override_directories())
+    except Exception:
+        return False
+
+
 def command_module(name, resolve=True):
-    """The module of command ``name`` (commands.<name>) as it is loaded now, or None.
+    """The command object or module of command ``name`` as it is loaded now, or None.
+
+    Precedence:
+      1. Active override directories ahead of ``src/commands`` (e.g. ``opt_vr/src/commands``).
+      2. Built-in core commands in ``Core_Commands`` (cannot be shadowed by drop-in plugins in ``src/commands``).
+      3. Plugin command modules ``commands.<name>``.
 
     None when there is no such command or its module cannot be imported. The
     module is imported if need be and never reloaded: the dispatch reloads the
@@ -144,8 +158,16 @@ def command_module(name, resolve=True):
     """
     if resolve:
         name = canonical_command(name)
-    if not isinstance(name, str) or not name.isidentifier():
+    if not isinstance(name, str) or not name.isidentifier() or name.startswith('_'):
         return None
+    if not _has_override_module(name):
+        try:
+            import Core_Commands
+            core = Core_Commands.get_command(name)
+            if core is not None:
+                return core
+        except Exception:
+            pass
     try:
         return importlib.import_module(f'commands.{name}')
     except Exception:

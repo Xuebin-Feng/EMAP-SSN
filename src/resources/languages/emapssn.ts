@@ -3831,22 +3831,6 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <source>Error: console takes no arguments, not &apos;{argument}&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Opened the Console.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>The Console needs a window, and this Viewer shows none; its log file has the output.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>The Console is not available: this Viewer has no window of that kind.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Error: distribution takes only one alignment position, such as [120] or [END]; a list, a range or a frequency comparison is not allowed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4329,10 +4313,6 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Error: help takes at most one command name, not &apos;{argument}&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Error: Unrecognized hide argument &apos;{argument}&apos;. &apos;{keyword}&apos; takes no other arguments.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4498,48 +4478,6 @@ Command-line usage:
         <source>(mean {mean}%).</source>
         <translation type="unfinished"></translation>
     </message>
-    <message numerus="yes">
-        <source>%n job(s) waiting or running; the list is in the Console.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>No background job waits or runs.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: &apos;{word}&apos; is not a job number. Use jobs cancel N, or jobs cancel all.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: No background job #{job} waits or runs; nothing was cancelled.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Cancelled %n job(s): {jobs}.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Told %n running job(s) to stop: {jobs}. Each ends at its next step; until then jobs lists it as stopping.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Already stopping: {jobs}.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Nothing to cancel: no background job waits or runs.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unrecognized jobs argument &apos;{argument}&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
     <message>
         <source>The {argument} threshold &apos;{value}&apos; is outside the supported range of 0 to 100%.</source>
         <translation type="unfinished"></translation>
@@ -4646,240 +4584,6 @@ Command-line usage:
     </message>
     <message>
         <source>Could not snapshot label inputs: {error}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Live SSN simulation converged after {steps} steps ({elapsed} s); moving-average RMSD ({window}-step): {rmsd} (&lt; {target}).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Live SSN simulation completed {steps} steps ({elapsed} s); moving-average RMSD ({window}-step): {rmsd}.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Live SSN simulation reached the {steps}-step cap ({elapsed} s) before RMSD fell below {target}; final moving-average RMSD ({window}-step): {rmsd}.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Live SSN simulation stopped after {steps} steps ({elapsed} s); final moving-average RMSD ({window}-step): {rmsd}.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Live SSN simulation stopped before any step completed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play stop&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: &apos;layout play until&apos; requires a target RMSD threshold (e.g. &apos;layout play until 1e-4&apos;).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play until&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Target RMSD must be a positive finite number; got &apos;{value}&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Max steps must be a positive integer; got &apos;{value}&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout play&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Invalid play argument &apos;{value}&apos;. Use &apos;layout play &lt;steps&gt;&apos; (positive integer), &apos;layout play until &lt;rmsd&gt; [max_steps]&apos;, or &apos;layout play stop&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout repack&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unknown packing geometry &apos;{geometry}&apos;. Supported geometries: square, circle.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout cutoff reset&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;layout cutoff&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Invalid cutoff percentage &apos;{value}&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Cutoff percentage must be greater than 0% and at most 100%; got &apos;{value}&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Invalid cutoff value &apos;{value}&apos;. Provide a numeric score, a percentage ending with &apos;%&apos;, or &apos;reset&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Cutoff score must be a finite number; got &apos;{value}&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unknown layout subcommand &apos;{subcommand}&apos;. Valid subcommands: play, repack, cutoff (threshold).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Live SSN simulation is unavailable because this layout cache does not contain valid SSN physics parameters ({detail}).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Live SSN simulation is available in SSN mode only.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Live SSN simulation is already running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Live SSN simulation is unavailable because this network has no edges.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Live SSN simulation is unavailable because no edges pass the active cutoff.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Could not start live SSN simulation ({reason}).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Started live SSN simulation.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Stopping live SSN simulation...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Stopped by layout play stop.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Stopped queued live SSN simulation.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Cancelled %n queued layout simulation command(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>No live SSN simulation is running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Live SSN simulation is unavailable because the network has no nodes.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Cannot run live SSN simulation because node positions are not finite.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Running live SSN simulation until RMSD &lt; {target} (max {max_steps} steps)...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Running live SSN simulation for {steps} steps...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: This layout cache has no saved packing settings. Specify a geometry explicitly (e.g. &apos;layout repack square&apos; or &apos;layout repack circle&apos;).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Repack layout is available in SSN mode only.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Repack layout is unavailable because the network has no nodes.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Could not repack layout because node positions are not finite.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Repacking layout ({geometry})...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Layout is already packed ({geometry}).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Repacked layout ({geometry}; {cutoff}).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Repacked layout ({geometry}).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Layout cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Cutoff: score &gt;= {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Cutoff: display score &gt;= {score} ({percent} of pairs, {displayed} / {loaded} displayed edges; Effective Cutoff: OFF, all {loaded} loaded edges active).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Cutoff: score &gt;= {score} ({percent} of pairs, {loaded} / {loaded} edges; Effective Cutoff: OFF, baseline).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Cannot set layout cutoff because this network has no scored edges.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Cannot compute top-% cutoff with fewer than 2 nodes.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Requested cutoff {requested} exceeds the loaded network&apos;s top-{limit} edge range ({loaded} of {pairs} possible pairs).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Cutoff score {value} is below this layout&apos;s baseline threshold ({low}); edges below {low} are not loaded in this cache.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Cutoff score {value} exceeds the maximum edge score ({high}). Valid range: {low} to {high}.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Cutoff set to {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Cutoff reset to baseline ({cutoff}; {loaded} edges; Effective Cutoff: OFF).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unsupported layout plan.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unsupported layout apply result.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5221,30 +4925,6 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Error: {syntax} takes a positive whole number of steps, not &apos;{value}&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: {syntax} takes one number of steps; &apos;{argument}&apos; was not used.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Nothing to redo: the undone steps were followed by %n waiting command(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Redid %n step(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Nothing to redo.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Warning: Multiple matches found for &apos;{target}&apos;. Using &apos;{reference}&apos;.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5286,100 +4966,6 @@ Command-line usage:
     </message>
     <message>
         <source>Error: Reference &apos;{reference}&apos; not found.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Specify at least one reset target.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Unknown reset target(s): {targets}. Nothing was reset.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Reset successful: {targets}.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: The script holds {count} commands, more than the {limit} a script may run. None were run.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Batch stopped at command {index} of {total}: &apos;{command}&apos; failed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Batch stopped at command {index} of {total}: &apos;{command}&apos; was cancelled.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Not run: the remaining %n command(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Batch given: %n command(s). Waiting their turn: {waiting}; the first of them that fails cancels the ones after it.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>Batch execution completed: %n command(s) run.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Error: Python script failed (exit code {code}):</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error reading/executing command file: {error}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Cancelled by run stop.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Stopped %n Python script(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>No Python script is running.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Cancelled %n waiting script command(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>File selection cancelled.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>A Python script is already running; wait for it to finish before running another.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Executing Python script...</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Filename cannot contain &apos;:&apos;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>State successfully saved: {name}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error saving layout state: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
@@ -5774,6 +5360,232 @@ Command-line usage:
         <source>Could not open Tree View.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Error: Live SSN simulation is unavailable because this layout cache does not contain valid SSN physics parameters ({detail}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;play stop&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;play until&apos; requires a target RMSD threshold (e.g. &apos;play until 1e-4&apos;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;play until&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Target RMSD must be a positive finite number; got &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Max steps must be a positive integer; got &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;play&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Invalid play argument &apos;{value}&apos;. Use &apos;play &lt;steps&gt;&apos; (positive integer), &apos;play until &lt;rmsd&gt; [max_steps]&apos;, or &apos;play stop&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Live SSN simulation is available in SSN mode only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Live SSN simulation is already running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Live SSN simulation is unavailable because this network has no edges.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Live SSN simulation is unavailable because no edges pass the active cutoff.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Could not start live SSN simulation ({reason}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Started live SSN simulation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopping live SSN simulation...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopped by play stop.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopped queued live SSN simulation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Cancelled %n queued simulation command(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Live SSN simulation stopped after {steps} steps ({elapsed} s); final moving-average RMSD ({window}-step): {rmsd}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Live SSN simulation stopped before any step completed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No live SSN simulation is running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unsupported play plan.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Live SSN simulation is unavailable because the network has no nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cannot run live SSN simulation because node positions are not finite.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running live SSN simulation until RMSD &lt; {target} (max {max_steps} steps)...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running live SSN simulation for {steps} steps...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;repack&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unknown packing geometry &apos;{geometry}&apos;. Supported geometries: square, circle.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: This layout cache has no saved packing settings. Specify a geometry explicitly (e.g. &apos;repack square&apos; or &apos;repack circle&apos;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Repack layout is available in SSN mode only.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Repack layout is unavailable because the network has no nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Could not repack layout because node positions are not finite.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repacking layout ({geometry})...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout is already packed ({geometry}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repacked layout ({geometry}; {cutoff}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Repacked layout ({geometry}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;cutoff reset&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;cutoff&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Invalid cutoff percentage &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cutoff percentage must be greater than 0% and at most 100%; got &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Invalid cutoff value &apos;{value}&apos;. Provide a numeric score, a percentage ending with &apos;%&apos;, or &apos;reset&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cutoff score must be a finite number; got &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cutoff is available in SSN mode only (UMAP/PaCMAP layouts have no similarity threshold).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff: score &gt;= {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff: display score &gt;= {score} ({percent} of pairs, {displayed} / {loaded} displayed edges; Effective Cutoff: OFF, all {loaded} loaded edges active).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff: score &gt;= {score} ({percent} of pairs, {loaded} / {loaded} edges; Effective Cutoff: OFF, baseline).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cannot set cutoff because this network has no scored edges.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cannot compute top-% cutoff with fewer than 2 nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Requested cutoff {requested} exceeds the loaded network&apos;s top-{limit} edge range ({loaded} of {pairs} possible pairs).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cutoff score {value} is below this layout&apos;s baseline threshold ({low}); edges below {low} are not loaded in this cache.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Cutoff score {value} exceeds the maximum edge score ({high}). Valid range: {low} to {high}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff set to {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cutoff reset to baseline ({cutoff}; {loaded} edges; Effective Cutoff: OFF).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unsupported cutoff plan.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: {syntax} takes a positive whole number of steps, not &apos;{value}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: {syntax} takes one number of steps; &apos;{argument}&apos; was not used.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message numerus="yes">
         <source>Undid %n step(s).</source>
         <translation type="unfinished">
@@ -5784,8 +5596,164 @@ Command-line usage:
         <source>Nothing to undo.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>Nothing to redo: the undone steps were followed by %n waiting command(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Redid %n step(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Nothing to redo.</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>Zoom set to {zoom}%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: help takes at most one command name, not &apos;{argument}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Specify at least one reset target.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unknown reset target(s): {targets}. Nothing was reset.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reset successful: {targets}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filename cannot contain &apos;:&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>State successfully saved: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error saving layout state: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n job(s) waiting or running; the list is in the Console.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No background job waits or runs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;{word}&apos; is not a job number. Use jobs cancel N, or jobs cancel all.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: No background job #{job} waits or runs; nothing was cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Cancelled %n job(s): {jobs}.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Told %n running job(s) to stop: {jobs}. Each ends at its next step; until then jobs lists it as stopping.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Already stopping: {jobs}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nothing to cancel: no background job waits or runs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unrecognized jobs argument &apos;{argument}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: The script holds {count} commands, more than the {limit} a script may run. None were run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Batch stopped at command {index} of {total}: &apos;{command}&apos; failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Batch stopped at command {index} of {total}: &apos;{command}&apos; was cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Not run: the remaining %n command(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Batch given: %n command(s). Waiting their turn: {waiting}; the first of them that fails cancels the ones after it.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Batch execution completed: %n command(s) run.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Error: Python script failed (exit code {code}):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error reading/executing command file: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancelled by run stop.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Stopped %n Python script(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No Python script is running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Cancelled %n waiting script command(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>File selection cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A Python script is already running; wait for it to finish before running another.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Executing Python script...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5825,6 +5793,18 @@ The whole output is in {log}.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Live SSN simulation converged after {steps} steps ({elapsed} s); moving-average RMSD ({window}-step): {rmsd} (&lt; {target}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Live SSN simulation completed {steps} steps ({elapsed} s); moving-average RMSD ({window}-step): {rmsd}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Live SSN simulation reached the {steps}-step cap ({elapsed} s) before RMSD fell below {target}; final moving-average RMSD ({window}-step): {rmsd}.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Error: Could not repack layout: {error}</source>

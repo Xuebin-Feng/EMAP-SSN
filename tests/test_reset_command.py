@@ -30,9 +30,11 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 import Command_Engine
+import Core_Commands
 import EMAPSSN_Config as cfg
-from commands import reset as reset_command
 from tests.command_fixtures import one_node_viewer, reported_outcomes, scratch_commands
+
+reset_command = Core_Commands.get_command("reset")
 
 
 ORIGINAL_COLORS = one_node_viewer().current_colors.copy()
@@ -436,7 +438,7 @@ class ResetDeclarationTests(unittest.TestCase):
 
     def test_the_engines_name_only_passes_the_call_on(self):
         viewer = full_viewer()
-        with mock.patch.object(reset_command, "execute_reset", return_value="the reply") as inner:
+        with mock.patch.object(Core_Commands, "execute_reset", return_value="the reply") as inner:
             self.assertEqual(Command_Engine.execute_reset(viewer, ["colors"]), "the reply")
         inner.assert_called_once_with(viewer, ["colors"])
 
@@ -444,9 +446,9 @@ class ResetDeclarationTests(unittest.TestCase):
         tree = ast.parse(Path(SRC_DIR, "Command_Engine.py").read_text(encoding="utf-8"))
         functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
         self.assertNotIn("_reset_changes_state", functions)
-        # A docstring, the import of the command, and the call that passes it on.
+        # A docstring, the import of Core_Commands, and the call that passes it on.
         self.assertEqual([type(statement).__name__ for statement in functions["execute_reset"].body],
-                         ["Expr", "ImportFrom", "Return"])
+                         ["Expr", "Import", "Return"])
         words = {"size", "sizes", "shape", "shapes", "network", "order", "layer", "hidden", "node order", "colors"}
         docstrings = {id(node.body[0].value) for node in ast.walk(tree)
                       if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and node.body
@@ -461,14 +463,14 @@ class ResetDeclarationTests(unittest.TestCase):
 PLUGINS = {
     # Declares a target and nothing else: no word on whether a reset changes anything, so it saves an undo step.
     "zzreset_plain": (
-        "from commands.reset import ResetOutcome\n"
+        "from Core_Commands import ResetOutcome\n"
         "RESET_TARGETS = ('zzplain',)\n"
         "def reset(viewer, target):\n"
         "    viewer.plugin_log.append(('zzreset_plain', target))\n"
         "    return ResetOutcome('plains')\n"),
     # Says when a reset changes nothing, what to redraw, and what to add to the reply.
     "zzreset_quiet": (
-        "from commands.reset import ResetOutcome\n"
+        "from Core_Commands import ResetOutcome\n"
         "from utilities.Localization import Message\n"
         "RESET_TARGETS = ('zzquiet',)\n"
         "def reset_changes_state(viewer, target):\n"
@@ -478,7 +480,7 @@ PLUGINS = {
         "    return ResetOutcome('quiets', nodes=True, edges=True, note=Message('A note from the plugin.'))\n"),
     # A second module for the same target, with a note of its own and no word for the reply.
     "zzreset_quiet_more": (
-        "from commands.reset import ResetOutcome\n"
+        "from Core_Commands import ResetOutcome\n"
         "from utilities.Localization import Message\n"
         "RESET_TARGETS = ('zzquiet',)\n"
         "def reset_changes_state(viewer, target):\n"
@@ -488,20 +490,20 @@ PLUGINS = {
         "    return ResetOutcome(note=Message('Another note.'))\n"),
     # A name that ends in "s", declared as typed, and one declared in capitals.
     "zzreset_names": (
-        "from commands.reset import ResetOutcome\n"
+        "from Core_Commands import ResetOutcome\n"
         "RESET_TARGETS = ['zzstatus', 'ZZMixed']\n"
         "def reset(viewer, target):\n"
         "    viewer.plugin_log.append(('zzreset_names', target))\n"
         "    return ResetOutcome(target)\n"),
     # Resets its own part of a target the program has: both run, and the word is reported once.
     "zzreset_color": (
-        "from commands.reset import ResetOutcome\n"
+        "from Core_Commands import ResetOutcome\n"
         "RESET_TARGETS = ('color',)\n"
         "def reset(viewer, target):\n"
         "    viewer.plugin_log.append(('zzreset_color', target))\n"
         "    return ResetOutcome('colors')\n"),
     "zzreset_calm": (
-        "from commands.reset import ResetOutcome\n"
+        "from Core_Commands import ResetOutcome\n"
         "RESET_TARGETS = ('zzcalm',)\n"
         "def reset_changes_state(viewer, target):\n"
         "    return False\n"
@@ -839,7 +841,7 @@ class ResetHelpTests(unittest.TestCase):
                 self.assertTrue(description)
         for name, modules in reset_command.declared_targets().items():
             for module in modules:
-                with self.subTest(target=name, module=module.__name__):
+                with self.subTest(target=name, module=getattr(module, "__name__", getattr(module, "name", str(module)))):
                     self.assertIsInstance(getattr(module, "RESET_HELP", None), dict)
 
 

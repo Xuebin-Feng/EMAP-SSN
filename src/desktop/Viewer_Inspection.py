@@ -876,27 +876,63 @@ def command_catalog_entry(path, detailed=False, aliases=()):
             **({} if metadata_declared else {'metadata_declared': False})}
 
 
-def command_catalog(command=None, commands_dir=None):
-    """Read help text from command source without executing handlers.
+def core_command_catalog_entry(name, declared, tree, detailed=False, aliases=()):
+    """The catalog entry of built-in core command ``name``, read via AST from ``Core_Commands.py`` without importing it."""
+    import ast
+    from desktop.Command_Metadata import catalog_entry, default_command_metadata
+    help_fn_name = f'_print_help_{name}'
+    run_fn_name = f'_run_{name}'
+    help_text = []
+    for fn in tree.body:
+        if isinstance(fn, ast.FunctionDef) and fn.name in {help_fn_name, run_fn_name}:
+            for text in _string_literals(fn, whole_fstrings=fn.name == help_fn_name):
+                if 'Usage:' in text or 'Usage\n' in text:
+                    help_text.append(text)
+    help_text = '\n'.join(dict.fromkeys(help_text))
+    metadata_declared = declared.catalog_entry is not None
+    metadata = (catalog_entry(declared) if metadata_declared
+                else default_command_metadata(_module_summary(name, tree, help_text), declared.agent_policy))
+    return {'command': name, 'summary': metadata['summary'], 'arguments': metadata['arguments'],
+            'requires': metadata['requires'], 'agent_policy': metadata['agent_policy'],
+            'writes_files': metadata['writes_files'], 'opens_interface': metadata['opens_interface'],
+            'background_work': bool(metadata.get('background_work', False)),
+            'syntax': _command_syntax(help_text, name),
+            'help': help_text if detailed else None,
+            'aliases': list(aliases),
+            **({} if metadata_declared else {'metadata_declared': False})}
 
-    Each command module in src/commands (or commands_dir) is one entry (command_catalog_entry), described by what
-    the module itself declares in desktop.Command_Metadata's terms. A module that declares no catalog entry gets
-    cautious defaults and is marked metadata_declared=False.
+
+def command_catalog(command=None, commands_dir=None, include_core=None):
+    """Read help text from built-in core commands and plugin command modules without executing handlers.
+
+    Each built-in core command (in ``src/Core_Commands.py``) and each plugin module in ``src/commands``
+    (or ``commands_dir``) is one entry, described by what it declares in ``desktop.Command_Metadata``'s terms.
+    A module that declares no catalog entry gets cautious defaults and is marked ``metadata_declared=False``.
     """
+    import ast
     from pathlib import Path
-    from desktop.Command_Metadata import alias_map
-    root = Path(commands_dir) if commands_dir is not None else Path(__file__).resolve().parents[1] / 'commands'
-    aliases = alias_map([root])
+    from desktop.Command_Metadata import COMMANDS_DIR, CORE_COMMANDS_PATH, _include_core, alias_map, core_declarations
+    root = Path(commands_dir) if commands_dir is not None else COMMANDS_DIR
+    use_core = _include_core(None if commands_dir is None else [root], include_core)
+    aliases = alias_map([root], include_core=use_core)
     # The command asked for may be named by one of its aliases, which a command declares (ALIASES).
     if command is not None:
         command = aliases.canonical.get(command.lower(), command)
-    entries = []
+    entries_by_name = {}
+    if use_core and CORE_COMMANDS_PATH.is_file():
+        core_tree = ast.parse(CORE_COMMANDS_PATH.read_text(encoding='utf-8'), filename=str(CORE_COMMANDS_PATH))
+        for name, declared in core_declarations().items():
+            if command is not None and name != command:
+                continue
+            entries_by_name[name] = core_command_catalog_entry(
+                name, declared, core_tree, detailed=command is not None, aliases=aliases.by_command.get(name, ()))
     for path in sorted(root.glob('*.py')):
-        if path.stem.startswith('_') or (command is not None and path.stem != command):
+        if path.stem.startswith('_') or (command is not None and path.stem != command) or path.stem in entries_by_name:
             continue
         found = command_catalog_entry(path, detailed=command is not None, aliases=aliases.by_command.get(path.stem, ()))
         if found is not None:
-            entries.append(found)
+            entries_by_name[path.stem] = found
+    entries = [entries_by_name[name] for name in sorted(entries_by_name)]
     if command is not None and not entries:
         raise ValueError('Unknown command')
     return {'commands': entries, 'note': 'Only existing Viewer commands; effects depend on arguments. Model-generated agent calls are blocked. Read detailed help without executing commands: emapssn_viewer_data(action="get_command_catalog", arguments={"command":"reset"}).'}

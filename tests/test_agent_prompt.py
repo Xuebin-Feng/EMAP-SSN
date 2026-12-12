@@ -21,11 +21,14 @@ from web_ui.agent.agent_prompt import COMMAND_ITEMS, PLACEHOLDERS, numbered_item
 
 PROMPT_FILE = ROOT / 'src' / 'resources' / 'agent' / 'system_prompt.md'
 COMMANDS_DIR = ROOT / 'src' / 'commands'
-COMMANDS = sorted(path.stem for path in COMMANDS_DIR.glob('*.py') if not path.stem.startswith('_'))
+COMMANDS = sorted(
+    set(Command_Metadata.core_command_names())
+    | {path.stem for path in COMMANDS_DIR.glob('*.py') if not path.stem.startswith('_')}
+)
 
 # The commands that have an item, in the order of their numbers. The order is each module's AGENT_PROMPT_ORDER; a
 # command added later may come between them, so the test keeps the relative order of these.
-ITEM_ORDER = ['color', 'select', 'hide', 'reset', 'zoom', 'layout', 'undo', 'redo', 'save', 'run', 'reference', 'offset', 'alignment',
+ITEM_ORDER = ['color', 'select', 'hide', 'reset', 'zoom', 'play', 'repack', 'cutoff', 'undo', 'redo', 'save', 'run', 'reference', 'offset', 'alignment',
               'embedding', 'query', 'distribution', 'cluster', 'subcluster', 'spectrum', 'meta', 'group', 'export', 'label', 'identity', 'logo', 'print',
               'esmfold', 'tree', 'jobs']
 
@@ -113,16 +116,16 @@ class CommandCoverageTests(unittest.TestCase):
         previous = None
         for name in ITEM_ORDER:
             with self.subTest(command=name):
-                declared = declarations_of(COMMANDS_DIR / f'{name}.py')
+                declared = Command_Metadata.declarations(name)
                 self.assertIsInstance(declared.agent_prompt, str)
                 self.assertTrue(declared.agent_prompt.strip())
                 self.assertFalse(policy_refuses(declared.agent_policy))
                 self.assertIsNotNone(declared.agent_prompt_order)
                 self.assertTrue(previous is None or declared.agent_prompt_order > previous, 'the order is by number')
                 previous = declared.agent_prompt_order
-        for name in ('agent', 'console', 'help'):
+        for name in ('agent', 'help'):
             with self.subTest(command=name):
-                declared = declarations_of(COMMANDS_DIR / f'{name}.py')
+                declared = Command_Metadata.declarations(name)
                 self.assertIsNone(declared.agent_prompt)
                 self.assertTrue(policy_refuses(declared.agent_policy))
 
@@ -131,7 +134,7 @@ class CommandCoverageTests(unittest.TestCase):
         self.assertEqual([name for _, name in items if name in ITEM_ORDER], ITEM_ORDER)
         text = prompt()
         for number, name in items:
-            declared = declarations_of(COMMANDS_DIR / f'{name}.py')
+            declared = Command_Metadata.declarations(name)
             if declared.agent_prompt is not None:
                 with self.subTest(command=name):
                     self.assertIn('\n' + numbered_item(int(number), declared.agent_prompt) + '\n', text)

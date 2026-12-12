@@ -92,13 +92,14 @@
             <div class="menu-category">Core Commands</div>
             <ul class="menu-list" id="menu-core-cmds">
                 <li class="menu-item" data-target="cmd-zoom"><a href="#cmd-zoom"><span>zoom</span></a></li>
-                <li class="menu-item" data-target="cmd-layout"><a href="#cmd-layout"><span>layout</span></a></li>
+                <li class="menu-item" data-target="cmd-play"><a href="#cmd-play"><span>play</span></a></li>
+                <li class="menu-item" data-target="cmd-repack"><a href="#cmd-repack"><span>repack</span></a></li>
+                <li class="menu-item" data-target="cmd-cutoff"><a href="#cmd-cutoff"><span>cutoff</span></a></li>
                 <li class="menu-item" data-target="cmd-save"><a href="#cmd-save"><span>save</span></a></li>
                 <li class="menu-item" data-target="cmd-reset"><a href="#cmd-reset"><span>reset</span></a></li>
                 <li class="menu-item" data-target="cmd-hide"><a href="#cmd-hide"><span>hide</span></a></li>
                 <li class="menu-item" data-target="cmd-undoredo"><a href="#cmd-undoredo"><span>undo &amp; redo</span></a></li>
                 <li class="menu-item" data-target="cmd-run"><a href="#cmd-run"><span>run</span></a></li>
-                <li class="menu-item" data-target="cmd-console"><a href="#cmd-console"><span>console</span></a></li>
                 <li class="menu-item" data-target="cmd-help"><a href="#cmd-help"><span>help</span></a></li>
                 <li class="menu-item" data-target="cmd-jobs"><a href="#cmd-jobs"><span>jobs</span></a></li>
             </ul>
@@ -291,38 +292,85 @@
             </section>
 
 
-            <section class="command-card" id="cmd-layout">
+            <section class="command-card" id="cmd-play">
                 <div class="command-card-header">
                     <div class="command-card-title">
-                        <span class="command-card-name">layout</span>
-                        <span class="command-card-desc-title">&ndash; SSN Physics Simulation, Repacking &amp; Effective Cutoff</span>
+                        <span class="command-card-name">play</span>
+                        <span class="command-card-desc-title">&ndash; Live &amp; Target-Driven SSN Physics Simulation</span>
                     </div>
-                    
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">layout play [stop | until &lt;rmsd&gt; [max_steps] | &lt;steps&gt;]   |   layout repack [square|circle]   |   layout cutoff [&lt;score|percent%&gt; | reset]</div>
-                    <button class="copy-btn" onclick="copyText('layout', this)">Copy</button>
+                    <div class="syntax-content">play [stop | until &lt;rmsd&gt; [max_steps] | &lt;steps&gt;]</div>
+                    <button class="copy-btn" onclick="copyText('play', this)">Copy</button>
                 </div>
-                <p><strong>Function:</strong> Controls real-time SSN physics simulation, connected-component boolean-grid repacking, and the effective similarity/top-% edge cutoff from the CLI, command scripts, the AI Agent, and MCP. Available in SSN (physics) mode only; UMAP and PaCMAP layouts have no physics simulation, repacking, or similarity cutoff. Subcommand help is available via <code>layout play help</code>, <code>layout repack help</code>, and <code>layout cutoff help</code>.</p>
-                <div class="subheading">Subcommands</div>
+                <p><strong>Function:</strong> Controls real-time and target-driven force-directed SSN physics simulation from the CLI, command scripts, the AI Agent, and MCP. Available in SSN (physics) mode only; UMAP and PaCMAP layouts have no physics simulation. Requires saved SSN physics parameters in the layout cache and at least one active edge.</p>
+                <div class="subheading">Forms</div>
                 <ul>
-                    <li><strong><code>layout play</code>:</strong> Starts continuous real-time SSN physics simulation (matching the top-right Play button) and returns immediately. Requires saved SSN physics parameters in the layout cache and at least one active edge.</li>
-                    <li><strong><code>layout play stop</code>:</strong> Immediately stops an active continuous simulation or interrupts an in-flight <code>layout play until</code> / <code>layout play &lt;steps&gt;</code> run, prints the final moving-average RMSD, and records one undo step. Runs immediately ahead of waiting queued commands.</li>
-                    <li><strong><code>layout play until &lt;rmsd&gt; [max_steps]</code>:</strong> Runs the SSN physics simulation on a worker thread until the moving-average RMSD falls below <code>&lt;rmsd&gt;</code> (a positive finite number such as <code>1e-4</code> or <code>0.001</code>) or reaches <code>max_steps</code> (optional positive integer, default <code>50000</code>), then stops cleanly, updates node positions, and records one undo step. Blocks subsequent queued commands in scripts, Agent turns, and MCP batches until complete. Streams smooth live frames and RMSD readout when the GUI canvas is visible (and can be interrupted with Stop, Ctrl+Z, or <code>layout play stop</code>), while advancing at full worker speed when minimized, offscreen, or headless.</li>
-                    <li><strong><code>layout play &lt;steps&gt;</code>:</strong> Runs the SSN physics simulation for an exact positive integer number of steps, blocks subsequent queued commands until complete, and records one undo step.</li>
-                    <li><strong><code>layout repack [square|circle]</code>:</strong> Stops any active live simulation, packs connected components onto a boolean grid using either the cache's saved <code>PACKING_GEOMETRY</code> (when omitted) or the requested envelope geometry (<code>square</code> or <code>circle</code>, case-insensitive), fits the camera, and records one undo step when positions change. Respects the Effective Cutoff switch (packing under active cutoff edges when ON, or all loaded edges when OFF) and packs visible and hidden nodes together. Animates smoothly in interactive GUI mode (respecting <code>LOW_RESOURCE_ANIMATIONS</code>) and blocks subsequent queued commands until complete.</li>
-                    <li><strong><code>layout cutoff</code> / <code>layout threshold</code>:</strong> With no further argument, reports the current similarity cutoff score, equivalent top-% of all possible node pairs, active and total loaded edge counts, and whether Effective Cutoff is currently ON or OFF.</li>
-                    <li><strong><code>layout cutoff &lt;score|percent%&gt;</code>:</strong> Updates the cutoff slider and displayed edges to a raw similarity score (e.g. <code>0.85</code>) or a top percentage of possible node pairs ending with <code>%</code> (e.g. <code>5%</code>), and automatically turns Effective Cutoff <strong>ON</strong> so downstream commands (<code>layout play</code>, <code>layout repack</code>, <code>cluster</code>, <code>subcluster</code>, <code>hide single</code>) use the active cutoff edges.</li>
-                    <li><strong><code>layout cutoff reset</code>:</strong> Turns Effective Cutoff <strong>OFF</strong> and restores the cutoff slider to the layout's baseline cutoff.</li>
+                    <li><strong><code>play</code>:</strong> Starts continuous real-time SSN physics simulation (matching the top-right Play button) and returns immediately.</li>
+                    <li><strong><code>play stop</code>:</strong> Immediately stops an active continuous simulation or interrupts an in-flight <code>play until</code> / <code>play &lt;steps&gt;</code> run, prints the final moving-average RMSD, and records one undo step. Runs immediately ahead of waiting queued commands.</li>
+                    <li><strong><code>play until &lt;rmsd&gt; [max_steps]</code>:</strong> Runs the SSN physics simulation on a worker thread until the moving-average RMSD falls below <code>&lt;rmsd&gt;</code> (a positive finite number such as <code>1e-4</code> or <code>0.001</code>) or reaches <code>max_steps</code> (optional positive integer, default <code>50000</code>), then stops cleanly, updates node positions, and records one undo step. Blocks subsequent queued commands in scripts, Agent turns, and MCP batches until complete. Streams smooth live frames and RMSD readout when the GUI canvas is visible (and can be interrupted with Stop, Ctrl+Z, or <code>play stop</code>), while advancing at full worker speed when minimized, offscreen, or headless.</li>
+                    <li><strong><code>play &lt;steps&gt;</code>:</strong> Runs the SSN physics simulation for an exact positive integer number of steps, blocks subsequent queued commands until complete, and records one undo step.</li>
                 </ul>
                 <div class="subheading">Examples</div>
                 <ul class="example-list">
-                    <li class="example-item"><span>layout cutoff 0.85</span><button class="copy-btn" onclick="copyText('layout cutoff 0.85', this)">Copy</button></li>
-                    <li class="example-item"><span>layout cutoff 5%</span><button class="copy-btn" onclick="copyText('layout cutoff 5%', this)">Copy</button></li>
-                    <li class="example-item"><span>layout play until 1e-4</span><button class="copy-btn" onclick="copyText('layout play until 1e-4', this)">Copy</button></li>
-                    <li class="example-item"><span>layout play stop</span><button class="copy-btn" onclick="copyText('layout play stop', this)">Copy</button></li>
-                    <li class="example-item"><span>layout repack circle</span><button class="copy-btn" onclick="copyText('layout repack circle', this)">Copy</button></li>
-                    <li class="example-item"><span>layout cutoff reset</span><button class="copy-btn" onclick="copyText('layout cutoff reset', this)">Copy</button></li>
+                    <li class="example-item"><span>play</span><button class="copy-btn" onclick="copyText('play', this)">Copy</button></li>
+                    <li class="example-item"><span>play until 1e-4</span><button class="copy-btn" onclick="copyText('play until 1e-4', this)">Copy</button></li>
+                    <li class="example-item"><span>play 500</span><button class="copy-btn" onclick="copyText('play 500', this)">Copy</button></li>
+                    <li class="example-item"><span>play stop</span><button class="copy-btn" onclick="copyText('play stop', this)">Copy</button></li>
+                </ul>
+            </section>
+
+
+            <section class="command-card" id="cmd-repack">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">repack</span>
+                        <span class="command-card-desc-title">&ndash; Pack Connected SSN Components</span>
+                    </div>
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">repack [square|circle]</div>
+                    <button class="copy-btn" onclick="copyText('repack', this)">Copy</button>
+                </div>
+                <p><strong>Function:</strong> Stops any active live simulation, packs connected SSN components onto a boolean grid, fits the camera, and records one undo step when positions change. Available in SSN (physics) mode only. Respects the Effective Cutoff switch (packing under active cutoff edges when ON, or all loaded edges when OFF) and packs visible and hidden nodes together. Animates smoothly in interactive GUI mode (respecting <code>LOW_RESOURCE_ANIMATIONS</code>) and blocks subsequent queued commands until complete.</p>
+                <div class="subheading">Arguments</div>
+                <ul>
+                    <li><strong><code>square</code> / <code>circle</code> (optional, case-insensitive):</strong> Envelope geometry for component packing. When omitted, uses the layout cache&rsquo;s saved <code>PACKING_GEOMETRY</code>.</li>
+                </ul>
+                <div class="subheading">Examples</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>repack</span><button class="copy-btn" onclick="copyText('repack', this)">Copy</button></li>
+                    <li class="example-item"><span>repack circle</span><button class="copy-btn" onclick="copyText('repack circle', this)">Copy</button></li>
+                    <li class="example-item"><span>repack square</span><button class="copy-btn" onclick="copyText('repack square', this)">Copy</button></li>
+                </ul>
+            </section>
+
+
+            <section class="command-card" id="cmd-cutoff">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">cutoff</span>
+                        <span class="command-card-desc-title">&ndash; Effective Edge Cutoff Control</span>
+                    </div>
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">cutoff [&lt;score|percent%&gt; | reset]</div>
+                    <button class="copy-btn" onclick="copyText('cutoff', this)">Copy</button>
+                </div>
+                <p><strong>Alias:</strong> <code>threshold</code> runs this command, with the same arguments.</p>
+                <p><strong>Function:</strong> Queries or adjusts the bottom similarity/top-% edge cutoff slider and Effective Cutoff switch in SSN (physics) mode. Unavailable in UMAP and PaCMAP layouts.</p>
+                <div class="subheading">Forms</div>
+                <ul>
+                    <li><strong><code>cutoff</code> (no arguments):</strong> Reports the current similarity cutoff score, equivalent top-% of all possible node pairs, active and total loaded edge counts, and whether Effective Cutoff is currently ON or OFF.</li>
+                    <li><strong><code>cutoff &lt;score|percent%&gt;</code>:</strong> Updates the cutoff slider and displayed edges to a raw similarity score (e.g. <code>0.85</code>) or a top percentage of possible node pairs ending with <code>%</code> (e.g. <code>5%</code>), and automatically turns Effective Cutoff <strong>ON</strong> so downstream commands (<code>play</code>, <code>repack</code>, <code>cluster</code>, <code>subcluster</code>, <code>hide single</code>) use the active cutoff edges.</li>
+                    <li><strong><code>cutoff reset</code>:</strong> Turns Effective Cutoff <strong>OFF</strong> and restores the cutoff slider to the layout&rsquo;s baseline cutoff.</li>
+                </ul>
+                <div class="subheading">Examples</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>cutoff</span><button class="copy-btn" onclick="copyText('cutoff', this)">Copy</button></li>
+                    <li class="example-item"><span>cutoff 0.85</span><button class="copy-btn" onclick="copyText('cutoff 0.85', this)">Copy</button></li>
+                    <li class="example-item"><span>threshold 5%</span><button class="copy-btn" onclick="copyText('threshold 5%', this)">Copy</button></li>
+                    <li class="example-item"><span>cutoff reset</span><button class="copy-btn" onclick="copyText('cutoff reset', this)">Copy</button></li>
                 </ul>
             </section>
 
@@ -468,33 +516,6 @@
                 <ul class="example-list">
                     <li class="example-item"><span>run</span><button class="copy-btn" onclick="copyText('run', this)">Copy</button></li>
                     <li class="example-item"><span>run stop</span><button class="copy-btn" onclick="copyText('run stop', this)">Copy</button></li>
-                </ul>
-            </section>
-
-            <section class="command-card" id="cmd-console">
-                <div class="command-card-header">
-                    <div class="command-card-title">
-                        <span class="command-card-name">console</span>
-                        <span class="command-card-desc-title">&ndash; Open the Console Window</span>
-                    </div>
-
-                </div>
-                <div class="syntax-box">
-                    <div class="syntax-content">console</div>
-                    <button class="copy-btn" onclick="copyText('console', this)">Copy</button>
-                </div>
-                <p><strong>Function:</strong> Opens the Console window, or brings it forward if it is already open. The Console shows everything this viewer has printed since it started, as it arrives and with the time of each line: the output of the commands, including each command's help, and every warning and error, marked in amber and red. The Console button at the bottom of the viewer, beside the info button, opens the same window. Under its search row, a second row of buttons opens the viewer's web pages: <strong>Meta Data</strong>, <strong>Agent</strong>, <strong>Fold View</strong> and <strong>Tree View</strong>.</p>
-                <div class="subheading">Console Details</div>
-                <ul>
-                    <li><strong>Search and Filter:</strong> The window searches its text and steps through the matches, and can be limited to warnings and errors. It follows new lines as they arrive for as long as its last line is in view: scroll up, or jump to a match, and the view stays where it is; scroll back to the end and it follows again. <strong>Show Times</strong> shows or hides the time of each line. The window copies the selection (or all of its text) and saves the text it shows to a file.</li>
-                    <li><strong>Button Row:</strong> A page's button joins the second row when its command runs: <code>meta</code> adds <strong>Meta Data</strong>, <code>agent</code> adds <strong>Agent</strong>, <code>esmfold</code> adds <strong>Fold View</strong> and <code>tree</code> adds <strong>Tree View</strong>, each with its icon and name, and a click opens that page in the browser. A button appears at once when the Console is already open. While no page has been opened the row is not shown, and the output fills the window. A saved session brings the <strong>Meta Data</strong> button back when it loads.</li>
-                    <li><strong>What It Keeps:</strong> The window shows the last 20,000 lines. The log file it names, in <code>temp/logs</code> of the project folder, keeps every line of the session; it rolls over at 8 MB, and the ten latest logs of each window are kept. Buttons in the window open the log and its folder. API keys and tokens in the output are hidden, in the window and in the log.</li>
-                    <li><strong>Not the Command Overlay:</strong> The overlay on the canvas shows a command's short message; the Console holds everything the command printed.</li>
-                    <li><strong>No Window:</strong> A viewer that shows no window (headless, or hidden and not yet shown) has no Console: read its log file, or its log pages through the MCP server. A program started with <code>--console</code> prints to the terminal it was started from, so its Console window has no output to show: it opens for the button row alone, says where the output is, and leaves the search, filter, copy and save controls off.</li>
-                </ul>
-                <div class="subheading">Examples</div>
-                <ul class="example-list">
-                    <li class="example-item"><span>console</span><button class="copy-btn" onclick="copyText('console', this)">Copy</button></li>
                 </ul>
             </section>
 
@@ -1587,7 +1608,7 @@
                 let visibleChildren = false;
 
                 if (targetId === 'sec-core') {
-                    visibleChildren = Array.from(document.querySelectorAll('#cmd-zoom, #cmd-save, #cmd-reset, #cmd-hide, #cmd-undoredo, #cmd-run, #cmd-console, #cmd-help, #cmd-jobs'))
+                    visibleChildren = Array.from(document.querySelectorAll('#cmd-zoom, #cmd-play, #cmd-repack, #cmd-cutoff, #cmd-save, #cmd-reset, #cmd-hide, #cmd-undoredo, #cmd-run, #cmd-help, #cmd-jobs'))
                         .some(el => el.style.display !== 'none');
                 } else if (targetId === 'sec-alignment') {
                     visibleChildren = Array.from(document.querySelectorAll('#cmd-reference, #cmd-offset, #cmd-alignment, #cmd-embedding, #cmd-query, #cmd-distribution, #cmd-identity'))

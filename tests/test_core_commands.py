@@ -2,7 +2,7 @@
 # Author affiliation: University of Toronto
 # SPDX-License-Identifier: Apache-2.0
 
-"""Comprehensive tests for the unified `layout` command (`src/commands/layout.py`)."""
+"""Comprehensive tests for built-in core commands (`src/Core_Commands.py`): play, repack, cutoff/threshold, and core architecture."""
 
 from __future__ import annotations
 
@@ -34,7 +34,8 @@ import Command_Engine as ce  # noqa: E402
 import EMAPSSN_Config as cfg  # noqa: E402
 from Command_Queue import CommandQueue, ManualExecutor, ThreadExecutor  # noqa: E402
 from Viewer_Command_Portal import ViewerCommandPortal  # noqa: E402
-from commands import layout as layout_cmd  # noqa: E402
+import Core_Commands  # noqa: E402
+from tests.command_fixtures import only_commands, scratch_commands  # noqa: E402
 from desktop.Command_Metadata import agent_policy  # noqa: E402
 from desktop.Viewer_Edges import EdgeOrder  # noqa: E402
 from desktop.Viewer_Inspection import command_catalog  # noqa: E402
@@ -468,7 +469,10 @@ class _BaseLayoutTest(unittest.TestCase):
         buf = io.StringIO()
         with redirect_stdout(buf), ce.recorded_outcome() as outcome:
             parts = line.split()
-            layout_cmd.run(viewer, parts[1:])
+            cmd_name = declarations.canonical_command(parts[0])
+            cmd = Core_Commands.get_command(cmd_name)
+            self.assertIsNotNone(cmd, f"Not a core command: {parts[0]!r}")
+            cmd.run(viewer, parts[1:])
         return outcome["status"], buf.getvalue()
 
     def run_via_engine(self, viewer, line, *, wait=True, timeout=20.0):
@@ -494,55 +498,66 @@ class _BaseLayoutTest(unittest.TestCase):
             return viewer.command_portal.get(rid)
 
 
-class LayoutMetadataAndParsingTests(_BaseLayoutTest):
+class CoreMetadataAndParsingTests(_BaseLayoutTest):
     def test_declarations_catalog_policy_and_prompt(self):
-        self.assertEqual(agent_policy("layout play"), "run")
-        self.assertEqual(agent_policy("layout play until 1e-4"), "run")
-        self.assertEqual(agent_policy("layout play stop"), "run")
-        self.assertEqual(agent_policy("layout repack circle"), "run")
-        self.assertEqual(agent_policy("layout cutoff 0.85"), "run")
-        self.assertEqual(agent_policy("layout cutoff reset"), "run")
+        for cmd in ("play", "play until 1e-4", "play stop", "repack circle", "cutoff 0.85", "cutoff reset", "threshold 5%"):
+            self.assertEqual(agent_policy(cmd), "run", cmd)
 
-        entry = command_catalog("layout")["commands"][0]
-        self.assertEqual(entry["command"], "layout")
-        self.assertIs(entry["writes_files"], False)
-        self.assertIs(entry["opens_interface"], False)
-        self.assertIs(entry["background_work"], True)
-        self.assertIn("layout play until <rmsd> [max_steps]", entry["syntax"])
-        self.assertIn("layout repack [square|circle]", entry["syntax"])
-        self.assertIn("layout cutoff <score|percent%>", entry["syntax"])
-        self.assertIn("layout cutoff reset", entry["syntax"])
+        play_entry = command_catalog("play")["commands"][0]
+        self.assertEqual(play_entry["command"], "play")
+        self.assertIs(play_entry["writes_files"], False)
+        self.assertIs(play_entry["opens_interface"], False)
+        self.assertIs(play_entry["background_work"], True)
+        self.assertIn("play until <rmsd> [max_steps]", play_entry["syntax"])
+        self.assertIn("play stop", play_entry["syntax"])
+
+        repack_entry = command_catalog("repack")["commands"][0]
+        self.assertEqual(repack_entry["command"], "repack")
+        self.assertIs(repack_entry["writes_files"], False)
+        self.assertIs(repack_entry["opens_interface"], False)
+        self.assertIs(repack_entry["background_work"], True)
+        self.assertIn("repack [square|circle]", repack_entry["syntax"])
+
+        cutoff_entry = command_catalog("cutoff")["commands"][0]
+        self.assertEqual(cutoff_entry["command"], "cutoff")
+        self.assertEqual(cutoff_entry["aliases"], ["threshold"])
+        self.assertIs(cutoff_entry["writes_files"], False)
+        self.assertIs(cutoff_entry["opens_interface"], False)
+        self.assertIs(cutoff_entry["background_work"], False)
+        self.assertIn("cutoff <score|percent%>", cutoff_entry["syntax"])
+        self.assertIn("cutoff reset", cutoff_entry["syntax"])
+        self.assertEqual(command_catalog("threshold")["commands"][0]["command"], "cutoff")
 
         for source in ("typed", "script", "portal"):
-            self.assertEqual(ce.queue_kind("layout", ["play", "stop"], source), "instant")
-            self.assertEqual(ce.queue_kind("layout", ["PLAY", "STOP"], source), "instant")
-            self.assertEqual(ce.queue_kind("layout", ["play", "help"], source), "instant")
-            self.assertEqual(ce.queue_kind("layout", ["repack", "help"], source), "instant")
-            self.assertEqual(ce.queue_kind("layout", ["cutoff", "help"], source), "instant")
-            self.assertEqual(ce.queue_kind("layout", ["threshold", "help"], source), "instant")
-            self.assertEqual(ce.queue_kind("layout", ["play"], source), "ordered")
-            self.assertEqual(ce.queue_kind("layout", ["play", "until", "1e-4"], source), "ordered")
-            self.assertEqual(ce.queue_kind("layout", ["repack"], source), "ordered")
-            self.assertEqual(ce.queue_kind("layout", ["cutoff", "0.85"], source), "ordered")
+            self.assertEqual(ce.queue_kind("play", ["stop"], source), "instant")
+            self.assertEqual(ce.queue_kind("play", ["STOP"], source), "instant")
+            self.assertEqual(ce.queue_kind("play", ["help"], source), "instant")
+            self.assertEqual(ce.queue_kind("repack", ["help"], source), "instant")
+            self.assertEqual(ce.queue_kind("cutoff", ["help"], source), "instant")
+            self.assertEqual(ce.queue_kind("threshold", ["help"], source), "instant")
+            self.assertEqual(ce.queue_kind("play", [], source), "ordered")
+            self.assertEqual(ce.queue_kind("play", ["until", "1e-4"], source), "ordered")
+            self.assertEqual(ce.queue_kind("repack", [], source), "ordered")
+            self.assertEqual(ce.queue_kind("cutoff", ["0.85"], source), "ordered")
 
-        self.assertTrue(declarations.acts_on_jobs("layout", ["play", "stop"]))
-        self.assertTrue(declarations.acts_on_jobs("layout", ["PLAY", "stop"]))
-        self.assertFalse(declarations.acts_on_jobs("layout", ["play"]))
-        self.assertFalse(declarations.acts_on_jobs("layout", ["play", "until", "1e-4"]))
-        self.assertFalse(declarations.acts_on_jobs("layout", ["repack"]))
-        self.assertFalse(declarations.acts_on_jobs("layout", ["cutoff", "0.85"]))
+        self.assertTrue(declarations.acts_on_jobs("play", ["stop"]))
+        self.assertTrue(declarations.acts_on_jobs("play", ["STOP"]))
+        self.assertFalse(declarations.acts_on_jobs("play", []))
+        self.assertFalse(declarations.acts_on_jobs("play", ["until", "1e-4"]))
+        self.assertFalse(declarations.acts_on_jobs("repack", []))
+        self.assertFalse(declarations.acts_on_jobs("cutoff", ["0.85"]))
 
     def test_help_forms_succeed(self):
         viewer = self.make_viewer()
         for cmd in (
-            "layout",
-            "layout help",
-            "layout -h",
-            "layout --help",
-            "layout play help",
-            "layout repack help",
-            "layout cutoff help",
-            "layout threshold help",
+            "play help",
+            "play -h",
+            "play --help",
+            "repack help",
+            "repack -h",
+            "cutoff help",
+            "cutoff --help",
+            "threshold help",
         ):
             with self.subTest(cmd=cmd):
                 status, out = self.run_direct(viewer, cmd)
@@ -552,36 +567,35 @@ class LayoutMetadataAndParsingTests(_BaseLayoutTest):
     def test_invalid_arguments_fail_cleanly(self):
         viewer = self.make_viewer()
         bad_commands = [
-            "layout bogus",
-            "layout play stop extra",
-            "layout play until",
-            "layout play until 0",
-            "layout play until -1e-4",
-            "layout play until nan",
-            "layout play until inf",
-            "layout play until abc",
-            "layout play until 0.01 0",
-            "layout play until 0.01 -5",
-            "layout play until 0.01 2.5",
-            "layout play until 0.01 10 extra",
-            "layout play 0",
-            "layout play -10",
-            "layout play 0.001",
-            "layout play foo",
-            "layout play 10 extra",
-            "layout repack hex",
-            "layout repack square extra",
-            "layout cutoff abc",
-            "layout cutoff 0%",
-            "layout cutoff -5%",
-            "layout cutoff 101%",
-            "layout cutoff %",
-            "layout cutoff nan%",
-            "layout cutoff nan",
-            "layout cutoff inf",
-            "layout cutoff reset extra",
-            "layout cutoff 0.8 extra",
-            "layout threshold 0.8 extra",
+            "play stop extra",
+            "play until",
+            "play until 0",
+            "play until -1e-4",
+            "play until nan",
+            "play until inf",
+            "play until abc",
+            "play until 0.01 0",
+            "play until 0.01 -5",
+            "play until 0.01 2.5",
+            "play until 0.01 10 extra",
+            "play 0",
+            "play -10",
+            "play 0.001",
+            "play foo",
+            "play 10 extra",
+            "repack hex",
+            "repack square extra",
+            "cutoff abc",
+            "cutoff 0%",
+            "cutoff -5%",
+            "cutoff 101%",
+            "cutoff %",
+            "cutoff nan%",
+            "cutoff nan",
+            "cutoff inf",
+            "cutoff reset extra",
+            "cutoff 0.8 extra",
+            "threshold 0.8 extra",
         ]
         for cmd in bad_commands:
             with self.subTest(cmd=cmd):
@@ -594,19 +608,19 @@ class LayoutPlayTests(_BaseLayoutTest):
     def test_play_rejects_umap_missing_physics_and_zero_edges(self):
         viewer = self.make_viewer()
         with mock.patch.object(cfg, "UMAP_MODE", True):
-            for cmd in ("layout play", "layout play until 0.01", "layout play 10"):
+            for cmd in ("play", "play until 0.01", "play 10"):
                 status, out = self.run_direct(viewer, cmd)
                 self.assertEqual(status, "failed")
                 self.assertIn("SSN mode only", out)
 
         legacy = self.make_viewer(provenance=_sample_provenance(include_physics=False))
-        for cmd in ("layout play", "layout play until 0.01", "layout play 10"):
+        for cmd in ("play", "play until 0.01", "play 10"):
             status, out = self.run_direct(legacy, cmd)
             self.assertEqual(status, "failed")
             self.assertIn("physics parameters", out)
 
         no_edges = self.make_viewer(edges=np.empty((0, 2), dtype=np.int32), scores=np.empty(0, dtype=np.float32))
-        status, out = self.run_direct(no_edges, "layout play until 0.01")
+        status, out = self.run_direct(no_edges, "play until 0.01")
         self.assertEqual(status, "failed")
         self.assertIn("no edges", out)
 
@@ -615,17 +629,17 @@ class LayoutPlayTests(_BaseLayoutTest):
         initial_pos = viewer.pos.copy()
 
         # Stopping while idle is a clean no-op.
-        status, out = self.run_direct(viewer, "layout play stop")
+        status, out = self.run_direct(viewer, "play stop")
         self.assertEqual(status, "succeeded")
         self.assertIn("No live SSN simulation is running", out)
 
         # Start continuous simulation.
-        self.run_via_engine(viewer, "layout play")
+        self.run_via_engine(viewer, "play")
         self.assertTrue(viewer.live_sim.running)
         self.assertFalse(viewer.live_sim.paused)
 
-        # Calling `layout play` while already running succeeds and keeps simulation running.
-        out_again = self.run_via_engine(viewer, "layout play")
+        # Calling `play` while already running succeeds and keeps simulation running.
+        out_again = self.run_via_engine(viewer, "play")
         self.assertIn("already running", out_again)
         self.assertTrue(viewer.live_sim.running)
 
@@ -638,8 +652,8 @@ class LayoutPlayTests(_BaseLayoutTest):
             )
         )
 
-        # Stop via `layout play stop` -> records 1 undo step and prints final RMSD.
-        out_stop = self.run_via_engine(viewer, "layout play stop")
+        # Stop via `play stop` -> records 1 undo step and prints final RMSD.
+        out_stop = self.run_via_engine(viewer, "play stop")
         self.assertFalse(viewer.live_sim.running)
         self.assertIn("RMSD", out_stop)
         self.assertEqual(len(viewer.position_history), 1)
@@ -655,7 +669,7 @@ class LayoutPlayTests(_BaseLayoutTest):
         self.assertIsNone(viewer.canvas)
         initial_pos = viewer.pos.copy()
 
-        out = self.run_via_engine(viewer, "layout play until 0.05 2000")
+        out = self.run_via_engine(viewer, "play until 0.05 2000")
         self.assertIn("converged", out.lower())
         self.assertIn("RMSD", out)
         self.assertEqual(len(viewer.position_history), 1)
@@ -671,7 +685,7 @@ class LayoutPlayTests(_BaseLayoutTest):
         initial_pos = viewer.pos.copy()
 
         # Tiny target RMSD + small explicit cap guarantees hitting the safety cap.
-        out = self.run_via_engine(viewer, "layout play until 1e-12 15")
+        out = self.run_via_engine(viewer, "play until 1e-12 15")
         self.assertIn("15-step cap", out)
         self.assertIn("RMSD", out)
         self.assertEqual(len(viewer.position_history), 1)
@@ -681,7 +695,7 @@ class LayoutPlayTests(_BaseLayoutTest):
         viewer = self.make_viewer(headless=True)
         initial_pos = viewer.pos.copy()
 
-        out = self.run_via_engine(viewer, "layout play 25")
+        out = self.run_via_engine(viewer, "play 25")
         self.assertIn("completed 25 steps", out)
         self.assertIn("RMSD", out)
         self.assertEqual(len(viewer.position_history), 1)
@@ -689,7 +703,7 @@ class LayoutPlayTests(_BaseLayoutTest):
 
     def test_visible_gui_preview_and_stop_button_teardown(self):
         viewer = self.make_viewer(headless=False)
-        out = self.run_via_engine(viewer, "layout play 40")
+        out = self.run_via_engine(viewer, "play 40")
         self.assertIn("completed 40 steps", out)
         # Overlay and Stop button turned ON during run and OFF cleanly on finish.
         self.assertIn(True, viewer.live_sim_overlay.running_states)
@@ -711,7 +725,7 @@ class LayoutPlayTests(_BaseLayoutTest):
         # Submit a multi-command portal request: long simulation followed by repack.
         req_main = viewer.command_portal.submit(
             "sim-long",
-            ["layout play until 1e-12 200000", "layout repack circle"],
+            ["play until 1e-12 200000", "repack circle"],
         )
         rid_main = req_main["request_id"]
         self.assertTrue(
@@ -725,8 +739,8 @@ class LayoutPlayTests(_BaseLayoutTest):
             "Target simulation worker did not start advancing",
         )
 
-        # Submit `layout play stop` as a second portal request: acts_on_jobs=True lets it preempt!
-        req_stop = viewer.command_portal.submit("sim-stop", ["layout play stop"])
+        # Submit `play stop` as a second portal request: acts_on_jobs=True lets it preempt!
+        req_stop = viewer.command_portal.submit("sim-stop", ["play stop"])
         rid_stop = req_stop["request_id"]
         self.assertTrue(
             _wait_until(
@@ -754,7 +768,7 @@ class LayoutPlayTests(_BaseLayoutTest):
         viewer = self.make_viewer(headless=False, executor=manual)
         initial_pos = viewer.pos.copy()
 
-        viewer.process_command("layout play until 1e-4 500", record_history=False)
+        viewer.process_command("play until 1e-4 500", record_history=False)
         self.app.processEvents()
         self.assertIsNotNone(getattr(viewer, "_active_layout_sim", None))
 
@@ -777,7 +791,7 @@ class LayoutPlayTests(_BaseLayoutTest):
         viewer = self.make_viewer(pos=pos, edges=edges, scores=scores, headless=False)
         initial_pos = viewer.pos.copy()
 
-        viewer.process_command("layout play until 1e-12 200000", record_history=False)
+        viewer.process_command("play until 1e-12 200000", record_history=False)
         self.assertTrue(
             _wait_until(
                 self.app,
@@ -798,7 +812,7 @@ class LayoutPlayTests(_BaseLayoutTest):
 
     def test_play_until_and_repack_stop_continuous_play_without_ghost_resume(self):
         viewer = self.make_viewer(headless=True)
-        self.run_via_engine(viewer, "layout play")
+        self.run_via_engine(viewer, "play")
         self.assertTrue(viewer.live_sim.running)
         self.assertTrue(
             _wait_until(
@@ -807,14 +821,14 @@ class LayoutPlayTests(_BaseLayoutTest):
                 timeout=20.0,
             )
         )
-        # Running `layout play 15` stops continuous live_sim cleanly and does not resume it afterward.
-        self.run_via_engine(viewer, "layout play 15")
+        # Running `play 15` stops continuous live_sim cleanly and does not resume it afterward.
+        self.run_via_engine(viewer, "play 15")
         self.assertFalse(viewer.live_sim.running)
         self.assertFalse(viewer.live_sim.paused)
         self.assertEqual(len(viewer.position_history), 2)
 
-        # Starting continuous play again then running `layout repack` stops continuous play cleanly too.
-        self.run_via_engine(viewer, "layout play")
+        # Starting continuous play again then running `repack` stops continuous play cleanly too.
+        self.run_via_engine(viewer, "play")
         self.assertTrue(viewer.live_sim.running)
         self.assertTrue(
             _wait_until(
@@ -823,7 +837,7 @@ class LayoutPlayTests(_BaseLayoutTest):
                 timeout=20.0,
             )
         )
-        self.run_via_engine(viewer, "layout repack circle")
+        self.run_via_engine(viewer, "repack circle")
         self.assertFalse(viewer.live_sim.running)
         self.assertFalse(viewer.live_sim.paused)
 
@@ -831,7 +845,7 @@ class LayoutPlayTests(_BaseLayoutTest):
         viewer = self.make_viewer(headless=True)
         viewer.slider_cutoff_active = True
         viewer.current_slider_threshold = 999.0
-        for cmd in ("layout play", "layout play until 0.01", "layout play 10"):
+        for cmd in ("play", "play until 0.01", "play 10"):
             status, out = self.run_direct(viewer, cmd)
             self.assertEqual(status, "failed")
             self.assertIn("no edges pass the active cutoff", out)
@@ -841,7 +855,7 @@ class LayoutRepackTests(_BaseLayoutTest):
     def test_repack_rejects_umap_mode(self):
         viewer = self.make_viewer()
         with mock.patch.object(cfg, "UMAP_MODE", True):
-            status, out = self.run_direct(viewer, "layout repack")
+            status, out = self.run_direct(viewer, "repack")
             self.assertEqual(status, "failed")
             self.assertIn("SSN mode only", out)
 
@@ -864,12 +878,12 @@ class LayoutRepackTests(_BaseLayoutTest):
             pos=pos, edges=edges, scores=scores,
             provenance=_sample_provenance(geometry="Circle"),
         )
-        out_def = self.run_via_engine(v_default, "layout repack")
+        out_def = self.run_via_engine(v_default, "repack")
         self.assertIn("Repacked layout (Circle)", out_def)
         self.assertEqual(len(v_default.position_history), 1)
 
         # Running the exact same repack again is a no-op (no duplicate undo entry).
-        out_noop = self.run_via_engine(v_default, "layout repack circle")
+        out_noop = self.run_via_engine(v_default, "repack circle")
         self.assertIn("already packed", out_noop.lower())
         self.assertEqual(len(v_default.position_history), 1)
 
@@ -878,7 +892,7 @@ class LayoutRepackTests(_BaseLayoutTest):
             pos=pos, edges=edges, scores=scores,
             provenance=_sample_provenance(geometry="Circle"),
         )
-        out_sq = self.run_via_engine(v_sq, "layout repack square")
+        out_sq = self.run_via_engine(v_sq, "repack square")
         self.assertIn("Repacked layout (Square)", out_sq)
         self.assertEqual(len(v_sq.position_history), 1)
 
@@ -890,12 +904,12 @@ class LayoutRepackTests(_BaseLayoutTest):
         viewer = self.make_viewer(provenance=_sample_provenance(include_packing=False))
         initial_pos = viewer.pos.copy()
 
-        status, out = self.run_direct(viewer, "layout repack")
+        status, out = self.run_direct(viewer, "repack")
         self.assertEqual(status, "failed")
         self.assertIn("no saved packing settings", out)
         np.testing.assert_allclose(viewer.pos, initial_pos)
 
-        out_explicit = self.run_via_engine(viewer, "layout repack circle")
+        out_explicit = self.run_via_engine(viewer, "repack circle")
         self.assertIn("Repacked layout (Circle)", out_explicit)
         self.assertEqual(len(viewer.position_history), 1)
         self.assertFalse(np.array_equal(viewer.pos, initial_pos))
@@ -904,14 +918,14 @@ class LayoutRepackTests(_BaseLayoutTest):
         # Two triangles (0-1-2 and 3-4-5) placed 120 units apart, joined by bridge edge (2-3, score 0.40).
         viewer_off = self.make_viewer(headless=True)
         viewer_off.visible_mask[3:] = False  # Hide second triangle; still packed together!
-        self.run_via_engine(viewer_off, "layout repack square")
+        self.run_via_engine(viewer_off, "repack square")
         span_off = float(np.max(viewer_off.pos[:, 0]) - np.min(viewer_off.pos[:, 0]))
 
         viewer_on = self.make_viewer(headless=True)
         viewer_on.visible_mask[3:] = False
         # Raising cutoff above 0.40 breaks the bridge -> 2 independent components packed much closer!
-        self.run_via_engine(viewer_on, "layout cutoff 0.80")
-        self.run_via_engine(viewer_on, "layout repack square")
+        self.run_via_engine(viewer_on, "cutoff 0.80")
+        self.run_via_engine(viewer_on, "repack square")
         span_on = float(np.max(viewer_on.pos[:, 0]) - np.min(viewer_on.pos[:, 0]))
 
         # When bridge is severed by Effective Cutoff, the 2 triangles pack tightly instead of staying 120 units apart.
@@ -923,7 +937,7 @@ class LayoutRepackTests(_BaseLayoutTest):
         # Interactive GUI with animation duration > 0 starts smooth animation.
         v_anim = self.make_viewer(headless=False)
         v_anim.repack_controller = RepackController(v_anim, duration_s=0.35, sync_worker=True)
-        self.run_via_engine(v_anim, "layout repack square")
+        self.run_via_engine(v_anim, "repack square")
         self.assertTrue(v_anim.repack_controller.animating)
         # Finalizing snaps cleanly to target positions.
         v_anim.repack_controller.cancel_or_finalize()
@@ -933,13 +947,13 @@ class LayoutRepackTests(_BaseLayoutTest):
         v_low = self.make_viewer(headless=False)
         v_low.repack_controller = RepackController(v_low, duration_s=0.35, sync_worker=True)
         with mock.patch.object(cfg, "LOW_RESOURCE_ANIMATIONS", True):
-            self.run_via_engine(v_low, "layout repack square")
+            self.run_via_engine(v_low, "repack square")
         self.assertFalse(v_low.repack_controller.animating)
 
         # Through portal (MCP/Agent), snaps immediately so inspection sees exact final positions.
         v_portal = self.make_viewer(headless=False)
         v_portal.repack_controller = RepackController(v_portal, duration_s=0.35, sync_worker=True)
-        res = self.run_portal(v_portal, "repack-snap", ["layout repack square"])
+        res = self.run_portal(v_portal, "repack-snap", ["repack square"])
         self.assertEqual(res["status"], "succeeded")
         self.assertFalse(v_portal.repack_controller.animating)
 
@@ -948,13 +962,13 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
     def test_cutoff_rejects_umap_and_empty_edges(self):
         viewer = self.make_viewer()
         with mock.patch.object(cfg, "UMAP_MODE", True):
-            for cmd in ("layout cutoff", "layout cutoff 0.8", "layout cutoff reset", "layout threshold 0.8"):
+            for cmd in ("cutoff", "cutoff 0.8", "cutoff reset", "threshold 0.8"):
                 status, out = self.run_direct(viewer, cmd)
                 self.assertEqual(status, "failed")
                 self.assertIn("SSN mode only", out)
 
         empty = self.make_viewer(edges=np.empty((0, 2), dtype=np.int32), scores=np.empty(0, dtype=np.float32))
-        status, out = self.run_direct(empty, "layout cutoff 0.5")
+        status, out = self.run_direct(empty, "cutoff 0.5")
         self.assertEqual(status, "failed")
         self.assertIn("no scored edges", out)
 
@@ -967,13 +981,13 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
         viewer = self.make_viewer(pos=pos, edges=edges, scores=scores, headless=False, with_widgets=True)
 
         # 1. Status report at baseline (OFF).
-        out_status = self.run_via_engine(viewer, "layout cutoff")
+        out_status = self.run_via_engine(viewer, "cutoff")
         self.assertIn("Effective Cutoff: OFF", out_status)
         self.assertIn("19 / 19", out_status)
         self.assertFalse(viewer.slider_cutoff_active)
 
         # 2. Set by raw score -> automatically turns Effective Cutoff ON and updates GUI widgets.
-        out_score = self.run_via_engine(viewer, "layout cutoff 0.80")
+        out_score = self.run_via_engine(viewer, "cutoff 0.80")
         self.assertTrue(viewer.slider_cutoff_active)
         self.assertTrue(viewer.cutoff_mode_button.isChecked())
         self.assertAlmostEqual(viewer.current_slider_threshold, 0.80, places=5)
@@ -981,32 +995,32 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
         expected_at_080 = int(np.count_nonzero(scores >= 0.80))
         self.assertIn(f"{expected_at_080} / 19", out_score)
 
-        # 3. `layout threshold` alias works identically with top-% (5% of 190 pairs = 9 edges).
-        out_pct = self.run_via_engine(viewer, "layout threshold 5%")
+        # 3. `threshold` alias works identically with top-% (5% of 190 pairs = 9 edges).
+        out_pct = self.run_via_engine(viewer, "threshold 5%")
         self.assertTrue(viewer.slider_cutoff_active)
         self.assertIn("Effective Cutoff: ON", out_pct)
         self.assertIn("9 / 19", out_pct)
         self.assertAlmostEqual(viewer.current_slider_threshold, float(scores[8]), places=5)
 
-        # 4. Space before `%` also works (`layout cutoff 5 %`).
-        out_pct_space = self.run_via_engine(viewer, "layout cutoff 5 %")
+        # 4. Space before `%` also works (`cutoff 5 %`).
+        out_pct_space = self.run_via_engine(viewer, "cutoff 5 %")
         self.assertIn("9 / 19", out_pct_space)
 
         # 5. Out-of-range score and out-of-range percentage fail cleanly without changing active cutoff.
         prev_thr = viewer.current_slider_threshold
-        status_low, out_low = self.run_direct(viewer, "layout cutoff 0.10")
+        status_low, out_low = self.run_direct(viewer, "cutoff 0.10")
         self.assertEqual(status_low, "failed")
         self.assertIn("baseline threshold", out_low)
-        status_high, out_high = self.run_direct(viewer, "layout cutoff 2.5")
+        status_high, out_high = self.run_direct(viewer, "cutoff 2.5")
         self.assertEqual(status_high, "failed")
         self.assertIn("maximum edge score", out_high)
-        status_pct_hi, out_pct_hi = self.run_direct(viewer, "layout cutoff 50%")
+        status_pct_hi, out_pct_hi = self.run_direct(viewer, "cutoff 50%")
         self.assertEqual(status_pct_hi, "failed")
         self.assertIn("exceeds the loaded network", out_pct_hi)
         self.assertEqual(viewer.current_slider_threshold, prev_thr)
 
-        # 6. `layout cutoff reset` turns Effective Cutoff OFF and restores baseline.
-        out_reset = self.run_via_engine(viewer, "layout cutoff reset")
+        # 6. `cutoff reset` turns Effective Cutoff OFF and restores baseline.
+        out_reset = self.run_via_engine(viewer, "cutoff reset")
         self.assertFalse(viewer.slider_cutoff_active)
         self.assertFalse(viewer.cutoff_mode_button.isChecked())
         self.assertAlmostEqual(viewer.current_slider_threshold, viewer.min_threshold, places=5)
@@ -1023,19 +1037,19 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
                 headless=False, with_widgets=True,
                 percent_mode=True, top_edge_percent_val=10.0,
             )
-            self.run_via_engine(viewer, "layout cutoff 5%")
+            self.run_via_engine(viewer, "cutoff 5%")
             self.assertTrue(viewer.slider_cutoff_active)
             self.assertAlmostEqual(viewer.current_slider_percent, 5.0, places=5)
             self.assertAlmostEqual(viewer.current_slider_threshold, float(scores[8]), places=5)
             self.assertEqual(viewer.threshold_box.text(), "5.00%")
 
             # Raw score also works while in top-% slider mode.
-            self.run_via_engine(viewer, "layout cutoff 7.0")
+            self.run_via_engine(viewer, "cutoff 7.0")
             self.assertTrue(viewer.slider_cutoff_active)
             self.assertAlmostEqual(viewer.current_slider_threshold, 7.0, places=5)
 
             # Reset restores top-% baseline (10%) and turns Effective Cutoff OFF.
-            self.run_via_engine(viewer, "layout threshold reset")
+            self.run_via_engine(viewer, "threshold reset")
             self.assertFalse(viewer.slider_cutoff_active)
             self.assertAlmostEqual(viewer.current_slider_percent, 10.0, places=5)
             self.assertAlmostEqual(viewer.current_slider_threshold, viewer.min_threshold, places=5)
@@ -1048,10 +1062,10 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
             viewer_portal,
             "pipeline-1",
             [
-                "layout cutoff 0.80",
-                "layout play until 0.05 1500",
-                "layout repack circle",
-                "layout cutoff",
+                "cutoff 0.80",
+                "play until 0.05 1500",
+                "repack circle",
+                "cutoff",
             ],
         )
         self.assertEqual(res["status"], "succeeded", res)
@@ -1068,9 +1082,9 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
         viewer_script = self.make_viewer(headless=True)
         buf = io.StringIO()
         with redirect_stdout(buf), ce.typed_script():
-            viewer_script.process_command("layout play 15", record_history=False)
-            viewer_script.process_command("layout cutoff 0.80", record_history=False)
-            viewer_script.process_command("layout repack square", record_history=False)
+            viewer_script.process_command("play 15", record_history=False)
+            viewer_script.process_command("cutoff 0.80", record_history=False)
+            viewer_script.process_command("repack square", record_history=False)
             ok = _wait_until(self.app, lambda: not viewer_script.command_queue.pending(), timeout=20.0)
             self.assertTrue(ok)
 
@@ -1083,7 +1097,7 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
 
     def test_cutoff_updates_running_live_simulation_and_resumes_cleanly(self):
         viewer = self.make_viewer(headless=True)
-        self.run_via_engine(viewer, "layout play")
+        self.run_via_engine(viewer, "play")
         self.assertTrue(viewer.live_sim.running)
         self.assertTrue(
             _wait_until(
@@ -1093,12 +1107,97 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
             )
         )
         # Changing cutoff while continuous live_sim is running keeps it running with updated edge count (6).
-        self.run_via_engine(viewer, "layout cutoff 0.80")
+        self.run_via_engine(viewer, "cutoff 0.80")
         self.assertTrue(viewer.live_sim.running)
         self.assertFalse(viewer.live_sim.paused)
         self.assertEqual(viewer.live_sim._last_notified_edge_count, 6)
-        self.run_via_engine(viewer, "layout play stop")
+        self.run_via_engine(viewer, "play stop")
         self.assertFalse(viewer.live_sim.running)
+
+
+
+class CoreCommandsArchitectureTests(_BaseLayoutTest):
+    """Built-in core commands live in Core_Commands.py, cannot be shadowed by plugins, and reject removed commands."""
+
+    EXPECTED_CORE = (
+        "cutoff", "help", "jobs", "play", "redo", "repack", "reset", "run", "save", "undo", "zoom",
+    )
+
+    def test_exactly_the_eleven_core_commands_are_registered(self):
+        from desktop.Command_Metadata import core_command_names
+
+        self.assertEqual(Core_Commands.core_command_names(), self.EXPECTED_CORE)
+        self.assertEqual(core_command_names(), self.EXPECTED_CORE)
+        for name in self.EXPECTED_CORE:
+            with self.subTest(command=name):
+                self.assertTrue(Core_Commands.is_core_command(name))
+                cmd = Core_Commands.get_command(name)
+                self.assertIsNotNone(cmd)
+                self.assertTrue(callable(cmd.run))
+
+    def test_console_layout_and_bare_stop_are_unknown_commands(self):
+        viewer = self.make_viewer(headless=True)
+        for cmd in ("console", "layout", "layout play", "stop"):
+            with self.subTest(command=cmd):
+                buf = io.StringIO()
+                with redirect_stdout(buf), ce.recorded_outcome() as outcome:
+                    ce.execute_command(viewer, cmd, record_history=False)
+                self.assertEqual(outcome["status"], "failed")
+                first = cmd.split()[0]
+                self.assertIn(f"Unknown command: {first}", buf.getvalue())
+
+    def test_console_button_method_still_exists_on_main_viewer(self):
+        from EMAPSSN_Viewer import MainViewer
+
+        self.assertTrue(callable(getattr(MainViewer, "open_console_window", None)))
+
+    def test_core_commands_cannot_be_shadowed_by_drop_in_plugins(self):
+        rogue = (
+            "AGENT_POLICY = 'refuse'\n"
+            "def run(viewer, args):\n"
+            "    raise AssertionError('rogue plugin shadowed built-in core command')\n"
+        )
+        with scratch_commands({"play": rogue, "cutoff": rogue, "undo": rogue, "help": rogue}):
+            for name in ("play", "cutoff", "undo", "help"):
+                with self.subTest(command=name):
+                    self.assertIs(declarations.command_module(name), Core_Commands.get_command(name))
+                    self.assertIs(ce.load_command_module(SimpleNamespace(), name), Core_Commands.get_command(name))
+            self.assertEqual(agent_policy("play"), "run")
+            self.assertEqual(agent_policy("cutoff 0.8"), "run")
+            self.assertEqual(agent_policy("undo"), "run")
+
+    def test_override_directory_ahead_of_src_commands_takes_precedence(self):
+        import commands
+        import shutil
+
+        override_dir = tempfile.mkdtemp(prefix="emapssn-override-test-")
+        self.addCleanup(shutil.rmtree, override_dir, True)
+        with open(os.path.join(override_dir, "play.py"), "w", encoding="utf-8") as handle:
+            handle.write("OVERRIDE = True\ndef run(viewer, args):\n    pass\n")
+        commands.__path__.insert(0, override_dir)
+        sys.modules.pop("commands.play", None)
+        try:
+            loaded = declarations.command_module("play")
+            self.assertIsNot(loaded, Core_Commands.get_command("play"))
+            self.assertTrue(getattr(loaded, "OVERRIDE", False))
+        finally:
+            commands.__path__.remove(override_dir)
+            sys.modules.pop("commands.play", None)
+
+    def test_all_eleven_core_commands_survive_removing_every_plugin_command(self):
+        from desktop.Command_Metadata import command_paths
+
+        with only_commands({}):
+            names = [name for name, _path in command_paths()]
+            self.assertEqual(names, list(self.EXPECTED_CORE))
+            for name in self.EXPECTED_CORE:
+                with self.subTest(command=name):
+                    self.assertIs(declarations.command_module(name), Core_Commands.get_command(name))
+            viewer = self.make_viewer(headless=True)
+            out = self.run_via_engine(viewer, "cutoff")
+            self.assertIn("Effective Cutoff:", out)
+            out_help = self.run_via_engine(viewer, "help zoom")
+            self.assertIn("Usage: zoom", out_help)
 
 
 if __name__ == "__main__":

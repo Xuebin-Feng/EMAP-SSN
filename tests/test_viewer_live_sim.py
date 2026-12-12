@@ -35,7 +35,8 @@ from PySide6 import QtCore  # noqa: E402
 from PySide6.QtCore import QRect, Qt  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
-from commands import save as save_command  # noqa: E402
+import Core_Commands  # noqa: E402
+save_command = Core_Commands.get_command("save")
 from desktop.Desktop_App import PSEUDO_LANGUAGE, configure_qt_application_fonts, install_translations  # noqa: E402
 from desktop.Viewer_Edges import ViewerEdges  # noqa: E402
 from desktop.Viewer_Fps import FPS_GAP  # noqa: E402
@@ -197,7 +198,7 @@ class CachePhysicsContractTests(unittest.TestCase):
             viewer.last_cluster_params = None
 
             with mock.patch.object(
-                save_command, "resolve_selected_cache", return_value=str(cache_path)
+                Core_Commands, "resolve_selected_cache", return_value=str(cache_path)
             ), redirect_stdout(io.StringIO()):
                 save_command.run(viewer, ["saved_live_test"])
             saved_path = cache_path.parent / "saved_live_test.h5"

@@ -30,13 +30,15 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 import Command_Engine  # noqa: E402
-from commands import help as help_command  # noqa: E402
+import Core_Commands  # noqa: E402
 from desktop.Command_Metadata import AGENT_POLICY, COMMAND_METADATA, agent_policy  # noqa: E402
 from desktop.Viewer_Inspection import ViewerInspectionService, command_catalog  # noqa: E402
 from utilities.Line_Kinds import ERROR, classify  # noqa: E402
 from Viewer_Command_Portal import bind  # noqa: E402
 from tests.command_fixtures import run_command, scratch_commands  # noqa: E402
 from tests.viewer_fixtures import PortalFixture  # noqa: E402
+
+help_command = Core_Commands.get_command("help")
 
 PRINTED = "Help information printed to the Console."
 HINT = "Type help for the list of commands."
@@ -113,7 +115,7 @@ class ListingTests(unittest.TestCase):
                 '"""Scratch command that is only listed."""\ndef run(viewer, args):\n    return None\n', encoding="utf-8")
             # The catalog the MCP server serves, read from the folder with the plugin in it.
             with mock.patch("desktop.Viewer_Inspection.command_catalog",
-                            side_effect=lambda *args, **kwargs: command_catalog(*args, commands_dir=commands, **kwargs)):
+                            side_effect=lambda *args, **kwargs: command_catalog(*args, commands_dir=commands, include_core=True, **kwargs)):
                 _, _, printed = run_command(help_command, plain_viewer(), [])
         shown = listed(printed)
         self.assertEqual(shown["zzlisted"], "Scratch command that is only listed")
@@ -256,10 +258,10 @@ class OfACommandTests(PortalFixture, unittest.TestCase):
         self.assertEqual(help_command.QUEUE, "instant")
 
     def test_a_module_a_waiting_command_still_has_to_run_is_not_reloaded_for_its_help(self):
-        waiting = SimpleNamespace(uses_module=lambda name: name == "zoom")
+        waiting = SimpleNamespace(uses_module=lambda name: name == "select")
         viewer = SimpleNamespace(command_queue=waiting)
         with mock.patch("importlib.reload") as reload:
-            Command_Engine.load_command_module(viewer, "zoom")
+            Command_Engine.load_command_module(viewer, "select")
             Command_Engine.load_command_module(viewer, "color")
         self.assertEqual([call.args[0].__name__ for call in reload.call_args_list], ["commands.color"])
 
@@ -343,14 +345,14 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(agent_policy(command), "refuse")
 
     def test_the_vr_viewer_could_load_it_because_it_imports_no_qt(self):
-        tree = ast.parse((SRC_DIR / "commands" / "help.py").read_text(encoding="utf-8"))
-        imported = set()
-        for node in ast.walk(tree):
+        tree = ast.parse((SRC_DIR / "Core_Commands.py").read_text(encoding="utf-8"))
+        top_imported = set()
+        for node in tree.body:
             if isinstance(node, ast.Import):
-                imported |= {alias.name.split(".")[0] for alias in node.names}
+                top_imported |= {alias.name.split(".")[0] for alias in node.names}
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
-                imported.add((node.module or "").split(".")[0])
-        self.assertTrue(imported <= {"re", "textwrap", "Command_Declarations", "Command_Engine", "utilities", "desktop"}, imported)
+                top_imported.add((node.module or "").split(".")[0])
+        self.assertFalse(top_imported & {"PySide6", "PyQt5", "PyQt6", "vispy"}, top_imported)
 
 
 if __name__ == "__main__":

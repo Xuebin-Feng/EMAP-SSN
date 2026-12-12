@@ -15,15 +15,18 @@ buffer so the GUI stays fluid at display refresh rate.
 from __future__ import annotations
 
 from collections import deque
+from dataclasses import dataclass
 import math
 import threading
 import time
+import weakref
 
 import numpy as np
 from PySide6 import QtCore
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
+import Command_Engine
 import Layout_Engine_SSN as ssn_engine
 from desktop.Desktop_App import qt_monospace_font
 from desktop.Studio_Theme import TOKENS
@@ -33,6 +36,7 @@ from desktop.Viewer_State import (
     components_from_msf,
     extract_ssn_physics_params,
 )
+from utilities.Localization import Message
 
 # Overlay geometry (matches FpsOverlay and JobsBadge).
 RMSD_HEIGHT = 30
@@ -58,6 +62,19 @@ BACKPRESSURE_WAIT_S = 0.008
 # Minimum problem size where CUDA/ROCm kernel launch overhead pays off over CPU.
 GPU_MIN_ACTIVE_NODES = 512
 GPU_MIN_EDGES = 5000
+# Safety iteration cap when `play until <rmsd>` is called without an explicit max_steps.
+DEFAULT_PLAY_UNTIL_MAX_STEPS = 50000
+# Frame pump interval (ms) when mirroring a target simulation run into a visible GUI canvas.
+_GUI_FRAME_INTERVAL_MS = 16
+# How often the top-right RMSD overlay updates during a visible target run.
+_GUI_RMSD_INTERVAL_MS = 100
+# If the GUI animation timer ticked within this window, pace compute batches for smooth 60 FPS;
+# otherwise (minimized, occluded, offscreen, headless) run unthrottled on the worker thread.
+_GUI_ACTIVE_WINDOW_S = 0.2
+# Minimum interval between progress updates sent to CommandQueue / portal records.
+_PROGRESS_INTERVAL_S = 0.15
+# Batch size ceiling when running unthrottled (headless / minimized / background).
+_UNTHROTTLED_BATCH_STEPS = 64
 # Widest sample readouts used once to fix the overlay width (zero reflow).
 _WIDEST_RMSD_SAMPLES = (
     "888.88888",
@@ -1484,13 +1501,732 @@ class LiveSimController(QtCore.QObject):
         self.stop(print_summary=False)
 
 
+# --- Target-driven SSN physics runs (`play until <rmsd>` / `play <steps>`) -------------
+
+
+def is_headless_or_hidden(viewer):
+    """Whether ``viewer`` has no visible GUI canvas to mirror live frames into."""
+    if getattr(viewer, "headless", False):
+        return True
+    mode = getattr(viewer, "window_mode", None)
+    if mode in ("headless", "hidden"):
+        return True
+    return getattr(viewer, "canvas", None) is None
+
+
+@dataclass
+class PlayTargetResult:
+    positions: object
+    steps: int
+    avg_rmsd: float | None
+    rmsd_window: int
+    elapsed: float
+    stop_reason: str  # 'converged' | 'steps_completed' | 'max_steps' | 'stopped' | 'error'
+    target_rmsd: float | None
+    max_steps: int
+    device_spec: str | None = None
+    error: str | None = None
+    session: object = None
+
+
+@dataclass(frozen=True)
+class PlayTargetInputs:
+    session: object
+    start_pos: np.ndarray
+    edges: np.ndarray
+    edge_order: object
+    msf_edges: object
+    msf_scores: object
+    edge_limit: int
+    threshold: float | None
+    physics_params: dict
+    target_rmsd: float | None
+    max_steps: int
+    cached_device_spec: str | None
+    force_cpu: bool
+
+
+def format_play_summary(result: PlayTargetResult) -> Message:
+    """Format the completion/interruption summary of a target simulation run."""
+    steps_str = f"{result.steps:,}"
+    elapsed_str = f"{result.elapsed:.1f}"
+    rmsd_str = format_rmsd(result.avg_rmsd) if result.avg_rmsd is not None else "N/A"
+    window = int(result.rmsd_window)
+
+    if result.stop_reason == "converged":
+        return Message(
+            "Live SSN simulation converged after {steps} steps ({elapsed} s); "
+            "moving-average RMSD ({window}-step): {rmsd} (< {target}).",
+            steps=steps_str,
+            elapsed=elapsed_str,
+            window=window,
+            rmsd=rmsd_str,
+            target=f"{result.target_rmsd:g}",
+        )
+    if result.stop_reason == "steps_completed":
+        return Message(
+            "Live SSN simulation completed {steps} steps ({elapsed} s); "
+            "moving-average RMSD ({window}-step): {rmsd}.",
+            steps=steps_str,
+            elapsed=elapsed_str,
+            window=window,
+            rmsd=rmsd_str,
+        )
+    if result.stop_reason == "max_steps":
+        return Message(
+            "Live SSN simulation reached the {steps}-step cap ({elapsed} s) before RMSD fell below "
+            "{target}; final moving-average RMSD ({window}-step): {rmsd}.",
+            steps=steps_str,
+            elapsed=elapsed_str,
+            target=f"{result.target_rmsd:g}",
+            window=window,
+            rmsd=rmsd_str,
+        )
+    if result.steps > 0 and result.avg_rmsd is not None:
+        return Message(
+            "Live SSN simulation stopped after {steps} steps ({elapsed} s); "
+            "final moving-average RMSD ({window}-step): {rmsd}.",
+            steps=steps_str,
+            elapsed=elapsed_str,
+            window=window,
+            rmsd=rmsd_str,
+        )
+    return Message("Live SSN simulation stopped before any step completed.")
+
+
+class TargetSimSession:
+    """Thread-safe bridge between a target-run worker and the optional GUI preview."""
+
+    def __init__(self, viewer, start_pos, *, target_rmsd, max_steps, job=None):
+        self._viewer_ref = weakref.ref(viewer)
+        self.start_pos = start_pos.copy()
+        self.target_rmsd = target_rmsd
+        self.max_steps = max_steps
+        self._job = job
+
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+        self._worker_started = threading.Event()
+        self._worker_done = threading.Event()
+        self._write_buf = np.array(start_pos[:, :2], dtype=np.float32, copy=True)
+        self._ready_buf = np.array(start_pos[:, :2], dtype=np.float32, copy=True)
+        self._display_buf = np.array(start_pos[:, :2], dtype=np.float32, copy=True)
+        self._ready_seq = 0
+        self._consumed_seq = 0
+        self._latest_avg_rmsd = None
+        self._latest_steps = 0
+        self._last_gui_tick = 0.0
+        self._last_rmsd_ui_at = 0.0
+
+        self.final_result: PlayTargetResult | None = None
+        self.finalized = False
+        self.aborted = False
+        self.summary_message = None
+
+        self._timer = None
+        self._queue_connected = False
+        self._external_stop_cb = None
+        self._gui_active = False
+
+    @property
+    def stop_requested(self) -> bool:
+        return self._stop_event.is_set()
+
+    def request_stop(self):
+        self._stop_event.set()
+
+    def mark_worker_started(self):
+        self._worker_started.set()
+
+    def mark_worker_done(self, result: PlayTargetResult | None):
+        if result is not None and result.session is None:
+            result.session = self
+        with self._lock:
+            self.final_result = result
+        self._worker_done.set()
+
+    def gui_recently_active(self) -> bool:
+        if not self._gui_active:
+            return False
+        with self._lock:
+            last = self._last_gui_tick
+        return last > 0.0 and (time.monotonic() - last) <= _GUI_ACTIVE_WINDOW_S
+
+    def publish_frame(self, world_xy, avg_rmsd, steps):
+        """Publish latest coordinates from the worker thread without ever blocking."""
+        np.copyto(self._write_buf, world_xy)
+        with self._lock:
+            self._write_buf, self._ready_buf = self._ready_buf, self._write_buf
+            self._ready_seq += 1
+            self._latest_avg_rmsd = avg_rmsd
+            self._latest_steps = steps
+
+    def take_frame(self):
+        """Non-blocking GUI-thread pull of the latest published frame."""
+        now = time.monotonic()
+        with self._lock:
+            self._last_gui_tick = now
+            has_new = self._ready_seq > self._consumed_seq
+            if has_new:
+                self._ready_buf, self._display_buf = self._display_buf, self._ready_buf
+                self._consumed_seq = self._ready_seq
+            avg_rmsd = self._latest_avg_rmsd
+            steps = self._latest_steps
+        return has_new, self._display_buf, avg_rmsd, steps
+
+    def attach_gui(self, viewer):
+        """Wire up live animation timer, Stop button hook, and queue-cancel cleanup."""
+        viewer._active_layout_sim = self
+
+        # Always watch CommandQueue.changed so Ctrl+Z / take_back / shutdown cleans up even headless.
+        queue = getattr(viewer, "command_queue", None)
+        if queue is not None and hasattr(queue, "changed") and self._job is not None:
+            try:
+                queue.changed.connect(self._on_queue_changed)
+                self._queue_connected = True
+            except Exception:
+                self._queue_connected = False
+
+        # Register Stop-button hook on LiveSimController when present.
+        sim_ctrl = getattr(viewer, "live_sim", None)
+        if sim_ctrl is not None and hasattr(sim_ctrl, "set_external_stop_callback"):
+            self._external_stop_cb = self.request_stop
+            sim_ctrl.set_external_stop_callback(self._external_stop_cb)
+
+        # Only set up live canvas animation when running asynchronously on a non-headless GUI.
+        if self._job is None or is_headless_or_hidden(viewer):
+            return
+
+        self._gui_active = True
+        with self._lock:
+            self._last_gui_tick = time.monotonic()
+
+        edge_layer = getattr(viewer, "edge_layer", None)
+        if edge_layer is not None and hasattr(edge_layer, "set_live_motion"):
+            edge_layer.set_live_motion(True)
+
+        buttons = getattr(viewer, "history_buttons", None)
+        if buttons is not None and hasattr(buttons, "show_simulating"):
+            buttons.show_simulating(True)
+
+        overlay = getattr(viewer, "live_sim_overlay", None)
+        if overlay is not None and hasattr(overlay, "show_running"):
+            overlay.show_running(True)
+
+        if hasattr(viewer, "reposition_expand_btn"):
+            viewer.reposition_expand_btn()
+
+        parent = queue if isinstance(queue, QtCore.QObject) else None
+        timer = QtCore.QTimer(parent)
+        timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
+        timer.setInterval(_GUI_FRAME_INTERVAL_MS)
+        timer.timeout.connect(self._on_gui_tick)
+        self._timer = timer
+        timer.start()
+
+    def _on_queue_changed(self):
+        if self.finalized or self.aborted or self._job is None:
+            return
+        if self._job.cancel_requested or self._job.finished:
+            viewer = self._viewer_ref()
+            if viewer is not None:
+                self.abort_and_restore(viewer)
+
+    def _on_gui_tick(self):
+        if self.finalized or self.aborted:
+            if self._timer is not None:
+                self._timer.stop()
+            return
+        viewer = self._viewer_ref()
+        if viewer is None:
+            self.request_stop()
+            if self._timer is not None:
+                self._timer.stop()
+            return
+        if self._job is not None and (self._job.cancel_requested or self._job.finished):
+            self.abort_and_restore(viewer)
+            return
+
+        has_new, buf, avg_rmsd, _steps = self.take_frame()
+        if has_new:
+            viewer.pos[:, :2] = buf
+            fast_apply = getattr(viewer, "_apply_live_positions_fast", None)
+            if callable(fast_apply):
+                fast_apply()
+        now = time.monotonic()
+        overlay = getattr(viewer, "live_sim_overlay", None)
+        if (
+            overlay is not None
+            and avg_rmsd is not None
+            and (now - self._last_rmsd_ui_at) * 1000.0 >= _GUI_RMSD_INTERVAL_MS
+        ):
+            overlay.show_rmsd(avg_rmsd)
+            self._last_rmsd_ui_at = now
+
+    def _teardown_gui(self, viewer):
+        self._gui_active = False
+        if self._timer is not None:
+            try:
+                self._timer.stop()
+                self._timer.deleteLater()
+            except RuntimeError:
+                pass
+            self._timer = None
+
+        if self._queue_connected:
+            self._queue_connected = False
+            queue = getattr(viewer, "command_queue", None)
+            if queue is not None and hasattr(queue, "changed"):
+                try:
+                    queue.changed.disconnect(self._on_queue_changed)
+                except (RuntimeError, TypeError):
+                    pass
+
+        sim_ctrl = getattr(viewer, "live_sim", None)
+        if sim_ctrl is not None and self._external_stop_cb is not None:
+            if hasattr(sim_ctrl, "clear_external_stop_callback"):
+                sim_ctrl.clear_external_stop_callback(self._external_stop_cb)
+            self._external_stop_cb = None
+
+        if getattr(viewer, "_active_layout_sim", None) is self:
+            viewer._active_layout_sim = None
+
+        edge_layer = getattr(viewer, "edge_layer", None)
+        if edge_layer is not None and hasattr(edge_layer, "set_live_motion"):
+            edge_layer.set_live_motion(False)
+
+        overlay = getattr(viewer, "live_sim_overlay", None)
+        if overlay is not None and hasattr(overlay, "show_running"):
+            overlay.show_running(False)
+
+        buttons = getattr(viewer, "history_buttons", None)
+        if buttons is not None and hasattr(buttons, "show_simulating"):
+            buttons.show_simulating(False)
+
+        if hasattr(viewer, "reposition_expand_btn"):
+            viewer.reposition_expand_btn()
+
+    def abort_and_restore(self, viewer):
+        """Cancel in-flight run (e.g. via Ctrl+Z or shutdown) and restore pre-run positions."""
+        if self.finalized or self.aborted:
+            return
+        self.aborted = True
+        self.request_stop()
+        self._teardown_gui(viewer)
+        if hasattr(viewer, "pos") and viewer.pos is not None:
+            viewer.pos = self.start_pos.copy()
+        if hasattr(viewer, "update_nodes"):
+            viewer.update_nodes()
+        if hasattr(viewer, "update_edges"):
+            viewer.update_edges()
+        if hasattr(viewer, "_refresh_history_buttons"):
+            viewer._refresh_history_buttons()
+
+    def finalize_on_gui_thread(self, viewer, result: PlayTargetResult):
+        """Idempotently commit final positions, record 1 undo step, and tear down GUI state."""
+        if self.finalized:
+            return self.summary_message
+        self.finalized = True
+        self._teardown_gui(viewer)
+
+        sim_ctrl = getattr(viewer, "live_sim", None)
+        if sim_ctrl is not None and result.device_spec:
+            sim_ctrl._cached_device_spec = result.device_spec
+
+        if result.error is not None:
+            viewer.pos = self.start_pos.copy()
+            if hasattr(viewer, "update_nodes"):
+                viewer.update_nodes()
+            if hasattr(viewer, "update_edges"):
+                viewer.update_edges()
+            if hasattr(viewer, "_refresh_history_buttons"):
+                viewer._refresh_history_buttons()
+            msg = Message("Error: {error}", error=result.error)
+            self.summary_message = msg
+            return msg
+
+        final_pos = self.start_pos.copy()
+        if result.positions is not None and np.isfinite(result.positions).all():
+            final_pos[:, :2] = result.positions
+
+        if not np.array_equal(final_pos, self.start_pos):
+            viewer.pos = self.start_pos.copy()
+            save_state = getattr(viewer, "_save_state", None)
+            if callable(save_state):
+                save_state()
+            viewer.pos = final_pos.copy()
+        else:
+            viewer.pos = self.start_pos.copy()
+
+        if hasattr(viewer, "update_nodes"):
+            viewer.update_nodes()
+        if hasattr(viewer, "update_edges"):
+            viewer.update_edges()
+        if hasattr(viewer, "_refresh_history_buttons"):
+            viewer._refresh_history_buttons()
+        canvas = getattr(viewer, "canvas", None)
+        if canvas is not None and hasattr(canvas, "update"):
+            canvas.update()
+
+        msg = format_play_summary(result)
+        self.summary_message = msg
+        print(msg)
+        if hasattr(viewer, "console_text"):
+            Command_Engine.show_status(viewer, msg)
+        return msg
+
+
+def compute_play_target(inputs: PlayTargetInputs, progress) -> PlayTargetResult:
+    """Worker-thread physics loop for target RMSD and fixed-step SSN simulation runs."""
+    session = inputs.session
+    session.mark_worker_started()
+    started_at = time.monotonic()
+    sim = None
+    candidate = None
+    result = None
+
+    try:
+        n_nodes = len(inputs.start_pos)
+        box_scale = float(inputs.physics_params.get("BOX_SCALE", 2.0))
+        if inputs.edge_order is not None:
+            full_edges = np.ascontiguousarray(inputs.edge_order.edges, dtype=np.int32)
+            full_scores = inputs.edge_order.scores
+        else:
+            full_edges = ssn_engine._edge_array(inputs.edges, n_nodes).astype(np.int32, copy=False)
+            full_scores = None
+        total_edges = len(full_edges)
+
+        if inputs.msf_edges is not None:
+            msf_edges = np.ascontiguousarray(inputs.msf_edges, dtype=np.int32)
+            msf_scores = inputs.msf_scores
+        else:
+            msf_edges, msf_scores = build_maximum_spanning_forest(n_nodes, full_edges, full_scores)
+
+        applied_edge_limit = max(0, min(inputs.edge_limit, total_edges))
+        applied_msf_k = _resolve_msf_k(
+            applied_edge_limit, inputs.threshold, total_edges, msf_edges, msf_scores
+        )
+        if applied_msf_k is None:
+            sub_msf, _ = build_maximum_spanning_forest(n_nodes, full_edges[:applied_edge_limit])
+            comp_labels, active_mask, comp_count = components_from_msf(n_nodes, sub_msf, len(sub_msf))
+        else:
+            comp_labels, active_mask, comp_count = components_from_msf(n_nodes, msf_edges, applied_msf_k)
+
+        frame = build_local_component_frame(
+            inputs.start_pos,
+            full_edges[:applied_edge_limit],
+            box_scale,
+            comp_labels=comp_labels,
+            active_mask=active_mask,
+            component_count=comp_count,
+            include_comp_members=False,
+        )
+        if frame["active_count"] == 0:
+            result = PlayTargetResult(
+                positions=None,
+                steps=0,
+                avg_rmsd=None,
+                rmsd_window=max(1, int(inputs.physics_params.get("RMSD_WINDOW", 50))),
+                elapsed=time.monotonic() - started_at,
+                stop_reason="error",
+                target_rmsd=inputs.target_rmsd,
+                max_steps=inputs.max_steps,
+                error="No active connected nodes to simulate.",
+            )
+            return result
+
+        stage_params = ssn_engine._stage_params(n_nodes, full_edges, inputs.physics_params)
+        rmsd_window = max(1, int(stage_params.get("RMSD_WINDOW", 50)))
+
+        if not inputs.force_cpu:
+            candidate = _select_live_device(
+                stage_params.get("LAYOUT_DEVICE_SELECTION", "auto"),
+                frame["active_count"],
+                applied_edge_limit,
+                cached_spec=inputs.cached_device_spec,
+                report=print,
+            )
+
+        if candidate is not None and not candidate.is_cpu and getattr(ssn_engine, "HAS_TORCH", False):
+            try:
+                sim = ssn_engine.SSNSimulationGPU(
+                    frame["local_pos"].copy(),
+                    full_edges,
+                    frame["comp_labels"],
+                    frame["box_limits"],
+                    stage_params,
+                    active_mask=frame["active_mask"],
+                    device=candidate.device,
+                    build_ranked=True,
+                    active_edge_limit=applied_edge_limit,
+                )
+            except Exception as exc:
+                print(
+                    f"Live SSN simulation: GPU initialization on {candidate.display_name} "
+                    f"failed ({exc}); falling back to CPU."
+                )
+                candidate = None
+
+        if sim is None:
+            sim = ssn_engine.SSNSimulationCPU(
+                frame["local_pos"].copy(),
+                full_edges,
+                frame["comp_labels"],
+                frame["box_limits"],
+                stage_params,
+                active_mask=frame["active_mask"],
+            )
+            sim.set_active_edge_limit(applied_edge_limit, full_edges)
+
+        uses_gpu_kernels = bool(getattr(sim, "uses_kernels", False))
+        device_spec = candidate.spec if candidate is not None else "cpu"
+        node_origins = frame["node_origins"]
+        world_scratch = np.empty((n_nodes, 2), dtype=np.float32)
+
+        pinned_host = None
+        pinned_np = None
+        if candidate is not None and candidate.backend == "cuda":
+            import torch
+            try:
+                pinned_host = torch.empty((n_nodes, 2), dtype=torch.float32, pin_memory=True)
+                pinned_np = pinned_host.numpy()
+            except Exception:
+                pinned_host = None
+                pinned_np = None
+
+        rmsd_buffer = deque(maxlen=rmsd_window)
+        step = 0
+        ema_ms_per_step = None
+        last_rmsd = None
+        avg_rmsd = None
+        last_progress_at = 0.0
+        target_rmsd = inputs.target_rmsd
+        max_steps = inputs.max_steps
+        stop_reason = None
+        is_cpu_sim = isinstance(sim, ssn_engine.SSNSimulationCPU)
+
+        def _read_world_pos():
+            if pinned_host is not None:
+                sim.copy_pos_into(pinned_host)
+                np.add(pinned_np, node_origins, out=world_scratch)
+            else:
+                np.add(sim.get_pos(), node_origins, out=world_scratch)
+            return world_scratch
+
+        while step < max_steps:
+            # Check CommandQueue cancellation (Ctrl+Z / shutdown) -> raises CommandCancelled.
+            if getattr(progress, "cancelled", False):
+                progress()
+            if session.stop_requested:
+                stop_reason = "stopped"
+                break
+
+            remaining = max_steps - step
+            if session.gui_recently_active():
+                k = _choose_batch_steps(ema_ms_per_step, last_rmsd, False, uses_gpu_kernels)
+            else:
+                k = _UNTHROTTLED_BATCH_STEPS
+            k = max(1, min(k, remaining))
+
+            t0 = time.perf_counter()
+            if is_cpu_sim and target_rmsd is not None and (len(rmsd_buffer) + k >= rmsd_window):
+                # Step inside one limited_threads guard so CPU stops on the exact converging step.
+                from utilities import Numba_Threads
+                batch_rmsds = []
+                converged_now = False
+                with Numba_Threads.limited_threads(sim.threads):
+                    n_threads = ssn_engine.numba.config.NUMBA_NUM_THREADS if ssn_engine.NUMBA_AVAILABLE else 1
+                    for _ in range(k):
+                        r = float(sim._run_one_step(n_threads))
+                        batch_rmsds.append(r)
+                        if not math.isfinite(r):
+                            break
+                        rmsd_buffer.append(r)
+                        last_rmsd = r
+                        avg_rmsd = sum(rmsd_buffer) / len(rmsd_buffer)
+                        step += 1
+                        if len(rmsd_buffer) == rmsd_window and avg_rmsd < target_rmsd:
+                            converged_now = True
+                            break
+                elapsed_ms = (time.perf_counter() - t0) * 1000.0
+                if any(not math.isfinite(r) for r in batch_rmsds):
+                    result = PlayTargetResult(
+                        positions=None,
+                        steps=step,
+                        avg_rmsd=avg_rmsd,
+                        rmsd_window=rmsd_window,
+                        elapsed=time.monotonic() - started_at,
+                        stop_reason="error",
+                        target_rmsd=target_rmsd,
+                        max_steps=max_steps,
+                        device_spec=device_spec,
+                        error=(
+                            "Live SSN simulation stopped because coordinates became non-finite "
+                            "(unstable timestep or extreme forces)."
+                        ),
+                    )
+                    return result
+                _read_world_pos()
+                if not np.isfinite(world_scratch).all():
+                    result = PlayTargetResult(
+                        positions=None,
+                        steps=step,
+                        avg_rmsd=avg_rmsd,
+                        rmsd_window=rmsd_window,
+                        elapsed=time.monotonic() - started_at,
+                        stop_reason="error",
+                        target_rmsd=target_rmsd,
+                        max_steps=max_steps,
+                        device_spec=device_spec,
+                        error=(
+                            "Live SSN simulation stopped because coordinates became non-finite "
+                            "(unstable timestep or extreme forces)."
+                        ),
+                    )
+                    return result
+                per_step_ms = elapsed_ms / max(len(batch_rmsds), 1)
+                ema_ms_per_step = (
+                    per_step_ms
+                    if ema_ms_per_step is None
+                    else (0.7 * ema_ms_per_step + 0.3 * per_step_ms)
+                )
+                session.publish_frame(world_scratch, avg_rmsd, step)
+                if converged_now:
+                    stop_reason = "converged"
+                    break
+            else:
+                can_stop_in_batch = (
+                    target_rmsd is not None
+                    and k > 1
+                    and (len(rmsd_buffer) + k >= rmsd_window)
+                    and hasattr(sim, "snapshot_state")
+                    and hasattr(sim, "restore_state")
+                )
+                snap_state = sim.snapshot_state() if can_stop_in_batch else None
+                batch_rmsds = sim.step_batch(step, k)
+                elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+                if any(not math.isfinite(float(r)) for r in batch_rmsds):
+                    result = PlayTargetResult(
+                        positions=None,
+                        steps=step,
+                        avg_rmsd=avg_rmsd,
+                        rmsd_window=rmsd_window,
+                        elapsed=time.monotonic() - started_at,
+                        stop_reason="error",
+                        target_rmsd=target_rmsd,
+                        max_steps=max_steps,
+                        device_spec=device_spec,
+                        error=(
+                            "Live SSN simulation stopped because coordinates became non-finite "
+                            "(unstable timestep or extreme forces)."
+                        ),
+                    )
+                    return result
+
+                stop_offset = None
+                for offset, raw_r in enumerate(batch_rmsds):
+                    val = float(raw_r)
+                    rmsd_buffer.append(val)
+                    last_rmsd = val
+                    avg_rmsd = sum(rmsd_buffer) / len(rmsd_buffer)
+                    if target_rmsd is not None and len(rmsd_buffer) == rmsd_window and avg_rmsd < target_rmsd:
+                        stop_offset = offset
+                        break
+
+                if stop_offset is not None:
+                    if snap_state is not None and stop_offset < len(batch_rmsds) - 1:
+                        sim.restore_state(snap_state)
+                        sim.step_batch(step, stop_offset + 1)
+                        step += stop_offset + 1
+                    else:
+                        step += len(batch_rmsds)
+                else:
+                    step += len(batch_rmsds)
+
+                _read_world_pos()
+                if not np.isfinite(world_scratch).all():
+                    result = PlayTargetResult(
+                        positions=None,
+                        steps=step,
+                        avg_rmsd=avg_rmsd,
+                        rmsd_window=rmsd_window,
+                        elapsed=time.monotonic() - started_at,
+                        stop_reason="error",
+                        target_rmsd=target_rmsd,
+                        max_steps=max_steps,
+                        device_spec=device_spec,
+                        error=(
+                            "Live SSN simulation stopped because coordinates became non-finite "
+                            "(unstable timestep or extreme forces)."
+                        ),
+                    )
+                    return result
+
+                per_step_ms = elapsed_ms / max(len(batch_rmsds), 1)
+                ema_ms_per_step = (
+                    per_step_ms
+                    if ema_ms_per_step is None
+                    else (0.7 * ema_ms_per_step + 0.3 * per_step_ms)
+                )
+                session.publish_frame(world_scratch, avg_rmsd, step)
+                if stop_offset is not None:
+                    stop_reason = "converged"
+                    break
+
+            now = time.monotonic()
+            if avg_rmsd is not None and (now - last_progress_at) >= _PROGRESS_INTERVAL_S:
+                last_progress_at = now
+                progress(f"Step {step:,}, RMSD: {format_rmsd(avg_rmsd)}")
+
+        if stop_reason is None:
+            stop_reason = "max_steps" if target_rmsd is not None else "steps_completed"
+
+        final_xy = _read_world_pos().copy() if step > 0 else inputs.start_pos[:, :2].copy()
+        result = PlayTargetResult(
+            positions=final_xy,
+            steps=step,
+            avg_rmsd=avg_rmsd,
+            rmsd_window=rmsd_window,
+            elapsed=time.monotonic() - started_at,
+            stop_reason=stop_reason,
+            target_rmsd=target_rmsd,
+            max_steps=max_steps,
+            device_spec=device_spec,
+            error=None,
+        )
+        return result
+    finally:
+        if sim is not None:
+            del sim
+        if candidate is not None and not candidate.is_cpu:
+            try:
+                from utilities import Hardware_Acceleration as hw
+                hw.release_device_cache(candidate)
+            except Exception:
+                pass
+        session.mark_worker_done(result)
+
+
+_TargetSimSession = TargetSimSession
+_PlayTargetInputs = PlayTargetInputs
+_PlayTargetResult = PlayTargetResult
+
+
 __all__ = [
+    "DEFAULT_PLAY_UNTIL_MAX_STEPS",
     "RMSD_GAP",
     "RMSD_HEIGHT",
     "LiveSimController",
     "LiveSimOverlay",
     "LiveSimWorker",
+    "PlayTargetInputs",
+    "PlayTargetResult",
+    "TargetSimSession",
     "build_local_component_frame",
+    "compute_play_target",
+    "format_play_summary",
     "format_rmsd",
+    "is_headless_or_hidden",
     "rmsd_overlay_text",
 ]

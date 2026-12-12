@@ -706,7 +706,7 @@ def reset_changes_state(viewer, target):
 
 def reset(viewer, target):
     """Give every node the default colour."""
-    from commands.reset import ResetOutcome
+    from Core_Commands import ResetOutcome
     if hasattr(viewer, 'current_colors'):
         viewer.current_colors[:] = mcolors.to_rgba(cfg.INITIAL_NODE_COLOR)
     clear_key(viewer)

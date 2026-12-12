@@ -750,7 +750,7 @@ kept in `temp/logs` of the project folder (one file per run, `config-`, `tools-`
 followed by the time and process number; 8 MB at most, the ten latest of each window kept). The Configuration
 and Tools windows have no Console after they open: read their output there. The Viewer, which runs for hours
 and prints the output of its commands, has the **Console** window: the Console button at the bottom of the Viewer,
-beside the info button, or the `console` command opens it, and it shows the output with
+beside the info button, opens it, and it shows the output with
 the time of each line, searches and filters it, and opens its log file. A second row under its search holds a
 button for each page you open from the Viewer with its command (`meta`, `agent`, `esmfold` and `tree`). To see the output in a terminal as before,
 start a window with `--console` (`EMAP-SSN.exe viewer --console`, `EMAP-SSN.exe vr --console`, or on Linux
@@ -904,7 +904,8 @@ EMAP-SSN/
 │   │   ├── EMAPSSN_Terminal_Launcher.sh
 │   │   └── logos/            # Application custom icon files (.png and .ico)
 │   │
-│   ├── commands/             # Command modules for interactive viewer console
+│   ├── Core_Commands.py      # Permanent built-in Viewer control and shell commands
+│   ├── commands/             # Removable plugin command modules for the interactive viewer console
 │   ├── desktop/              # Qt integration, Viewer state, snapshots, and settings contracts
 │   ├── mcp_server/           # Workflow dispatch, pipeline jobs, and Viewer session adapters
 │   ├── resources/            # Configuration and system prompts

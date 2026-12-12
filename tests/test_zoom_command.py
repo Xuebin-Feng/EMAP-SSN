@@ -26,9 +26,11 @@ SRC_DIR = os.path.join(PROJECT_ROOT, "src")
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from commands import zoom as zoom_command
+import Core_Commands
 from desktop import Viewer_Zoom as viewer_zoom
 from tests.command_fixtures import reported_outcomes
+
+zoom_command = Core_Commands.get_command("zoom")
 
 
 ORIGINAL_RECT = SimpleNamespace(pos=(0.0, 0.0), width=100.0, height=50.0)
@@ -79,7 +81,7 @@ class HundredPercentIs1000:
     def setUp(self):
         super().setUp()
         # The view maths read these from desktop.Viewer_Zoom, and the command's help from its own copy.
-        for module in (viewer_zoom, zoom_command):
+        for module in (viewer_zoom,):
             patcher = mock.patch.multiple(module, ZOOM_100_PERCENT_WIDTH=1000.0, MAX_ZOOM_PERCENT=200000.0)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -880,7 +882,7 @@ class ZoomBoxResizeTests(HundredPercentIs1000, unittest.TestCase):
 
 
 class ZoomCommandModuleTests(unittest.TestCase):
-    """The command's module keeps only the command; the Viewer's zoom is in desktop.Viewer_Zoom."""
+    """The zoom command lives in Core_Commands; the Viewer's zoom maths stay in desktop.Viewer_Zoom."""
 
     MOVED = (
         "FIT_MARGIN_FRACTION", "FIT_MARGIN_MIN", "LIMIT_SLACK", "MAX_ZOOM_PERCENT", "MIN_VIEW_WIDTH",
@@ -889,27 +891,23 @@ class ZoomCommandModuleTests(unittest.TestCase):
         "view_width_limits", "visible_width", "width_at_zoom", "zoom_limits", "zoom_percent",
     )
 
-    def test_the_command_module_still_offers_every_name_it_moved(self):
+    def test_viewer_zoom_offers_every_moved_view_maths_name(self):
         for name in self.MOVED:
             with self.subTest(name=name):
-                self.assertIs(getattr(zoom_command, name), getattr(viewer_zoom, name))
+                self.assertTrue(hasattr(viewer_zoom, name), name)
 
-    def test_the_command_module_defines_the_command_and_nothing_of_the_view_maths(self):
+    def test_core_commands_defines_the_zoom_command_and_nothing_of_the_view_maths(self):
         import ast
 
-        with open(zoom_command.__file__, encoding="utf-8") as source:
+        with open(Core_Commands.__file__, encoding="utf-8") as source:
             tree = ast.parse(source.read())
         defined = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
-        self.assertEqual(defined, {"run", "queue_kind", "_report_error"})
+        self.assertTrue({"_run_zoom", "_zoom_queue_kind"} <= defined)
         self.assertFalse(set(self.MOVED) & defined)
-        assigned = {target.id for node in tree.body if isinstance(node, ast.Assign) for target in node.targets
-                    if isinstance(target, ast.Name)}
-        # QUEUE says how the Viewer dispatches it; the rest is what it declares for the catalog and the Agent.
-        self.assertEqual(assigned, {"CATALOG_ENTRY", "AGENT_POLICY", "AGENT_PROMPT_ORDER", "AGENT_PROMPT"})
 
     def test_nothing_else_takes_the_view_maths_from_the_command(self):
-        # The Viewer, its widgets and the print command import desktop.Viewer_Zoom, so renaming or removing
-        # commands/zoom.py cannot stop the Viewer.
+        # The Viewer, its widgets and the print command import desktop.Viewer_Zoom, so Core_Commands
+        # cannot stop the Viewer from building or zooming.
         import ast
 
         for relative in ("EMAPSSN_Viewer.py", os.path.join("desktop", "Viewer_Widgets.py"),
@@ -924,10 +922,10 @@ class ZoomCommandModuleTests(unittest.TestCase):
                 elif isinstance(node, ast.Import):
                     imported.extend(alias.name for alias in node.names)
             with self.subTest(file=relative):
-                self.assertFalse([name for name in imported if name.split(".")[:2] == ["commands", "zoom"]], imported)
+                self.assertFalse([name for name in imported if name.split(".")[:2] == ["commands", "zoom"] or name == "Core_Commands"], imported)
 
 
-# Run in a process of its own, so that making commands.zoom unavailable cannot leak into the other tests.
+# Run in a process of its own, so that making Core_Commands / commands.zoom unavailable cannot leak into the other tests.
 NO_ZOOM_COMMAND_SCRIPT = r"""
 import sys
 from types import SimpleNamespace
@@ -935,6 +933,7 @@ from unittest import mock
 
 SRC = sys.argv[1]
 sys.path.insert(0, SRC)
+sys.modules["Core_Commands"] = None
 sys.modules["commands.zoom"] = None   # `import commands.zoom` now raises ImportError
 
 import numpy as np

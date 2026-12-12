@@ -18,6 +18,7 @@ VR_ROOT = os.environ.get("EMAPSSN_VR_ROOT") or os.path.join(PROJECT_ROOT, "opt_v
 VR_ENGINE = os.path.join(VR_ROOT, "src", "Command_Engine.py")
 VR_COMMANDS = os.path.join(VR_ROOT, "src", "commands")
 COMMANDS = os.path.join(PROJECT_ROOT, "src", "commands")
+CORE_COMMANDS = os.path.join(PROJECT_ROOT, "src", "Core_Commands.py")
 
 
 def names_defined(path):
@@ -35,10 +36,7 @@ def names_defined(path):
     return names
 
 
-def engine_names_read(path):
-    """{name: line} of every ``Command_Engine.<name>`` a module reads."""
-    with open(path, encoding="utf-8") as handle:
-        tree = ast.parse(handle.read())
+def _engine_names_in_tree(tree):
     reads = {}
     for node in ast.walk(tree):
         if (isinstance(node, ast.Attribute) and isinstance(node.ctx, ast.Load)
@@ -47,9 +45,43 @@ def engine_names_read(path):
     return reads
 
 
+def engine_names_read(path):
+    """{name: line} of every ``Command_Engine.<name>`` a module reads."""
+    with open(path, encoding="utf-8") as handle:
+        tree = ast.parse(handle.read())
+    return _engine_names_in_tree(tree)
+
+
+def _core_command_slice(tree, name):
+    top_defs = {
+        node.name: node
+        for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+    }
+    roots = (f"_run_{name}", f"_plan_{name}", f"_start_{name}", f"_compute_{name}", f"_apply_{name}", f"_print_help_{name}")
+    visited, seen, queue = [], set(), [r for r in roots if r in top_defs]
+    while queue:
+        cur = queue.pop(0)
+        if cur in seen:
+            continue
+        seen.add(cur)
+        node = top_defs[cur]
+        visited.append(node)
+        for child in ast.walk(node):
+            if isinstance(child, ast.Name) and child.id in top_defs and child.id not in seen:
+                queue.append(child.id)
+    return ast.Module(body=visited, type_ignores=[])
+
+
 class SharedCommandsUseVrEngineNamesTests(unittest.TestCase):
     @unittest.skipUnless(os.path.isfile(VR_ENGINE), "no opt_vr checkout to compare with")
     def test_every_engine_name_a_shared_command_reads_exists_in_the_vr_engine(self):
+        import sys
+        src_dir = os.path.join(PROJECT_ROOT, "src")
+        if src_dir not in sys.path:
+            sys.path.insert(0, src_dir)
+        from desktop.Command_Metadata import core_command_names
+
         defined = names_defined(VR_ENGINE)
         own = set(os.listdir(VR_COMMANDS)) if os.path.isdir(VR_COMMANDS) else set()
         missing = []
@@ -59,6 +91,15 @@ class SharedCommandsUseVrEngineNamesTests(unittest.TestCase):
             for attribute, line in engine_names_read(os.path.join(COMMANDS, name)).items():
                 if attribute not in defined:
                     missing.append(f"{name}:{line} Command_Engine.{attribute}")
+        if os.path.isfile(CORE_COMMANDS):
+            with open(CORE_COMMANDS, encoding="utf-8") as handle:
+                core_tree = ast.parse(handle.read())
+            for name in core_command_names():
+                if f"{name}.py" in own:
+                    continue
+                for attribute, line in _engine_names_in_tree(_core_command_slice(core_tree, name)).items():
+                    if attribute not in defined:
+                        missing.append(f"Core_Commands.py({name}):{line} Command_Engine.{attribute}")
         self.assertEqual(missing, [], "opt_vr's Command_Engine lacks these names")
 
     def test_the_name_collector_sees_reads_and_definitions(self):

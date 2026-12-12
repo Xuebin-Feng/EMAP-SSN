@@ -63,10 +63,14 @@ def generated_item(name, path):
 
     The catalog's syntax is the usage lines of the module's own help, so each form starts with the command's name.
     """
-    from desktop.Viewer_Inspection import command_catalog_entry
+    from desktop.Command_Metadata import CORE_COMMANDS_PATH, _same_dir
+    from desktop.Viewer_Inspection import command_catalog, command_catalog_entry
     try:
-        found = command_catalog_entry(path)
-    except (OSError, SyntaxError, ValueError):
+        if _same_dir(path, CORE_COMMANDS_PATH):
+            found = command_catalog(name)['commands'][0]
+        else:
+            found = command_catalog_entry(path)
+    except (OSError, SyntaxError, ValueError, IndexError):
         found = None
     syntax = (found or {}).get('syntax') or []
     lines = [f'`{syntax[0] if syntax else name}`', f"- {(found or {}).get('summary') or f'The {name} command.'}"]

@@ -31,13 +31,14 @@ if str(SRC_DIR) not in sys.path:
 import Command_Declarations as declarations  # noqa: E402
 import Command_Engine as ce  # noqa: E402
 from Viewer_Command_Portal import ViewerCommandPortal  # noqa: E402
+from desktop.Command_Metadata import core_command_names  # noqa: E402
 from desktop.Viewer_Inspection import command_catalog  # noqa: E402
 from web_ui.Plugin_Manager import discover_web_plugins  # noqa: E402
 from tests.command_fixtures import only_commands, scratch_commands  # noqa: E402
 from tests.viewer_fixtures import PortalFixture  # noqa: E402
 
 COMMANDS_DIR = SRC_DIR / "commands"
-COMMAND_NAMES = sorted(path.stem for path in COMMANDS_DIR.glob("*.py") if not path.stem.startswith("_"))
+COMMAND_NAMES = sorted(set(core_command_names()) | {path.stem for path in COMMANDS_DIR.glob("*.py") if not path.stem.startswith("_")})
 REFUSAL = "Model-generated agent commands cannot start another model request."
 INSTANT, ORDERED = "instant", "ordered"
 SOURCES = ("typed", "script", "portal")
@@ -63,11 +64,11 @@ class DeclaredCasesTests(unittest.TestCase):
             ("run", [], SOURCES), ("run", ["stop"], SOURCES),
             ("esmfold", ["stop"], SOURCES), ("esmfold", ["STOP", "large"], SOURCES),
             ("esmfold", [], ()), ("esmfold", ["large"], ()), ("esmfold", ["multi"], ()),
-            ("layout", ["play", "stop"], SOURCES), ("layout", ["PLAY", "STOP"], SOURCES),
-            ("layout", ["play", "help"], SOURCES), ("layout", ["repack", "help"], SOURCES),
-            ("layout", ["cutoff", "help"], SOURCES), ("layout", ["threshold", "help"], SOURCES),
-            ("layout", ["play"], ()), ("layout", ["play", "until", "1e-4"], ()),
-            ("layout", ["repack"], ()), ("layout", ["cutoff", "0.85"], ()),
+            ("play", ["stop"], SOURCES), ("play", ["STOP"], SOURCES),
+            ("play", ["help"], SOURCES), ("repack", ["help"], SOURCES),
+            ("cutoff", ["help"], SOURCES), ("threshold", ["help"], SOURCES),
+            ("play", [], ()), ("play", ["until", "1e-4"], ()),
+            ("repack", [], ()), ("cutoff", ["0.85"], ()),
             ("zoom", ["200"], ("typed",)), ("undo", [], ("typed",)), ("undo", ["3"], ("typed",)), ("redo", [], ("typed",)),
             ("meta", [], SOURCES), ("meta", ["upload", "a.csv"], ()),
             ("agent", [], SOURCES), ("agent", ["off"], SOURCES), ("agent", ["Deactivate"], SOURCES),
@@ -107,10 +108,10 @@ class DeclaredCasesTests(unittest.TestCase):
         for name, args, expected in [
                 ("jobs", [], True), ("jobs", ["cancel"], True), ("JOBS", ["cancel", "all"], True),
                 ("esmfold", ["stop"], True), ("esmfold", ["STOP"], True), ("esmfold", ["stop", "large"], False),
-                ("layout", ["play", "stop"], True), ("layout", ["PLAY", "STOP"], True),
-                ("layout", ["play", "stop", "extra"], True), ("layout", ["play"], False),
-                ("layout", ["play", "until", "1e-4"], False), ("layout", ["repack"], False),
-                ("layout", ["cutoff", "0.85"], False),
+                ("play", ["stop"], True), ("play", ["STOP"], True),
+                ("play", ["stop", "extra"], True), ("play", [], False),
+                ("play", ["until", "1e-4"], False), ("repack", [], False),
+                ("cutoff", ["0.85"], False),
                 ("esmfold", [], False), ("run", ["stop"], True), ("run", [], False), ("run", ["stop", "x"], False),
                 ("select", ["stop"], False), ("undo", [], False), ("nosuchcommand", ["stop"], False)]:
             with self.subTest(command=name, args=args):
@@ -119,8 +120,8 @@ class DeclaredCasesTests(unittest.TestCase):
     def test_a_request_of_stop_commands_runs_ahead_of_the_head_unless_it_awaits_review(self):
         for command, expected in [
                 ("esmfold stop", True), ("  ESMFOLD   stop  ", True), ("run stop", True), ("Run Stop", True),
-                ("layout play stop", True), ("  LAYOUT   Play  STOP  ", True), ("layout play", False),
-                ("layout play until 1e-4", False), ("layout repack", False),
+                ("play stop", True), ("  PLAY   STOP  ", True), ("play", False),
+                ("play until 1e-4", False), ("repack", False),
                 ("jobs", True), ("JOBS cancel all", True),
                 ("esmfold stop large", False), ("esmfold", False), ("run", False), ("select stop", False),
                 ("undo", False), ("nosuchcommand stop", False), ("", False), ("   ", False)]:
@@ -161,7 +162,7 @@ class DeclaredCasesTests(unittest.TestCase):
                      if any(hasattr(declarations.command_module(name), attribute)
                             for attribute in ("QUEUE", "queue_kind", "STARTS_MODEL_REQUEST", "starts_model_request",
                                               "ACTS_ON_JOBS", "acts_on_jobs", "CONSOLE_BUTTON"))}
-        self.assertEqual(declaring, {"jobs", "zoom", "run", "esmfold", "undo", "redo", "meta", "agent", "console", "help", "tree", "layout"})
+        self.assertEqual(declaring, {"jobs", "zoom", "run", "esmfold", "undo", "redo", "meta", "agent", "help", "tree", "play"})
 
     def test_exactly_these_commands_declare_a_console_button(self):
         # Only a command that declares one is run by name when a layout cache lists it: a cache cannot extend this.
@@ -437,7 +438,7 @@ class AgentDeclarationsOfAPluginTests(PortalFixture, unittest.TestCase):
         with scratch_commands(AGENT_PLUGINS):
             text = render_system_prompt(template)
         self.assertIn("\n3. `zagentful [wipe]`\n   - Does the declared thing.\n", text)
-        self.assertIn("\n31. `zagentless`\n    - The zagentless command; its module declares no description.\n", text)
+        self.assertIn("\n33. `zagentless`\n    - The zagentless command; its module declares no description.\n", text)
         self.assertIn("`zagentful` waits for the user to press Run only with the first word `wipe`", text)
         self.assertIn("; is refused only with the first word `nuke`; any other form runs at once.", text)
         self.assertNotIn("zagent", render_system_prompt(template))
@@ -457,10 +458,11 @@ class AgentDeclarationsOfAPluginTests(PortalFixture, unittest.TestCase):
 # What a file may hold anyway is in ALLOWED, with the reason. The files that dispatch commands (DISPATCH_FILES) are
 # read more strictly: there an ordinary word counts wherever it stands.
 NOT_CENTRAL = ("commands", "tools", "resources")
+NOT_CENTRAL_FILES = frozenset({"Core_Commands.py"})
 # The names of commands that are ordinary words as well: nouns of the network and the alignment, and the verbs of what
 # is done to them. "help" is the word every command answers (the engine handles it for all of them, as it does -h,
 # --help and -?), so it counts only where a command is meant, even in the files that dispatch.
-AMBIGUOUS_NAMES = frozenset({"alignment", "embedding", "cluster", "group", "label", "layout", "color", "hide", "offset", "reference",
+AMBIGUOUS_NAMES = frozenset({"alignment", "embedding", "cluster", "group", "label", "play", "repack", "cutoff", "color", "hide", "offset", "reference",
                              "select", "reset", "print", "save", "export", "query", "help"})
 # The calls that take a command's line, and those that take a command's name, as their first argument.
 LINE_CALLS = frozenset({"process_command", "execute_command", "agent_policy"})
@@ -492,7 +494,6 @@ ALLOWED = {
         ("_unterminated_target_message", "string", "label"): (1, SELECTION_GRAMMAR),
         ("_SelectionSyntaxParser._parse_primary", "string", "label"): (1, SELECTION_GRAMMAR),
         ("_evaluate_selection_node", "string", "label"): (1, SELECTION_GRAMMAR),
-        ("execute_reset", "import", "reset"): (1, RESET_DELEGATE),
         ("_dispatch_user_command", "string", "run"): (1, ENTRY_POINT),
     },
     "src/Viewer_Command_Portal.py": {
@@ -558,8 +559,12 @@ ALLOWED = {
 
 
 def central_files(src_dir=SRC_DIR):
-    """Every .py file of central code under ``src_dir``: all but the commands, the tools and the resources."""
-    return sorted(path for path in Path(src_dir).rglob("*.py") if path.relative_to(src_dir).parts[0] not in NOT_CENTRAL)
+    """Every .py file of central code under ``src_dir``: all but the commands, Core_Commands.py, tools and resources."""
+    return sorted(
+        path for path in Path(src_dir).rglob("*.py")
+        if path.relative_to(src_dir).parts[0] not in NOT_CENTRAL
+        and path.relative_to(src_dir).as_posix() not in NOT_CENTRAL_FILES
+    )
 
 
 def plugin_pairs():
@@ -866,7 +871,11 @@ class CentralCodeNamesNoCommandTests(unittest.TestCase):
             relative = Path(folder).relative_to(SRC_DIR)
             if relative.parts[:1] in (("commands",), ("tools",), ("resources",)):
                 continue
-            expected |= {(Path("src") / relative / name).as_posix() for name in files if name.endswith(".py")}
+            expected |= {
+                (Path("src") / relative / name).as_posix()
+                for name in files
+                if name.endswith(".py") and (relative / name).as_posix() not in NOT_CENTRAL_FILES
+            }
         findings, scanned = central_findings()
         self.assertEqual(len(scanned), len(set(scanned)))
         self.assertEqual(set(scanned), expected)
@@ -876,7 +885,7 @@ class CentralCodeNamesNoCommandTests(unittest.TestCase):
                      "src/web_ui/Web_Server.py", "src/mcp_server/viewer/Viewer_Operations.py",
                      "src/utilities/Localization.py", "src/Layout_Engine_SSN.py"):
             self.assertIn(path, expected)
-        for path in ("src/commands/zoom.py", "src/tools/Sanitize_FASTA.py", "src/resources/languages/Docs_Translation.py"):
+        for path in ("src/Core_Commands.py", "src/commands/color.py", "src/tools/Sanitize_FASTA.py", "src/resources/languages/Docs_Translation.py"):
             self.assertNotIn(path, expected)
         self.assertEqual(NOT_CENTRAL, ("commands", "tools", "resources"))
         self.assertTrue(set(DISPATCH_FILES) <= expected)
@@ -1159,7 +1168,8 @@ class AliasTests(PortalFixture, unittest.TestCase):
 
     def test_an_alias_of_run_is_the_run_command(self):
         from desktop.Command_Metadata import AliasMap
-        from commands import run
+        import Core_Commands
+        run = Core_Commands.get_command("run")
         with mock.patch("desktop.Command_Metadata.alias_map", return_value=AliasMap({"zzalrun": "run"}, {"run": ("zzalrun",)})):
             self.assertTrue(run.is_run_command("zzalrun script.txt"))
             self.assertTrue(run.is_run_command("RUN script.txt"))
@@ -1169,7 +1179,8 @@ class AliasTests(PortalFixture, unittest.TestCase):
                 self.assertEqual(run.script_commands(["zzalrun again.txt", "zzalp x", "Run again.txt"]), ["zzalp x"])
 
     def test_the_help_listing_and_help_by_alias(self):
-        from commands import help as help_command
+        import Core_Commands
+        help_command = Core_Commands.get_command("help")
         text = help_command.listing([{"command": "zzal_plain", "aliases": ["zzalp", "zzalp2"], "summary": "Does it"},
                                      {"command": "zzother", "summary": "Does that"}])
         self.assertIn("zzal_plain (zzalp, zzalp2)  Does it", text)
@@ -1267,7 +1278,7 @@ class AliasRulesTests(unittest.TestCase):
     def test_the_aliases_of_the_real_commands_are_valid_and_collide_with_nothing(self):
         import io
         from contextlib import redirect_stderr
-        from desktop.Command_Metadata import alias_map, declarations_of
+        from desktop.Command_Metadata import alias_map, declarations as read_declared
         names = set(COMMAND_NAMES)
         stderr = io.StringIO()
         with redirect_stderr(stderr):
@@ -1275,7 +1286,7 @@ class AliasRulesTests(unittest.TestCase):
         self.assertEqual(stderr.getvalue(), "")
         declared = collections.Counter()
         for name in COMMAND_NAMES:
-            read = declarations_of(COMMANDS_DIR / f"{name}.py")
+            read = read_declared(name, [COMMANDS_DIR])
             self.assertFalse(read.aliases_invalid, name)
             declared.update(read.aliases or ())
         self.assertEqual(set(found.canonical), set(declared))

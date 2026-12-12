@@ -23,10 +23,11 @@ SRC_DIR = PROJECT_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+import Core_Commands
 import EMAPSSN_Config as cfg
 from EMAPSSN_Viewer import MainViewer
 from commands import meta as meta_command
-from commands import save as save_command
+save_command = Core_Commands.get_command("save")
 from tests.command_fixtures import one_node_viewer, reported_outcomes
 from tests.layout_fixtures import make_provenance
 from web_ui.meta import meta_backend
@@ -260,17 +261,17 @@ class MetadataColumnDeletionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             default_path = os.path.join(temp_dir, "version_00.h5")
             with mock.patch.object(
-                save_command,
+                Core_Commands,
                 "resolve_selected_cache",
                 return_value=default_path,
             ), mock.patch.object(
-                save_command.cache_manifest,
+                Core_Commands.cache_manifest,
                 "read_manifest",
                 return_value={"manifest_id": "test-manifest"},
             ), mock.patch.object(
-                save_command.cache_manifest, "validate_cache_filename"
+                Core_Commands.cache_manifest, "validate_cache_filename"
             ), mock.patch.object(
-                save_command.Command_Engine, "print_help"
+                Core_Commands.Command_Engine, "print_help"
             ):
                 save_command.run(viewer, ["deleted_columns.h5"])
 
@@ -1391,9 +1392,9 @@ class FolderSharedMetadataViewerIntegrationTests(unittest.TestCase):
         self.assertIn("Length", v0.metadata)
 
         # Save a second snapshot version_01.h5 BEFORE any metadata edit.
-        with mock.patch.object(save_command, "resolve_selected_cache", return_value=v0_path), \
-                mock.patch.object(save_command.Command_Engine, "print_help"), \
-                mock.patch.object(save_command.Command_Engine, "command_failed") as failed:
+        with mock.patch.object(Core_Commands, "resolve_selected_cache", return_value=v0_path), \
+                mock.patch.object(Core_Commands.Command_Engine, "print_help"), \
+                mock.patch.object(Core_Commands.Command_Engine, "command_failed") as failed:
             save_command.run(v0, ["version_01.h5"])
         failed.assert_not_called()
         v1_path = cache_dir / "version_01.h5"
@@ -1413,9 +1414,9 @@ class FolderSharedMetadataViewerIntegrationTests(unittest.TestCase):
         self.assertEqual(v1.metadata["EC_Number"]["values"].tolist(), ["4.2.1.1", "2.7.1.1"])
 
         # Saving version_02.h5 still embeds hf["metadata"] so standalone exports stay self-contained.
-        with mock.patch.object(save_command, "resolve_selected_cache", return_value=str(v1_path)), \
-                mock.patch.object(save_command.Command_Engine, "print_help"), \
-                mock.patch.object(save_command.Command_Engine, "command_failed") as failed:
+        with mock.patch.object(Core_Commands, "resolve_selected_cache", return_value=str(v1_path)), \
+                mock.patch.object(Core_Commands.Command_Engine, "print_help"), \
+                mock.patch.object(Core_Commands.Command_Engine, "command_failed") as failed:
             save_command.run(v1, ["version_02.h5"])
         failed.assert_not_called()
         with h5py.File(cache_dir / "version_02.h5", "r") as hf:
