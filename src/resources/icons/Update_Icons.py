@@ -52,7 +52,7 @@ ICONS = (
     # Console buttons and Fold View panel toggle
     "bot", "chart-column", "panel-right-open",
     # Viewer web pages (agent.html, meta.html, attachments.js)
-    "brush-cleaning", "camera", "check", "copy", "download", "eye", "eye-off", "loader-circle", "menu",
+    "brush-cleaning", "camera", "check", "copy", "database", "download", "eye", "eye-off", "loader-circle", "menu",
     "moon", "mouse-pointer", "plus", "redo-2", "save", "send", "sheet", "sun", "trash-2", "undo-2",
     "upload", "x",
     # Viewer web page esmfold.html (Fold View)

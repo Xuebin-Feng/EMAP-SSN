@@ -7098,6 +7098,10 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Cannot clear the local cache while a database metadata fetch is running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>No nodes are selected in the chosen scope.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7124,6 +7128,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <source>Starting database metadata fetch...</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Started database metadata fetch for %n node(s) ({groups}).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>Database Metadata</source>
@@ -7393,6 +7403,26 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{n} B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{n} KB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{n} MB</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Local cache: empty</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Local cache: {count} entries ({size})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Core Identity &amp; Taxonomy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7510,6 +7540,18 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>Could not reach the Viewer to preview database IDs.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear all cached database metadata entries?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not clear local cache.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not reach the Viewer to clear local cache.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7830,6 +7872,22 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>Bypass local 30-day cache (refresh)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Verify amino acid sequences against UniProt (slower; checks exact/subsequence match)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>NCBI API Key (optional)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Optional — raises NCBI rate limit from 3 to 10 req/s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear Cache</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

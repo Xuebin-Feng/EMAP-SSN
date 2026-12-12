@@ -270,6 +270,7 @@ def handle_clear_selection(viewer, _data):
 DATABASE_LANE = "database"
 DB_STATUS_ROUTE = "/api/meta/db_status"
 DB_PREVIEW_ROUTE = "/api/meta/db_preview"
+DB_CACHE_CLEAR_ROUTE = "/api/meta/db_cache_clear"
 _PROGRESS_SSE_INTERVAL_S = 0.15
 
 
@@ -440,7 +441,15 @@ def _snapshot_identity_inputs(viewer, params):
     }
 
 
-def _count_warm_cache_queries(identities, *, bypass_cache=False, cache_path=None):
+def _get_cache_stats(cache_path=None):
+    from utilities.Database_Metadata_Client import MetadataCache, default_cache_db_path
+    db_file = cache_path or default_cache_db_path()
+    return MetadataCache(db_file).stats()
+
+
+def _count_warm_cache_queries(
+    identities, *, bypass_cache=False, verify_sequences=False, cache_path=None
+):
     if bypass_cache or not identities:
         return 0
     from utilities.Database_Identity import NS_NONE, NS_UNIPARC_MD5
@@ -448,7 +457,9 @@ def _count_warm_cache_queries(identities, *, bypass_cache=False, cache_path=None
         MetadataCache,
         UNIPROT_DIRECT_NAMESPACES,
         default_cache_db_path,
+        uniprot_cache_provider,
     )
+    provider = uniprot_cache_provider(verify_sequences)
     keys = []
     for ident in identities:
         if ident.db_namespace == NS_NONE or not ident.query_id:
@@ -456,7 +467,7 @@ def _count_warm_cache_queries(identities, *, bypass_cache=False, cache_path=None
         if ident.db_namespace == NS_UNIPARC_MD5:
             keys.append(("uniparc_md5", NS_UNIPARC_MD5, ident.query_id))
         elif ident.db_namespace in UNIPROT_DIRECT_NAMESPACES:
-            keys.append(("uniprotkb", ident.db_namespace, ident.query_id))
+            keys.append((provider, ident.db_namespace, ident.query_id))
     if not keys:
         return 0
     db_file = cache_path or default_cache_db_path()
@@ -465,7 +476,7 @@ def _count_warm_cache_queries(identities, *, bypass_cache=False, cache_path=None
     return MetadataCache(db_file).count_cached(keys)
 
 
-def handle_db_status(viewer, _request=None):
+def handle_db_status(viewer, _request=None, *, cache_path=None):
     """Answer ``GET /api/meta/db_status`` with current fetch state and field group schema."""
     from utilities.Database_Metadata_Normalize import field_groups_metadata
 
@@ -481,10 +492,11 @@ def handle_db_status(viewer, _request=None):
         "selected_count": len(selected),
         "total_nodes": len(headers),
         "sequences_available": bool(sequences_map),
+        "cache": _get_cache_stats(cache_path=cache_path),
     }
 
 
-def handle_db_preview(viewer, request):
+def handle_db_preview(viewer, request, *, cache_path=None):
     """Answer ``POST /api/meta/db_preview`` with a fast local dry-run identity preview."""
     from utilities.Database_Identity import build_identity_preview, resolve_node_identities
     from utilities.Database_Metadata_Normalize import field_groups_metadata
@@ -509,7 +521,13 @@ def handle_db_preview(viewer, request):
         custom_regex=snap["custom_regex"],
     )
     bypass_cache = bool(params.get("bypass_cache", False))
-    cached_count = _count_warm_cache_queries(identities, bypass_cache=bypass_cache)
+    verify_sequences = bool(params.get("verify_sequences", False))
+    cached_count = _count_warm_cache_queries(
+        identities,
+        bypass_cache=bypass_cache,
+        verify_sequences=verify_sequences,
+        cache_path=cache_path,
+    )
     preview = build_identity_preview(
         snap["headers"],
         identities,
@@ -524,6 +542,26 @@ def handle_db_preview(viewer, request):
         "total_nodes": len(snap["headers"]),
         "sequences_available": bool(snap["sequences_map"]),
         "status": _db_fetch_state(viewer).snapshot(),
+        "cache": _get_cache_stats(cache_path=cache_path),
+    }
+
+
+def handle_db_cache_clear(viewer, _request=None, *, cache_path=None):
+    """Answer ``POST /api/meta/db_cache_clear`` by clearing the local SQLite metadata cache."""
+    if _db_fetch_state(viewer).snapshot()["running"]:
+        return 409, {
+            "error": display_text(Message(
+                "Cannot clear the local cache while a database metadata fetch is running."
+            )),
+            "cache": _get_cache_stats(cache_path=cache_path),
+        }
+    from utilities.Database_Metadata_Client import MetadataCache, default_cache_db_path
+    db_file = cache_path or default_cache_db_path()
+    cache = MetadataCache(db_file)
+    deleted = cache.clear()
+    return 200, {
+        "deleted": deleted,
+        "cache": cache.stats(),
     }
 
 
@@ -532,8 +570,8 @@ def _broadcast_db_event(viewer, payload):
         viewer.broadcast_event(payload)
 
 
-def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=None):
-    """Start a background database metadata fetch from the ``meta`` web UI."""
+def start_database_fetch(viewer, data, *, http_client=None, cache_path=None):
+    """Start a background database metadata fetch; returns ``(started, Message)``."""
     from utilities.Database_Identity import NS_NONE, resolve_node_identities
     from utilities.Database_Metadata_Client import default_cache_db_path, fetch_database_metadata
     from utilities.Database_Metadata_Normalize import validate_field_groups
@@ -549,6 +587,7 @@ def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=No
             raise ValueError(f"Unsupported conflict policy: {conflict_policy!r}")
         use_ncbi_fallback = bool(params.get("use_ncbi_fallback", True))
         bypass_cache = bool(params.get("bypass_cache", False))
+        verify_sequences = bool(params.get("verify_sequences", False))
         ncbi_api_key = str(params.get("ncbi_api_key") or "").strip() or None
 
         identities = resolve_node_identities(
@@ -563,26 +602,26 @@ def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=No
             custom_regex=snap["custom_regex"],
         )
     except ValueError as error:
-        msg = str(error)
-        _broadcast_db_event(viewer, {"type": "db_fetch_error", "message": msg})
-        return False
+        msg = Message("Error: {error}", error=error)
+        _broadcast_db_event(viewer, {"type": "db_fetch_error", "message": display_text(msg)})
+        return False, msg
 
     if not identities:
-        msg = display_text(Message("No nodes are selected in the chosen scope."))
-        _broadcast_db_event(viewer, {"type": "db_fetch_error", "message": msg})
-        return False
+        msg = Message("No nodes are selected in the chosen scope.")
+        _broadcast_db_event(viewer, {"type": "db_fetch_error", "message": display_text(msg)})
+        return False, msg
 
     if not any(ident.db_namespace != NS_NONE for ident in identities):
-        msg = display_text(Message(
+        msg = Message(
             "No recognizable database IDs or local sequences were found for the target nodes."
-        ))
-        _broadcast_db_event(viewer, {"type": "db_fetch_error", "message": msg})
-        return False
+        )
+        _broadcast_db_event(viewer, {"type": "db_fetch_error", "message": display_text(msg)})
+        return False, msg
 
     if not state.try_begin():
-        msg = display_text(Message("A database metadata fetch is already running."))
-        _broadcast_db_event(viewer, {"type": "db_fetch_error", "message": msg})
-        return False
+        msg = Message("A database metadata fetch is already running.")
+        _broadcast_db_event(viewer, {"type": "db_fetch_error", "message": display_text(msg)})
+        return False, msg
 
     db_cache_path = cache_path or default_cache_db_path()
     summary_holder = {}
@@ -645,6 +684,7 @@ def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=No
             sequences_map=snap["sequences_map"],
             use_ncbi_fallback=use_ncbi_fallback,
             bypass_cache=bypass_cache,
+            verify_sequences=verify_sequences,
             cache_path=db_cache_path,
             ncbi_api_key=ncbi_api_key,
             http_client=http_client,
@@ -684,6 +724,12 @@ def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=No
         "message": display_text(Message("Starting database metadata fetch...")),
     })
 
+    started_msg = Message(
+        "Started database metadata fetch for %n node(s) ({groups}).",
+        n=len(identities),
+        groups=", ".join(selected_groups),
+    )
+
     if scheduler is not None and hasattr(scheduler, "enqueue"):
         if hasattr(scheduler, "register_lane"):
             scheduler.register_lane(DATABASE_LANE, Message("Database Metadata"))
@@ -700,12 +746,13 @@ def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=No
                 on_finished=_on_finished,
             )
             state.set_job(job_id=job_id)
-            return True
+            return True, started_msg
         except Exception as error:
-            err_text = display_text(error)
+            msg = Message("Error: {error}", error=error)
+            err_text = display_text(msg)
             state.finish(error=err_text)
             _broadcast_db_event(viewer, {"type": "db_fetch_error", "message": err_text})
-            return False
+            return False, msg
 
     # Fallback when no BackgroundJobScheduler is attached (headless / unit test mocks)
     handle = JobHandle()
@@ -722,7 +769,15 @@ def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=No
 
     thread = threading.Thread(target=_run_direct, name="SSN-DB-Metadata-Fetch", daemon=True)
     thread.start()
-    return True
+    return True, started_msg
+
+
+def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=None):
+    """Start a background database metadata fetch from the ``meta`` web UI."""
+    started, _message = start_database_fetch(
+        viewer, data, http_client=http_client, cache_path=cache_path
+    )
+    return started
 
 
 def handle_cancel_database_fetch(viewer, _data=None):
@@ -784,6 +839,14 @@ def register_backend(registry, viewer):
         lambda request: handle_db_preview(viewer, request),
         methods=("POST",),
         max_body=32768,
+        content_types=("application/json",),
+    )
+    registry.register_api_route(
+        "meta",
+        DB_CACHE_CLEAR_ROUTE,
+        lambda request: handle_db_cache_clear(viewer, request),
+        methods=("POST",),
+        max_body=4096,
         content_types=("application/json",),
     )
     src_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

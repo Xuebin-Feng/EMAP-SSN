@@ -5157,7 +5157,8 @@ Command-line usage:
         <location line="+15"/>
         <location line="+72"/>
         <location line="+16"/>
-        <location filename="../../../commands/meta.py" line="+221"/>
+        <location filename="../../../commands/meta.py" line="+487"/>
+        <location line="+36"/>
         <location line="+119"/>
         <location filename="../../../commands/print.py" line="-77"/>
         <location line="+52"/>
@@ -5168,6 +5169,8 @@ Command-line usage:
         <location filename="../../../commands/select.py" line="-196"/>
         <location filename="../../../web_ui/agent_backend.py" line="+373"/>
         <location filename="../../../web_ui/meta_backend.py" line="+63"/>
+        <location line="+542"/>
+        <location line="+146"/>
         <source>Error: {error}</source>
         <translation type="unfinished">错误：{error}</translation>
     </message>
@@ -5191,7 +5194,8 @@ Command-line usage:
         <location filename="../../../commands/jobs.py" line="+220"/>
         <location filename="../../../commands/label.py" line="+18"/>
         <location filename="../../../commands/logo.py" line="-149"/>
-        <location filename="../../../commands/meta.py" line="-137"/>
+        <location filename="../../../commands/meta.py" line="-164"/>
+        <location line="+17"/>
         <location filename="../../../commands/offset.py" line="+111"/>
         <location filename="../../../commands/print.py" line="-152"/>
         <location filename="../../../commands/query.py" line="-251"/>
@@ -6058,7 +6062,7 @@ Command-line usage:
         <location filename="../../../commands/help.py" line="+73"/>
         <location filename="../../../commands/hide.py" line="+59"/>
         <location filename="../../../commands/jobs.py" line="+11"/>
-        <location filename="../../../commands/meta.py" line="+10"/>
+        <location filename="../../../commands/meta.py" line="+20"/>
         <location filename="../../../commands/redo.py" line="+73"/>
         <location line="+27"/>
         <location filename="../../../commands/reference.py" line="+106"/>
@@ -6586,7 +6590,7 @@ Command-line usage:
     </message>
     <message>
         <location filename="../../../commands/meta.py" line="+12"/>
-        <location filename="../../../web_ui/meta_backend.py" line="+5"/>
+        <location filename="../../../web_ui/meta_backend.py" line="-683"/>
         <source>Deleted metadata columns: {columns}.</source>
         <translation type="unfinished">已删除元数据列：{columns}。</translation>
     </message>
@@ -9821,7 +9825,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">导出元数据需要打开文件对话框，而不显示任何窗口的查看器无法提供该对话框。</translation>
     </message>
     <message>
-        <location line="+384"/>
+        <location line="+372"/>
+        <source>Cannot clear the local cache while a database metadata fetch is running.</source>
+        <translation type="unfinished">正在获取数据库元数据时无法清除本地缓存。</translation>
+    </message>
+    <message>
+        <location line="+57"/>
         <source>No nodes are selected in the chosen scope.</source>
         <translation type="unfinished">所选范围内没有选中任何节点。</translation>
     </message>
@@ -9841,7 +9850,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">数据库元数据获取完成：已匹配 {matched}/{total} 个节点（新增 {added} 列，更新 {updated} 列）。数据来自 UniProtKB/UniParc（CC BY 4.0）和 NCBI（公有领域）。</translation>
     </message>
     <message>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>Database metadata fetch cancelled.</source>
         <translation type="unfinished">已取消数据库元数据获取。</translation>
     </message>
@@ -9855,8 +9864,15 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <source>Starting database metadata fetch...</source>
         <translation type="unfinished">正在启动数据库元数据获取……</translation>
     </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>Started database metadata fetch for %n node(s) ({groups}).</source>
+        <translation type="unfinished">
+            <numerusform>已启动 %n 个节点的数据库元数据获取（{groups}）。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+5"/>
+        <location line="+8"/>
         <location line="+10"/>
         <source>Database Metadata</source>
         <translation type="unfinished">数据库元数据</translation>
@@ -10348,7 +10364,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">+ 导入</translation>
     </message>
     <message>
-        <location line="+1126"/>
+        <location line="+1193"/>
         <source>Export Spreadsheet (CSV / Excel)</source>
         <translation type="unfinished">导出电子表格（CSV / Excel）</translation>
     </message>
@@ -10385,18 +10401,18 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+43"/>
-        <location line="+1301"/>
+        <location line="+1415"/>
         <source>NUM</source>
         <translation type="unfinished">数值</translation>
     </message>
     <message>
-        <location line="-1300"/>
-        <location line="+1290"/>
+        <location line="-1414"/>
+        <location line="+1404"/>
         <source>TXT</source>
         <translation type="unfinished">文本</translation>
     </message>
     <message>
-        <location line="-1187"/>
+        <location line="-1301"/>
         <location line="+1"/>
         <source>Delete metadata column {column}</source>
         <translation type="unfinished">删除元数据列 {column}</translation>
@@ -10409,12 +10425,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="+140"/>
         <location line="+1"/>
-        <location line="+1170"/>
+        <location line="+1284"/>
         <source>Sequence Header</source>
         <translation type="unfinished">序列标题</translation>
     </message>
     <message>
-        <location line="-903"/>
+        <location line="-1017"/>
         <source>Connected</source>
         <translation type="unfinished">已连接</translation>
     </message>
@@ -10489,7 +10505,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
     <message>
-        <location line="+787"/>
+        <location line="+901"/>
         <source>Search Filter Rules</source>
         <translation type="unfinished">搜索过滤规则</translation>
     </message>
@@ -10498,12 +10514,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+0"/>
         <location line="+90"/>
         <location line="+0"/>
-        <location line="+100"/>
+        <location line="+119"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="-1386"/>
+        <location line="-1519"/>
         <source>Moved {column} to column {place} of {count}.</source>
         <translation type="unfinished">已将 {column} 移到第 {place} 列（共 {count} 列）。</translation>
     </message>
@@ -10522,7 +10538,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">元数据表格</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+76"/>
         <source>This column takes numbers only. Type a number, or leave the cell empty to clear it; Esc cancels the edit.</source>
         <translation type="unfinished">此列只接受数字。请输入数字，或将单元格留空以清除其值；按 Esc 可取消编辑。</translation>
     </message>
@@ -10540,6 +10556,32 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+1"/>
         <source>The Viewer did not get this change: the page can&apos;t reach it.</source>
         <translation type="unfinished">查看器未收到此更改：页面无法连接到查看器。</translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <source>{n} B</source>
+        <translation type="unfinished">{n} B</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>{n} KB</source>
+        <translation type="unfinished">{n} KB</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>{n} MB</source>
+        <translation type="unfinished">{n} MB</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <location line="+620"/>
+        <source>Local cache: empty</source>
+        <translation type="unfinished">本地缓存：空</translation>
+    </message>
+    <message>
+        <location line="-618"/>
+        <source>Local cache: {count} entries ({size})</source>
+        <translation type="unfinished">本地缓存：{count} 条（{size}）</translation>
     </message>
     <message>
         <location line="+21"/>
@@ -10612,7 +10654,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">各节点的匹配方式（标题 ID、UniParc MD5、NCBI 回退）、长度校验与候选命中数</translation>
     </message>
     <message>
-        <location line="+94"/>
+        <location line="+114"/>
         <source>No metadata columns available</source>
         <translation type="unfinished">没有可用的元数据列</translation>
     </message>
@@ -10682,18 +10724,33 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">全部节点（{n}）</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+50"/>
+        <location line="+13"/>
+        <location line="+82"/>
         <source>Fetching database metadata...</source>
         <translation type="unfinished">正在获取数据库元数据……</translation>
     </message>
     <message>
-        <location line="-45"/>
+        <location line="-77"/>
         <source>Could not reach the Viewer to preview database IDs.</source>
         <translation type="unfinished">无法连接查看器以预览数据库 ID。</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+29"/>
+        <source>Clear all cached database metadata entries?</source>
+        <translation type="unfinished">清除所有已缓存的数据库元数据条目？</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Could not clear local cache.</source>
+        <translation type="unfinished">无法清除本地缓存。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Could not reach the Viewer to clear local cache.</source>
+        <translation type="unfinished">无法连接查看器以清除本地缓存。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Select at least one metadata field group to fetch.</source>
         <translation type="unfinished">请至少选择一个要获取的元数据字段组。</translation>
     </message>
@@ -10708,12 +10765,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">正在停止获取……</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Matched {matched}/{total} nodes ({added} new, {updated} updated columns; {cached} cached). Undo with Ctrl+Z.</source>
         <translation type="unfinished">已匹配 {matched}/{total} 个节点（新增 {added} 列，更新 {updated} 列；命中缓存 {cached} 条）。可按 Ctrl+Z 撤销。</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Database metadata fetch cancelled.</source>
         <translation type="unfinished">已取消数据库元数据获取。</translation>
     </message>
@@ -11008,7 +11065,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">跳过已存在的列</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Use NCBI E-utilities fallback for unmapped RefSeq/GenBank IDs</source>
         <translation type="unfinished">对未映射的 RefSeq/GenBank ID 使用 NCBI E-utilities 回退查询</translation>
     </message>
@@ -11018,7 +11075,27 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">绕过本地 30 天缓存（重新获取）</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+4"/>
+        <source>Verify amino acid sequences against UniProt (slower; checks exact/subsequence match)</source>
+        <translation type="unfinished">与 UniProt 比对验证氨基酸序列（较慢；检查完全匹配/子序列匹配）</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>NCBI API Key (optional)</source>
+        <translation type="unfinished">NCBI API 密钥（可选）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Optional — raises NCBI rate limit from 3 to 10 req/s</source>
+        <translation type="unfinished">可选 — 将 NCBI 速率限制从 3 次/秒提高至 10 次/秒</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Clear Cache</source>
+        <translation type="unfinished">清除缓存</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>Data retrieved on demand from UniProtKB / UniParc (CC BY 4.0) and NCBI E-utilities (Public Domain). Exact-sequence lookup transmits one-way MD5 checksums only, never raw sequences.</source>
         <translation type="unfinished">数据按需从 UniProtKB / UniParc（CC BY 4.0）和 NCBI E-utilities（公有领域）获取。精确序列匹配仅传输单向 MD5 校验和，绝不上传原始序列。</translation>
     </message>
@@ -11037,7 +11114,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">&lt;strong&gt;移动：&lt;/strong&gt;左右拖动元数据列的表头。行号和序列标题列始终位于最前。</translation>
     </message>
     <message>
-        <location line="-137"/>
+        <location line="-156"/>
         <source>&lt;strong&gt;Undo and Redo:&lt;/strong&gt; Ctrl+Z and Ctrl+Y, or the buttons above, step through the Viewer&apos;s history, which holds its commands as well as the edits made here.</source>
         <translation type="unfinished">&lt;strong&gt;撤销与重做：&lt;/strong&gt;Ctrl+Z 和 Ctrl+Y（或上方的按钮）在查看器的历史记录中前后移动，其中既有查看器的命令，也有在此所做的编辑。</translation>
     </message>
@@ -18317,7 +18394,7 @@ Fedora / RHEL：
         <translation type="unfinished">打开 ESMFold 与 Mol* 结构查看器</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/meta_backend.py" line="-526"/>
+        <location filename="../../../web_ui/meta_backend.py" line="-578"/>
         <source>Import Metadata Spreadsheet</source>
         <translation type="unfinished">导入元数据电子表格</translation>
     </message>
@@ -18342,7 +18419,7 @@ Fedora / RHEL：
         <translation type="unfinished">Excel 文件 (*.xlsx)</translation>
     </message>
     <message>
-        <location line="+602"/>
+        <location line="+671"/>
         <source>Meta Data</source>
         <translation type="unfinished">元数据</translation>
     </message>

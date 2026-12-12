@@ -400,6 +400,7 @@ def evaluate_match_status(
     local_sequence: str,
     db_length: int | None,
     *,
+    db_sequence: str = "",
     matched_via_md5: bool = False,
     crop_range: str = "",
 ) -> str:
@@ -407,6 +408,13 @@ def evaluate_match_status(
     if matched_via_md5:
         return "exact_seq"
     cleaned = clean_protein_sequence(local_sequence)
+    cleaned_db = clean_protein_sequence(db_sequence) if db_sequence else ""
+    if cleaned and cleaned_db:
+        if cleaned == cleaned_db:
+            return "exact_seq"
+        if cleaned in cleaned_db:
+            return "subsequence_match"
+        return "id_match_seq_differs"
     if not cleaned or not db_length or db_length <= 0:
         return "id_only"
     local_len = len(cleaned)
@@ -478,6 +486,7 @@ def normalize_uniprot_record(
         "UniRef90": str(uniref90 or "").strip(),
         "UniRef50": str(uniref50 or "").strip(),
         "_db_length": db_length,
+        "_db_sequence": str(record.get("Sequence") or "").strip(),
     }
 
 
@@ -649,6 +658,7 @@ def build_normalized_columns(
             match_status = evaluate_match_status(
                 local_seq,
                 record.get("_db_length"),
+                db_sequence=str(record.get("_db_sequence") or ""),
                 matched_via_md5=via_md5,
                 crop_range=ident.crop_range,
             )
