@@ -1,4 +1,4 @@
-"""The Viewer's zoom (desktop/Viewer_Zoom.py) and the zoom command (commands/zoom.py): the zoom, a
+"""The Viewer's zoom (desktop/Viewer_Zoom.py) and the zoom command (Core_Commands.py): the zoom, a
 percentage of a view ZOOM_100_PERCENT_WIDTH units wide, it accepts and the camera rectangle it sets,
 and what it leaves alone when it refuses a zoom. The Viewer's zoom keeps to
 limits, by the command, the Zoom box, the wheel and a pinch alike: at most
@@ -257,7 +257,7 @@ class ShippedZoomTests(unittest.TestCase):
         )
         self.assertIn(f"100% is a view {width} layout units wide", description)
         self.assertIn(highest, description)
-        # The zoom item is zoom.py's own AGENT_PROMPT: it is in the prompt as the Agent gets it, rendered.
+        # The zoom item is Core_Commands.py's zoom AGENT_PROMPT: it is in the prompt as the Agent gets it, rendered.
         from web_ui.agent.agent_prompt import render_system_prompt
 
         prompt = os.path.join(SRC_DIR, "resources", "agent", "system_prompt.md")

@@ -418,7 +418,7 @@ def run(viewer, args):
     Command_Engine.command_succeeded(viewer, msg)
 
 
-# What "reset groups" restores: commands/reset.py asks each command module for its targets.
+# What "reset groups" restores: Core_Commands.py asks each command module for its targets.
 RESET_TARGETS = ('group',)
 RESET_HELP = {'groups': (50, 'Clears all group labels.')}
 

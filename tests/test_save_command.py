@@ -1,4 +1,4 @@
-"""The Viewer's save command (commands/save.py): snapshots bound to the active
+"""The Viewer's save command (Core_Commands.py): snapshots bound to the active
 folder manifest and the cache's original provenance, written atomically under
 a validated plain filename, reopenable with the generation settings they came
 from, and never replacing a destination when the provenance is invalid."""

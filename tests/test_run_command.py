@@ -1,6 +1,6 @@
-"""The run command (commands/run.py): the commands a .txt command file holds, or
+"""The run command (Core_Commands.py): the commands a .txt command file holds, or
 a Python command script prints, reach the Viewer unchanged. Typed into the
-Viewer, run.py runs a script itself; from a command-portal request (an MCP
+Viewer, Core_Commands.py runs a script itself; from a command-portal request (an MCP
 client or the agent page) it hands a script to
 Viewer_Worker_Tracking.ScriptTracker, and a .txt file's lines to
 context.children. Both obey one rule: a script holds at most 1000 commands, and
@@ -119,7 +119,7 @@ class RunPaths(PortalFixture):
             time.sleep(.005)
 
     def typed(self, quick=False):
-        """Run `run` as typed into the Viewer; return the commands run.py dispatched and what it printed.
+        """Run `run` as typed into the Viewer; return the commands Core_Commands.py dispatched and what it printed.
 
         A Python script runs in the background, so this waits for it and for its commands to run.
         With quick, the commands after `run` are only recorded, as if each succeeded: a long script is fast."""

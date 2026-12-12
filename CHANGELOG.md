@@ -4,7 +4,206 @@ All notable changes to EMAP-SSN are documented in this file. The project uses
 [Semantic Versioning](https://semver.org/); interfaces and persisted formats may
 still change before version 1.0.0.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-15
+
+### Highlights
+
+- **Live SSN simulation, animated repacking, Effective Cutoff, and core Viewer commands.**
+  The desktop 2D Viewer adds real-time force-directed SSN physics (**Play**/**Stop** with
+  live pin-and-drag and rolling RMSD), a one-click animated **Repack** button, a Top-% edge
+  slider mode with live counterpart drag readouts, and an **Effective Cutoff** lightning
+  switch that lets the bottom slider drive live physics, `cluster`/`subcluster`,
+  `hide single`/`free`, and connected-node highlighting. Eleven permanent Viewer commands
+  (`play`, `repack`, `cutoff`/`threshold`, `undo`, `redo`, `zoom`, `help`, `reset`, `save`,
+  `jobs`, `run`) now live in `src/Core_Commands.py`; `reset` adds `alpha`, `cutoff`,
+  `selection`, and `zoom` targets while replacing `<command> reset` shortcuts; and the
+  `console` CLI command is removed (the Viewer's bottom-left **Console** button remains).
+- **One-click `Fetch from DB` metadata enrichment, folder-shared `metadata.h5`, and
+  categorical `spectrum`.** Meta Data (`meta.html`) and `meta fetch` enrich SSN nodes from
+  UniProtKB, UniParc sequence MD5 checksums, and NCBI E-utilities (with optional GenPept
+  XML, LCA taxonomy, and offline local BLASTp rescue) with zero new dependencies, cached
+  under Config's configurable `DATABASE_METADATA_DIR` and paired with wide-table usability
+  upgrades (frozen left columns, bulk column manager, clickable DB links). Metadata edits
+  sync automatically to `<layout_cache_dir>/metadata.h5` across layout snapshots in the
+  same cache folder, and `spectrum` now supports deterministic top-N coloring of
+  categorical text metadata properties.
+- **Template-guided domain cropping and Config edge-filter unification.**
+  `Embedding_Cropping.py` adds `domain_template` Smith-Waterman cropping (GPU/CPU) so
+  multi-domain proteins can be embedded once at full length and sliced to a reference
+  domain. Config unifies SSN edge filtering behind a single **Use Top %** / **Use Score**
+  switch alongside `Min Occupancy %`, and lowers the default SSN layout `RMSD_THRESHOLD`
+  from `0.005` to `0.0001`.
+- **Tree View and saved guide trees.** Embedding MSA now writes its guide tree to
+  `Guide_Trees/<name>_guide_tree.nex` as a standard NEXUS file, and the new `tree` command
+  opens Tree View in the browser for that guide tree, a fast network threshold tree, or
+  your own tree file (Newick, NEXUS, PhyloXML, NeXML, JSON). Clades link both ways with
+  the network, respond to `#clade:N#` in commands and MCP, fold and export to PNG or SVG,
+  and share the Viewer's color legend.
+- **Major compute speedups and memory-bounded scaling across alignment, embeddings, MSA, and
+  layouts.** Runtime-compiled CUDA/ROCm GPU kernels fuse residue-embedding alignment and
+  SSEARCH on-device; a 2-level partial-RAM sliding window with Linux cgroup/SLURM memory
+  clamping and block-streamed prefiltering keeps large alignment and Network Injection runs
+  bounded in RAM; local pLM plugins run with length-sorted dynamic FP32 batching; Embedding
+  MSA uses disk-cached Numba kernels, compact Neighbor-Joining, 2-row affine DP, and lazy
+  tree-replay FASTA writing; and SSN GPU/CPU physics, Gustavson MCL, UMAP k-NN, and parallel
+  AMG run substantially faster with disk-cached kernels.
+- **Calibrated chain-assisted imputation and smarter Network Injection.** Embedding MSA
+  aligns a calibration sample of a sparse network's missing pairs, estimates skipped pairs
+  from both embedding similarity and chains of computed pairs, and gives every sparse
+  network the full all-pairs consensus. Network Injection cuts on Edge Pre-filtering's
+  shared similarity, preserves the input network's pair share, and selects pairs on sorted
+  arrays.
+- **ProtT5, Ankh3, Embedding Import, float16 defaults, and parallel Biohub requests.**
+  Generate Embeddings adds ProtT5-XL-U50 and Ankh3 (Large and XL, `[NLU]` and `[S2S]`, with
+  CC-BY-NC-SA-4.0 acknowledgement), saves float16 by default (halving file sizes and memory),
+  and sends parallel requests to Biohub's ESM C 6B API (`API_PARALLEL_REQUESTS`). A new
+  Embedding Import tool converts external per-residue embeddings (HDF5, `.npz`, `.npy`)
+  into EMAP-SSN databases without rerunning a model.
+- **Standalone Predict Structures and ESMFold 2 remote folding.** The new Predict Structures
+  tool (and MCP `predict_structure` / `predict_structures`) folds a typed sequence or FASTA
+  file without opening a Viewer, saving PDBs to `Analysis_Results/Folded_Structure/`. Remote
+  `esmfold large` now folds through Biohub's ESMFold 2 API with parallel batches, and local
+  folding now works on CPUs and Apple Silicon too.
+- **EFI-EST alignment scores and one-click BLAST+ downloads.** BLAST all-vs-all and the
+  BLAST/DIAMOND importer can score edges with the EFI-EST alignment score (`SCORE_METRIC`),
+  kept separate from E-value networks (`[BLAST-EFI]` / `[DIAMOND-EFI]`), and the Tools
+  window can download and SHA-256-verify NCBI BLAST+ 2.17.0 on demand. Pairwise Embedding
+  Alignment and SSEARCH also report sequence similarity and gaps.
+- **Viewer analysis, legends, CVD-safe palettes, and Fold View upgrades.** New `distribution`,
+  `identity`, and single-node `spectrum` similarity modes join cluster centres, MSA Mean/Min
+  %ID, and CVD-safe CIEDE2000 categorical palettes for `cluster` and `subcluster`, command
+  aliases (`colour`, `dist`, `spec`, `align`, `embed`, `ref`), and a shared interactive Legend
+  card in both the Viewer and Tree View. Fold View adds a Properties coloring group (solvent
+  accessibility, hydrophobicity, charge), CPK Atoms coloring, a collapsible missing-layer
+  disclosure, and a Representation tab to restyle every structure at once.
+- **High contrast mode, accessibility, and GPU crash recovery.** A global High Contrast mode
+  covers all desktop windows and Viewer web pages, paired with a full web accessibility
+  audit and monospace clipboard copying from the Console. GPU alignment and embedding tools
+  now run under a lightweight supervisor that catches post-OOM native aborts and restarts
+  with half the VRAM budget, while tiled GPU runs cap PyTorch's caching allocator.
+- **PyTorch 2.14.0/ROCm 10.1, macOS fixes, and MCP 0.17.0.** Every backend moves to PyTorch
+  2.14.0 (with ROCm 10.1 for AMD GPUs and pinned `threadpoolctl==3.7.0`), new environments
+  prefer uv's managed Python 3.13, macOS gains fixes from real-hardware testing, and MCP
+  server 0.17.0 adds tree/clade inspection, inline `export_settings`, `predict_structure`,
+  `predict_structures`, and `embedding_import`.
+
+### Upgrade Notes
+
+- **Breaking — unified `reset` command (removed `<command> reset` shortcuts):**
+  `color reset` / `colour reset`, `cutoff reset` / `threshold reset`, `hide reset`,
+  `group reset`, and `label reset` are removed and now fail atomically with an error
+  pointing to `reset <target>` (`reset colors`, `reset cutoff`, `reset hide`,
+  `reset groups`, `reset labels`, plus the new `reset alpha`, `reset selection`, and
+  `reset zoom` targets). Update command scripts and Agent workflows accordingly
+  (`subcluster clear` and `meta show clear|off` are unchanged).
+- **Breaking — removed `console` CLI command (Viewer Console button kept) and built-in
+  `src/Core_Commands.py`:** The `console` CLI command is removed across the desktop and VR
+  viewers; continue using the Viewer's bottom-left **Console** button to open the Console
+  window. The 11 permanent Viewer control and shell commands (`play`, `repack`,
+  `cutoff`/`threshold`, `undo`, `redo`, `zoom`, `help`, `reset`, `save`, `jobs`, `run`)
+  now live in `src/Core_Commands.py` so drop-in plugins in `src/commands/` cannot silently
+  shadow them (override directories ahead of `src/commands/`, such as `opt_vr/src/commands/`,
+  still take precedence).
+- **Display-only default slider cutoff, tighter default `RMSD_THRESHOLD`, and legacy SSN
+  caches:** In the desktop Viewer, the bottom Edge Visibility slider controls display only
+  by default (Effective Cutoff lightning switch **OFF**), so `hide single`/`hide free`,
+  `cluster`, `subcluster`, connected-node highlighting, and live SSN simulation use all
+  loaded edges unless you switch Effective Cutoff **ON** (or run `cutoff <score|percent%>`).
+  Legacy SSN layout caches missing saved physics/packing parameters still open normally
+  with **Play** and **Repack** disabled. Default `RMSD_THRESHOLD` for SSN layout generation
+  changes from `0.005` to `0.0001` (see Added).
+- **Folder-shared `metadata.h5` and `DATABASE_METADATA_DIR`:** Metadata changes now sync
+  atomically to `<layout_cache_dir>/metadata.h5` across all snapshots in the same cache
+  folder (`metadata.h5` is reserved and excluded from cache dropdowns); legacy folders
+  without `metadata.h5` fall back to each snapshot's embedded `metadata` group, and `save`
+  keeps embedding metadata for standalone `.h5` portability. Local database enrichment
+  caches (`cache.sqlite3`) and auto-indexed `blast_dbs` are stored in `DATABASE_METADATA_DIR`
+  (default `$cache_file$/Database_Metadata`, configurable in Config's **Directories** tab).
+- **Unified Config SSN edge-filter switch and standalone web plugin packages:** Config
+  replaces the separate `Top Edge %` override field with a single **Use Top %** /
+  **Use Score** switch emitting only the active filter, and moves `Min Occupancy %` under
+  Normalization Mode (legacy configs with `TOP_EDGE_PERCENT` set continue to open in Top
+  Edge % mode). The four bundled web plugins (`meta`, `agent`, `esmfold`, `tree`) now live
+  in standalone subpackages under `src/web_ui/<id>/`.
+- The first launch after updating reinstalls PyTorch, whichever backend this computer
+  uses, because the pinned version moves from 2.12.0 to 2.14.0. For CUDA that downloads
+  several GB. `threadpoolctl==3.7.0` is also now pinned directly in `src/requirements.txt`
+  (previously pulled in only through scikit-learn).
+- The Viewer no longer reads an alignment path ending in `none_[E1_RA]_alignment.fasta`,
+  an old placeholder, as "no alignment": it reports the file as missing. An empty MSA
+  field means no alignment.
+- Config and VR Config no longer fill an empty network field with
+  `<set>_[E1_RA]_network.h5` built from the node FASTA's name, and no longer swap the
+  `none_[E1_RA]` alignment and network placeholders for such names. Choose the network
+  file in Config; a Viewer started without one reports the network as missing.
+- `color` refuses two forms it used to read silently. A second color, scale or shape for
+  one target now fails, where it started a new target on the selected nodes. And a target
+  with no expression only works as the command's one target: in a command with several
+  targets, write `$sele$` for the selected nodes (`color $sele$ red #noise# 20%`).
+- A BLAST all-vs-all run that was interrupted before updating does not resume. Its
+  workspace is set aside as a backup folder, and the run starts again from scratch.
+- A network of more than 65,536 sequences that Network Injection made with an earlier
+  version can hold wrong scores for some of the pairs that run computed (see Fixed). Run
+  Network Injection again to rebuild it. Smaller networks are not affected, and neither
+  are the edges that were copied from the old network.
+- On a Mac, the first start after updating checks the setup once more, because the record
+  of the computer's hardware no longer includes its display settings (see Fixed).
+- The MCP server is 0.17.0 (0.16.0 in v0.5.0), for `predict_structure`,
+  `predict_structures`, `embedding_import`, tree and clade inspection (`query_clades`,
+  `query_tree_names`, and `get_summary(include_tree=..., tree_source=...)`), and inline
+  `export_settings(settings_document=...)` (see Added).
+- Generate Embeddings now saves float16 by default (see Changed). To resume an interrupted
+  run that was saving float32, set Saving Mode to float32 first: a resume keeps the file's
+  saving mode and refuses a different one.
+- Embedding MSA now aligns a calibration sample of a sparse network's missing pairs
+  itself, at the start of the run (see Changed). No network has to be rebuilt for it: any
+  sparse network that records its gap penalties is calibrated, also one made by an earlier
+  version. A sparse network therefore gets a different guide tree and alignment than
+  before. Turn Calibrated Imputation off to align nothing extra.
+- A sparse network with more than 100,000 pairs is now fitted on up to 500,000 of them
+  (see Changed). Its imputed values differ a little from before, and its uniform fill
+  value, used when Calibrated Imputation is off or not available, can differ clearly.
+- With Calibrated Imputation on, Embedding MSA now estimates a sparse network's missing
+  pairs from chains of computed pairs as well as from their similarity (see Changed).
+  Such a run gets another guide tree and alignment than before. The uniform fill is
+  not touched by this.
+- An Embedding MSA whose embeddings are of another model than its sparse network's needs
+  the network's own embeddings for that calibration: choose them in Network Embeddings
+  (see Changed). Without them the missing pairs get the uniform fill, and the log says
+  why.
+- Network Injection chooses different pairs for a sparse input network than before (see
+  Changed). It uses the similarity of Edge Pre-filtering and keeps the input network's
+  share of pairs, so it usually aligns far fewer pairs for new sequences, and it can
+  align pairs of two old sequences.
+- `esmfold large` now folds with ESMFold 2 through the Biohub API (see Changed).
+  Structures that were folded remotely with ESM3 98B stay on disk but are not reused:
+  such a node is folded again when it is next asked for. The `ESM3_MODEL` line of
+  `src/resources/Biohub_API.json` is ignored. In the remote mode, a sequence of more
+  than 768 residues is refused.
+- Embedding MSA no longer has the setting `INCLUDE_IMPUTED_PAIRS_IN_CONSENSUS` (see
+  Changed). A sparse network now always gets the full all-pairs consensus, which that
+  setting gave when it was on. Its default was off, so a sparse network that was aligned
+  with the default gets a different guide tree and alignment now. A settings file, the
+  Tools window's saved settings or an MCP document that still holds the setting is
+  accepted, and the setting is ignored.
+- Align Similarity Matrix, Network Injection, Embedding MSA calibration, and Embedding
+  SSEARCH now run runtime-compiled fused CUDA/ROCm GPU kernels on NVIDIA and AMD GPUs (see
+  Changed). Compiled binaries are cached in the user `gpu_kernels` cache folder
+  (`%LOCALAPPDATA%\EMAP-SSN\gpu_kernels` on Windows, `~/.cache/emap-ssn/gpu_kernels` on
+  Linux). Alignment scores match the CPU reference within `1e-4` per residue with
+  orientation-canonical tie-breaking; set `SSN_ALIGN_GPU_KERNELS=0` to restore the PyTorch +
+  CPU-DP path.
+- Local protein language model embedding generation and injection now use length-sorted
+  dynamic FP32 batching (see Changed). Output embeddings match single-sequence FP32 within
+  `< 1e-4`. HDF5 datasets are created longest-first while manifest order and resume remain
+  compatible with earlier files.
+- GPU SSN physics lowers `SKIP_MIN_NODES` from 16,384 to 4,096 and fuses tile gathering,
+  springs, integration, and RMSD into compiled kernels (see Changed). Saved layout caches
+  open unchanged; newly generated GPU layouts may shift at float32 rounding level compared
+  with v0.5.0 while preserving same-GPU determinism.
+- Numba kernels for CPU layout physics, Embedding MSA, UMAP, MCL, and AMG now cache compiled
+  machine code on disk (`cache=True` in `__pycache__`), eliminating per-launch LLVM
+  recompilation. If `__pycache__` is not writable, they fall back cleanly without caching.
 
 ### Added
 
@@ -16,7 +215,6 @@ still change before version 1.0.0.
     - `selection` / `select`: clears the current node selection, temporary left-click focus, and active `meta show` clicked-node readout (no undo snapshot; works in desktop and VR).
     - `zoom` / `view`: resets the 2D camera zoom and pan to the opening fit-all view and syncs the Zoom box (desktop 2D viewer only, atomically pre-validated; runs after `network` when combined as `reset zoom network` so the camera fits the restored layout).
   - **Canonical deduplication:** Repeated or synonymous reset targets (e.g. `reset cutoff threshold`, `reset zoom view`, `reset alpha opacity`, `reset selection select`, `reset hide hidden`, `reset order layer`) each execute once per canonical action.
-
 - **Built-In Core Commands Module (`src/Core_Commands.py`), Top-Level `play` / `repack` / `cutoff` Commands, and Removal of the `console` CLI Command.**
   - **Two-tier built-in vs. plugin command architecture:** Consolidated the 11 permanent Viewer
     control and shell commands (`play`, `repack`, `cutoff` [alias `threshold`], `undo`, `redo`,
@@ -52,16 +250,13 @@ still change before version 1.0.0.
     command across both the desktop and VR viewers; the Viewer's bottom-left **Console** button
     continues to open the Console window directly. Replaced the pre-release `layout` wrapper
     cleanly with top-level `play`, `repack`, and `cutoff` (`threshold`).
-
 - **Folder-Shared Metadata Persistence (`metadata.h5`) & Configurable Database Metadata Cache Directory.**
   - **Live-synced folder metadata (`<layout_cache_dir>/metadata.h5`):** Metadata mutations (CSV/Excel upload, `Fetch from DB` / `meta fetch`, column deletion, spreadsheet cell edits, and metadata Undo/Redo) atomically persist the full metadata table (preserving exact column order, numeric/text types, `headers`, and `cache_manifest_id`) to a shared `<layout_cache_dir>/metadata.h5` file so every saved layout snapshot in the same cache folder shares the latest metadata automatically. Opening legacy cache folders without `metadata.h5` falls back transparently to each snapshot's embedded `hf["metadata"]`, and `save` continues embedding `hf["metadata"]` so standalone `.h5` files remain self-contained. `metadata.h5` is reserved and excluded from layout cache dropdowns and selection helpers.
   - **Database Metadata Directory in Config GUI:** Added `DATABASE_METADATA_DIR` (default `$cache_file$/Database_Metadata`) to the **Directories** tab of `EMAPSSN_Config`, with live `$cache_file$` token expansion, open-folder/Browse buttons, profile support, and tip-panel path/free-space readouts. `Database_Metadata_Client` resolves both `cache.sqlite3` and auto-indexed `blast_dbs` through `DATABASE_METADATA_DIR`.
-
 - **Categorical Text Metadata Coloring in `spectrum`.**
   - `spectrum` now supports **text** metadata properties in addition to numerical gradients and single-node similarity mode (e.g., `spectrum {Organism}`, `spectrum {Pfam} 20`, `spectrum {Superkingdom} all Set2`).
   - Exact trimmed cell strings are ordered deterministically by descending node count (`(-count, value.lower(), value)`), keeping multi-value cells such as `"PF00194; PF03330"` intact. By default the top 12 distinct values receive colors from EMAP-SSN's built-in CVD-safe `cluster_colors` palette (or an explicitly supplied Matplotlib qualitative/continuous colormap), remaining tail values fold into a muted neutral `Other (N value(s))` bucket, and blank/missing cells receive translucent `NOISE_COLOR` (`No value`).
   - Pass a positive integer limit (e.g. `20`) to adjust the top-N cap or `all` to color every unique value; limit arguments are rejected cleanly on numerical properties and similarity mode. Integrates with `declare_categories` Legend rows, atomic Undo/Redo, expression/selection scoping, visible-node filtering, and automatic `meta display` HUD updates.
-
 - **One-Click Database Metadata Enrichment (`Fetch from DB`) in the Meta Data Web Server.**
   - **EFI-EST-style protein annotations without hand-building spreadsheets:** A **Fetch from DB**
     button in the Meta Data spreadsheet (`meta.html`) enriches existing SSN nodes (either all nodes
@@ -146,7 +341,6 @@ still change before version 1.0.0.
     `BackgroundJobScheduler.enqueue` so in-memory jobs like `meta fetch` do not reserve or report
     `cache.sqlite3` as an output artifact; and moved shared `STANDARD_LETTERS` / `THREE_TO_ONE`
     constants into `utilities/Sequence_Utils.py`.
-
 - **One-Click Animated SSN Re-Packing Button in the desktop 2D Viewer.**
   - **Top-right Repack button (`[Legend] [Play/Stop] [Repack] [Undo] [Redo]`):** In SSN mode
     (omitted in UMAP and PaCMAP), a **Repack** button (`layout-grid.svg`) sits between **Play/Stop**
@@ -163,7 +357,6 @@ still change before version 1.0.0.
     undo step when coordinates change, and smoothly glides both nodes and camera fit over ~350 ms
     (cubic ease-out with fast GPU marker/edge updates and `FEWER_EDGES_WHILE_MOVING`) — or snaps in
     one frame with no animation when `LOW_RESOURCE_ANIMATIONS` is enabled.
-
 - **Effective-Cutoff Slider Switch, Unified Default Cutoff, and Viewer HUD Refinements in the desktop 2D Viewer.**
   - **Unified display-only default (lightning switch OFF):** By default in the desktop Viewer, the
     bottom Edge Visibility Slide Bar controls **display only** (drawn edges, `print svg` edges, and
@@ -199,7 +392,6 @@ still change before version 1.0.0.
     `Hidden Nodes: N` (sharing the HUD / accent color).
   - **Tighter default simulation stopping RMSD:** Changed the default `RMSD_THRESHOLD` for normal
     SSN layout generation in the Config GUI and headless cache generator from `0.005` to `0.0001`.
-
 - **Top-% Edge Slider Mode and live counterpart drag readout in the desktop 2D Viewer.**
   - When an SSN layout was created with `TOP_EDGE_PERCENT`, the bottom Edge Visibility Slide Bar
     and its threshold box now display and operate linearly in **% of all possible node pairs**
@@ -215,7 +407,6 @@ still change before version 1.0.0.
     pairs kept (via $O(\log E)$ binary search) in score mode, or the corresponding score cutoff
     (`> max_score` at `0%` / 0 edges) in top-% mode. It updates smoothly during drags (including
     under Low Resource Mode), hides on release, and is excluded from `canvas.render()` captures.
-
 - **Real-time SSN simulation in the Viewer (Play / Stop with live pin-and-drag).** When the
   Viewer is in SSN mode, a **Play** button sits beside **Undo** and **Redo** in the top-right
   row (`[Legend] [Play/Stop] [Undo] [Redo]`, omitted in UMAP and PaCMAP modes). Pressing Play
@@ -246,7 +437,6 @@ still change before version 1.0.0.
     `save` snapshots guarantee all required physics parameters in `layout_compatibility_json`.
     Older SSN caches missing those parameters still open normally, with the Play button greyed
     out and disabled (with an explanatory tooltip).
-
 - **Template-Guided Domain Cropping (`domain_template` mode) in `Embedding_Cropping.py`.**
   - Added `CROP_MODE="domain_template"` alongside exact-substring `cropped_fasta` cropping so
     multi-domain protein sets can be embedded once at full length (preserving full-protein pLM
@@ -257,168 +447,6 @@ still change before version 1.0.0.
     deduplication (retaining the longest preferred header and recording `crop_sanitized` HDF5
     provenance), optional `Cropping_Report` (`.txt` and Viewer-compatible `.xlsx`), mode-gated
     Tools GUI controls, and MCP pipeline schemas/guidance.
-
-### Changed
-
-- **Standalone Per-Plugin Subpackages Under `src/web_ui/<id>/`:**
-  - Reorganized all four bundled web plugins into self-contained subpackages: `src/web_ui/meta/` (`plugin.py`, `meta_backend.py`, `meta.html`), `src/web_ui/agent/` (`plugin.py`, `agent_backend.py`, `agent_images.py`, `agent_prompt.py`, `agent.html`), `src/web_ui/esmfold/` (`plugin.py`, `esmfold_backend.py`, `residue_layers.py`, `esmfold.html`, `esmfold_*.js`), and `src/web_ui/tree/` (`plugin.py`, `tree_backend.py`, `tree_snapshot.py`, `tree.html`, `tree_*.js`), leaving only central web infrastructure (`Web_Server.py`, `Plugin_Manager.py`, `Browser_Page.py`, `Page_Texts.py`, `page_text.js`) at the top level of `src/web_ui/`.
-  - Extended `Plugin_Manager` (`discover_web_plugins`) and `Web_Server` (`resolve_web_file`) to discover both standalone `<id>/plugin.py` packages and drop-in `plugins/<id>.py` manifests and serve `/<id>.html` and `/<id>_*.js` from each plugin's subpackage with zero hardcoded plugin names, preserving all page URLs, CSP relaxations, Studio theme injection, and `Page_Texts` i18n catalog locations.
-  - Added `tests/test_web_plugin_removal.py` verifying that deleting any single `src/web_ui/<id>/` package leaves the Viewer, `Web_Server`, `Plugin_Manager`, `Update_Translations`, and the remaining three plugins working cleanly (and removing `meta` leaves all `commands/meta.py` CLI subcommands functional).
-
-- **Unified SSN edge-filter switch and `Min Occupancy %` row placement in the Config GUI.**
-  - Replaced the separate `Top Edge %` override field and `Clear` button with a single SSN
-    edge-filter slot in the filter row paired with a fixed-width **Use Top %** / **Use Score**
-    switch button, preserving typed values in memory while switching and emitting only the
-    active edge filter to settings, profiles, cache compatibility checks, and layout exports
-    (legacy configs with `TOP_EDGE_PERCENT` set continue to open in Top Edge % mode).
-  - Moved **Min Occupancy %** into the second column of the filter row (aligned under
-    **Normalization Mode** and always active across SSN, UMAP, and PaCMAP), expanded
-    **Alignment Reference ID** across columns 1–2 above it, and placed **UMAP Nearest
-    Neighbors** + **Min Distance** (or **PaCMAP Nearest Neighbors**) in column 1 for manifold
-    layouts.
-
-## [0.6.0] - 2026-11-30
-
-### Highlights
-
-- **Tree View and saved guide trees.** Embedding MSA now writes its guide tree to
-  `Guide_Trees/<name>_guide_tree.nex` as a standard NEXUS file, and the new `tree` command
-  opens Tree View in the browser for that guide tree, a fast network threshold tree, or
-  your own tree file (Newick, NEXUS, PhyloXML, NeXML, JSON). Clades link both ways with
-  the network, respond to `#clade:N#` in commands and MCP, fold and export to PNG or SVG,
-  and share the Viewer's color legend.
-- **Major compute speedups and memory-bounded scaling across alignment, embeddings, MSA, and
-  layouts.** Runtime-compiled CUDA/ROCm GPU kernels fuse residue-embedding alignment and
-  SSEARCH on-device; a 2-level partial-RAM sliding window with Linux cgroup/SLURM memory
-  clamping and block-streamed prefiltering keeps large alignment and Network Injection runs
-  bounded in RAM; local pLM plugins run with length-sorted dynamic FP32 batching; Embedding
-  MSA uses disk-cached Numba kernels, compact Neighbor-Joining, 2-row affine DP, and lazy
-  tree-replay FASTA writing; and SSN GPU/CPU physics, Gustavson MCL, UMAP k-NN, and parallel
-  AMG run substantially faster with disk-cached kernels.
-- **Calibrated chain-assisted imputation and smarter Network Injection.** Embedding MSA
-  aligns a calibration sample of a sparse network's missing pairs, estimates skipped pairs
-  from both embedding similarity and chains of computed pairs, and gives every sparse
-  network the full all-pairs consensus. Network Injection cuts on Edge Pre-filtering's
-  shared similarity, preserves the input network's pair share, and selects pairs on sorted
-  arrays.
-- **ProtT5, Ankh3, Embedding Import, float16 defaults, and parallel Biohub requests.**
-  Generate Embeddings adds ProtT5-XL-U50 and Ankh3 (Large and XL, `[NLU]` and `[S2S]`, with
-  CC-BY-NC-SA-4.0 acknowledgement), saves float16 by default (halving file sizes and memory),
-  and sends parallel requests to Biohub's ESM C 6B API (`API_PARALLEL_REQUESTS`). A new
-  Embedding Import tool converts external per-residue embeddings (HDF5, `.npz`, `.npy`)
-  into EMAP-SSN databases without rerunning a model.
-- **Standalone Predict Structures and ESMFold 2 remote folding.** The new Predict Structures
-  tool (and MCP `predict_structure` / `predict_structures`) folds a typed sequence or FASTA
-  file without opening a Viewer, saving PDBs to `Analysis_Results/Folded_Structure/`. Remote
-  `esmfold large` now folds through Biohub's ESMFold 2 API with parallel batches, and local
-  folding now works on CPUs and Apple Silicon too.
-- **EFI-EST alignment scores and one-click BLAST+ downloads.** BLAST all-vs-all and the
-  BLAST/DIAMOND importer can score edges with the EFI-EST alignment score (`SCORE_METRIC`),
-  kept separate from E-value networks (`[BLAST-EFI]` / `[DIAMOND-EFI]`), and the Tools
-  window can download and SHA-256-verify NCBI BLAST+ 2.17.0 on demand. Pairwise Embedding
-  Alignment and SSEARCH also report sequence similarity and gaps.
-- **Viewer analysis, legends, CVD-safe palettes, and Fold View upgrades.** New `distribution`,
-  `identity`, and single-node `spectrum` similarity modes join cluster centres, MSA Mean/Min
-  %ID, and CVD-safe CIEDE2000 categorical palettes for `cluster` and `subcluster`, command
-  aliases (`colour`, `dist`, `spec`, `align`, `embed`, `ref`), and a shared interactive Legend
-  card in both the Viewer and Tree View. Fold View adds a Properties coloring group (solvent
-  accessibility, hydrophobicity, charge), CPK Atoms coloring, a collapsible missing-layer
-  disclosure, and a Representation tab to restyle every structure at once.
-- **High contrast mode, accessibility, and GPU crash recovery.** A global High Contrast mode
-  covers all desktop windows and Viewer web pages, paired with a full web accessibility
-  audit and monospace clipboard copying from the Console. GPU alignment and embedding tools
-  now run under a lightweight supervisor that catches post-OOM native aborts and restarts
-  with half the VRAM budget, while tiled GPU runs cap PyTorch's caching allocator.
-- **PyTorch 2.14.0/ROCm 10.1, macOS fixes, and MCP 0.17.0.** Every backend moves to PyTorch
-  2.14.0 (with ROCm 10.1 for AMD GPUs and pinned `threadpoolctl==3.7.0`), new environments
-  prefer uv's managed Python 3.13, macOS gains fixes from real-hardware testing, and MCP
-  server 0.17.0 adds tree/clade inspection, inline `export_settings`, `predict_structure`,
-  `predict_structures`, and `embedding_import`.
-
-### Upgrade Notes
-
-- The first launch after updating reinstalls PyTorch, whichever backend this computer
-  uses, because the pinned version moves from 2.12.0 to 2.14.0. For CUDA that downloads
-  several GB. `threadpoolctl==3.7.0` is also now pinned directly in `src/requirements.txt`
-  (previously pulled in only through scikit-learn).
-- The Viewer no longer reads an alignment path ending in `none_[E1_RA]_alignment.fasta`,
-  an old placeholder, as "no alignment": it reports the file as missing. An empty MSA
-  field means no alignment.
-- Config and VR Config no longer fill an empty network field with
-  `<set>_[E1_RA]_network.h5` built from the node FASTA's name, and no longer swap the
-  `none_[E1_RA]` alignment and network placeholders for such names. Choose the network
-  file in Config; a Viewer started without one reports the network as missing.
-- `color` refuses two forms it used to read silently. A second color, scale or shape for
-  one target now fails, where it started a new target on the selected nodes. And a target
-  with no expression only works as the command's one target: in a command with several
-  targets, write `$sele$` for the selected nodes (`color $sele$ red #noise# 20%`).
-- A BLAST all-vs-all run that was interrupted before updating does not resume. Its
-  workspace is set aside as a backup folder, and the run starts again from scratch.
-- A network of more than 65,536 sequences that Network Injection made with an earlier
-  version can hold wrong scores for some of the pairs that run computed (see Fixed). Run
-  Network Injection again to rebuild it. Smaller networks are not affected, and neither
-  are the edges that were copied from the old network.
-- On a Mac, the first start after updating checks the setup once more, because the record
-  of the computer's hardware no longer includes its display settings (see Fixed).
-- The MCP server is 0.17.0 (0.16.0 in v0.5.0), for `predict_structure`,
-  `predict_structures`, `embedding_import`, tree and clade inspection (`query_clades`,
-  `query_tree_names`, and `get_summary(include_tree=..., tree_source=...)`), and inline
-  `export_settings(settings_document=...)` (see Added).
-- Generate Embeddings now saves float16 by default (see Changed). To resume an interrupted
-  run that was saving float32, set Saving Mode to float32 first: a resume keeps the file's
-  saving mode and refuses a different one.
-- Embedding MSA now aligns a calibration sample of a sparse network's missing pairs
-  itself, at the start of the run (see Changed). No network has to be rebuilt for it: any
-  sparse network that records its gap penalties is calibrated, also one made by an earlier
-  version. A sparse network therefore gets a different guide tree and alignment than
-  before. Turn Calibrated Imputation off to align nothing extra.
-- A sparse network with more than 100,000 pairs is now fitted on up to 500,000 of them
-  (see Changed). Its imputed values differ a little from before, and its uniform fill
-  value, used when Calibrated Imputation is off or not available, can differ clearly.
-- With Calibrated Imputation on, Embedding MSA now estimates a sparse network's missing
-  pairs from chains of computed pairs as well as from their similarity (see Changed).
-  Such a run gets another guide tree and alignment than before. The uniform fill is
-  not touched by this.
-- An Embedding MSA whose embeddings are of another model than its sparse network's needs
-  the network's own embeddings for that calibration: choose them in Network Embeddings
-  (see Changed). Without them the missing pairs get the uniform fill, and the log says
-  why.
-- Network Injection chooses different pairs for a sparse input network than before (see
-  Changed). It uses the similarity of Edge Pre-filtering and keeps the input network's
-  share of pairs, so it usually aligns far fewer pairs for new sequences, and it can
-  align pairs of two old sequences.
-- `esmfold large` now folds with ESMFold 2 through the Biohub API (see Changed).
-  Structures that were folded remotely with ESM3 98B stay on disk but are not reused:
-  such a node is folded again when it is next asked for. The `ESM3_MODEL` line of
-  `src/resources/Biohub_API.json` is ignored. In the remote mode, a sequence of more
-  than 768 residues is refused.
-- Embedding MSA no longer has the setting `INCLUDE_IMPUTED_PAIRS_IN_CONSENSUS` (see
-  Changed). A sparse network now always gets the full all-pairs consensus, which that
-  setting gave when it was on. Its default was off, so a sparse network that was aligned
-  with the default gets a different guide tree and alignment now. A settings file, the
-  Tools window's saved settings or an MCP document that still holds the setting is
-  accepted, and the setting is ignored.
-- Align Similarity Matrix, Network Injection, Embedding MSA calibration, and Embedding
-  SSEARCH now run runtime-compiled fused CUDA/ROCm GPU kernels on NVIDIA and AMD GPUs (see
-  Changed). Compiled binaries are cached in the user `gpu_kernels` cache folder
-  (`%LOCALAPPDATA%\EMAP-SSN\gpu_kernels` on Windows, `~/.cache/emap-ssn/gpu_kernels` on
-  Linux). Alignment scores match the CPU reference within `1e-4` per residue with
-  orientation-canonical tie-breaking; set `SSN_ALIGN_GPU_KERNELS=0` to restore the PyTorch +
-  CPU-DP path.
-- Local protein language model embedding generation and injection now use length-sorted
-  dynamic FP32 batching (see Changed). Output embeddings match single-sequence FP32 within
-  `< 1e-4`. HDF5 datasets are created longest-first while manifest order and resume remain
-  compatible with earlier files.
-- GPU SSN physics lowers `SKIP_MIN_NODES` from 16,384 to 4,096 and fuses tile gathering,
-  springs, integration, and RMSD into compiled kernels (see Changed). Saved layout caches
-  open unchanged; newly generated GPU layouts may shift at float32 rounding level compared
-  with v0.5.0 while preserving same-GPU determinism.
-- Numba kernels for CPU layout physics, Embedding MSA, UMAP, MCL, and AMG now cache compiled
-  machine code on disk (`cache=True` in `__pycache__`), eliminating per-launch LLVM
-  recompilation. If `__pycache__` is not writable, they fall back cleanly without caching.
-
-### Added
-
 - **The EFI alignment score for BLAST networks.** The BLAST all-vs-all tool and the BLAST
   and DIAMOND importer can score each edge with the EFI-EST alignment score instead of
   -log10 of the E-value: Score in the Tools window, `SCORE_METRIC` in the settings and MCP.
@@ -877,6 +905,21 @@ still change before version 1.0.0.
 
 ### Changed
 
+- **Standalone Per-Plugin Subpackages Under `src/web_ui/<id>/`:**
+  - Reorganized all four bundled web plugins into self-contained subpackages: `src/web_ui/meta/` (`plugin.py`, `meta_backend.py`, `meta.html`), `src/web_ui/agent/` (`plugin.py`, `agent_backend.py`, `agent_images.py`, `agent_prompt.py`, `agent.html`), `src/web_ui/esmfold/` (`plugin.py`, `esmfold_backend.py`, `residue_layers.py`, `esmfold.html`, `esmfold_*.js`), and `src/web_ui/tree/` (`plugin.py`, `tree_backend.py`, `tree_snapshot.py`, `tree.html`, `tree_*.js`), leaving only central web infrastructure (`Web_Server.py`, `Plugin_Manager.py`, `Browser_Page.py`, `Page_Texts.py`, `page_text.js`) at the top level of `src/web_ui/`.
+  - Extended `Plugin_Manager` (`discover_web_plugins`) and `Web_Server` (`resolve_web_file`) to discover both standalone `<id>/plugin.py` packages and drop-in `plugins/<id>.py` manifests and serve `/<id>.html` and `/<id>_*.js` from each plugin's subpackage with zero hardcoded plugin names, preserving all page URLs, CSP relaxations, Studio theme injection, and `Page_Texts` i18n catalog locations.
+  - Added `tests/test_web_plugin_removal.py` verifying that deleting any single `src/web_ui/<id>/` package leaves the Viewer, `Web_Server`, `Plugin_Manager`, `Update_Translations`, and the remaining three plugins working cleanly (and removing `meta` leaves all `commands/meta.py` CLI subcommands functional).
+- **Unified SSN edge-filter switch and `Min Occupancy %` row placement in the Config GUI.**
+  - Replaced the separate `Top Edge %` override field and `Clear` button with a single SSN
+    edge-filter slot in the filter row paired with a fixed-width **Use Top %** / **Use Score**
+    switch button, preserving typed values in memory while switching and emitting only the
+    active edge filter to settings, profiles, cache compatibility checks, and layout exports
+    (legacy configs with `TOP_EDGE_PERCENT` set continue to open in Top Edge % mode).
+  - Moved **Min Occupancy %** into the second column of the filter row (aligned under
+    **Normalization Mode** and always active across SSN, UMAP, and PaCMAP), expanded
+    **Alignment Reference ID** across columns 1–2 above it, and placed **UMAP Nearest
+    Neighbors** + **Min Distance** (or **PaCMAP Nearest Neighbors**) in column 1 for manifold
+    layouts.
 - **Generate Embeddings saves float16 by default** (was float32), halving embedding files
   and the memory used to load them. Models still compute in float32; only the stored
   values are rounded. Tested on BAliBASE sets with Ankh base, ESM C 600M and ProstT5, and on
@@ -2011,6 +2054,15 @@ still change before version 1.0.0.
     now have that failure shown for them. A command that showed its own text keeps it.
   - Tested through the Viewer's own key handler on a stand-in Viewer; not yet looked at
     in a real window.
+
+### Removed
+
+- **The five `<command> reset` shortcuts** (`color reset` / `colour reset`,
+  `cutoff reset` / `threshold reset`, `hide reset`, `group reset`, and `label reset`):
+  replaced by the unified `reset <target>` command in `src/Core_Commands.py` (see Upgrade
+  Notes and Added).
+- **The `console` CLI command** across the desktop and VR viewers: the Viewer's
+  bottom-left **Console** button remains to open the Console window directly.
 
 ## [0.5.0] - 2026-10-30
 

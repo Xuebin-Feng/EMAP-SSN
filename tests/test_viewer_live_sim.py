@@ -179,7 +179,7 @@ class CachePhysicsContractTests(unittest.TestCase):
             self.assertIs(extracted["AUTO_DT"], True)
             self.assertEqual(extracted["RMSD_WINDOW"], 15)
 
-            # Verify commands/save.py preserves provenance verbatim.
+            # Verify Core_Commands.py's save command preserves provenance verbatim.
             viewer = make_viewer()
             viewer.full_headers = ["A", "B"]
             viewer.pos = np.array([[0.0, 0.0], [1.0, 0.0]], dtype=np.float32)

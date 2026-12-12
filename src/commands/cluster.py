@@ -955,7 +955,7 @@ def run(viewer, args):
     apply(viewer, command_plan, compute(inputs, _no_progress))
 
 
-# What "reset clusters" restores: commands/reset.py asks each command module for its targets.
+# What "reset clusters" restores: Core_Commands.py asks each command module for its targets.
 RESET_TARGETS = ('cluster',)
 RESET_HELP = {'clusters': (40, 'Clears all cluster labels, and removes the subcluster groups\n'
                                '(subcluster_N_M) the subcluster command generated for them. Custom\n'

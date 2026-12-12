@@ -9,7 +9,7 @@ and everything that sets or reads it goes through here: the Zoom box, the
 zoom command, print's `zoom N`, the wheel and a pinch. It is the Viewer's
 own view maths, which the Zoom box and the commands that zoom share, so
 neither depends on the other. set_zoom is the one place a zoom is applied to
-the camera; the zoom command (commands/zoom.py) only reads its words, calls
+the camera; the zoom command (Core_Commands.py) only reads its words, calls
 it and reports.
 
 SmoothWheelZoom: VisPy's PanZoomCamera zooms a whole wheel notch, about a

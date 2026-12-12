@@ -2,7 +2,7 @@
 # Author affiliation: University of Toronto
 # SPDX-License-Identifier: Apache-2.0
 
-"""The help command (commands/help.py) and the failure line of a command that cannot be dispatched.
+"""The help command (Core_Commands.py) and the failure line of a command that cannot be dispatched.
 
 help lists the commands from the MCP command catalog, shows one command's help exactly as ``<command> help``
 does without running the command, says that a word that is no command is unknown, runs at once, imports no Qt,

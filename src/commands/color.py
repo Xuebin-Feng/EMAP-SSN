@@ -693,7 +693,7 @@ def run(viewer, args):
     Command_Engine.command_succeeded(viewer, msg)
 
 
-# What "reset colors" restores: commands/reset.py asks each command module for its targets.
+# What "reset colors" restores: Core_Commands.py asks each command module for its targets.
 RESET_TARGETS = ('color',)
 RESET_HELP = {'colors': (10, 'Restores all node colors to the configured default color.')}
 

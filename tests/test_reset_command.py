@@ -1,9 +1,9 @@
-"""The reset command (commands/reset.py) and Command_Engine.execute_reset: which
+"""The reset command (Core_Commands.py) and Command_Engine.execute_reset: which
 targets they accept, that a refused reset changes nothing and saves no undo
 state, and that a reset with nothing to reset saves none either.
 
 The command modules that own the state declare their targets (RESET_TARGETS,
-reset, reset_changes_state), and reset.py reads them: the second half of this
+reset, reset_changes_state), and Core_Commands.py reads them: the second half of this
 file shows what each real module declares, that the engine holds no reset code,
 and that a plugin dropped into the commands folder becomes resettable with no
 change to the program."""

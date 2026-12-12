@@ -292,7 +292,7 @@ def metadata_maps_equal(left, right):
 def write_folder_metadata(layout_cache_dir, metadata, headers, *, cache_manifest_id=None):
     """Atomically write shared folder-level metadata to ``<layout_cache_dir>/metadata.h5``.
 
-    Uses the exact same HDF5 ``metadata/`` group schema as ``commands/save.py`` and
+    Uses the exact same HDF5 ``metadata/`` group schema as ``Core_Commands.py`` and
     ``EMAPSSN_Viewer.py`` (``type`` attr ``"number"`` / ``"text"``, float64 for numeric,
     UTF-8 vlen strings for text), plus an explicit ``column_order`` attribute, UTF-8
     ``headers`` dataset, and optional ``cache_manifest_id`` attribute for integrity checks.
