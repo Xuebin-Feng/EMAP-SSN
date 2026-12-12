@@ -62,7 +62,7 @@ UNIPROT_GROUP_EXTRA_FIELDS: dict[str, tuple[str, ...]] = {
     "core": (),
     "taxonomy": (),  # derived from lineage + organism_name + organism_id already in core
     "function": ("go_p", "go_f", "go_c", "cc_pathway", "cc_catalytic_activity", "xref_kegg", "rhea"),
-    "domains": ("xref_interpro", "xref_gene3d", "xref_supfam", "xref_prosite"),
+    "domains": ("ft_domain", "xref_interpro", "xref_gene3d", "xref_supfam", "xref_prosite"),
     "structure": ("xref_pdb", "xref_alphafolddb", "uniparc_id"),
     "uniref": (),  # fetched via UniProt ID Mapping to=UniRef90 / to=UniRef50
     "provenance": (),
@@ -131,9 +131,11 @@ FIELD_GROUPS: tuple[FieldGroupSpec, ...] = (
     FieldGroupSpec(
         group_id="domains",
         label="Domains & Families",
-        description="InterPro, Gene3D, SUPERFAMILY, and PROSITE identifiers",
+        description="Ordered domain architecture & count, plus InterPro, Gene3D, SUPERFAMILY, and PROSITE identifiers",
         default_enabled=False,
         columns=(
+            ("Domain_Architecture", "text"),
+            ("Domain_Count", "number"),
             ("InterPro", "text"),
             ("Gene3D", "text"),
             ("SUPERFAMILY", "text"),
@@ -241,6 +243,59 @@ def clean_space_or_semicolon_list(value: str | None) -> str:
 # Matches one segment of UniProt's ``Taxonomic lineage`` TSV column:
 #   "Eukaryota (domain)" or "Homo (genus)"
 _LINEAGE_ITEM_RE = re.compile(r"^\s*(.+?)\s*\(([^()]+)\)\s*$")
+
+# Ordered taxonomic ranks from root to species (used for lineage parsing and LCA).
+TAXONOMY_RANKS: tuple[str, ...] = (
+    "Superkingdom",
+    "Kingdom",
+    "Phylum",
+    "Class",
+    "Order",
+    "Family",
+    "Genus",
+    "Species",
+)
+
+# Matches each DOMAIN feature block in UniProt's ``Domain [FT]`` TSV column:
+#   DOMAIN 25..248; /note="Carbonic anhydrase"; /evidence="ECO:0000255"
+_FT_DOMAIN_HEADER_RE = re.compile(
+    r"(?:^|;\s*)DOMAIN\s+(?:[A-Za-z0-9_.\-]+:)?(?:[<>?]*(\d+)|\?)(?:\.\.[<>?]*(?:\d+|\?))?",
+    re.IGNORECASE,
+)
+_FT_DOMAIN_NOTE_RE = re.compile(r'/note="([^"]+)"')
+
+
+def parse_uniprot_domain_ft(ft_domain_text: str | None) -> list[str]:
+    """Parse UniProt's ``Domain [FT]`` text into N->C start-ordered domain names."""
+    if not ft_domain_text:
+        return []
+    text = str(ft_domain_text)
+    matches = list(_FT_DOMAIN_HEADER_RE.finditer(text))
+    if not matches:
+        return []
+    entries: list[tuple[int, int, str]] = []
+    for idx, match in enumerate(matches):
+        seg_start = match.end()
+        seg_end = matches[idx + 1].start() if idx + 1 < len(matches) else len(text)
+        segment = text[seg_start:seg_end]
+        note_match = _FT_DOMAIN_NOTE_RE.search(segment)
+        if not note_match:
+            continue
+        name = note_match.group(1).strip()
+        if not name:
+            continue
+        start_pos = int(match.group(1)) if match.group(1) else 10**9
+        entries.append((start_pos, idx, name))
+    entries.sort(key=lambda item: (item[0], item[1]))
+    return [name for _, _, name in entries]
+
+
+def format_domain_architecture(domains: Sequence[str] | None) -> tuple[str, float]:
+    """Format an ordered domain name list into ``(Domain_Architecture, Domain_Count)``."""
+    cleaned = [str(d).strip() for d in (domains or ()) if str(d).strip()]
+    if not cleaned:
+        return "", float("nan")
+    return " -> ".join(cleaned), float(len(cleaned))
 
 
 def _extract_species_from_organism(organism: str) -> str:
@@ -396,6 +451,85 @@ def select_best_uniprot_record(records: Sequence[Mapping[str, Any]]) -> Mapping[
     return min(records, key=_uniprot_sort_key)
 
 
+def compute_lca_taxonomy(
+    records: Sequence[Mapping[str, Any]],
+    *,
+    representative: Mapping[str, Any] | None = None,
+) -> dict[str, str]:
+    """Compute Lowest Common Ancestor (LCA) taxonomy across multi-hit UniProt records.
+
+    Walks ``TAXONOMY_RANKS`` from ``Superkingdom`` down to ``Species``, retaining
+    each rank only while every candidate carrying a value at that rank agrees
+    (case-insensitive). Once candidates diverge at rank R, rank R and all lower
+    ranks are blanked out, ``Taxon_ID`` is cleared if >1 distinct non-empty taxon
+    IDs exist, and ``Organism`` becomes ``"<deepest_consensus_rank> (LCA)"`` when
+    candidates span >1 distinct organisms.
+    """
+    if not records:
+        return {rank: "" for rank in TAXONOMY_RANKS} | {"Organism": "", "Taxon_ID": ""}
+
+    rep = representative if representative is not None else select_best_uniprot_record(records)
+    assert rep is not None
+    rep_org = str(rep.get("Organism", "")).strip()
+    rep_lineage = parse_uniprot_lineage(rep.get("Taxonomic lineage"), rep_org)
+    rep_taxid = str(rep.get("Organism (ID)", "")).strip()
+
+    if len(records) == 1:
+        return {**rep_lineage, "Organism": rep_org, "Taxon_ID": rep_taxid}
+
+    parsed_lineages: list[dict[str, str]] = []
+    organisms: list[str] = []
+    taxids: list[str] = []
+    for rec in records:
+        org = str(rec.get("Organism", "")).strip()
+        organisms.append(org)
+        parsed_lineages.append(parse_uniprot_lineage(rec.get("Taxonomic lineage"), org))
+        taxids.append(str(rec.get("Organism (ID)", "")).strip())
+
+    lca_ranks: dict[str, str] = {rank: "" for rank in TAXONOMY_RANKS}
+    deepest_consensus = ""
+    for rank in TAXONOMY_RANKS:
+        non_empty = [lin[rank] for lin in parsed_lineages if lin.get(rank)]
+        if not non_empty:
+            continue
+        distinct_lower = {val.lower() for val in non_empty}
+        if len(distinct_lower) == 1:
+            target_lower = next(iter(distinct_lower))
+            rep_val = rep_lineage.get(rank, "")
+            chosen = rep_val if (rep_val and rep_val.lower() == target_lower) else non_empty[0]
+            lca_ranks[rank] = chosen
+            deepest_consensus = chosen
+        else:
+            # Diverged at this rank; this rank and all lower ranks stay blank.
+            break
+
+    distinct_taxids = {tid for tid in taxids if tid}
+    if len(distinct_taxids) > 1:
+        lca_taxid = ""
+    elif len(distinct_taxids) == 1:
+        lca_taxid = next(iter(distinct_taxids))
+    else:
+        lca_taxid = ""
+
+    distinct_raw_orgs = {org.lower() for org in organisms if org}
+    distinct_base_orgs = {
+        (_extract_species_from_organism(org) or org).lower()
+        for org in organisms
+        if org
+    }
+    multiple_organisms = (
+        len(distinct_taxids) > 1
+        or len(distinct_base_orgs) > 1
+        or (not distinct_taxids and len(distinct_raw_orgs) > 1)
+    )
+    if multiple_organisms:
+        lca_organism = f"{deepest_consensus} (LCA)" if deepest_consensus else "Root (LCA)"
+    else:
+        lca_organism = rep_org
+
+    return {**lca_ranks, "Organism": lca_organism, "Taxon_ID": lca_taxid}
+
+
 def evaluate_match_status(
     local_sequence: str,
     db_length: int | None,
@@ -424,6 +558,7 @@ def normalize_uniprot_record(
     *,
     uniref90: str = "",
     uniref50: str = "",
+    lca_candidates: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Normalize one raw UniProtKB TSV row dict into EMAP-SSN column values."""
     reviewed_raw = str(record.get("Reviewed", "")).strip().lower()
@@ -434,13 +569,29 @@ def normalize_uniprot_record(
     else:
         reviewed = str(record.get("Reviewed", "")).strip()
 
-    organism = str(record.get("Organism", "")).strip()
-    lineage = parse_uniprot_lineage(record.get("Taxonomic lineage"), organism)
+    if lca_candidates is not None and len(lca_candidates) > 1:
+        tax = compute_lca_taxonomy(lca_candidates, representative=record)
+        organism = tax["Organism"]
+        lineage = tax
+        taxon_id = tax["Taxon_ID"]
+    else:
+        organism = str(record.get("Organism", "")).strip()
+        lineage = parse_uniprot_lineage(record.get("Taxonomic lineage"), organism)
+        taxon_id = str(record.get("Organism (ID)", "")).strip()
+
     fragment_raw = str(record.get("Fragment", "")).strip()
     fragment = "Yes" if fragment_raw else "No"
 
     score = _parse_float(record.get("Annotation"))
     db_length = _parse_int(record.get("Length"))
+
+    pfam_clean = clean_semicolon_list(record.get("Pfam"))
+    ft_domains = parse_uniprot_domain_ft(record.get("Domain [FT]"))
+    if ft_domains:
+        domain_arch, domain_count = format_domain_architecture(ft_domains)
+    else:
+        pfam_parts = [p.strip() for p in pfam_clean.split(";") if p.strip()]
+        domain_arch, domain_count = format_domain_architecture(pfam_parts)
 
     return {
         "DB_Accession": str(record.get("Entry", "")).strip(),
@@ -456,9 +607,11 @@ def normalize_uniprot_record(
         "Family": lineage["Family"],
         "Genus": lineage["Genus"],
         "Species": lineage["Species"],
-        "Taxon_ID": str(record.get("Organism (ID)", "")).strip(),
+        "Taxon_ID": taxon_id,
         "EC_Number": clean_semicolon_list(record.get("EC number")),
-        "Pfam": clean_semicolon_list(record.get("Pfam")),
+        "Pfam": pfam_clean,
+        "Domain_Architecture": domain_arch,
+        "Domain_Count": domain_count,
         "InterPro": clean_semicolon_list(record.get("InterPro")),
         "Gene3D": clean_semicolon_list(record.get("Gene3D")),
         "SUPERFAMILY": clean_semicolon_list(record.get("SUPFAM")),
@@ -492,12 +645,49 @@ def _strip_ncbi_organism_bracket(title: str) -> str:
     return text
 
 
+def _extract_ncbi_region_domains(regions: Sequence[Any] | None) -> list[str]:
+    """Order parsed NCBI GenPept ``Region`` features by start coordinate into domain names."""
+    if not regions:
+        return []
+    sortable: list[tuple[int, int, int, str]] = []
+    for idx, region in enumerate(regions):
+        if isinstance(region, Mapping):
+            start = _parse_int(region.get("start"))
+            end = _parse_int(region.get("end"))
+            name = str(region.get("region_name") or region.get("name") or "").strip()
+            if not name:
+                note = str(region.get("note") or "").strip()
+                if note:
+                    name = note.split(";", 1)[0].strip()
+            if not name:
+                cdd_ids = region.get("cdd_ids") or ()
+                if isinstance(cdd_ids, Sequence) and not isinstance(cdd_ids, (str, bytes)):
+                    for cid in cdd_ids:
+                        if str(cid).strip():
+                            name = str(cid).strip()
+                            break
+            if name:
+                sortable.append((
+                    start if start is not None else 10**9,
+                    end if end is not None else 10**9,
+                    idx,
+                    name,
+                ))
+        else:
+            name = str(region or "").strip()
+            if name:
+                sortable.append((10**9, 10**9, idx, name))
+    sortable.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [name for _, _, _, name in sortable]
+
+
 def normalize_ncbi_record(
     record: Mapping[str, Any],
     *,
     lineage_pairs: Sequence[tuple[str, str]] | None = None,
+    genpept: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Normalize one NCBI Protein ``esummary`` entry (+ optional Taxonomy lineage)."""
+    """Normalize one NCBI Protein ``esummary`` entry (+ optional Taxonomy & GenPept XML)."""
     accession = str(record.get("accessionversion") or record.get("caption") or "").strip()
     organism = str(record.get("organism") or "").strip()
     title = _strip_ncbi_organism_bracket(str(record.get("title") or ""))
@@ -507,11 +697,26 @@ def normalize_ncbi_record(
     lineage = parse_ncbi_lineage_pairs(lineage_pairs, organism)
     db_length = _parse_int(record.get("slen"))
 
+    gene_name = ""
+    ec_number = ""
+    domain_arch = ""
+    domain_count = float("nan")
+    if isinstance(genpept, Mapping):
+        gene_name = str(genpept.get("gene") or "").strip()
+        raw_ecs = genpept.get("ec_numbers")
+        if isinstance(raw_ecs, str):
+            ec_number = clean_semicolon_list(raw_ecs)
+        elif isinstance(raw_ecs, Sequence):
+            ec_clean = list(dict.fromkeys(str(ec).strip() for ec in raw_ecs if str(ec).strip()))
+            ec_number = "; ".join(ec_clean)
+        region_domains = _extract_ncbi_region_domains(genpept.get("regions"))
+        domain_arch, domain_count = format_domain_architecture(region_domains)
+
     return {
         "DB_Accession": accession,
         "Reviewed": "NCBI_RefSeq" if accession.startswith(("NP_", "WP_", "XP_", "YP_", "AP_")) else "NCBI_GenBank",
         "Protein_Name": title,
-        "Gene_Name": "",
+        "Gene_Name": gene_name,
         "Organism": organism,
         "Superkingdom": lineage["Superkingdom"],
         "Kingdom": lineage["Kingdom"],
@@ -522,8 +727,10 @@ def normalize_ncbi_record(
         "Genus": lineage["Genus"],
         "Species": lineage["Species"],
         "Taxon_ID": taxid,
-        "EC_Number": "",
+        "EC_Number": ec_number,
         "Pfam": "",
+        "Domain_Architecture": domain_arch,
+        "Domain_Count": domain_count,
         "InterPro": "",
         "Gene3D": "",
         "SUPERFAMILY": "",
@@ -576,6 +783,8 @@ def normalize_uniparc_only_record(entry: Mapping[str, Any]) -> dict[str, Any]:
         "Taxon_ID": "",
         "EC_Number": "",
         "Pfam": "",
+        "Domain_Architecture": "",
+        "Domain_Count": float("nan"),
         "InterPro": "",
         "Gene3D": "",
         "SUPERFAMILY": "",
@@ -643,8 +852,11 @@ def build_normalized_columns(
         if full_headers is not None and sequences_map:
             local_seq = lookup_node_sequence(str(full_headers[node_idx]), sequences_map)
 
+        status_override = str(match_info.get("match_status") or "").strip()
         if record is None:
             match_status = "unmatched"
+        elif status_override:
+            match_status = status_override
         else:
             match_status = evaluate_match_status(
                 local_seq,
@@ -671,7 +883,9 @@ def build_normalized_columns(
                 if not math.isnan(num):
                     columns[col_name]["values"][node_idx] = num
             else:
-                text = "" if val is None else str(val).strip()
+                if val is None or (isinstance(val, float) and math.isnan(val)):
+                    continue
+                text = str(val).strip()
                 if text:
                     columns[col_name]["values"][node_idx] = text
 

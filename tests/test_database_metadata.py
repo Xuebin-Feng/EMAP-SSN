@@ -52,19 +52,27 @@ from utilities.Database_Identity import (  # noqa: E402
     sequence_md5,
     strip_crop_suffix,
 )
+from utilities.BLAST_Executables import BlastError, BlastExecutables  # noqa: E402
 from utilities.Database_Metadata_Client import (  # noqa: E402
     MetadataCache,
     PoliteHttpClient,
+    UNIPROT_ALL_FIELDS,
     UNIPROT_EXTERNAL_CHUNK_SIZE,
     UNIPROT_IDMAP_CHUNK_SIZE,
     fetch_database_metadata,
+    parse_gbseq_xml,
+    resolve_local_blast_db_input,
     uniprot_chunk_size,
 )
 from utilities.Database_Metadata_Normalize import (  # noqa: E402
     FIELD_GROUPS,
     VALID_PROPERTY_NAME_RE,
+    compute_lca_taxonomy,
     evaluate_match_status,
+    normalize_ncbi_record,
+    normalize_uniprot_record,
     parse_ncbi_lineage_pairs,
+    parse_uniprot_domain_ft,
     parse_uniprot_lineage,
     select_best_uniprot_record,
 )
@@ -93,6 +101,7 @@ class _FakeDatabaseApi:
     """Deterministic in-memory mock of UniProtKB ID Mapping, UniParc, and NCBI E-utilities."""
 
     def __init__(self):
+        self._lock = threading.Lock()
         self.calls: list[tuple[str, str]] = []
         self._jobs: dict[str, dict] = {}
         self._job_counter = 0
@@ -105,22 +114,29 @@ class _FakeDatabaseApi:
         self.uniref_map: dict[tuple[str, str], str] = {}
         # NCBI esummary entries keyed by accession -> dict
         self.ncbi_proteins: dict[str, dict] = {}
+        # NCBI GenPept GBSeq XML snippets keyed by accession -> raw <GBSeq>...</GBSeq> string
+        self.ncbi_genpept_xml: dict[str, str] = {}
         # NCBI taxonomy XML nodes keyed by taxid -> (sci_name, own_rank, [(rank, name), ...])
         self.ncbi_taxonomy: dict[str, tuple[str, str, list[tuple[str, str]]]] = {}
 
         # Optional error/throttle injection
         self.transient_429_remaining = 0
+        self.fail_ncbi_efetch_protein = False
         self.delay_s = 0.0
 
     def opener(self, request, timeout=15.0):
         url = request.full_url
         method = "POST" if request.data is not None else "GET"
-        self.calls.append((method, url))
+        with self._lock:
+            self.calls.append((method, url))
+            should_429 = False
+            if self.transient_429_remaining > 0:
+                self.transient_429_remaining -= 1
+                should_429 = True
         if self.delay_s > 0:
             time.sleep(self.delay_s)
 
-        if self.transient_429_remaining > 0:
-            self.transient_429_remaining -= 1
+        if should_429:
             raise urllib.error.HTTPError(
                 url, 429, "Too Many Requests", {"Retry-After": "0.01"}, io.BytesIO(b"rate limited")
             )
@@ -134,19 +150,23 @@ class _FakeDatabaseApi:
             from_db = form["from"][0]
             to_db = form["to"][0]
             ids = [x.strip() for x in form["ids"][0].split(",") if x.strip()]
-            self._job_counter += 1
-            jid = f"job{self._job_counter}"
-            self._jobs[jid] = {"from": from_db, "to": to_db, "ids": ids, "polls": 0}
+            with self._lock:
+                self._job_counter += 1
+                jid = f"job{self._job_counter}"
+                self._jobs[jid] = {"from": from_db, "to": to_db, "ids": ids, "polls": 0}
             return _FakeHttpResponse(json.dumps({"jobId": jid}).encode("utf-8"))
 
         # 2. UniProt ID Mapping: status (first poll RUNNING, second poll 303 redirect)
         if path.startswith("/idmapping/status/"):
             jid = path.rsplit("/", 1)[-1]
-            info = self._jobs[jid]
-            info["polls"] += 1
-            if info["polls"] == 1:
+            with self._lock:
+                info = self._jobs[jid]
+                info["polls"] += 1
+                polls = info["polls"]
+                to_db = info["to"]
+            if polls == 1:
                 return _FakeHttpResponse(json.dumps({"jobStatus": "RUNNING"}).encode("utf-8"))
-            if info["to"] == "UniProtKB":
+            if to_db == "UniProtKB":
                 loc = f"https://rest.uniprot.org/idmapping/uniprotkb/results/{jid}"
             else:
                 loc = f"https://rest.uniprot.org/idmapping/uniref/results/{jid}"
@@ -157,14 +177,16 @@ class _FakeDatabaseApi:
         # 3. UniProtKB streamed TSV results (gzipped!)
         if path.startswith("/idmapping/uniprotkb/results/stream/"):
             jid = path.rsplit("/", 1)[-1]
-            info = self._jobs[jid]
+            with self._lock:
+                info = dict(self._jobs[jid])
             cols = [
                 "From", "Entry", "Reviewed", "Protein names", "Gene Names (primary)",
                 "Organism", "Organism (ID)", "Taxonomic lineage", "Length", "Fragment",
-                "Annotation", "Proteomes", "EC number", "Pfam", "InterPro", "Gene3D",
-                "SUPFAM", "PROSITE", "Gene Ontology (biological process)",
-                "Gene Ontology (molecular function)", "Gene Ontology (cellular component)",
-                "Pathway", "Catalytic activity", "KEGG", "Rhea ID", "PDB", "AlphaFoldDB", "UniParc",
+                "Annotation", "Proteomes", "EC number", "Pfam", "Domain [FT]",
+                "InterPro", "Gene3D", "SUPFAM", "PROSITE",
+                "Gene Ontology (biological process)", "Gene Ontology (molecular function)",
+                "Gene Ontology (cellular component)", "Pathway", "Catalytic activity",
+                "KEGG", "Rhea ID", "PDB", "AlphaFoldDB", "UniParc",
             ]
             lines = ["\t".join(cols)]
             for qid in info["ids"]:
@@ -177,7 +199,8 @@ class _FakeDatabaseApi:
         # 4. UniRef streamed TSV results
         if path.startswith("/idmapping/uniref/results/stream/"):
             jid = path.rsplit("/", 1)[-1]
-            info = self._jobs[jid]
+            with self._lock:
+                info = dict(self._jobs[jid])
             lines = ["From\tCluster ID"]
             for qid in info["ids"]:
                 cid = self.uniref_map.get((info["to"], qid), "")
@@ -208,10 +231,28 @@ class _FakeDatabaseApi:
                     result[uid] = entry
             return _FakeHttpResponse(json.dumps({"result": result}).encode("utf-8"))
 
-        # 7. NCBI Taxonomy efetch XML
+        # 7. NCBI efetch XML (both db=protein GBSeq XML and db=taxonomy TaxaSet XML)
         if path.endswith("/efetch.fcgi"):
             form = urllib.parse.parse_qs(request.data.decode("utf-8"))
+            db_name = (form.get("db") or ["taxonomy"])[0]
             ids = [x.strip() for x in form["id"][0].split(",") if x.strip()]
+            if db_name == "protein":
+                if self.fail_ncbi_efetch_protein:
+                    raise urllib.error.HTTPError(
+                        url, 500, "Internal Server Error", {}, io.BytesIO(b"ncbi efetch error")
+                    )
+                parts = [
+                    '<?xml version="1.0" encoding="UTF-8"?>',
+                    '<!DOCTYPE GBSet PUBLIC "-//NCBI//NCBI GBSeq/EN" "https://www.ncbi.nlm.nih.gov/dtd/NCBI_GBSeq.dtd">',
+                    "<GBSet>",
+                ]
+                for acc in ids:
+                    snippet = self.ncbi_genpept_xml.get(acc)
+                    if snippet:
+                        parts.append(snippet)
+                parts.append("</GBSet>")
+                return _FakeHttpResponse("".join(parts).encode("utf-8"))
+
             parts = ["<?xml version='1.0' encoding='UTF-8'?><TaxaSet>"]
             for tid in ids:
                 if tid in self.ncbi_taxonomy:
@@ -381,6 +422,105 @@ class DatabaseNormalizeTests(unittest.TestCase):
         self.assertEqual(evaluate_match_status("MKT", 10), "id_match_shorter")
         self.assertEqual(evaluate_match_status("MKTLL", 3), "id_match_len_differs")
         self.assertEqual(evaluate_match_status("", 3), "id_only")
+
+    def test_domain_architecture_and_count_from_ft_domain_and_pfam_fallback(self):
+        self.assertIn("ft_domain", UNIPROT_ALL_FIELDS)
+
+        # Single domain
+        single = 'DOMAIN 25..248; /note="Carbonic anhydrase"; /evidence="ECO:0000255"'
+        self.assertEqual(parse_uniprot_domain_ft(single), ["Carbonic anhydrase"])
+
+        # Multiple domains out of coordinate order are sorted N->C
+        multi = (
+            'DOMAIN 260..515; /note="Protein kinase"; /evidence="ECO:0000255"; '
+            'DOMAIN 140..235; /note="SH2"; DOMAIN <12..105; /note="SH3"'
+        )
+        self.assertEqual(parse_uniprot_domain_ft(multi), ["SH3", "SH2", "Protein kinase"])
+
+        norm_multi = normalize_uniprot_record({
+            "Entry": "P12931",
+            "Reviewed": "reviewed",
+            "Domain [FT]": multi,
+            "Pfam": "PF00018; PF00017; PF07714;",
+        })
+        self.assertEqual(norm_multi["Domain_Architecture"], "SH3 -> SH2 -> Protein kinase")
+        self.assertEqual(norm_multi["Domain_Count"], 3.0)
+
+        # Pfam fallback when Domain [FT] is empty
+        norm_pfam = normalize_uniprot_record({
+            "Entry": "P00918",
+            "Reviewed": "reviewed",
+            "Domain [FT]": "",
+            "Pfam": "PF00194; PF00484;",
+        })
+        self.assertEqual(norm_pfam["Domain_Architecture"], "PF00194 -> PF00484")
+        self.assertEqual(norm_pfam["Domain_Count"], 2.0)
+
+        # Empty when neither Domain [FT] nor Pfam exists
+        norm_empty = normalize_uniprot_record({"Entry": "Q00001", "Reviewed": "unreviewed"})
+        self.assertEqual(norm_empty["Domain_Architecture"], "")
+        self.assertTrue(np.isnan(norm_empty["Domain_Count"]))
+
+    def test_compute_lca_taxonomy_preserves_shared_ranks_and_blanks_divergent(self):
+        cands = [
+            {
+                "Entry": "P00001",
+                "Reviewed": "reviewed",
+                "Proteomes": "UP000000625",
+                "Annotation": "5.0",
+                "Organism": "Escherichia coli (strain K12)",
+                "Organism (ID)": "83333",
+                "Taxonomic lineage": (
+                    "Bacteria (domain), Pseudomonadota (phylum), Gammaproteobacteria (class), "
+                    "Enterobacterales (order), Enterobacteriaceae (family), Escherichia (genus)"
+                ),
+            },
+            {
+                "Entry": "Q00002",
+                "Reviewed": "unreviewed",
+                "Proteomes": "",
+                "Annotation": "3.0",
+                "Organism": "Salmonella enterica",
+                "Organism (ID)": "28901",
+                "Taxonomic lineage": (
+                    "Bacteria (domain), Pseudomonadota (phylum), Gammaproteobacteria (class), "
+                    "Enterobacterales (order), Enterobacteriaceae (family), Salmonella (genus)"
+                ),
+            },
+        ]
+        lca = compute_lca_taxonomy(cands)
+        self.assertEqual(lca["Superkingdom"], "Bacteria")
+        self.assertEqual(lca["Kingdom"], "")
+        self.assertEqual(lca["Phylum"], "Pseudomonadota")
+        self.assertEqual(lca["Class"], "Gammaproteobacteria")
+        self.assertEqual(lca["Order"], "Enterobacterales")
+        self.assertEqual(lca["Family"], "Enterobacteriaceae")
+        self.assertEqual(lca["Genus"], "")
+        self.assertEqual(lca["Species"], "")
+        self.assertEqual(lca["Taxon_ID"], "")
+        self.assertEqual(lca["Organism"], "Enterobacteriaceae (LCA)")
+
+        # Same species/taxon across two records preserves full taxonomy and Taxon_ID
+        same_org = [cands[0], {**cands[0], "Entry": "P00002", "Organism": "Escherichia coli"}]
+        lca_same = compute_lca_taxonomy(same_org)
+        self.assertEqual(lca_same["Taxon_ID"], "83333")
+        self.assertEqual(lca_same["Genus"], "Escherichia")
+        self.assertEqual(lca_same["Organism"], "Escherichia coli (strain K12)")
+
+        # Divergence at Superkingdom blanks all ranks and labels Root (LCA)
+        root_div = compute_lca_taxonomy([
+            cands[0],
+            {
+                "Entry": "P00918",
+                "Organism": "Homo sapiens (Human)",
+                "Organism (ID)": "9606",
+                "Taxonomic lineage": "Eukaryota (domain), Metazoa (kingdom), Chordata (phylum)",
+            },
+        ])
+        self.assertEqual(root_div["Superkingdom"], "")
+        self.assertEqual(root_div["Phylum"], "")
+        self.assertEqual(root_div["Taxon_ID"], "")
+        self.assertEqual(root_div["Organism"], "Root (LCA)")
 
 
 class DatabaseClientAndCacheTests(unittest.TestCase):
@@ -592,6 +732,7 @@ class DatabaseClientAndCacheTests(unittest.TestCase):
                         ["core"],
                         full_headers=headers,
                         use_ncbi_fallback=False,
+                        max_workers=1,
                         cache_path=cache_path,
                         http_client=http_first,
                         job=handle,
@@ -691,6 +832,421 @@ class DatabaseClientAndCacheTests(unittest.TestCase):
         self.assertEqual(seq_pcts, sorted(seq_pcts), f"Sequence-first progress jumped backwards: {seq_events}")
         self.assertLessEqual(seq_pcts[0], 10, f"Sequence-first started too high: {seq_events}")
         self.assertEqual(seq_pcts[-1], 99)
+
+    def test_ncbi_efetch_gbseq_xml_parsing_caching_and_nonfatal_failure(self):
+        xml_doc = """<?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE GBSet PUBLIC "-//NCBI//NCBI GBSeq/EN" "https://www.ncbi.nlm.nih.gov/dtd/NCBI_GBSeq.dtd">
+        <GBSet>
+          <GBSeq>
+            <GBSeq_accession-version>KAI9460880.1</GBSeq_accession-version>
+            <GBSeq_primary-accession>KAI9460880</GBSeq_primary-accession>
+            <GBSeq_feature-table>
+              <GBFeature>
+                <GBFeature_key>Protein</GBFeature_key>
+                <GBFeature_quals>
+                  <GBQualifier><GBQualifier_name>product</GBQualifier_name><GBQualifier_value>bifunctional hydrolase</GBQualifier_value></GBQualifier>
+                  <GBQualifier><GBQualifier_name>EC_number</GBQualifier_name><GBQualifier_value>3.2.1.4</GBQualifier_value></GBQualifier>
+                </GBFeature_quals>
+              </GBFeature>
+              <GBFeature>
+                <GBFeature_key>Region</GBFeature_key>
+                <GBFeature_intervals><GBInterval><GBInterval_from>180</GBInterval_from><GBInterval_to>310</GBInterval_to></GBInterval></GBFeature_intervals>
+                <GBFeature_quals>
+                  <GBQualifier><GBQualifier_name>region_name</GBQualifier_name><GBQualifier_value>CBM1</GBQualifier_value></GBQualifier>
+                  <GBQualifier><GBQualifier_name>db_xref</GBQualifier_name><GBQualifier_value>CDD:279001</GBQualifier_value></GBQualifier>
+                </GBFeature_quals>
+              </GBFeature>
+              <GBFeature>
+                <GBFeature_key>Region</GBFeature_key>
+                <GBFeature_intervals><GBInterval><GBInterval_from>15</GBInterval_from><GBInterval_to>165</GBInterval_to></GBInterval></GBFeature_intervals>
+                <GBFeature_quals>
+                  <GBQualifier><GBQualifier_name>region_name</GBQualifier_name><GBQualifier_value>Barwin</GBQualifier_value></GBQualifier>
+                  <GBQualifier><GBQualifier_name>note</GBQualifier_name><GBQualifier_value>Barwin-like endoglucanase; pfam00967</GBQualifier_value></GBQualifier>
+                  <GBQualifier><GBQualifier_name>db_xref</GBQualifier_name><GBQualifier_value>CDD:278900</GBQualifier_value></GBQualifier>
+                </GBFeature_quals>
+              </GBFeature>
+              <GBFeature>
+                <GBFeature_key>CDS</GBFeature_key>
+                <GBFeature_quals>
+                  <GBQualifier><GBQualifier_name>gene</GBQualifier_name><GBQualifier_value>cel45A</GBQualifier_value></GBQualifier>
+                  <GBQualifier><GBQualifier_name>locus_tag</GBQualifier_name><GBQualifier_value>LAC_0042</GBQualifier_value></GBQualifier>
+                  <GBQualifier><GBQualifier_name>EC_number</GBQualifier_name><GBQualifier_value>3.2.1.4</GBQualifier_value></GBQualifier>
+                  <GBQualifier><GBQualifier_name>EC_number</GBQualifier_name><GBQualifier_value>3.2.1.91</GBQualifier_value></GBQualifier>
+                </GBFeature_quals>
+              </GBFeature>
+            </GBSeq_feature-table>
+          </GBSeq>
+        </GBSet>"""
+
+        parsed = parse_gbseq_xml(xml_doc)
+        rec = parsed["KAI9460880.1"]
+        self.assertEqual(rec["gene"], "cel45A")
+        self.assertEqual(rec["ec_numbers"], ["3.2.1.4", "3.2.1.91"])
+        self.assertEqual([r["name"] for r in rec["regions"]], ["Barwin", "CBM1"])
+        self.assertEqual(rec["regions"][0]["cdd_ids"], ["CDD:278900"])
+
+        # End-to-end NCBI fallback + GenPept efetch + SQLite cache
+        api = _FakeDatabaseApi()
+        api.ncbi_proteins["KAI9460880.1"] = {
+            "caption": "KAI9460880",
+            "accessionversion": "KAI9460880.1",
+            "title": "bifunctional hydrolase [Lactarius psammicola]",
+            "organism": "Lactarius psammicola",
+            "taxid": 99001,
+            "slen": 320,
+        }
+        api.ncbi_genpept_xml["KAI9460880.1"] = xml_doc[xml_doc.index("<GBSeq>"):xml_doc.rindex("</GBSeq>") + len("</GBSeq>")]
+        api.ncbi_taxonomy["99001"] = (
+            "Lactarius psammicola",
+            "species",
+            [("domain", "Eukaryota"), ("kingdom", "Fungi"), ("phylum", "Basidiomycota")],
+        )
+        http = PoliteHttpClient(opener=api.opener, no_redirect_opener=api.opener)
+        identities = resolve_node_identities(["KAI9460880.1"], mode="header_only")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            res = fetch_database_metadata(
+                identities,
+                ["core", "domains", "provenance"],
+                use_ncbi_fallback=True,
+                use_ncbi_efetch=True,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertEqual(res.matched_nodes, 1)
+            self.assertEqual(res.warnings, [])
+            self.assertEqual(res.columns["Gene_Name"]["values"][0], "cel45A")
+            self.assertEqual(res.columns["EC_Number"]["values"][0], "3.2.1.4; 3.2.1.91")
+            self.assertEqual(res.columns["Domain_Architecture"]["values"][0], "Barwin -> CBM1")
+            self.assertEqual(res.columns["Domain_Count"]["values"][0], 2.0)
+            self.assertEqual(res.columns["Phylum"]["values"][0], "Basidiomycota")
+
+            # Verify cached under provider "ncbi_genpept" and zero HTTP calls on second run
+            cached_gp = MetadataCache(cache_path).get_many("ncbi_genpept", "protein", ["KAI9460880.1"])
+            self.assertIn("KAI9460880.1", cached_gp)
+            calls_before = len(api.calls)
+            res2 = fetch_database_metadata(
+                identities,
+                ["core", "domains"],
+                use_ncbi_fallback=True,
+                use_ncbi_efetch=True,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertEqual(len(api.calls), calls_before)
+            self.assertEqual(res2.columns["Domain_Architecture"]["values"][0], "Barwin -> CBM1")
+
+        # Non-fatal efetch failure keeps esummary + taxonomy data intact and logs warning
+        api_err = _FakeDatabaseApi()
+        api_err.ncbi_proteins["KAI9460880.1"] = api.ncbi_proteins["KAI9460880.1"]
+        api_err.ncbi_taxonomy["99001"] = api.ncbi_taxonomy["99001"]
+        api_err.fail_ncbi_efetch_protein = True
+        http_err = PoliteHttpClient(opener=api_err.opener, no_redirect_opener=api_err.opener, max_retries=0)
+        with tempfile.TemporaryDirectory() as tmp:
+            res_err = fetch_database_metadata(
+                identities,
+                ["core", "domains"],
+                use_ncbi_fallback=True,
+                use_ncbi_efetch=True,
+                cache_path=os.path.join(tmp, "cache.sqlite3"),
+                http_client=http_err,
+            )
+            self.assertEqual(res_err.matched_nodes, 1)
+            self.assertEqual(res_err.columns["Protein_Name"]["values"][0], "bifunctional hydrolase")
+            self.assertEqual(res_err.columns["Phylum"]["values"][0], "Basidiomycota")
+            self.assertTrue(any("efetch" in w.lower() for w in res_err.warnings), res_err.warnings)
+
+    def test_concurrent_uniprot_chunks_parallel_execution_cache_progress_and_cancel(self):
+        import utilities.Database_Metadata_Client as db_client
+
+        api = _FakeDatabaseApi()
+        ids = ["CAA10001.1", "CAA10002.1", "CAA10003.1", "CAA10004.1"]
+        for i, gb_id in enumerate(ids, 1):
+            api.uniprot_rows[(NS_GENBANK, gb_id)] = [{
+                "Entry": f"P0000{i}",
+                "Reviewed": "reviewed",
+                "Protein names": f"Enzyme {i}",
+                "Organism": "Escherichia coli",
+                "Taxonomic lineage": "Bacteria (domain), Pseudomonadota (phylum)",
+                "Length": "100",
+                "Annotation": "5.0",
+            }]
+            api.uniref_map[("UniRef90", f"P0000{i}")] = f"UniRef90_P0000{i}"
+
+        # Barrier proves two UniProtKB jobs truly execute in parallel under max_workers=2!
+        barrier = threading.Barrier(2, timeout=5.0)
+        barrier_tripped = threading.Event()
+        poll_lock = threading.Lock()
+        first_two_seen = 0
+
+        def parallel_opener(request, timeout=15.0):
+            nonlocal first_two_seen
+            path = urllib.parse.urlsplit(request.full_url).path
+            if path.startswith("/idmapping/status/"):
+                should_wait = False
+                with poll_lock:
+                    if first_two_seen < 2:
+                        first_two_seen += 1
+                        should_wait = True
+                if should_wait:
+                    barrier.wait()
+                    barrier_tripped.set()
+            return api.opener(request, timeout=timeout)
+
+        identities = resolve_node_identities(ids, mode="header_only")
+        http = PoliteHttpClient(opener=parallel_opener, no_redirect_opener=parallel_opener)
+        events: list[tuple[str, int, int, str]] = []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            with mock.patch.object(db_client, "UNIPROT_EXTERNAL_CHUNK_SIZE", 1), \
+                    mock.patch.object(db_client, "UNIPROT_IDMAP_CHUNK_SIZE", 2):
+                res = fetch_database_metadata(
+                    identities,
+                    ["core", "uniref"],
+                    use_ncbi_fallback=False,
+                    max_workers=2,
+                    cache_path=cache_path,
+                    http_client=http,
+                    progress_callback=lambda st, c, t, m: events.append((st, c, t, m)),
+                )
+            self.assertTrue(barrier_tripped.is_set(), "Expected 2 concurrent UniProt chunks to overlap")
+            self.assertEqual(res.matched_nodes, 4)
+            self.assertEqual([res.columns["DB_Accession"]["values"][i] for i in range(4)], ["P00001", "P00002", "P00003", "P00004"])
+            self.assertEqual(res.columns["UniRef90"]["values"][3], "UniRef90_P00004")
+            pcts = [c for _st, c, _t, _m in events]
+            self.assertEqual(pcts, sorted(pcts), f"Concurrent progress went backwards: {events}")
+            self.assertEqual(pcts[-1], 99)
+
+            # All 4 chunks persisted cleanly to SQLite -> 0 HTTP calls on retry
+            calls_before = len(api.calls)
+            res_cached = fetch_database_metadata(
+                identities,
+                ["core", "uniref"],
+                use_ncbi_fallback=False,
+                max_workers=2,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertEqual(len(api.calls), calls_before)
+            self.assertEqual(res_cached.matched_nodes, 4)
+
+        # Prompt cancellation with 2 concurrent workers does not hang worker threads
+        cancel_handle = JobHandle()
+        cancel_api = _FakeDatabaseApi()
+        cancel_api.delay_s = 0.02
+        entered_count = 0
+        entered_lock = threading.Lock()
+
+        def cancelling_opener(request, timeout=15.0):
+            nonlocal entered_count
+            if urllib.parse.urlsplit(request.full_url).path.startswith("/idmapping/status/"):
+                with entered_lock:
+                    entered_count += 1
+                    if entered_count >= 2:
+                        cancel_handle.request()
+            return cancel_api.opener(request, timeout=timeout)
+
+        http_cancel = PoliteHttpClient(opener=cancelling_opener, no_redirect_opener=cancelling_opener)
+        with tempfile.TemporaryDirectory() as tmp:
+            t0 = time.monotonic()
+            with mock.patch.object(db_client, "UNIPROT_EXTERNAL_CHUNK_SIZE", 1):
+                with self.assertRaises(JobCancelled):
+                    fetch_database_metadata(
+                        identities,
+                        ["core"],
+                        use_ncbi_fallback=False,
+                        max_workers=2,
+                        cache_path=os.path.join(tmp, "cancel.sqlite3"),
+                        http_client=http_cancel,
+                        job=cancel_handle,
+                    )
+            self.assertLess(time.monotonic() - t0, 3.0, "Concurrent cancellation hung")
+
+    def test_lca_taxonomy_flag_in_fetch_database_metadata(self):
+        api = _FakeDatabaseApi()
+        api.uniprot_rows[(NS_REFSEQ, "WP_099999999.1")] = [
+            {
+                "Entry": "P11111",
+                "Reviewed": "reviewed",
+                "Protein names": "Conserved hydrolase",
+                "Gene Names (primary)": "hydA",
+                "Organism": "Escherichia coli (strain K12)",
+                "Organism (ID)": "83333",
+                "Taxonomic lineage": (
+                    "Bacteria (domain), Pseudomonadota (phylum), Gammaproteobacteria (class), "
+                    "Enterobacterales (order), Enterobacteriaceae (family), Escherichia (genus)"
+                ),
+                "Length": "120",
+                "Annotation": "5.0",
+                "Proteomes": "UP000000625",
+                "Pfam": "PF00194;",
+            },
+            {
+                "Entry": "Q22222",
+                "Reviewed": "unreviewed",
+                "Protein names": "Conserved hydrolase",
+                "Organism": "Salmonella enterica",
+                "Organism (ID)": "28901",
+                "Taxonomic lineage": (
+                    "Bacteria (domain), Pseudomonadota (phylum), Gammaproteobacteria (class), "
+                    "Enterobacterales (order), Enterobacteriaceae (family), Salmonella (genus)"
+                ),
+                "Length": "120",
+                "Annotation": "3.0",
+            },
+        ]
+        http = PoliteHttpClient(opener=api.opener, no_redirect_opener=api.opener)
+        identities = resolve_node_identities(["WP_099999999.1"], mode="header_only")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            # Default lca_taxonomy=False keeps best representative's exact taxonomy
+            res_rep = fetch_database_metadata(
+                identities,
+                ["core", "taxonomy", "provenance"],
+                lca_taxonomy=False,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertEqual(res_rep.columns["DB_Accession"]["values"][0], "P11111")
+            self.assertEqual(res_rep.columns["Genus"]["values"][0], "Escherichia")
+            self.assertEqual(res_rep.columns["Taxon_ID"]["values"][0], "83333")
+            self.assertEqual(res_rep.columns["Organism"]["values"][0], "Escherichia coli (strain K12)")
+            self.assertEqual(res_rep.columns["DB_Hit_Count"]["values"][0], 2.0)
+
+            # lca_taxonomy=True keeps best functional representative, computes LCA taxonomy
+            res_lca = fetch_database_metadata(
+                identities,
+                ["core", "taxonomy", "provenance"],
+                lca_taxonomy=True,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertEqual(res_lca.columns["DB_Accession"]["values"][0], "P11111")
+            self.assertEqual(res_lca.columns["Pfam"]["values"][0], "PF00194")
+            self.assertEqual(res_lca.columns["Superkingdom"]["values"][0], "Bacteria")
+            self.assertEqual(res_lca.columns["Phylum"]["values"][0], "Pseudomonadota")
+            self.assertEqual(res_lca.columns["Family"]["values"][0], "Enterobacteriaceae")
+            self.assertNotIn(0, res_lca.columns["Genus"]["values"])
+            self.assertNotIn(0, res_lca.columns["Species"]["values"])
+            self.assertNotIn(0, res_lca.columns["Taxon_ID"]["values"])
+            self.assertEqual(res_lca.columns["Organism"]["values"][0], "Enterobacteriaceae (LCA)")
+
+    def test_local_blastp_unmatched_rescue_and_missing_blast_warning(self):
+        api = _FakeDatabaseApi()
+        api.uniprot_rows[(NS_UNIPROT, "P00918")] = [{
+            "Entry": "P00918",
+            "Reviewed": "reviewed",
+            "Protein names": "Carbonic anhydrase 2",
+            "Gene Names (primary)": "CA2",
+            "Organism": "Homo sapiens (Human)",
+            "Organism (ID)": "9606",
+            "Taxonomic lineage": "Eukaryota (domain), Chordata (phylum)",
+            "Length": "260",
+            "Annotation": "5.0",
+            "Pfam": "PF00194;",
+            "Domain [FT]": 'DOMAIN 25..248; /note="Carbonic anhydrase"',
+        }]
+        http = PoliteHttpClient(opener=api.opener, no_redirect_opener=api.opener)
+
+        headers = ["NovelMetagenomeSeq_1", "NovelLowIdentitySeq_2"]
+        seqs = {
+            "NovelMetagenomeSeq_1": "MSHHWGYGKHNGPEHWHKDFPIAKGERQSPVDIDTHTAKY",
+            "NovelLowIdentitySeq_2": "MKTLLLTLVVVTIVCLDLGYTAAAAAAAAAAAAAAAAAAA",
+        }
+        identities = resolve_node_identities(headers, sequences_map=seqs, mode="header_only")
+        self.assertEqual([i.db_namespace for i in identities], [NS_NONE, NS_NONE])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Existing local FASTA gets auto-indexed with makeblastdb into blast_dbs/<hash>/
+            ref_fasta = os.path.join(tmp, "local_refs.faa")
+            Path(ref_fasta).write_text(">sp|P00918|CAH2_HUMAN\nMSHHWGYGKH\n", encoding="utf-8")
+            self.assertEqual(resolve_local_blast_db_input(ref_fasta), ("fasta", os.path.abspath(ref_fasta)))
+
+            ran_cmds: list[list[str]] = []
+            seen_query_paths: list[str] = []
+
+            class _FakePopen:
+                def __init__(self, cmd, **kwargs):
+                    ran_cmds.append(list(cmd))
+                    self.returncode = 0
+                    self._stdout = b""
+                    self._stderr = b""
+                    if cmd[0].endswith("makeblastdb"):
+                        out_idx = cmd.index("-out") + 1
+                        Path(cmd[out_idx] + ".pin").write_bytes(b"fake-index")
+                    elif cmd[0].endswith("blastp"):
+                        q_idx = cmd.index("-query") + 1
+                        seen_query_paths.append(cmd[q_idx])
+                        self.assert_query_exists = os.path.isfile(cmd[q_idx])
+                        # Node 0 hits P00918 at 87.4% (>=40%); Node 1 hits at 28.0% (<40%, filtered out)
+                        self._stdout = (
+                            "node_0\tsp|P00918|CAH2_HUMAN\t87.4\t1e-45\t210.5\t95\n"
+                            "node_1\tsp|P00918|CAH2_HUMAN\t28.0\t1e-10\t55.0\t70\n"
+                        ).encode("utf-8")
+
+                def communicate(self, timeout=None):
+                    return self._stdout, self._stderr
+
+                def terminate(self):
+                    pass
+
+                def wait(self, timeout=None):
+                    return 0
+
+            fake_exes = BlastExecutables("/fake/blastp", "/fake/makeblastdb", "mock")
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            with mock.patch("utilities.Database_Metadata_Client.find_executables", return_value=fake_exes), \
+                    mock.patch("utilities.Database_Metadata_Client.subprocess.Popen", side_effect=_FakePopen):
+                res = fetch_database_metadata(
+                    identities,
+                    ["core", "domains", "provenance"],
+                    full_headers=headers,
+                    sequences_map=seqs,
+                    local_blast_db=ref_fasta,
+                    blast_min_identity=40.0,
+                    cache_path=cache_path,
+                    http_client=http,
+                )
+
+            self.assertEqual(len(ran_cmds), 2)
+            self.assertTrue(ran_cmds[0][0].endswith("makeblastdb"))
+            self.assertTrue(ran_cmds[1][0].endswith("blastp"))
+            # Temp query FASTA must be cleaned up in finally
+            self.assertEqual(len(seen_query_paths), 1)
+            self.assertFalse(os.path.exists(seen_query_paths[0]))
+            # Node 0 rescued as local_blastp / homolog_87pct; Node 1 remains unmatched
+            self.assertEqual(res.matched_nodes, 1)
+            self.assertEqual(res.unmatched_nodes, 1)
+            self.assertEqual(res.columns["DB_Accession"]["values"][0], "P00918")
+            self.assertEqual(res.columns["Protein_Name"]["values"][0], "Carbonic anhydrase 2")
+            self.assertEqual(res.columns["Domain_Architecture"]["values"][0], "Carbonic anhydrase")
+            self.assertEqual(res.columns["DB_Match_Method"]["values"][0], "local_blastp")
+            self.assertEqual(res.columns["DB_Match_Status"]["values"][0], "homolog_87pct")
+            self.assertEqual(res.columns["DB_Match_Method"]["values"][1], "unmatched")
+
+            # 2. Missing BLAST+ produces a clear non-fatal warning without breaking the fetch
+            with mock.patch(
+                "utilities.Database_Metadata_Client.find_executables",
+                side_effect=BlastError("NCBI BLAST+ not found"),
+            ):
+                res_warn = fetch_database_metadata(
+                    identities,
+                    ["core", "provenance"],
+                    full_headers=headers,
+                    sequences_map=seqs,
+                    local_blast_db=ref_fasta,
+                    cache_path=cache_path,
+                    http_client=http,
+                )
+            self.assertEqual(res_warn.matched_nodes, 0)
+            self.assertTrue(any("BLAST+" in w for w in res_warn.warnings), res_warn.warnings)
+
+            # 3. Nonexistent path fails validation cleanly
+            with self.assertRaises(ValueError):
+                resolve_local_blast_db_input(os.path.join(tmp, "does_not_exist.faa"))
 
     def test_cancellation_stops_fetch_promptly(self):
         api = _FakeDatabaseApi()
@@ -965,8 +1521,27 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
         self.assertIn('action: "start_database_fetch"', html)
         self.assertIn('action: "cancel_database_fetch"', html)
         self.assertIn('id="db-status-pct"', html)
+        self.assertIn('id="db-ncbi-efetch"', html)
+        self.assertIn('id="db-lca-taxonomy"', html)
+        self.assertIn('id="db-local-blast-db"', html)
         self.assertIn('CC BY 4.0', html)
         self.assertIn('MD5', html)
+
+    def test_meta_backend_validates_local_blast_db_path_at_launch(self):
+        from web_ui import meta_backend
+
+        viewer = self._make_viewer(["NovelSeq_1"], {"NovelSeq_1": "MSHHWGYGKH"})
+        started = meta_backend.handle_start_database_fetch(
+            viewer,
+            {
+                "scope": "all",
+                "mode": "header_only",
+                "field_groups": ["core"],
+                "local_blast_db": "C:/nonexistent_path_for_test/missing_db.faa",
+            },
+        )
+        self.assertFalse(started)
+        self.assertTrue(any(ev.get("type") == "db_fetch_error" for ev in viewer.events))
 
 
 if __name__ == "__main__":

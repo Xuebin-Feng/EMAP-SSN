@@ -535,7 +535,13 @@ def _broadcast_db_event(viewer, payload):
 def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=None):
     """Start a background database metadata fetch from the ``meta`` web UI."""
     from utilities.Database_Identity import NS_NONE, resolve_node_identities
-    from utilities.Database_Metadata_Client import default_cache_db_path, fetch_database_metadata
+    from utilities.Database_Metadata_Client import (
+        DEFAULT_BLAST_MAX_EVALUE,
+        DEFAULT_BLAST_MIN_IDENTITY,
+        default_cache_db_path,
+        fetch_database_metadata,
+        resolve_local_blast_db_input,
+    )
     from utilities.Database_Metadata_Normalize import validate_field_groups
 
     params = data if isinstance(data, dict) else {}
@@ -548,8 +554,21 @@ def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=No
         if conflict_policy not in METADATA_CONFLICT_POLICIES:
             raise ValueError(f"Unsupported conflict policy: {conflict_policy!r}")
         use_ncbi_fallback = bool(params.get("use_ncbi_fallback", True))
+        use_ncbi_efetch = bool(params.get("use_ncbi_efetch", True))
+        lca_taxonomy = bool(params.get("lca_taxonomy", False))
         bypass_cache = bool(params.get("bypass_cache", False))
         ncbi_api_key = str(params.get("ncbi_api_key") or "").strip() or None
+        local_blast_db = str(params.get("local_blast_db") or "").strip() or None
+        if local_blast_db:
+            resolve_local_blast_db_input(local_blast_db)
+        raw_min_id = params.get("blast_min_identity", DEFAULT_BLAST_MIN_IDENTITY)
+        blast_min_identity = float(DEFAULT_BLAST_MIN_IDENTITY if raw_min_id in (None, "") else raw_min_id)
+        if not (0.0 <= blast_min_identity <= 100.0):
+            raise ValueError("BLASTp minimum identity must be between 0 and 100.")
+        raw_max_ev = params.get("blast_max_evalue", DEFAULT_BLAST_MAX_EVALUE)
+        blast_max_evalue = float(DEFAULT_BLAST_MAX_EVALUE if raw_max_ev in (None, "") else raw_max_ev)
+        if blast_max_evalue <= 0.0:
+            raise ValueError("BLASTp maximum E-value must be positive.")
 
         identities = resolve_node_identities(
             snap["headers"],
@@ -572,7 +591,8 @@ def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=No
         _broadcast_db_event(viewer, {"type": "db_fetch_error", "message": msg})
         return False
 
-    if not any(ident.db_namespace != NS_NONE for ident in identities):
+    has_blast_candidates = bool(local_blast_db) and bool(snap["sequences_map"])
+    if not any(ident.db_namespace != NS_NONE for ident in identities) and not has_blast_candidates:
         msg = display_text(Message(
             "No recognizable database IDs or local sequences were found for the target nodes."
         ))
@@ -644,6 +664,11 @@ def handle_start_database_fetch(viewer, data, *, http_client=None, cache_path=No
             full_headers=snap["headers"],
             sequences_map=snap["sequences_map"],
             use_ncbi_fallback=use_ncbi_fallback,
+            use_ncbi_efetch=use_ncbi_efetch,
+            lca_taxonomy=lca_taxonomy,
+            local_blast_db=local_blast_db,
+            blast_min_identity=blast_min_identity,
+            blast_max_evalue=blast_max_evalue,
             bypass_cache=bypass_cache,
             cache_path=db_cache_path,
             ncbi_api_key=ncbi_api_key,

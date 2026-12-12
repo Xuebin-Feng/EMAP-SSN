@@ -15,12 +15,22 @@ still change before version 1.0.0.
     (`DB_Accession`, `Reviewed`, `Protein_Name`, `Gene_Name`, `Organism`, `Superkingdom`, `Phylum`,
     `EC_Number`, `Pfam`), **Full Taxonomic Lineage** (`Kingdom`..`Species`, `Taxon_ID`),
     **Function & Pathways** (`GO_BP`/`MF`/`CC`, `Pathway`, `Catalytic_Activity`, passive UniProt
-    `KEGG_ID`/`Rhea_ID`), **Domains & Families** (`InterPro`, `Gene3D`, `SUPERFAMILY`, `PROSITE`),
-    **Structure & Quality** (`PDB`, `AlphaFold`, `Fragment`, `Annotation_Score`, `UniParc_ID`),
-    **UniRef Clusters** (`UniRef90`, `UniRef50`), and **Match Provenance** (`DB_Match_Method`,
-    `DB_Match_Status`, `DB_Hit_Count`). All column names follow EMAP-SSN's strict property-name
-    grammar for lossless `meta download`/`upload` round-trips and immediate use in `color`,
-    `select`, `label`, `spectrum`, and `tree`.
+    `KEGG_ID`/`Rhea_ID`), **Domains & Families** (`Domain_Architecture`, `Domain_Count`, `InterPro`,
+    `Gene3D`, `SUPERFAMILY`, `PROSITE`), **Structure & Quality** (`PDB`, `AlphaFold`, `Fragment`,
+    `Annotation_Score`, `UniParc_ID`), **UniRef Clusters** (`UniRef90`, `UniRef50`), and
+    **Match Provenance** (`DB_Match_Method`, `DB_Match_Status`, `DB_Hit_Count`). All column names
+    follow EMAP-SSN's strict property-name grammar for lossless `meta download`/`upload` round-trips
+    and immediate use in `color`, `select`, `label`, `spectrum`, and `tree`.
+  - **Richer NCBI GenPept XML fallback, concurrent UniProt chunks, LCA taxonomy, and opt-in local
+    BLASTp rescue:** Unmapped RefSeq/GenBank hits resolved via NCBI `esummary` can also fetch cached
+    GenPept `GBSeq` XML (`efetch.fcgi`, batch 100) to populate `Gene_Name`, `EC_Number`, and ordered
+    `Domain_Architecture`/`Domain_Count`; multi-chunk UniProtKB and UniRef mappings execute up to
+    2 concurrent workers with lock-protected rate limiting, SQLite cache writes, and strictly
+    monotonic progress; an optional **Lowest Common Ancestor (LCA)** toggle computes shared
+    taxonomic consensus across multi-hit UniProt candidates; and an explicit opt-in offline **local
+    BLASTp** rescue (`makeblastdb` auto-indexed into `Cache_Files/Database_Metadata/blast_dbs/`)
+    resolves unmatched nodes by local homology while tagging provenance as `local_blastp` /
+    `homolog_<pct>pct`.
   - **Header-decoupled 4-layer architecture (`Database_Identity`, `Database_Metadata_Client`,
     `Database_Metadata_Normalize`, `Metadata_Core.apply_metadata_columns`):** Isolates identifier
     extraction from HTTP fetching, normalization, and viewer state. Supports five resolution

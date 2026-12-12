@@ -1067,6 +1067,23 @@
         .db-checkbox-label input[type="checkbox"] {
             accent-color: var(--accent);
         }
+        .db-advanced {
+            margin-top: 10px;
+            padding: 8px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            background-color: var(--bg-main);
+        }
+        .db-advanced summary {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-soft);
+            cursor: pointer;
+            user-select: none;
+        }
+        .db-advanced-body {
+            margin-top: 8px;
+        }
         .db-status-box {
             margin-top: 14px;
             padding: 10px 12px;
@@ -2179,7 +2196,7 @@
                 core: t("Accession, Swiss-Prot/TrEMBL status, protein & gene name, organism, superkingdom, phylum, EC number, Pfam"),
                 taxonomy: t("Kingdom, Class, Order, Family, Genus, Species, and NCBI Taxon ID"),
                 function: t("Gene Ontology (BP/MF/CC), pathways, catalytic activity, UniProt KEGG & Rhea cross-reference IDs"),
-                domains: t("InterPro, Gene3D, SUPERFAMILY, and PROSITE identifiers"),
+                domains: t("Ordered domain architecture & count, plus InterPro, Gene3D, SUPERFAMILY, and PROSITE identifiers"),
                 structure: t("PDB IDs, AlphaFold DB ID, Fragment flag, UniProt annotation score (1–5), UniParc UPI"),
                 uniref: t("UniRef90 and UniRef50 sequence-identity cluster IDs"),
                 provenance: t("How each node matched (header ID, UniParc MD5, NCBI fallback), length verification, and candidate hit count"),
@@ -2234,6 +2251,9 @@
                 field_groups: groups,
                 conflict_policy: document.getElementById("db-conflict-select").value,
                 use_ncbi_fallback: document.getElementById("db-ncbi-fallback").checked,
+                use_ncbi_efetch: document.getElementById("db-ncbi-efetch").checked,
+                lca_taxonomy: document.getElementById("db-lca-taxonomy").checked,
+                local_blast_db: document.getElementById("db-local-blast-db").value.trim() || null,
                 bypass_cache: document.getElementById("db-bypass-cache").checked,
             };
         }
@@ -2267,6 +2287,14 @@
             }
         }
 
+        function syncDbNcbiEfetchState() {
+            const efetchCb = document.getElementById("db-ncbi-efetch");
+            const fallbackCb = document.getElementById("db-ncbi-fallback");
+            if (efetchCb && fallbackCb) {
+                efetchCb.disabled = dbFetchRunning || !fallbackCb.checked;
+            }
+        }
+
         function setDbFetchRunningUi(running) {
             dbFetchRunning = Boolean(running);
             const startBtn = document.getElementById("db-start-btn");
@@ -2277,6 +2305,7 @@
                 "#db-fetch-modal select, #db-fetch-modal input"
             );
             formControls.forEach((el) => { el.disabled = dbFetchRunning; });
+            syncDbNcbiEfetchState();
         }
 
         function syncDbColumnsDropdown(availableColumns) {
@@ -2407,6 +2436,8 @@
             ["db-custom-delim", "db-custom-index", "db-custom-regex"].forEach((id) => {
                 document.getElementById(id).addEventListener("input", scheduleDbPreview);
             });
+            document.getElementById("db-ncbi-fallback").addEventListener("change", syncDbNcbiEfetchState);
+            syncDbNcbiEfetchState();
             document.getElementById("db-start-btn").addEventListener("click", () => {
                 const payload = collectDbFetchPayload();
                 if (!payload.field_groups.length) {
@@ -2699,11 +2730,25 @@
                         <span data-i18n>Use NCBI E-utilities fallback for unmapped RefSeq/GenBank IDs</span>
                     </label>
                     <label class="db-checkbox-label">
+                        <input id="db-ncbi-efetch" type="checkbox" checked>
+                        <span data-i18n>Fetch NCBI GenPept gene names, EC numbers, and domains (efetch)</span>
+                    </label>
+                    <label class="db-checkbox-label">
+                        <input id="db-lca-taxonomy" type="checkbox">
+                        <span data-i18n>Use Lowest Common Ancestor (LCA) taxonomy for multi-hit entries</span>
+                    </label>
+                    <label class="db-checkbox-label">
                         <input id="db-bypass-cache" type="checkbox">
                         <span data-i18n>Bypass local 30-day cache (refresh)</span>
                     </label>
                 </div>
             </div>
+            <details class="db-advanced">
+                <summary data-i18n>Local BLASTp Reference DB/FASTA for unmatched nodes (optional, offline)</summary>
+                <div class="db-advanced-body db-field">
+                    <input id="db-local-blast-db" class="db-input mono" type="text" placeholder="Optional path to local BLASTp DB prefix or reference .fasta" aria-label="Local BLASTp Reference DB/FASTA for unmatched nodes (optional, offline)">
+                </div>
+            </details>
         </section>
 
         <div id="db-status-box" class="db-status-box db-hidden" role="status" aria-live="polite">

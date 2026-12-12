@@ -7433,7 +7433,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>InterPro, Gene3D, SUPERFAMILY, and PROSITE identifiers</source>
+        <source>Ordered domain architecture &amp; count, plus InterPro, Gene3D, SUPERFAMILY, and PROSITE identifiers</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7829,7 +7829,23 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Fetch NCBI GenPept gene names, EC numbers, and domains (efetch)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Lowest Common Ancestor (LCA) taxonomy for multi-hit entries</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Bypass local 30-day cache (refresh)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Local BLASTp Reference DB/FASTA for unmatched nodes (optional, offline)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Optional path to local BLASTp DB prefix or reference .fasta</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
