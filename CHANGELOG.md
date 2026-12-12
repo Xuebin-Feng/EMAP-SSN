@@ -93,7 +93,7 @@ still change before version 1.0.0.
   `color reset` / `colour reset`, `cutoff reset` / `threshold reset`, `hide reset`,
   `group reset`, and `label reset` are removed and now fail atomically with an error
   pointing to `reset <target>` (`reset colors`, `reset cutoff`, `reset hide`,
-  `reset groups`, `reset labels`, plus the new `reset alpha`, `reset selection`, and
+  `reset groups`, `reset clusters`, plus the new `reset alpha`, `reset selection`, and
   `reset zoom` targets). Update command scripts and Agent workflows accordingly
   (`subcluster clear` and `meta show clear|off` are unchanged).
 - **Breaking — removed `console` CLI command (Viewer Console button kept) and built-in
