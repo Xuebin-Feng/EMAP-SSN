@@ -1,4 +1,4 @@
-"""Metadata web backend (src/web_ui/meta_backend.py): the node selection and
+"""Metadata web backend (src/web_ui/meta/meta_backend.py): the node selection and
 highlight actions the Metadata UI sends to the Viewer, and the format its
 export dialog saves in."""
 
@@ -35,7 +35,7 @@ class MetadataHighlightActionTests(unittest.TestCase):
         )()
 
     def test_select_accepts_only_visible_integer_node_indices(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         viewer = self.make_viewer()
         self.assertTrue(meta_backend.handle_select_node(viewer, {"index": 1}))
@@ -49,7 +49,7 @@ class MetadataHighlightActionTests(unittest.TestCase):
         viewer.apply_left_click_focus.assert_called_once_with(1)
 
     def test_registered_clear_action_only_delegates_click_focus_clear(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         viewer = self.make_viewer()
         registry = WebPluginRegistry(viewer)
@@ -61,7 +61,7 @@ class MetadataHighlightActionTests(unittest.TestCase):
         viewer.clear_left_click_focus.assert_called_once_with()
 
     def test_activation_wrapper_does_not_duplicate_viewer_row_broadcast(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         viewer = SimpleNamespace(
             left_click_highlight_indices=[1],
@@ -91,7 +91,7 @@ class MetadataConsoleButtonTests(unittest.TestCase):
     """The metadata page declares its own button for the Console's button row, and the command that persists."""
 
     def test_activation_registers_the_button_with_its_icon_and_page(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         viewer = SimpleNamespace(add_console_button=mock.Mock(), open_page=mock.Mock(), sidebar_buttons_to_persist=[])
         meta_backend.activate(viewer)
@@ -106,7 +106,7 @@ class MetadataConsoleButtonTests(unittest.TestCase):
         viewer.open_page.assert_called_once_with("meta")
 
     def test_the_command_to_register_it_again_is_persisted_once_however_often_it_is_activated(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         viewer = SimpleNamespace(add_console_button=mock.Mock(), open_page=mock.Mock())
         for _ in range(3):
@@ -115,7 +115,7 @@ class MetadataConsoleButtonTests(unittest.TestCase):
         self.assertEqual(viewer.add_console_button.call_count, 3)  # the Viewer's registry takes a repeat as no change
 
     def test_a_viewer_with_no_console_button_registration_is_left_alone(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         viewer = SimpleNamespace(open_page=mock.Mock())
         meta_backend.activate(viewer)
@@ -123,7 +123,7 @@ class MetadataConsoleButtonTests(unittest.TestCase):
         self.assertFalse(hasattr(viewer, "add_sidebar_button"))
 
     def test_the_backend_no_longer_reaches_for_the_sidebar(self):
-        source = (SRC_DIR / "web_ui" / "meta_backend.py").read_text(encoding="utf-8")
+        source = (SRC_DIR / "web_ui" / "meta" / "meta_backend.py").read_text(encoding="utf-8")
         self.assertNotIn("add_sidebar_button", source)
 
 
@@ -135,7 +135,7 @@ class MetadataExportFormatTests(unittest.TestCase):
     def export(self, chosen_file, chosen_filter):
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QDialog, QFileDialog
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         class ChosenFileDialog:
             """Stands in for the modal QFileDialog, with a file and a filter chosen."""
@@ -192,7 +192,7 @@ class MetadataFileDialogWindowStateTests(unittest.TestCase):
     def run_handler(self, handler, state):
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QDialog, QFileDialog
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         opened = []
 
@@ -223,7 +223,7 @@ class MetadataFileDialogWindowStateTests(unittest.TestCase):
         return opened, failed
 
     def test_import_and_export_need_a_user_at_the_viewer(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
         for handler, noun in ((meta_backend.handle_import_metadata, "Importing"),
                               (meta_backend.handle_export_metadata, "Exporting")):
             for state in WINDOW_STATES:

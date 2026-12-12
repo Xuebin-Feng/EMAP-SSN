@@ -162,8 +162,8 @@ class FoldViewSectionsTests(unittest.TestCase):
                     self.assertTrue(module.startswith("test_esmfold_") or module == "test_molstar_api_surface", module)
 
     def test_the_page_its_scripts_and_the_helpers_that_open_it_select_every_page_section(self):
-        for path in ("src/web_ui/esmfold.html", "src/web_ui/esmfold_shell.js", "src/web_ui/esmfold_residue.js",
-                     "src/web_ui/page_text.js", "src/web_ui/residue_layers.py", "tests/esmfold_page_harness.py",
+        for path in ("src/web_ui/esmfold/esmfold.html", "src/web_ui/esmfold/esmfold_shell.js", "src/web_ui/esmfold/esmfold_residue.js",
+                     "src/web_ui/page_text.js", "src/web_ui/esmfold/residue_layers.py", "tests/esmfold_page_harness.py",
                      "tests/esmfold_layer_fixtures.py", "tests/esmfold_gl_scenarios.py", "tests/molstar_api_probe.py"):
             with self.subTest(path=path):
                 self.assertLessEqual(self.PAGE_SECTIONS, self.selector.explain(path)[0])
@@ -183,12 +183,12 @@ class FoldViewSectionsTests(unittest.TestCase):
                 self.assertNotEqual(self.PAGE_SECTIONS - chosen, set(), "a change here would run every page section")
 
     def test_the_backend_selects_plugins_and_every_page_section_and_not_platform(self):
-        chosen = self.selector.explain("src/web_ui/esmfold_backend.py")[0]
+        chosen = self.selector.explain("src/web_ui/esmfold/esmfold_backend.py")[0]
         self.assertLessEqual(self.PAGE_SECTIONS | {"plugins"}, chosen)
         self.assertNotIn("platform", chosen)
 
     def test_residue_layers_selects_plugins_tools_and_every_page_section_and_not_platform(self):
-        chosen = self.selector.explain("src/web_ui/residue_layers.py")[0]
+        chosen = self.selector.explain("src/web_ui/esmfold/residue_layers.py")[0]
         self.assertLessEqual(self.PAGE_SECTIONS | {"plugins", "tools"}, chosen)
         self.assertNotIn("platform", chosen)
 
@@ -229,18 +229,18 @@ class TreeViewSectionsTests(unittest.TestCase):
                     self.assertTrue(module.startswith("test_tree_") and module.endswith("_page"), module)
 
     def test_the_page_its_scripts_and_the_helpers_that_open_it_select_every_page_section(self):
-        for path in ("src/web_ui/tree.html", "src/web_ui/tree_layout.js", "src/web_ui/tree_select.js", "src/web_ui/page_text.js",
+        for path in ("src/web_ui/tree/tree.html", "src/web_ui/tree/tree_layout.js", "src/web_ui/tree/tree_select.js", "src/web_ui/page_text.js",
                      "tests/tree_page_harness.py", "tests/tree_page_helpers.py", "tests/tree_fixtures.py"):
             with self.subTest(path=path):
                 self.assertLessEqual(self.PAGE_SECTIONS, self.selector.explain(path)[0])
 
     def test_the_backend_selects_plugins_and_every_page_section(self):
-        for path in ("src/web_ui/tree_backend.py", "src/commands/tree.py"):
+        for path in ("src/web_ui/tree/tree_backend.py", "src/commands/tree.py"):
             with self.subTest(path=path):
                 self.assertLessEqual(self.PAGE_SECTIONS | {"plugins"}, self.selector.explain(path)[0])
 
     def test_the_snapshot_selects_commands_plugins_and_every_page_section(self):
-        chosen = self.selector.explain("src/web_ui/tree_snapshot.py")[0]
+        chosen = self.selector.explain("src/web_ui/tree/tree_snapshot.py")[0]
         self.assertLessEqual(self.PAGE_SECTIONS | {"commands", "plugins"}, chosen)
         self.assertNotIn("platform", chosen)
 

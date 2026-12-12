@@ -2,7 +2,7 @@
 # Author affiliation: University of Toronto
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tree View's backend (src/web_ui/tree_backend.py): which tree the page is sent, how it fits, and how it is told.
+"""Tree View's backend (src/web_ui/tree/tree_backend.py): which tree the page is sent, how it fits, and how it is told.
 
 The tree is the one the Embedding MSA tool saved for the alignment the Viewer loaded, found from the
 alignment's name alone: the page never names a file. The tests write real tree files with the tool's own
@@ -49,7 +49,7 @@ from tests.tree_fixtures import (  # noqa: E402
     upload_tree,
     writer,
 )
-from web_ui import tree_backend  # noqa: E402
+from web_ui.tree import tree_backend  # noqa: E402
 
 
 def unpack(text, dtype):

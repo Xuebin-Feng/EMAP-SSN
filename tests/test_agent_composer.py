@@ -26,7 +26,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWebEngineCore import QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from http.server import ThreadingHTTPServer
-from web_ui import agent_backend
+from web_ui.agent import agent_backend
 from web_ui.Plugin_Manager import WebPluginRegistry
 from web_ui.Web_Server import MIME_TYPES, WebServerHandler
 from tests.agent_fixtures import image_bytes
@@ -51,7 +51,7 @@ class FixtureHandler(WebServerHandler):
             self._send_json(200, {'cards': [{'id': 'test', 'name': 'Test vision model', 'url': 'http://test', 'model': 'test'}]})
             return
         if path == '/agent':
-            file = ROOT / 'src/web_ui/agent.html'
+            file = ROOT / 'src/web_ui/agent/agent.html'
         elif path == '/page_text.js':
             file = ROOT / 'src/web_ui/page_text.js'
         elif path.startswith('/agent_resource/') and name in AGENT_RESOURCES:
@@ -796,7 +796,7 @@ class ComposerTests(unittest.TestCase):
         self.assertIn('clear_history', [action['action'] for action in self.actions])
         # The browser's own confirm box is gone for good.
         self.assertEqual(self.js('window.confirmed'), 0)
-        self.assertNotIn('confirm(', (ROOT / 'src/web_ui/agent.html').read_text(encoding='utf-8'))
+        self.assertNotIn('confirm(', (ROOT / 'src/web_ui/agent/agent.html').read_text(encoding='utf-8'))
 
     def test_replies_errors_and_the_connection_are_announced(self):
         announcer = "document.getElementById('chat-announcer')"

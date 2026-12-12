@@ -12,8 +12,8 @@ import urllib.error
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from tests.agent_fixtures import image_bytes
-from web_ui import agent_backend as agent
-from web_ui.agent_images import inspect_source, validate_attachments, message_content, history_messages
+from web_ui.agent import agent_backend as agent
+from web_ui.agent.agent_images import inspect_source, validate_attachments, message_content, history_messages
 
 
 def attachment():
@@ -151,7 +151,7 @@ class HistoryBoundTests(unittest.TestCase):
     """A request re-sends the last few turns within a token budget; older turns lose their images and command output."""
 
     def test_the_limits_are_named_and_what_the_user_was_told(self):
-        from web_ui import agent_images
+        from web_ui.agent import agent_images
         self.assertEqual((agent_images.HISTORY_MAX_TURNS, agent_images.HISTORY_TOKEN_BUDGET, agent_images.CHARS_PER_TOKEN),
                          (10, 8000, 4))
         self.assertEqual([agent_images.estimate_tokens(text) for text in ('', 'x', 'x' * 4, 'x' * 5, 'x' * 8000)], [0, 1, 1, 2, 2000])
@@ -188,7 +188,7 @@ class HistoryBoundTests(unittest.TestCase):
                              for m in (older_user, older_assistant)))
 
     def test_older_turns_are_added_while_they_fit_the_budget(self):
-        from web_ui import agent_images
+        from web_ui.agent import agent_images
         history = [message for number in range(10) for message in saved_turn(number, explanation='x' * 6000)]  # 1,500 tokens each
         sent = history_messages(history)
         # The newest and the four before it: a sixth would take the request past 8,000 tokens.

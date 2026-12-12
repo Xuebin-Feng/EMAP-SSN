@@ -29,7 +29,7 @@ for folder in (SRC_DIR, PROJECT_ROOT):
 
 from tests.tree_fixtures import give_edges, node_colors  # noqa: E402
 from tests.tree_page_harness import TreePageMixin  # noqa: E402
-from web_ui import tree_backend  # noqa: E402
+from web_ui.tree import tree_backend  # noqa: E402
 
 LEAVES = [f"leaf{k:02d}" for k in range(40)]
 RED, BLUE = "#d62728", "#1f77b4"

@@ -32,7 +32,7 @@ import Command_Declarations as declarations  # noqa: E402
 import Command_Engine as ce  # noqa: E402
 from Viewer_Command_Portal import ViewerCommandPortal  # noqa: E402
 from desktop.Viewer_Inspection import command_catalog  # noqa: E402
-from web_ui.Plugin_Manager import discover_plugin_descriptors  # noqa: E402
+from web_ui.Plugin_Manager import discover_web_plugins  # noqa: E402
 from tests.command_fixtures import only_commands, scratch_commands  # noqa: E402
 from tests.viewer_fixtures import PortalFixture  # noqa: E402
 
@@ -431,7 +431,7 @@ class AgentDeclarationsOfAPluginTests(PortalFixture, unittest.TestCase):
         self.assertEqual([record["approval"] for record in submitted["commands"]], ["pending", "pending"])
 
     def test_the_agents_instructions_describe_the_plugin_and_its_review(self):
-        from web_ui.agent_prompt import render_system_prompt
+        from web_ui.agent.agent_prompt import render_system_prompt
 
         template = (SRC_DIR / "resources" / "agent" / "system_prompt.md").read_text(encoding="utf-8")
         with scratch_commands(AGENT_PLUGINS):
@@ -472,7 +472,7 @@ CONTAINERS = (ast.Dict, ast.List, ast.Tuple, ast.Set)
 # The files that dispatch, queue, run, review and describe commands.
 DISPATCH_FILES = ("src/Command_Engine.py", "src/Viewer_Command_Portal.py", "src/Command_Queue.py",
                   "src/Background_Job_Scheduler.py", "src/Viewer_Worker_Tracking.py", "src/Command_Declarations.py",
-                  "src/desktop/Command_Metadata.py", "src/web_ui/agent_prompt.py")
+                  "src/desktop/Command_Metadata.py", "src/web_ui/agent/agent_prompt.py")
 
 SELECTION_GRAMMAR = "the selection grammar's own vocabulary: what a #label# or an amino-acid target is read from"
 RESET_DELEGATE = ("the one place the engine hands a reset to the reset command (commands/reset.py reads each module's "
@@ -538,21 +538,21 @@ ALLOWED = {
         ("get_residue_distribution", "table", "cluster, group"): (1, "group_by's choices: " + LABEL_KINDS),
         ("query_viewer_clades", "string", "tree"): (1, "order's choice \"tree\" (the clades from the root, left to right), not a command"),
     },
-    "src/web_ui/tree_snapshot.py": {
+    "src/web_ui/tree/tree_snapshot.py": {
         ("<module>", "string", "tree"): (1, "order's choice \"tree\" of the clade read (the clades from the root, left to right), not a command"),
     },
     "src/web_ui/Page_Texts.py": {
         ("<module>", "string", "meta"): (1, "HTML's <meta> element, which has no end tag: the name of a tag, not of a command"),
     },
-    "src/web_ui/agent_backend.py": {
+    "src/web_ui/agent/agent_backend.py": {
         ("handle_decide_agent_command", "string", "run"): (1, "the 'run' field of the Agent page's message: the user's decision on a command"),
     },
-    "src/web_ui/esmfold_backend.py": {
+    "src/web_ui/esmfold/esmfold_backend.py": {
         ("handle_esmfold_job", "string", "run"): (2, "the 'run' field of the Fold View's messages: the id of a fold run"),
         ("handle_open_log", "string", "run"): (1, "the 'run' field of the Fold View's messages: the id of a fold run"),
         ("handle_structure_folded", "string", "run"): (1, "the 'run' field of the Fold View's messages: the id of a fold run"),
     },
-    "src/web_ui/residue_layers.py": {
+    "src/web_ui/esmfold/residue_layers.py": {
         ("plddt_layer", "table", "color, label"): (1, "the keys of a legend band (its colour and its label), nouns that are not commands"),
     },
 }
@@ -570,7 +570,7 @@ def plugin_pairs():
     its backend say the name as the id of the page, and the backend reaches its own command. Read from the manifests
     on disk, so the pair of a plugin added later is covered without a change here.
     """
-    descriptors, diagnostics = discover_plugin_descriptors(str(SRC_DIR / "web_ui" / "plugins"))
+    descriptors, diagnostics = discover_web_plugins(str(SRC_DIR / "web_ui"))
     assert not diagnostics, diagnostics
     pairs = {}
     for descriptor in descriptors:
@@ -898,7 +898,7 @@ class CentralCodeNamesNoCommandTests(unittest.TestCase):
         pairs = plugin_pairs()
         self.assertEqual(set(pairs), {"agent", "esmfold", "meta", "tree"})
         for name, files in pairs.items():
-            self.assertEqual(files, (f"src/web_ui/plugins/{name}.py", f"src/web_ui/{name}_backend.py"))
+            self.assertEqual(files, (f"src/web_ui/{name}/plugin.py", f"src/web_ui/{name}/{name}_backend.py"))
             for relative in files:
                 self.assertTrue((SRC_DIR.parent / relative).is_file(), relative)
 

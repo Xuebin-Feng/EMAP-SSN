@@ -8,7 +8,7 @@ A page marks its texts for translation, and the update command
 (src/resources/languages/Update_Translations.py) files them in the catalogs
 under the page's context, beside the windows' texts. The plugin that serves
 the page declares the files that hold its texts and their context in its
-manifest (web_ui/plugins/<id>.py, "i18n"); PAGE_CONTEXTS is what the bundled
+manifest (web_ui/<id>/plugin.py or web_ui/plugins/<id>.py, "i18n"); PAGE_CONTEXTS is what the bundled
 manifests declare. A text is marked one of three ways:
 
 * An element whose content is one text carries data-i18n, as in

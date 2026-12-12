@@ -2,5 +2,5 @@
 # Author affiliation: University of Toronto
 # SPDX-License-Identifier: Apache-2.0
 
-# Bundled web-plugin descriptors are discovered statically from this package.
+# Optional drop-in web-plugin descriptors discovered statically alongside web_ui/<id>/plugin.py packages.
 

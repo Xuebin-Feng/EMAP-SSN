@@ -74,7 +74,8 @@ def stylesheet_block(source, selector):
 
 
 def page_block(page, selector):
-    source = (ROOT / "src" / "web_ui" / page).read_text(encoding="utf-8")
+    plugin = Path(page).stem.split("_", 1)[0]
+    source = (ROOT / "src" / "web_ui" / plugin / page).read_text(encoding="utf-8")
     start = source.index(selector + " {")
     return dict(DECLARATION.findall(source[start:source.index("}", start)]))
 

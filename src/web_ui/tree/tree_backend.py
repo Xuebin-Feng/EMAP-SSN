@@ -2472,7 +2472,7 @@ def capture_snapshot_part(viewer, options, budget_bytes):
     nodes whose place stands for no score), ``not_aligned`` and ``ambiguous`` leaves, ``index`` (tree_snapshot.tree_index)
     and the ``summary`` the snapshot's overview shows.
     """
-    from web_ui import tree_snapshot
+    from web_ui.tree import tree_snapshot
 
     source = options.get("tree_source") or opening_source(viewer)[0]
     state, upload = _source_state(viewer, source)
@@ -2613,7 +2613,7 @@ def resolve_live_clade(viewer, value):
     the edges). Raises ValueError, with a Message when the clade does not exist, and in words when the tree cannot be
     shown.
     """
-    from web_ui import tree_snapshot
+    from web_ui.tree import tree_snapshot
 
     source = opening_source(viewer)[0]
     state, upload = _source_state(viewer, source)
@@ -2635,7 +2635,7 @@ def resolve_snapshot_clade(frozen, snapshot, value):
 
 def register_snapshot_part(registry):
     """Declare Tree View's part of an inspection snapshot: ``include_tree`` asks for it, ``tree_source`` picks the tree."""
-    from web_ui import tree_snapshot
+    from web_ui.tree import tree_snapshot
 
     registry.register_snapshot_part(
         "tree", "tree",

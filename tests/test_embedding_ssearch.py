@@ -29,7 +29,7 @@ for directory in (SRC_DIR, TOOLS_DIR):
         sys.path.insert(0, directory)
 
 import Command_Engine  # noqa: E402
-from web_ui import meta_backend  # noqa: E402
+from web_ui.meta import meta_backend  # noqa: E402
 
 with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
     import Embedding_SSEARCH

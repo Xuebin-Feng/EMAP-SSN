@@ -4947,7 +4947,7 @@ class MainViewer:
     # show_existing_dialog is keyword-only so that a Qt signal connected to
     # this (a button's clicked(bool)) never passes it a value.
     def open_page(self, client, *, show_existing_dialog=True):
-        """Open the browser page a plugin declared (the "pages" of its web_ui/plugins manifest).
+        """Open the browser page a plugin declared (the "pages" of its plugin manifest).
 
         client names the page, the id its event stream connects with. Its
         address, its label and that id are the manifest's, so the Viewer

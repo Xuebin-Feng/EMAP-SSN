@@ -83,7 +83,7 @@ class SnapshotHTTPTests(SnapshotHTTPFixture, unittest.TestCase):
         # Chunked, invalid and oversized bodies stay unread, so the reply asks
         # the client to close. No body bytes are sent here, so every reply
         # arrives intact, and its status and payload are unchanged.
-        from web_ui import agent_backend
+        from web_ui.agent import agent_backend
         from web_ui.Plugin_Manager import WebPluginRegistry
 
         # The Agent plugin's image check is one of the routes whose body the server reads for it.

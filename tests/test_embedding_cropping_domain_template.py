@@ -59,7 +59,7 @@ from utilities.Network_Kernels import (  # noqa: E402
     crop_pair_span,
     local_crop_span,
 )
-from web_ui import meta_backend  # noqa: E402
+from web_ui.meta import meta_backend  # noqa: E402
 
 
 def _sw_reference_span(mat, gap):

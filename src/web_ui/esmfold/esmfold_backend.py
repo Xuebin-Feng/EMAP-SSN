@@ -20,7 +20,7 @@ import threading
 from urllib.parse import unquote
 import EMAPSSN_Config as cfg
 from desktop.Desktop_App import translate
-from web_ui import residue_layers
+from web_ui.esmfold import residue_layers
 from web_ui.Plugin_Manager import ensure_registry
 from desktop.Viewer_State import resolve_selected_cache
 
@@ -65,7 +65,7 @@ def register_backend(registry, viewer):
         lambda data: handle_console_debug_err(viewer, data),
     )
     structures_dir = get_structures_directory()
-    src_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    src_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     registry.register_static_route("esmfold", "/structures/", structures_dir)
     registry.register_static_route(
         "esmfold", "/esmfold/", os.path.join(src_dir, "resources", "esmfold")

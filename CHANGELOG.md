@@ -6,6 +6,13 @@ still change before version 1.0.0.
 
 ## [Unreleased]
 
+### Changed
+
+- **Standalone Per-Plugin Subpackages Under `src/web_ui/<id>/`:**
+  - Reorganized all four bundled web plugins into self-contained subpackages: `src/web_ui/meta/` (`plugin.py`, `meta_backend.py`, `meta.html`), `src/web_ui/agent/` (`plugin.py`, `agent_backend.py`, `agent_images.py`, `agent_prompt.py`, `agent.html`), `src/web_ui/esmfold/` (`plugin.py`, `esmfold_backend.py`, `residue_layers.py`, `esmfold.html`, `esmfold_*.js`), and `src/web_ui/tree/` (`plugin.py`, `tree_backend.py`, `tree_snapshot.py`, `tree.html`, `tree_*.js`), leaving only central web infrastructure (`Web_Server.py`, `Plugin_Manager.py`, `Browser_Page.py`, `Page_Texts.py`, `page_text.js`) at the top level of `src/web_ui/`.
+  - Extended `Plugin_Manager` (`discover_web_plugins`) and `Web_Server` (`resolve_web_file`) to discover both standalone `<id>/plugin.py` packages and drop-in `plugins/<id>.py` manifests and serve `/<id>.html` and `/<id>_*.js` from each plugin's subpackage with zero hardcoded plugin names, preserving all page URLs, CSP relaxations, Studio theme injection, and `Page_Texts` i18n catalog locations.
+  - Added `tests/test_web_plugin_removal.py` verifying that deleting any single `src/web_ui/<id>/` package leaves the Viewer, `Web_Server`, `Plugin_Manager`, `Update_Translations`, and the remaining three plugins working cleanly (and removing `meta` leaves all `commands/meta.py` CLI subcommands functional).
+
 ### Added
 
 - **Unified `layout` Viewer CLI Command (`src/commands/layout.py`) for SSN Physics Simulation, Component Repacking, and Effective Cutoff Control.**

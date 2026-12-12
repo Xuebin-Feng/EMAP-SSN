@@ -331,7 +331,7 @@ class CancelAndUndoTests(QueueTestCase):
 
     def test_ctrl_z_and_the_sheet_undo_cancel_the_newest_waiting_command(self):
         from EMAPSSN_Viewer import MainViewer
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
         viewer = self.viewer
         viewer.undo_by_hand = types.MethodType(MainViewer.undo_by_hand, viewer)
         viewer.redo_by_hand = types.MethodType(MainViewer.redo_by_hand, viewer)

@@ -886,7 +886,9 @@ class ViewerEntryPointTests(WindowCase):
         import contextlib
         import io
 
-        from web_ui import agent_backend, esmfold_backend, meta_backend
+        from web_ui.agent import agent_backend
+        from web_ui.esmfold import esmfold_backend
+        from web_ui.meta import meta_backend
 
         with contextlib.redirect_stdout(io.StringIO()):
             for plugin in (agent_backend, esmfold_backend, meta_backend):
@@ -928,7 +930,7 @@ class ViewerEntryPointTests(WindowCase):
         self.assertEqual(len(window.button_controls()), 3)
 
     def test_each_button_opens_its_page(self):
-        from web_ui import esmfold_backend
+        from web_ui.esmfold import esmfold_backend
 
         viewer = self.viewer
         viewer.open_page = mock.Mock()
@@ -978,7 +980,9 @@ class ViewerEntryPointTests(WindowCase):
         # The VR viewer has no Console window: a page's activation finds no add_console_button and does nothing.
         from types import SimpleNamespace
 
-        from web_ui import agent_backend, esmfold_backend, meta_backend
+        from web_ui.agent import agent_backend
+        from web_ui.esmfold import esmfold_backend
+        from web_ui.meta import meta_backend
 
         bare = SimpleNamespace(sidebar_buttons_to_persist=[], open_page=lambda client: None)
         for plugin in (agent_backend, esmfold_backend, meta_backend):

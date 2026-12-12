@@ -81,7 +81,7 @@
         <translation type="obsolete">🌙 深色模式</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/agent.html" line="+1134"/>
+        <location filename="../../../web_ui/agent/agent.html" line="+1134"/>
         <source>Connecting...</source>
         <translation type="unfinished">正在连接…</translation>
     </message>
@@ -3277,7 +3277,7 @@ Command-line usage:
 <context>
     <name>EsmfoldPage</name>
     <message>
-        <location filename="../../../web_ui/esmfold_layers.js" line="+37"/>
+        <location filename="../../../web_ui/esmfold/esmfold_layers.js" line="+37"/>
         <source>Information Content</source>
         <translation type="unfinished">信息含量</translation>
     </message>
@@ -3297,13 +3297,13 @@ Command-line usage:
         <translation type="unfinished">{file} 没有图层 {layer}</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_color.js" line="+126"/>
+        <location filename="../../../web_ui/esmfold/esmfold_color.js" line="+126"/>
         <source>Structure color</source>
         <translation type="unfinished">结构颜色</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/esmfold_residue.js" line="+222"/>
+        <location filename="../../../web_ui/esmfold/esmfold_residue.js" line="+222"/>
         <source>Secondary structure</source>
         <translation type="unfinished">二级结构</translation>
     </message>
@@ -3335,10 +3335,10 @@ Command-line usage:
     <message>
         <location line="+1"/>
         <location line="+475"/>
-        <location filename="../../../web_ui/esmfold_image.js" line="+69"/>
-        <location filename="../../../web_ui/esmfold_residue.js" line="-2"/>
+        <location filename="../../../web_ui/esmfold/esmfold_image.js" line="+69"/>
+        <location filename="../../../web_ui/esmfold/esmfold_residue.js" line="-2"/>
         <location line="+199"/>
-        <location filename="../../../web_ui/esmfold_structures.js" line="+447"/>
+        <location filename="../../../web_ui/esmfold/esmfold_structures.js" line="+447"/>
         <source>No data</source>
         <translation type="unfinished">无数据</translation>
     </message>
@@ -3374,13 +3374,13 @@ Command-line usage:
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../../../web_ui/esmfold_residue.js" line="-369"/>
+        <location filename="../../../web_ui/esmfold/esmfold_residue.js" line="-369"/>
         <source>Helix</source>
         <translation type="unfinished">螺旋</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../../../web_ui/esmfold_residue.js" line="+1"/>
+        <location filename="../../../web_ui/esmfold/esmfold_residue.js" line="+1"/>
         <source>Strand</source>
         <translation type="unfinished">β 链</translation>
     </message>
@@ -3576,7 +3576,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+31"/>
-        <location filename="../../../web_ui/esmfold.html" line="+1101"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="+1101"/>
         <source>Colors</source>
         <translation type="unfinished">颜色</translation>
     </message>
@@ -3591,7 +3591,7 @@ Command-line usage:
         <translation type="unfinished">更多着色方式</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_shell.js" line="+213"/>
+        <location filename="../../../web_ui/esmfold/esmfold_shell.js" line="+213"/>
         <source>Connected</source>
         <translation type="unfinished">已连接</translation>
     </message>
@@ -3602,7 +3602,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/esmfold.html" line="-104"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="-104"/>
         <source>Connecting...</source>
         <translation type="unfinished">正在连接…</translation>
     </message>
@@ -3613,7 +3613,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../../../web_ui/esmfold.html" line="-3"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="-3"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
@@ -3663,7 +3663,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+13"/>
-        <location filename="../../../web_ui/esmfold.html" line="+48"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="+48"/>
         <source>Restoring the saved session...</source>
         <translation type="unfinished">正在恢复已保存的会话…</translation>
     </message>
@@ -3723,7 +3723,7 @@ Command-line usage:
         <translation type="unfinished">无法加载结构 {name}。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_residue.js" line="+1"/>
+        <location filename="../../../web_ui/esmfold/esmfold_residue.js" line="+1"/>
         <source>Turn</source>
         <translation type="unfinished">转角</translation>
     </message>
@@ -3750,7 +3750,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+19"/>
-        <location filename="../../../web_ui/esmfold_structures.js" line="-409"/>
+        <location filename="../../../web_ui/esmfold/esmfold_structures.js" line="-409"/>
         <source>Structure</source>
         <translation type="unfinished">结构</translation>
     </message>
@@ -3774,14 +3774,14 @@ Command-line usage:
         <translation type="obsolete">缩放到</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold.html" line="+70"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="+70"/>
         <location line="+0"/>
         <source>Clear</source>
         <translation type="unfinished">清除</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_structures.js" line="+270"/>
-        <location filename="../../../web_ui/esmfold.html" line="-23"/>
+        <location filename="../../../web_ui/esmfold/esmfold_structures.js" line="+270"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="-23"/>
         <source>Color</source>
         <translation type="unfinished">着色</translation>
     </message>
@@ -3857,20 +3857,20 @@ Command-line usage:
         <translation type="unfinished">无法完成该操作：{reason}</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_color.js" line="+108"/>
-        <location filename="../../../web_ui/esmfold_structures.js" line="+57"/>
-        <location filename="../../../web_ui/esmfold.html" line="+13"/>
+        <location filename="../../../web_ui/esmfold/esmfold_color.js" line="+108"/>
+        <location filename="../../../web_ui/esmfold/esmfold_structures.js" line="+57"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="+13"/>
         <source>Representation</source>
         <translation type="unfinished">表示方式</translation>
     </message>
     <message>
         <location line="-736"/>
-        <location filename="../../../web_ui/esmfold_structures.js" line="+11"/>
+        <location filename="../../../web_ui/esmfold/esmfold_structures.js" line="+11"/>
         <source>Other (set in Advanced)</source>
         <translation type="unfinished">其他（在高级视图中设置）</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_structures.js" line="+41"/>
+        <location filename="../../../web_ui/esmfold/esmfold_structures.js" line="+41"/>
         <source>Opacity</source>
         <translation type="unfinished">不透明度</translation>
     </message>
@@ -4000,7 +4000,7 @@ Command-line usage:
         <translation type="unfinished">这里只能打开 PDB 和 mmCIF 文件。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_session.js" line="+32"/>
+        <location filename="../../../web_ui/esmfold/esmfold_session.js" line="+32"/>
         <source>Not saved: no connection to the Viewer.</source>
         <translation type="unfinished">未保存：与查看器没有连接。</translation>
     </message>
@@ -4021,7 +4021,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/esmfold.html" line="-118"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="-118"/>
         <source>Saved automatically after every change</source>
         <translation type="unfinished">每次更改后自动保存</translation>
     </message>
@@ -4043,7 +4043,7 @@ Command-line usage:
     <message>
         <location line="+13"/>
         <location line="+17"/>
-        <location filename="../../../web_ui/esmfold_structures.js" line="-39"/>
+        <location filename="../../../web_ui/esmfold/esmfold_structures.js" line="-39"/>
         <source>Undo</source>
         <translation type="unfinished">撤销</translation>
     </message>
@@ -4073,12 +4073,12 @@ Command-line usage:
         <translation type="unfinished">清空场景</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_structures.js" line="+4"/>
+        <location filename="../../../web_ui/esmfold/esmfold_structures.js" line="+4"/>
         <source>Removed {name}.</source>
         <translation type="unfinished">已移除 {name}。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_superposition.js" line="+279"/>
+        <location filename="../../../web_ui/esmfold/esmfold_superposition.js" line="+279"/>
         <source>structure data is not loaded</source>
         <translation type="unfinished">结构数据尚未加载</translation>
     </message>
@@ -4088,7 +4088,7 @@ Command-line usage:
         <translation type="unfinished">只能配对 {n} 个 CA 原子</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold.html" line="-961"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="-961"/>
         <location line="+956"/>
         <source>EMAP-SSN Fold View</source>
         <translation type="unfinished">EMAP-SSN 结构视图</translation>
@@ -4598,7 +4598,7 @@ Command-line usage:
         <translation type="unfinished">保存图片</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_sequence.js" line="+84"/>
+        <location filename="../../../web_ui/esmfold/esmfold_sequence.js" line="+84"/>
         <source>{letter}, {name} {number}</source>
         <translation type="unfinished">{letter}，{name} {number}</translation>
     </message>
@@ -4632,12 +4632,12 @@ Command-line usage:
         <translation type="obsolete">3D 结构视图。方向键逐个选择残基，F 缩放到已固定的残基，R 重置视图，Esc 取消固定。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_image.js" line="+136"/>
+        <location filename="../../../web_ui/esmfold/esmfold_image.js" line="+136"/>
         <source>Saved fold-view.png.</source>
         <translation type="unfinished">已保存 fold-view.png。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_tools.js" line="+28"/>
+        <location filename="../../../web_ui/esmfold/esmfold_tools.js" line="+28"/>
         <location line="+92"/>
         <source>Click two residues to measure the distance between them.</source>
         <translation type="unfinished">单击两个残基以测量它们之间的距离。</translation>
@@ -4673,7 +4673,7 @@ Command-line usage:
         <translation type="unfinished">测量和标注已清除。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_jobs.js" line="+34"/>
+        <location filename="../../../web_ui/esmfold/esmfold_jobs.js" line="+34"/>
         <location line="+76"/>
         <source>Getting the model ready...</source>
         <translation type="unfinished">正在准备模型…</translation>
@@ -5191,8 +5191,8 @@ Command-line usage:
         <location filename="../../../commands/select.py" line="-196"/>
         <location filename="../../../Metadata_Fetch.py" line="+457"/>
         <location line="+151"/>
-        <location filename="../../../web_ui/agent_backend.py" line="+373"/>
-        <location filename="../../../web_ui/meta_backend.py" line="+86"/>
+        <location filename="../../../web_ui/agent/agent_backend.py" line="+373"/>
+        <location filename="../../../web_ui/meta/meta_backend.py" line="+86"/>
         <source>Error: {error}</source>
         <translation type="unfinished">错误：{error}</translation>
     </message>
@@ -6623,7 +6623,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+75"/>
-        <location filename="../../../web_ui/meta_backend.py" line="+5"/>
+        <location filename="../../../web_ui/meta/meta_backend.py" line="+5"/>
         <source>Deleted metadata columns: {columns}.</source>
         <translation type="unfinished">已删除元数据列：{columns}。</translation>
     </message>
@@ -7917,12 +7917,12 @@ The whole output is in {log}.</source>
         <translation type="obsolete">已选择：{node}</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/plugins/meta.py" line="+13"/>
+        <location filename="../../../web_ui/meta/plugin.py" line="+13"/>
         <source>Metadata UI</source>
         <translation type="unfinished">元数据界面</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/plugins/agent.py" line="+13"/>
+        <location filename="../../../web_ui/agent/plugin.py" line="+13"/>
         <source>Agent UI</source>
         <translation type="unfinished">智能体界面</translation>
     </message>
@@ -8329,7 +8329,7 @@ EMAP-SSN 的集成代码采用 Apache-2.0 许可，但单独下载的模型权�
         <translation type="obsolete">此无界面查看器没有可用于渲染的 OpenGL 上下文；请以正常模式重新启动它以截取视图。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/agent_backend.py" line="-256"/>
+        <location filename="../../../web_ui/agent/agent_backend.py" line="-256"/>
         <source>The file was left unchanged: correct it, or delete it to start over from the default cards.</source>
         <translation type="unfinished">该文件保持不变：请修正它，或删除它以从默认的模型卡重新开始。</translation>
     </message>
@@ -8508,12 +8508,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+117"/>
-        <location filename="../../../web_ui/agent_images.py" line="+22"/>
+        <location filename="../../../web_ui/agent/agent_images.py" line="+22"/>
         <source>Each image must be nonempty and at most 20 MiB.</source>
         <translation type="unfinished">每张图片都不能为空，且最大为 20 MiB。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/agent_images.py" line="+7"/>
+        <location filename="../../../web_ui/agent/agent_images.py" line="+7"/>
         <source>Only image files are accepted.</source>
         <translation type="unfinished">只接受图片文件。</translation>
     </message>
@@ -8609,7 +8609,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">已在 {url} 打开{page}</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/plugins/esmfold.py" line="+13"/>
+        <location filename="../../../web_ui/esmfold/plugin.py" line="+13"/>
         <source>ESMFold Mol* UI</source>
         <translation type="unfinished">ESMFold Mol* 界面</translation>
     </message>
@@ -9939,7 +9939,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">加载失败，已恢复为之前的 embedding。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/meta_backend.py" line="+56"/>
+        <location filename="../../../web_ui/meta/meta_backend.py" line="+56"/>
         <source>Importing metadata opens a file dialog, which a Viewer that shows no windows cannot offer.</source>
         <translation type="unfinished">导入元数据需要打开文件对话框，而不显示任何窗口的查看器无法提供该对话框。</translation>
     </message>
@@ -10009,7 +10009,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         </translation>
     </message>
     <message>
-        <location filename="../../../web_ui/residue_layers.py" line="+82"/>
+        <location filename="../../../web_ui/esmfold/residue_layers.py" line="+82"/>
         <source>Very high (pLDDT &gt; 90)</source>
         <translation type="unfinished">极高（pLDDT &gt; 90）</translation>
     </message>
@@ -10421,12 +10421,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">无法打开树视图。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/plugins/tree.py" line="+13"/>
+        <location filename="../../../web_ui/tree/plugin.py" line="+13"/>
         <source>Tree View UI</source>
         <translation type="unfinished">树视图界面</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_backend.py" line="+2576"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+2576"/>
         <source>the network threshold tree</source>
         <translation type="unfinished">网络阈值树</translation>
     </message>
@@ -10777,7 +10777,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
 <context>
     <name>MetadataPage</name>
     <message>
-        <location filename="../../../web_ui/meta.html" line="+23"/>
+        <location filename="../../../web_ui/meta/meta.html" line="+23"/>
         <source>EMAP-SSN Metadata</source>
         <translation type="unfinished">EMAP-SSN 元数据</translation>
     </message>
@@ -16076,7 +16076,7 @@ Fedora / RHEL：
         <translation type="obsolete">簇 {id}</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_nav.js" line="+1049"/>
+        <location filename="../../../web_ui/tree/tree_nav.js" line="+1049"/>
         <source>A node of this network</source>
         <translation type="unfinished">此网络的节点</translation>
     </message>
@@ -16192,7 +16192,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+7"/>
-        <location filename="../../../web_ui/tree_session.js" line="+1416"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+1416"/>
         <source>{count} groups share no kept edge</source>
         <translation type="unfinished">{count} 个组之间没有保留的边</translation>
     </message>
@@ -16255,7 +16255,7 @@ Fedora / RHEL：
         <translation type="obsolete">滚轮：缩放行。Shift+滚轮：缩放宽度。拖动：移动。双击进化枝：缩放到该进化枝。点击其方块可折叠。右键点击：在网络中选择。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="-1231"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-1231"/>
         <source>No alignment is loaded</source>
         <translation type="unfinished">未加载比对</translation>
     </message>
@@ -16311,7 +16311,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree.html" line="+870"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+870"/>
         <location line="+2"/>
         <source>Open a tree file</source>
         <translation type="unfinished">打开树文件</translation>
@@ -16347,7 +16347,7 @@ Fedora / RHEL：
         <translation type="unfinished">网络阈值树由查看器已加载网络的边构建，而此网络没有边，因此无可合并的内容。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_open.js" line="+38"/>
+        <location filename="../../../web_ui/tree/tree_open.js" line="+38"/>
         <source>The Viewer could not read the request.</source>
         <translation type="unfinished">查看器无法读取该请求。</translation>
     </message>
@@ -16510,9 +16510,9 @@ Fedora / RHEL：
         <translation type="obsolete">树与网络的匹配情况</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="+982"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+982"/>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree.html" line="+93"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+93"/>
         <location line="+0"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
@@ -16530,7 +16530,7 @@ Fedora / RHEL：
         <translation type="obsolete">按查看器的标题规则处理后的名称匹配：{count}</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_open.js" line="+64"/>
+        <location filename="../../../web_ui/tree/tree_open.js" line="+64"/>
         <source>Leaves that are not in the network: {count}</source>
         <translation type="unfinished">不在网络中的叶节点：{count}</translation>
     </message>
@@ -16550,13 +16550,13 @@ Fedora / RHEL：
         <translation type="unfinished">不在网络中的叶节点</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_nav.js" line="-151"/>
-        <location filename="../../../web_ui/tree_open.js" line="+18"/>
+        <location filename="../../../web_ui/tree/tree_nav.js" line="-151"/>
+        <location filename="../../../web_ui/tree/tree_open.js" line="+18"/>
         <source>... and {count} more</source>
         <translation type="unfinished">……另有 {count} 个</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_open.js" line="+6"/>
+        <location filename="../../../web_ui/tree/tree_open.js" line="+6"/>
         <source>Copy the list</source>
         <translation type="unfinished">复制列表</translation>
     </message>
@@ -16567,7 +16567,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+9"/>
-        <location filename="../../../web_ui/tree.html" line="-5"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-5"/>
         <source>The leaves and nodes the warnings count</source>
         <translation type="unfinished">警告所统计的叶节点和节点</translation>
     </message>
@@ -16608,13 +16608,13 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+229"/>
-        <location filename="../../../web_ui/tree_session.js" line="-979"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-979"/>
         <source>Tree View could not reach the Viewer</source>
         <translation type="unfinished">树视图无法连接到查看器</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree_session.js" line="+1"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+1"/>
         <location line="+802"/>
         <source>The Viewer did not answer: {reason}</source>
         <translation type="unfinished">查看器没有响应：{reason}</translation>
@@ -16670,7 +16670,7 @@ Fedora / RHEL：
         <translation type="unfinished">粘贴的文本</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="-801"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-801"/>
         <source>Check that the Viewer is still running, and press Check again.</source>
         <translation type="unfinished">请确认查看器仍在运行，然后点击“重新检查”。</translation>
     </message>
@@ -16691,7 +16691,7 @@ Fedora / RHEL：
         <translation type="unfinished">已打开的树</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_legend.js" line="+135"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="+135"/>
         <location line="+7"/>
         <source>{low} to {high}</source>
         <translation type="unfinished">{low} 至 {high}</translation>
@@ -16707,9 +16707,9 @@ Fedora / RHEL：
         <translation type="unfinished">按下或拖动以标出数值在该范围内的叶节点</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_data.js" line="+283"/>
+        <location filename="../../../web_ui/tree/tree_data.js" line="+283"/>
         <location line="+1011"/>
-        <location filename="../../../web_ui/tree_session.js" line="+1083"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+1083"/>
         <source>File colours</source>
         <translation type="unfinished">文件颜色</translation>
     </message>
@@ -16745,7 +16745,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+23"/>
-        <location filename="../../../web_ui/tree.html" line="-56"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-56"/>
         <source>Branch data</source>
         <translation type="unfinished">分支数据</translation>
     </message>
@@ -16829,7 +16829,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+3"/>
-        <location filename="../../../web_ui/tree.html" line="+46"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+46"/>
         <source>Support metric</source>
         <translation type="unfinished">支持度指标</translation>
     </message>
@@ -16867,7 +16867,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../../../web_ui/tree_legend.js" line="+296"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="+296"/>
         <source>Error bars</source>
         <translation type="unfinished">误差棒</translation>
     </message>
@@ -16903,7 +16903,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+21"/>
-        <location filename="../../../web_ui/tree_legend.js" line="+17"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="+17"/>
         <source>Low support</source>
         <translation type="unfinished">低支持度</translation>
     </message>
@@ -16994,7 +16994,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+3"/>
-        <location filename="../../../web_ui/tree_legend.js" line="-299"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="-299"/>
         <location line="+125"/>
         <location line="+130"/>
         <source>Clear</source>
@@ -17149,12 +17149,12 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../../../web_ui/tree_legend.js" line="-14"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="-14"/>
         <source>Select in network</source>
         <translation type="unfinished">在网络中选择</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_legend.js" line="-238"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="-238"/>
         <location line="+125"/>
         <source>Take the marks off</source>
         <translation type="unfinished">取消标记</translation>
@@ -17216,8 +17216,8 @@ Fedora / RHEL：
         <translation type="unfinished">标出这些叶节点</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_image.js" line="+164"/>
-        <location filename="../../../web_ui/tree_legend.js" line="+20"/>
+        <location filename="../../../web_ui/tree/tree_image.js" line="+164"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="+20"/>
         <source>Unlabelled colours</source>
         <translation type="unfinished">未标注的颜色</translation>
     </message>
@@ -17264,7 +17264,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+53"/>
-        <location filename="../../../web_ui/tree.html" line="+41"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+41"/>
         <source>Support legend</source>
         <translation type="unfinished">支持度图例</translation>
     </message>
@@ -17274,7 +17274,7 @@ Fedora / RHEL：
         <translation type="unfinished">分裂稳定性图例</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_legend.js" line="+4"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="+4"/>
         <source>Mark the leaves of this colour</source>
         <translation type="unfinished">标出此颜色的叶节点</translation>
     </message>
@@ -17283,7 +17283,7 @@ Fedora / RHEL：
         <translation type="obsolete">另有 {count} 种颜色</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="-1060"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-1060"/>
         <source>{name} ({reason})</source>
         <translation type="unfinished">{name}（{reason}）</translation>
     </message>
@@ -17375,7 +17375,7 @@ Fedora / RHEL：
     <message>
         <location line="+30"/>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree.html" line="-75"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-75"/>
         <location line="+0"/>
         <source>Hide this note</source>
         <translation type="unfinished">隐藏此提示</translation>
@@ -17406,7 +17406,7 @@ Fedora / RHEL：
         <translation type="unfinished">在网络中已选择 {count} 个，其中 {leaves} 个在此树中</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_data.js" line="-1589"/>
+        <location filename="../../../web_ui/tree/tree_data.js" line="-1589"/>
         <location line="+33"/>
         <location line="+714"/>
         <location line="+47"/>
@@ -17414,13 +17414,13 @@ Fedora / RHEL：
         <location line="+74"/>
         <location line="+0"/>
         <location line="+108"/>
-        <location filename="../../../web_ui/tree_session.js" line="+154"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+154"/>
         <location line="+403"/>
         <source>Support</source>
         <translation type="unfinished">支持度</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="-404"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-404"/>
         <source>Support threshold</source>
         <translation type="unfinished">支持度阈值</translation>
     </message>
@@ -17666,7 +17666,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../../../web_ui/tree.html" line="+58"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+58"/>
         <source>Format</source>
         <translation type="unfinished">格式</translation>
     </message>
@@ -17691,13 +17691,13 @@ Fedora / RHEL：
         <translation type="unfinished">有根或无根</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_data.js" line="-176"/>
-        <location filename="../../../web_ui/tree_session.js" line="+1"/>
+        <location filename="../../../web_ui/tree/tree_data.js" line="-176"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+1"/>
         <source>Branch lengths</source>
         <translation type="unfinished">分支长度</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="+0"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+0"/>
         <location line="+1"/>
         <source>Yes</source>
         <translation type="unfinished">有</translation>
@@ -17713,13 +17713,13 @@ Fedora / RHEL：
         <translation type="unfinished">无</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_data.js" line="-3"/>
-        <location filename="../../../web_ui/tree_session.js" line="+1"/>
+        <location filename="../../../web_ui/tree/tree_data.js" line="-3"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+1"/>
         <source>Clade names</source>
         <translation type="unfinished">进化枝名称</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="+0"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+0"/>
         <source>None</source>
         <translation type="unfinished">无</translation>
     </message>
@@ -17910,19 +17910,19 @@ Fedora / RHEL：
         <translation type="unfinished">找到 {count} 个</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_data.js" line="-48"/>
-        <location filename="../../../web_ui/tree_session.js" line="+1"/>
+        <location filename="../../../web_ui/tree/tree_data.js" line="-48"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+1"/>
         <source>{current} of {count}</source>
         <translation type="unfinished">第 {current} 个，共 {count} 个</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="+41"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+41"/>
         <source>Light Mode</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../../../web_ui/tree.html" line="-101"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-101"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
@@ -17943,19 +17943,19 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree.html" line="+57"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+57"/>
         <source>Zoom level</source>
         <translation type="unfinished">缩放级别</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../../../web_ui/tree.html" line="+4"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+4"/>
         <source>Horizontal zoom (100% fits the tree width)</source>
         <translation type="unfinished">水平缩放（100% 适配树的宽度）</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree.html" line="+0"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+0"/>
         <source>Horizontal zoom</source>
         <translation type="unfinished">水平缩放</translation>
     </message>
@@ -17970,7 +17970,7 @@ Fedora / RHEL：
         <translation type="unfinished">已复制</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree.html" line="+78"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+78"/>
         <source>Copy the path</source>
         <translation type="unfinished">复制路径</translation>
     </message>
@@ -18057,7 +18057,7 @@ Fedora / RHEL：
         <translation type="unfinished">显示哪一棵树</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="-1472"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-1472"/>
         <source>Network threshold tree</source>
         <translation type="unfinished">网络阈值树</translation>
     </message>
@@ -18066,7 +18066,7 @@ Fedora / RHEL：
         <translation type="obsolete">引导树</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree.html" line="+23"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+23"/>
         <source>Layout</source>
         <translation type="unfinished">布局</translation>
     </message>
@@ -18212,13 +18212,13 @@ Fedora / RHEL：
         <translation type="unfinished">整棵树</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_image.js" line="-79"/>
-        <location filename="../../../web_ui/tree.html" line="-5"/>
+        <location filename="../../../web_ui/tree/tree_image.js" line="-79"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-5"/>
         <source>The tree as it is in view, in light colours, without the overview map, the strip at the right edge or the pointer&apos;s highlight.</source>
         <translation type="unfinished">视图中的树，以浅色绘制，不含概览图、右侧边缘的条带和指针处的高亮。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree.html" line="+12"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+12"/>
         <source>Size</source>
         <translation type="unfinished">尺寸</translation>
     </message>
@@ -18268,7 +18268,7 @@ Fedora / RHEL：
         <translation type="unfinished">展开所有已折叠的进化枝</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_session.js" line="-2"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-2"/>
         <source>MSA Guide Tree</source>
         <translation type="unfinished">MSA 引导树</translation>
     </message>
@@ -18285,7 +18285,7 @@ Fedora / RHEL：
         <translation type="obsolete">匹配</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree.html" line="+0"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+0"/>
         <source>Open all</source>
         <translation type="unfinished">全部展开</translation>
     </message>
@@ -18383,14 +18383,14 @@ Fedora / RHEL：
         <translation type="unfinished">重新检查</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_read.js" line="+62"/>
-        <location filename="../../../web_ui/tree_read_json.js" line="+81"/>
+        <location filename="../../../web_ui/tree/tree_read.js" line="+62"/>
+        <location filename="../../../web_ui/tree/tree_read_json.js" line="+81"/>
         <source>line {line}</source>
         <translation type="unfinished">第 {line} 行</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../../../web_ui/tree_read_json.js" line="+0"/>
+        <location filename="../../../web_ui/tree/tree_read_json.js" line="+0"/>
         <source>column {column}</source>
         <translation type="unfinished">第 {column} 列</translation>
     </message>
@@ -18412,7 +18412,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree_read_xml.js" line="+132"/>
+        <location filename="../../../web_ui/tree/tree_read_xml.js" line="+132"/>
         <source>The text cannot be read here</source>
         <translation type="unfinished">此处的文本无法读取</translation>
     </message>
@@ -18462,8 +18462,8 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+10"/>
-        <location filename="../../../web_ui/tree_read_json.js" line="+135"/>
-        <location filename="../../../web_ui/tree_read_xml.js" line="+191"/>
+        <location filename="../../../web_ui/tree/tree_read_json.js" line="+135"/>
+        <location filename="../../../web_ui/tree/tree_read_xml.js" line="+191"/>
         <location line="+194"/>
         <source>A branch length is not a number: {value}</source>
         <translation type="unfinished">分支长度不是数字：{value}</translation>
@@ -18570,7 +18570,7 @@ Fedora / RHEL：
         <translation type="unfinished">该文件既不是 Newick 也不是 NEXUS：NEXUS 文件以 #NEXUS 开头</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_read_json.js" line="-140"/>
+        <location filename="../../../web_ui/tree/tree_read_json.js" line="-140"/>
         <source>The JSON is not well formed: {problem}</source>
         <translation type="unfinished">JSON 格式不正确：{problem}</translation>
     </message>
@@ -18605,7 +18605,7 @@ Fedora / RHEL：
         <translation type="unfinished">子节点不是对象</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_read_xml.js" line="-463"/>
+        <location filename="../../../web_ui/tree/tree_read_xml.js" line="-463"/>
         <source>An &amp; that is not an entity (write &amp;amp;)</source>
         <translation type="unfinished">&amp; 不是实体（请写成 &amp;amp;）</translation>
     </message>
@@ -18935,7 +18935,7 @@ Fedora / RHEL：
         <translation type="obsolete">🤖 智能体</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/agent_backend.py" line="+15"/>
+        <location filename="../../../web_ui/agent/agent_backend.py" line="+15"/>
         <source>Agent</source>
         <translation type="unfinished">智能体</translation>
     </message>
@@ -18954,7 +18954,7 @@ Fedora / RHEL：
         <translation type="obsolete">🧬 结构视图</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold_backend.py" line="+85"/>
+        <location filename="../../../web_ui/esmfold/esmfold_backend.py" line="+85"/>
         <source>Fold View</source>
         <translation type="unfinished">结构视图</translation>
     </message>
@@ -18964,7 +18964,7 @@ Fedora / RHEL：
         <translation type="unfinished">打开 ESMFold 与 Mol* 结构查看器</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/meta_backend.py" line="-20"/>
+        <location filename="../../../web_ui/meta/meta_backend.py" line="-20"/>
         <source>Import Metadata Spreadsheet</source>
         <translation type="unfinished">导入元数据电子表格</translation>
     </message>
@@ -19028,7 +19028,7 @@ Fedora / RHEL：
         <translation type="unfinished">使用 Biohub 折叠需要你的 Biohub API 令牌。它会被保存供以后的折叠使用，且不会再次显示。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree_backend.py" line="-1301"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-1301"/>
         <source>Tree View does not know a saved tree called {name}.</source>
         <translation type="unfinished">Tree View 不存在名为 {name} 的已保存树。</translation>
     </message>

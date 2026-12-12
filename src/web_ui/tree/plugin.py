@@ -5,7 +5,7 @@
 WEB_PLUGIN = {
     "api_version": 1,
     "id": "tree",
-    "backend": "web_ui.tree_backend",
+    "backend": "web_ui.tree.tree_backend",
     "register": "register_backend",
     "pages": [
         {
@@ -17,9 +17,9 @@ WEB_PLUGIN = {
             "i18n": {
                 "context": "TreePage",
                 "files": [
-                    "web_ui/tree.html", "web_ui/tree_session.js", "web_ui/tree_nav.js", "web_ui/tree_open.js",
-                    "web_ui/tree_data.js", "web_ui/tree_read.js", "web_ui/tree_read_xml.js", "web_ui/tree_read_json.js",
-                    "web_ui/tree_legend.js", "web_ui/tree_image.js",
+                    "web_ui/tree/tree.html", "web_ui/tree/tree_session.js", "web_ui/tree/tree_nav.js", "web_ui/tree/tree_open.js",
+                    "web_ui/tree/tree_data.js", "web_ui/tree/tree_read.js", "web_ui/tree/tree_read_xml.js", "web_ui/tree/tree_read_json.js",
+                    "web_ui/tree/tree_legend.js", "web_ui/tree/tree_image.js",
                 ],
             },
         },

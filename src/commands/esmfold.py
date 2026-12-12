@@ -24,7 +24,7 @@ import uuid
 import weakref
 import Command_Engine
 import EMAPSSN_Config as cfg
-import web_ui.esmfold_backend as esmfold_backend
+import web_ui.esmfold.esmfold_backend as esmfold_backend
 from PySide6.QtWidgets import QApplication, QMessageBox
 from desktop import Biohub_Token_Dialog as token_dialog
 from desktop.Desktop_App import translate

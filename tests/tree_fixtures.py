@@ -238,7 +238,7 @@ def snapshot_viewer(headers, *, base=None, visible=None, clusters=None, metadata
     ``service.capture_snapshot`` takes the snapshot.
     """
     from desktop.Viewer_Inspection import ViewerInspectionService
-    from web_ui import tree_backend
+    from web_ui.tree import tree_backend
     from web_ui.Plugin_Manager import WebPluginRegistry
 
     viewer = base if base is not None else make_viewer(None, headers)
@@ -258,7 +258,7 @@ def snapshot_viewer(headers, *, base=None, visible=None, clusters=None, metadata
 
 def upload_tree(viewer, tree=None, **overrides):
     """Open a tree in the Viewer as the page's upload does (tree_backend.handle_tree_upload); returns the answer."""
-    from web_ui import tree_backend
+    from web_ui.tree import tree_backend
 
     data = {"name": "small.nwk", "format": "Newick", "rooted": True, **(SMALL_TREE if tree is None else tree)}
     data.update(overrides)

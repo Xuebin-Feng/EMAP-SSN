@@ -498,6 +498,43 @@ def contained_path(directory, relative):
     return candidate
 
 
+def _plugin_subpackage_candidates(filename):
+    """Subpackage folder names under BASE_DIR that may own ``filename`` (longest prefix first)."""
+    stem, _ = os.path.splitext(filename)
+    if not stem or "." in stem:
+        return ()
+    candidates = [stem]
+    index = stem.rfind("_")
+    while index > 0:
+        candidates.append(stem[:index])
+        index = stem.rfind("_", 0, index)
+    return tuple(candidates)
+
+
+def resolve_web_file(directory, relative):
+    """Return ``(filepath, forbidden)`` for ``relative`` under ``directory``.
+
+    Checks ``directory`` directly first, then matching plugin subpackage folders
+    for single-segment filenames (e.g. ``foo.html`` -> ``foo/foo.html`` and
+    ``foo_helper.js`` -> ``foo/foo_helper.js``). ``forbidden`` is True when the
+    request path or a resolved link escapes ``directory``.
+    """
+    filepath = contained_path(directory, relative)
+    if filepath is None:
+        return None, True
+    if os.path.isfile(filepath):
+        return filepath, False
+    normalized = os.path.normpath(relative)
+    if os.sep not in normalized:
+        for folder in _plugin_subpackage_candidates(normalized):
+            candidate = contained_path(directory, os.path.join(folder, normalized))
+            if candidate is None:
+                return None, True
+            if os.path.isfile(candidate):
+                return candidate, False
+    return filepath, False
+
+
 class WebServerHandler(http.server.BaseHTTPRequestHandler):
     # A reply sent over an unread request body is followed by a lingering
     # close (see finish). Both caps keep one connection from holding its
@@ -572,10 +609,10 @@ class WebServerHandler(http.server.BaseHTTPRequestHandler):
                 self.serve_inside(local_dir, clean_path[len(route_prefix):])
                 return
 
-        # Fallback to serving public files inside BASE_DIR (src/web_ui)
-        self.serve_inside(BASE_DIR, clean_path.lstrip("/"))
+        # Fallback to serving public files inside BASE_DIR (src/web_ui and plugin subpackages)
+        self.serve_inside(BASE_DIR, clean_path.lstrip("/"), allow_plugin_subpackage=True)
 
-    def serve_inside(self, directory, relative):
+    def serve_inside(self, directory, relative, *, allow_plugin_subpackage=False):
         """Answer a request for the file ``relative`` names inside ``directory``.
 
         A path that leaves ``directory`` is 403. A file that is not there, or
@@ -584,10 +621,16 @@ class WebServerHandler(http.server.BaseHTTPRequestHandler):
         Windows a trailing dot, which the system drops when it opens the file,
         does not hide a ``.py``.
         """
-        filepath = contained_path(directory, relative)
-        if filepath is None:
-            self.send_error(403, "Forbidden")
-            return
+        if allow_plugin_subpackage:
+            filepath, forbidden = resolve_web_file(directory, relative)
+            if forbidden:
+                self.send_error(403, "Forbidden")
+                return
+        else:
+            filepath = contained_path(directory, relative)
+            if filepath is None:
+                self.send_error(403, "Forbidden")
+                return
         content_type = served_type(filepath)
         if content_type is None or not os.path.isfile(filepath):
             self.send_error(404, "File Not Found")

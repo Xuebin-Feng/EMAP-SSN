@@ -26,7 +26,7 @@ for folder in (SRC_DIR, PROJECT_ROOT):
 from tests.tree_fixtures import TREE_NAME, headers_of, make_alignment_folder, neighbor_joining_tree  # noqa: E402
 from tests.tree_page_harness import TreePageMixin  # noqa: E402
 
-WEB_DIR = SRC_DIR / "web_ui"
+WEB_DIR = SRC_DIR / "web_ui" / "tree"
 PAGE_FILES = ("tree.html", *sorted(path.name for path in WEB_DIR.glob("tree*.js")))
 
 # The legend's sentence about the split stability, the one place the page uses the word.

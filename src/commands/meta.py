@@ -17,7 +17,7 @@
 commands/meta.py — CLI command for EMAP-SSN Viewer node metadata.
 
 Uses Metadata_Core for data operations, Metadata_Fetch for background database
-enrichment, and lazily loads web_ui/meta_backend.py only when opening or
+enrichment, and lazily loads web_ui/meta/meta_backend.py only when opening or
 registering the optional Metadata web interface plugin.
 """
 
@@ -76,7 +76,7 @@ AGENT_PROMPT = """
 
 def register(viewer):
     """Lazily register the optional Metadata web UI plugin when available."""
-    from web_ui.meta_backend import register as register_web_meta
+    from web_ui.meta.meta_backend import register as register_web_meta
     return register_web_meta(viewer)
 
 

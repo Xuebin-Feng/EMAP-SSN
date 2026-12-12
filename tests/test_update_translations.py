@@ -505,6 +505,21 @@ class UpdateCommandTests(unittest.TestCase):
         self.assertEqual(self.update(), 1)
         self.assertTrue(any("'Gezeigt'" in line and "['{count}']" in line for line in self.lines), self.lines)
 
+    def test_a_subpackage_plugins_texts_and_label_are_listed_at_their_lines(self):
+        plugin = AGENT_PLUGIN.replace("web_ui.agent_backend", "web_ui.agent.agent_backend").replace(
+            '"web_ui/agent.html"', '"web_ui/agent/agent.html"'
+        )
+        (self.src / "web_ui" / "agent").mkdir(parents=True, exist_ok=True)
+        (self.src / "web_ui" / "agent" / "plugin.py").write_text(plugin, encoding="utf-8")
+        (self.src / "web_ui" / "agent" / "agent.html").write_text(AGENT_PAGE, encoding="utf-8")
+        (self.src / "resources" / "agent").mkdir(parents=True, exist_ok=True)
+        (self.src / "resources" / "agent" / "attachments.js").write_text(ATTACHMENTS, encoding="utf-8")
+        self.assertEqual(self.update(add=["de"]), 0, self.lines)
+        self.assertEqual(texts(self.translations / "emapssn.ts"), EXPECTED_TEXTS | PAGE_TEXTS)
+        found = locations(self.translations / "de" / "emapssn_de.ts")
+        self.assertEqual(found[("AgentPage", "Demo page")], ("../../../web_ui/agent/agent.html", 3))
+        self.assertEqual(found[(MESSAGE_CONTEXT, 'Demo "UI"')], ("../../../web_ui/agent/plugin.py", 9))
+
     def test_a_manifest_the_update_cannot_read_fails_it_instead_of_leaving_a_page_in_english(self):
         # A page nobody can read the declaration of would be served untranslated and its texts
         # would drop from the catalog, so the update says why.

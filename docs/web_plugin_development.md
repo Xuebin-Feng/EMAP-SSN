@@ -1,10 +1,17 @@
 # Bundled Web-Utility Plugins
 
-The Viewer discovers trusted web-utility descriptors from
-`src/web_ui/plugins/` once during startup. Discovery parses each descriptor with
+The Viewer discovers trusted web-utility descriptors once during startup from
+standalone plugin subpackages (`src/web_ui/<id>/plugin.py`) as well as drop-in
+descriptors in `src/web_ui/plugins/<id>.py`. Discovery parses each descriptor with
 Python's AST and does not import its backend until the manifest has passed
 validation. User-installed plugin directories and runtime hot reloading are not
 supported.
+
+Each bundled web plugin lives in its own standalone subpackage under
+`src/web_ui/<id>/` (containing `__init__.py`, `plugin.py`, `<id>_backend.py`,
+any plugin-specific Python helpers, `<id>.html`, and sibling `<id>_*.js`
+scripts). Removing any single `src/web_ui/<id>/` directory cleanly removes that
+plugin without affecting the Viewer, the web server, or the remaining plugins.
 
 A plugin declares itself. Its manifest says which pages it serves and what each
 page needs; its backend registers what the page talks to. The web server, the
@@ -20,7 +27,7 @@ dictionary and no required executable code:
 WEB_PLUGIN = {
     "api_version": 1,
     "id": "example",
-    "backend": "web_ui.example_backend",
+    "backend": "web_ui.example.example_backend",
     "register": "register_backend",
     "pages": [
         {
@@ -31,7 +38,7 @@ WEB_PLUGIN = {
             "csp": {"connect-src": ["https:"]},
             "i18n": {
                 "context": "ExamplePage",
-                "files": ["web_ui/example.html", "web_ui/example_*.js"],
+                "files": ["web_ui/example/example.html", "web_ui/example/example_*.js"],
             },
         },
     ],
@@ -54,13 +61,13 @@ every value is checked.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `path` | yes | The URL the page is served at: an `.html` file made of plain path segments, not under `/api/` or `/fonts/`. It is a file of the web folder `src/web_ui/` named for the plugin (`/<id>.html` or `/<id>_<name>.html`), or a file of one of the plugin's own static routes (`/example_resource/page.html`); it cannot be in another plugin's route. |
+| `path` | yes | The URL the page is served at: an `.html` file made of plain path segments, not under `/api/` or `/fonts/`. It is a file of the plugin's own subpackage `src/web_ui/<id>/` (or flat under `src/web_ui/`) named for the plugin (`/<id>.html` or `/<id>_<name>.html`), or a file of one of the plugin's own static routes (`/example_resource/page.html`); it cannot be in another plugin's route. |
 | `label` | yes | What the opener's console lines and dialogs call the page, in English: up to 80 characters, without braces or line breaks. It is shown translated, as a console `Message`, and the translation update lists it from the manifest. |
 | `client` | yes | The id the page's event stream connects with (`/api/events?client=<id>`): 1 to 64 characters of `a-z`, `0-9`, `_` and `-`. It is how the Viewer tells that the page is open, and how `viewer.open_page` names it. One page has one client. |
 | `themed` | no | `True` for a page that takes the Viewer's Studio theme colour: the server ends its head with the theme's custom properties. In high contrast mode those carry its darker greys, and the page's `<html>` is marked `data-contrast="high"` for rules of its own, such as `:root[data-contrast="high"] { ... }`. Default `False`. |
 | `initial_state` | no | `False` for a page that does not read the Viewer's whole state: the first message of its event stream is then `{"type": "init", "data": null}` instead of the state, which at 44,000 sequences is about 9 MB. Default `True`. |
 | `csp` | no | The relaxations of the base Content-Security-Policy the page needs, as `{directive: [sources]}`. Only the relaxations the Viewer allows are accepted (see below). |
-| `i18n` | no | `{"context": ..., "files": [...]}`: the catalog context of the page's texts, and the files that hold them, relative to `src/`. A name may hold `*` and `?` to name several files, as in `web_ui/example_*.js`. A file belongs to one page, and a context to one plugin. |
+| `i18n` | no | `{"context": ..., "files": [...]}`: the catalog context of the page's texts, and the files that hold them, relative to `src/`. A name may hold `*` and `?` to name several files, as in `web_ui/example/example_*.js`. A file belongs to one page, and a context to one plugin. |
 
 A plugin whose page marks its texts (`data-i18n`, `t("...")`; see
 `web_ui/Page_Texts.py`) must name every file that holds them, or the page stays
@@ -194,7 +201,9 @@ other entry of the list with one warning line in the Console.
 - Static route prefixes must begin with `/` and are normalized to end with `/`.
   `/api/` and `/fonts/` are reserved, and route prefixes from different plugins
   cannot overlap.
-- A static route, like the bundled pages' own folder `src/web_ui/`, sends only
+- A static route, like the bundled pages' own folder `src/web_ui/` (and each
+  plugin subpackage `src/web_ui/<id>/`, from which `Web_Server.resolve_web_file`
+  serves `/<id>.html` and `/<id>_*.js`), sends only
   the kinds of file in `MIME_TYPES` (`Web_Server.py`): pages, scripts,
   stylesheets, JSON, images, fonts, Markdown and `.pdb` structures. A file of
   any other extension in its directory, a Python source among them, is
@@ -312,10 +321,13 @@ because a plugin cannot be trusted to hold itself to it:
 
 ## Adding a bundled utility
 
-1. Implement the backend's `register_backend` (and `activate`, `register` if a
-   command or a button brings the utility up).
-2. Add its literal descriptor under `src/web_ui/plugins/`, with its pages, and put
-   the page's files where the descriptor says.
+1. Create a standalone plugin subpackage under `src/web_ui/<id>/` with
+   `__init__.py`, `<id>_backend.py` implementing `register_backend` (and
+   `activate`, `register` if a command or a button brings the utility up), and
+   the page's HTML and JS files (`<id>.html`, `<id>_*.js`).
+2. Add its literal `WEB_PLUGIN` descriptor as `src/web_ui/<id>/plugin.py` (or as
+   a drop-in file under `src/web_ui/plugins/<id>.py`), declaring its backend,
+   pages, theme, CSP relaxations, and `i18n` files.
 3. Add or update the Viewer command that activates the utility when requested.
 4. Add focused tests for discovery, registration, initial state, command
    activation, and any routes or actions introduced by the plugin.

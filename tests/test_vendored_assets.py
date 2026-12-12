@@ -58,7 +58,7 @@ class VendoredLibraryTests(unittest.TestCase):
         # shared states on every load; THIRD_PARTY_LICENSES.md §2 says the page
         # makes no such request.
         # The option's own line, not the comment that explains it.
-        script = (SRC / "web_ui" / "esmfold_shell.js").read_text(encoding="utf-8")
+        script = (SRC / "web_ui" / "esmfold" / "esmfold_shell.js").read_text(encoding="utf-8")
         self.assertRegex(script, r"(?m)^\s*layoutShowRemoteState\s*:\s*false\s*,?\s*$")
         self.assertNotRegex(script, r"(?m)^\s*layoutShowRemoteState\s*:\s*true")
 

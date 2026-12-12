@@ -85,7 +85,7 @@ import Command_Declarations  # noqa: E402
 import Command_Engine  # noqa: E402
 import EMAPSSN_Viewer  # noqa: E402
 from desktop import Command_Metadata, Viewer_Inspection, Viewer_Widgets  # noqa: E402
-from web_ui import agent_prompt  # noqa: E402
+from web_ui.agent import agent_prompt  # noqa: E402
 
 TEMPLATE = (SRC / "resources" / "agent" / "system_prompt.md").read_text(encoding="utf-8")
 REAL_CATALOG = Viewer_Inspection.command_catalog

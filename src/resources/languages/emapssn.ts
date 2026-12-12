@@ -7438,6 +7438,10 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Agent UI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>{page} is already open in your browser.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7462,27 +7466,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Importing metadata opens a file dialog, which a Viewer that shows no windows cannot offer.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Exporting metadata opens a file dialog, which a Viewer that shows no windows cannot offer.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Agent UI</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>ESMFold Mol* UI</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Metadata UI</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Tree View UI</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7573,6 +7557,22 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>The per-residue data of this structure holds no usable property.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Importing metadata opens a file dialog, which a Viewer that shows no windows cannot offer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exporting metadata opens a file dialog, which a Viewer that shows no windows cannot offer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Metadata UI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tree View UI</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -168,7 +168,7 @@ class TranslatedFileTests(unittest.TestCase):
                          'a = t("x\\u2028y"); b = t("q\\"");')
 
     def test_only_the_pages_files_are_translated(self):
-        page = SRC / "web_ui" / "agent.html"
+        page = SRC / "web_ui" / "agent" / "agent.html"
         body = page.read_bytes()
         self.assertEqual(translated_file(page, body, None, pseudo), body)
         for other in (SRC / "web_ui" / "page_text.js", SRC / "resources" / "agent" / "marked.umd.js",
@@ -181,7 +181,7 @@ class TranslatedFileTests(unittest.TestCase):
         self.assertEqual({page_context(SRC / relative) for relative in PAGE_CONTEXTS}, set(PAGE_CONTEXTS.values()))
 
     def test_a_real_language_names_itself_in_the_page(self):
-        page = SRC / "web_ui" / "agent.html"
+        page = SRC / "web_ui" / "agent" / "agent.html"
         body = page.read_bytes()
         self.assertIn('<html lang="en">', body.decode("utf-8"))
         shown = translated_file(page, body, "zh_CN", lambda context, text: text).decode("utf-8")
@@ -191,7 +191,7 @@ class TranslatedFileTests(unittest.TestCase):
                          ["zh-CN", "de", "pt-BR", "sr-Latn-RS", None, None])
 
     def test_a_language_with_a_bundled_font_brings_it_to_the_page(self):
-        page = SRC / "web_ui" / "agent.html"
+        page = SRC / "web_ui" / "agent" / "agent.html"
         body = page.read_bytes()
         styles = "@font-face { font-family: 'Noto Sans'; src: url('/fonts/x.ttf'); }"
         shown = translated_file(page, body, "zh_CN", lambda context, text: text, styles=styles).decode("utf-8")
@@ -271,11 +271,11 @@ class FixtureHandler(WebServerHandler):
 
 class PageHandler(FixtureHandler):
     files = {
-        "/agent.html": SRC / "web_ui" / "agent.html",
+        "/agent.html": SRC / "web_ui" / "agent" / "agent.html",
         "/page_text.js": SRC / "web_ui" / "page_text.js",
         "/agent_resource/attachments.js": SRC / "resources" / "agent" / "attachments.js",
         "/agent_resource/marked.umd.js": SRC / "resources" / "agent" / "marked.umd.js",
-        "/meta.html": SRC / "web_ui" / "meta.html",
+        "/meta.html": SRC / "web_ui" / "meta" / "meta.html",
         "/meta_resource/tabulator.min.js": SRC / "resources" / "meta" / "tabulator.min.js",
         "/meta_resource/tabulator.min.css": SRC / "resources" / "meta" / "tabulator.min.css",
         "/fonts/fonts.css": SRC / "resources" / "fonts" / "fonts.css",
@@ -283,21 +283,21 @@ class PageHandler(FixtureHandler):
             SRC / "resources" / "fonts" / "desktop" / "noto" / "NotoSansSC" / "NotoSansSC-Regular.ttf",
         "/fonts/desktop/noto/NotoSansSC/NotoSansSC-Bold.ttf":
             SRC / "resources" / "fonts" / "desktop" / "noto" / "NotoSansSC" / "NotoSansSC-Bold.ttf",
-        "/esmfold.html": SRC / "web_ui" / "esmfold.html",
-        "/esmfold_shell.js": SRC / "web_ui" / "esmfold_shell.js",
-        "/esmfold_layers.js": SRC / "web_ui" / "esmfold_layers.js",
-        "/esmfold_superposition.js": SRC / "web_ui" / "esmfold_superposition.js",
-        "/esmfold_structures.js": SRC / "web_ui" / "esmfold_structures.js",
-        "/esmfold_session.js": SRC / "web_ui" / "esmfold_session.js",
-        "/esmfold_color.js": SRC / "web_ui" / "esmfold_color.js",
-        "/esmfold_residue.js": SRC / "web_ui" / "esmfold_residue.js",
-        "/esmfold_sequence.js": SRC / "web_ui" / "esmfold_sequence.js",
-        "/esmfold_tools.js": SRC / "web_ui" / "esmfold_tools.js",
-        "/esmfold_image.js": SRC / "web_ui" / "esmfold_image.js",
-        "/esmfold_jobs.js": SRC / "web_ui" / "esmfold_jobs.js",
+        "/esmfold.html": SRC / "web_ui" / "esmfold" / "esmfold.html",
+        "/esmfold_shell.js": SRC / "web_ui" / "esmfold" / "esmfold_shell.js",
+        "/esmfold_layers.js": SRC / "web_ui" / "esmfold" / "esmfold_layers.js",
+        "/esmfold_superposition.js": SRC / "web_ui" / "esmfold" / "esmfold_superposition.js",
+        "/esmfold_structures.js": SRC / "web_ui" / "esmfold" / "esmfold_structures.js",
+        "/esmfold_session.js": SRC / "web_ui" / "esmfold" / "esmfold_session.js",
+        "/esmfold_color.js": SRC / "web_ui" / "esmfold" / "esmfold_color.js",
+        "/esmfold_residue.js": SRC / "web_ui" / "esmfold" / "esmfold_residue.js",
+        "/esmfold_sequence.js": SRC / "web_ui" / "esmfold" / "esmfold_sequence.js",
+        "/esmfold_tools.js": SRC / "web_ui" / "esmfold" / "esmfold_tools.js",
+        "/esmfold_image.js": SRC / "web_ui" / "esmfold" / "esmfold_image.js",
+        "/esmfold_jobs.js": SRC / "web_ui" / "esmfold" / "esmfold_jobs.js",
         "/esmfold/molstar.js": SRC / "resources" / "esmfold" / "molstar.js",
-        "/tree.html": SRC / "web_ui" / "tree.html",
-        **{f"/tree_{name}.js": SRC / "web_ui" / f"tree_{name}.js" for name in ("model", "layout", "render", "nav", "session")},
+        "/tree.html": SRC / "web_ui" / "tree" / "tree.html",
+        **{f"/tree_{name}.js": SRC / "web_ui" / "tree" / f"tree_{name}.js" for name in ("model", "layout", "render", "nav", "session")},
     }
 
 
@@ -389,14 +389,14 @@ class ServedPageTests(unittest.TestCase):
                 self.assertIn(f"<style>\n{fonts}\n</style>\n<style>\n{web_theme_css()}\n</style>\n</head>", body)
 
     def test_a_page_that_cannot_be_translated_comes_in_english(self):
-        page = SRC / "web_ui" / "agent.html"
+        page = SRC / "web_ui" / "agent" / "agent.html"
         with mock.patch("web_ui.Web_Server.translated_file", side_effect=UnicodeDecodeError("utf-8", b"", 0, 1, "x")), \
                 contextlib.redirect_stdout(io.StringIO()) as printed:
             self.assertEqual(page_in_viewer_language(str(page), b"body"), b"body")
         self.assertIn("Could not show agent.html in the Viewer's language", printed.getvalue())
 
     def test_the_image_check_answers_in_the_viewers_language(self):
-        from web_ui import agent_backend
+        from web_ui.agent import agent_backend
         from web_ui.Plugin_Manager import WebPluginRegistry
 
         viewer = SimpleNamespace(communicator=SimpleNamespace(handle_action=lambda data: None))
@@ -1524,7 +1524,7 @@ class MetadataPageTests(WebPageTestCase):
         # sits inside the media query, not on the dialog itself.
         # (The desktop may ask for reduced motion, and then the page rightly shows none.)
         self.assertEqual(found["animated"], "none" if found["reduced"] else "modalFadeIn")
-        source = (Path(__file__).resolve().parents[1] / "src" / "web_ui" / "meta.html").read_text(encoding="utf-8")
+        source = (Path(__file__).resolve().parents[1] / "src" / "web_ui" / "meta" / "meta.html").read_text(encoding="utf-8")
         self.assertRegex(source, r"@media \(prefers-reduced-motion: no-preference\) \{\s*\.modal-content \{ animation")
 
     def test_the_header_wraps_rather_than_cut_off_help_and_the_status(self):
@@ -2100,7 +2100,7 @@ class AgentMessageTests(unittest.TestCase):
         self.assertEqual(re.findall("[A-Za-z]", left), [], text)
 
     def test_the_image_checks(self):
-        from web_ui.agent_images import inspect_source, validate_attachments
+        from web_ui.agent.agent_images import inspect_source, validate_attachments
 
         ico = io.BytesIO()
         from PIL import Image
@@ -2122,7 +2122,7 @@ class AgentMessageTests(unittest.TestCase):
             self.assert_translated(display_text(caught.exception))
 
     def test_the_agent_turns_errors(self):
-        from web_ui import agent_backend as agent
+        from web_ui.agent import agent_backend as agent
 
         events = []
         viewer = SimpleNamespace(broadcast_event=events.append, llm_loaded=False)
@@ -2145,7 +2145,7 @@ class AgentMessageTests(unittest.TestCase):
             self.assert_translated(event["error"], prompt, "3")
 
     def test_the_model_cards_and_commands_errors(self):
-        from web_ui import agent_backend as agent
+        from web_ui.agent import agent_backend as agent
 
         events = []
         viewer = SimpleNamespace(broadcast_event=events.append, llm_loaded=False)
@@ -2260,7 +2260,7 @@ class AgentMessageTests(unittest.TestCase):
         self.assert_translated(display_text(caught.exception))
 
     def test_the_agent_worker_hands_on_its_error(self):
-        from web_ui import agent_backend as agent
+        from web_ui.agent import agent_backend as agent
 
         worker = agent.AgentWorker("server", "http://localhost:1", "1", "", "2", [], 0, None)
         emitted = []
@@ -2276,7 +2276,7 @@ class AgentMessageTests(unittest.TestCase):
             self.assert_translated(display_text(error), "500", "8")
 
     def test_a_refused_column_deletion(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         events = []
         viewer = SimpleNamespace(broadcast_event=events.append, metadata={"1": {}})
@@ -2290,7 +2290,7 @@ class AgentMessageTests(unittest.TestCase):
     def test_a_model_request_failure_and_the_analysis_step(self):
         import urllib.error
 
-        from web_ui import agent_backend as agent
+        from web_ui.agent import agent_backend as agent
 
         failure = urllib.error.HTTPError("http://localhost:1", 500, "7", {}, io.BytesIO(b"8"))
         with mock.patch.object(agent.urllib.request, "urlopen", side_effect=failure), \

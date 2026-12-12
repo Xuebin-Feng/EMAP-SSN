@@ -64,7 +64,7 @@ def serve_fold_view(viewer, directory):
     The plugin's own registration, so the page's structures, Mol* and the layers
     route are the ones the Viewer serves.
     """
-    from web_ui import esmfold_backend
+    from web_ui.esmfold import esmfold_backend
 
     with mock.patch.object(esmfold_backend, "get_structures_directory", return_value=directory):
         esmfold_backend.register_backend(viewer.web_plugin_registry, viewer)

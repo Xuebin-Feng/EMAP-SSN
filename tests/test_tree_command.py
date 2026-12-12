@@ -183,7 +183,7 @@ class NoTreeTests(TreeViewerTestCase):
         self.assertEqual(str(succeeded.call_args.args[1]), "Opened Tree View on the network threshold tree.")
 
     def test_the_command_chooses_as_the_page_does(self):
-        from web_ui import tree_backend
+        from web_ui.tree import tree_backend
         for kept, available, expected in (
             (None, {"guide", "threshold"}, "guide"), ("threshold", {"guide", "threshold"}, "threshold"),
             ("uploaded", {"guide"}, "guide"), (None, {"threshold"}, "threshold"), (None, set(), "guide"),

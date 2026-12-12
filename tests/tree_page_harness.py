@@ -29,7 +29,8 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication
 
 from desktop import Node_Colors
-from web_ui import Web_Server, tree_backend
+from web_ui import Web_Server
+from web_ui.tree import tree_backend
 
 
 # Events the page's own handlers answer, dispatched as a browser would send them, at a point of the canvas.

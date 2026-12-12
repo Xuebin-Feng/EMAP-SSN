@@ -1050,7 +1050,7 @@ What a model request re-sends of the history is limited, so a long chat does not
 grow every request: the last 10 turns, within about 8,000 tokens (estimated as
 characters divided by 4, a picture counting as 1,000;
 `HISTORY_MAX_TURNS`, `HISTORY_TOKEN_BUDGET` and `CHARS_PER_TOKEN` in
-`src/web_ui/agent_images.py`). The newest turn is sent whole, with its images and
+`src/web_ui/agent/agent_images.py`). The newest turn is sent whole, with its images and
 command output. An older turn carries the user's text, the model's explanation and
 one line for each command it ran with that command's status, but no command
 output and no images, which also keeps node headers and other data of the

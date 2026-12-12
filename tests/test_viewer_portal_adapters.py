@@ -227,7 +227,7 @@ class BusyViewerTests(SnapshotHTTPFixture, unittest.TestCase):
 
 class AgentAdapterTests(PortalFixture, unittest.TestCase):
     def test_web_agent_waits_for_portal_and_uses_actual_outcomes(self):
-        from web_ui import agent_backend as agent
+        from web_ui.agent import agent_backend as agent
         v = self.viewer
         v._agent_generation = 1
         v._agent_busy = True
@@ -243,7 +243,7 @@ class AgentAdapterTests(PortalFixture, unittest.TestCase):
             self.assertEqual(v.selected_indices, [0])
 
     def test_a_command_that_writes_waits_for_the_agent_page(self):
-        from web_ui import agent_backend as agent
+        from web_ui.agent import agent_backend as agent
         v = self.viewer
         v._agent_generation = 1
         with mock.patch.object(agent, 'start_refinement_worker') as refine:
@@ -263,13 +263,13 @@ class AgentAdapterTests(PortalFixture, unittest.TestCase):
             self.assertEqual(json.loads(refine.call_args.args[4])['result']['commands'][1]['status'], 'cancelled')
 
     def test_stale_agent_callback_cannot_submit(self):
-        from web_ui import agent_backend as agent
+        from web_ui.agent import agent_backend as agent
         self.viewer._agent_generation = 2
         agent.on_web_worker_finished(self.viewer, 'test', 'Command: select "one"', '', '{}', '', 1)
         self.assertEqual(len(self.portal.requests), 0)
 
     def test_reset_does_not_cancel_submitted_request(self):
-        from web_ui import agent_backend as agent
+        from web_ui.agent import agent_backend as agent
         self.viewer._agent_generation = 1
         with mock.patch.object(agent, 'start_refinement_worker') as refine:
             agent.on_web_worker_finished(self.viewer, 'test', 'Command: select "one"', '', '{}', '', 1)

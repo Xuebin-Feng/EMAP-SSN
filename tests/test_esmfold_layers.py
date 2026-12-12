@@ -64,8 +64,8 @@ from tests.esmfold_worker_fixtures import REMOTE_SETTINGS, FakeFoldClient, FakeO
 # A remote fold imports this on first use; load it before a test puts a stand-in torch in sys.modules.
 from tools.tool_helpers import Remote_Requests  # noqa: F401
 from tests.translation_fixtures import pseudo_language
-from web_ui import residue_layers
-from web_ui.residue_layers import (
+from web_ui.esmfold import residue_layers
+from web_ui.esmfold.residue_layers import (
     COLOR_SCALES,
     LAYER_STYLES,
     ResidueDataError,

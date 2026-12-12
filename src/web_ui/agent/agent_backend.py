@@ -41,7 +41,7 @@ import time
 import uuid
 
 # src/ directory so we can resolve sibling packages regardless of cwd.
-_SRC_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_SRC_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _SRC_DIR not in sys.path:
     sys.path.insert(0, _SRC_DIR)
 
@@ -51,8 +51,8 @@ from desktop.Desktop_App import translate
 from utilities.Localization import JoinedMessage, Message, display_text
 from web_ui.Plugin_Manager import ensure_registry
 from desktop.Viewer_State import resolve_selected_cache
-from web_ui.agent_images import MAX_IMAGE_BYTES, inspect_source, validate_attachments, message_content, history_messages
-from web_ui.agent_prompt import render_system_prompt
+from web_ui.agent.agent_images import MAX_IMAGE_BYTES, inspect_source, validate_attachments, message_content, history_messages
+from web_ui.agent.agent_prompt import render_system_prompt
 
 # ─── Model card helpers ───────────────────────────────────────────────────────
 

@@ -375,19 +375,20 @@ def stage_pages(source_dir, stage_dir):
     lupdate can't read a page's markup or its t() calls, so the staged copy
     of a page holds only a page_marker per marked text, on the text's own
     line. Which files are pages, and their catalog contexts, are what the
-    plugins declare in their manifests (src/web_ui/plugins, read without
-    importing a backend; web_ui/Page_Texts.py tells how a page marks its
-    texts), and the staged copy of each manifest has its pages' labels marked.
-    Returns the problems found, a manifest that can't be read among them.
+    plugins declare in their manifests (src/web_ui/<id>/plugin.py and
+    src/web_ui/plugins, read without importing a backend; web_ui/Page_Texts.py
+    tells how a page marks its texts), and the staged copy of each manifest has
+    its pages' labels marked. Returns the problems found, a manifest that can't
+    be read among them.
     """
     from web_ui.Page_Texts import read_page
-    from web_ui.Plugin_Manager import WebPluginError, contexts_of, discover_plugin_descriptors
+    from web_ui.Plugin_Manager import WebPluginError, contexts_of, discover_web_plugins
 
     problems = []
-    plugin_dir = Path(source_dir) / "web_ui" / "plugins"
-    if not plugin_dir.is_dir():
+    web_root = Path(source_dir) / "web_ui"
+    if not web_root.is_dir():
         return problems
-    descriptors, diagnostics = discover_plugin_descriptors(str(plugin_dir))
+    descriptors, diagnostics = discover_web_plugins(str(web_root))
     problems += [diagnostic.format() for diagnostic in diagnostics]
     for descriptor in descriptors:
         if not descriptor.pages:

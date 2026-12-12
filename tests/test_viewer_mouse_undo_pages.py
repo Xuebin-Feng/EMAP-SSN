@@ -361,7 +361,7 @@ class PageSelectionDuringGestureTests(GestureTestCase):
     def setUp(self):
         super().setUp()
         from PySide6 import QtCore
-        from web_ui import tree_backend
+        from web_ui.tree import tree_backend
         from web_ui.Web_Server import QtCommunicator
         self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         self.QtCore = QtCore
@@ -490,7 +490,7 @@ class PageBoxGestureTests(GestureTestCase):
     def setUp(self):
         super().setUp()
         from PySide6 import QtCore
-        from web_ui import tree_backend
+        from web_ui.tree import tree_backend
         from web_ui.Web_Server import QtCommunicator
         self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
         self.QtCore = QtCore

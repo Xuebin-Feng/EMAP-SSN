@@ -1,4 +1,4 @@
-"""The ESMFold web backend (src/web_ui/esmfold_backend.py): the Mol* session
+"""The ESMFold web backend (src/web_ui/esmfold/esmfold_backend.py): the Mol* session
 that esmfold.html saves into and restores from the selected layout-cache
 folder, the actions that reach those handlers, and the folded-structure event.
 Opening the page itself is covered in test_browser_page_opening."""
@@ -20,7 +20,7 @@ SRC_DIR = PROJECT_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from web_ui import esmfold_backend  # noqa: E402
+from web_ui.esmfold import esmfold_backend  # noqa: E402
 
 
 class RecordingViewer:
@@ -65,7 +65,7 @@ class ConsoleButtonTests(unittest.TestCase):
         esmfold_backend.activate(mock.Mock(spec=[]))
 
     def test_the_backend_no_longer_reaches_for_the_sidebar(self):
-        self.assertNotIn("add_sidebar_button", (SRC_DIR / "web_ui" / "esmfold_backend.py").read_text(encoding="utf-8"))
+        self.assertNotIn("add_sidebar_button", (SRC_DIR / "web_ui" / "esmfold" / "esmfold_backend.py").read_text(encoding="utf-8"))
 
 
 class MolstarSessionTests(unittest.TestCase):

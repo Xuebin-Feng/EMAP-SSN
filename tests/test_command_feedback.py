@@ -37,7 +37,7 @@ class FeedbackTests(PortalFixture, unittest.TestCase):
 
     def test_every_catalogued_command_reports_help_success(self):
         self.viewer.alignment = SimpleNamespace(aln=[object()], has_reference=True)
-        with mock.patch('web_ui.agent_backend.register'), mock.patch('web_ui.meta_backend.register'):
+        with mock.patch('web_ui.agent.agent_backend.register'), mock.patch('web_ui.meta.meta_backend.register'):
             for entry in command_catalog()['commands']:
                 with self.subTest(command=entry['command']):
                     record = self.execute(entry['command'] + ' help')
@@ -112,9 +112,9 @@ class FeedbackTests(PortalFixture, unittest.TestCase):
 
     def test_interfaces_and_registration(self):
         self.viewer.open_page = mock.Mock()
-        with mock.patch('web_ui.agent_backend.register') as agent_register, \
-                mock.patch('web_ui.meta_backend.register') as meta_register, \
-                mock.patch('web_ui.esmfold_backend.register') as esmfold_register:
+        with mock.patch('web_ui.agent.agent_backend.register') as agent_register, \
+                mock.patch('web_ui.meta.meta_backend.register') as meta_register, \
+                mock.patch('web_ui.esmfold.esmfold_backend.register') as esmfold_register:
             self.assertIn('Opened the Agent interface', self.success_text(self.execute('agent')))
             self.assertIn('Opened the metadata interface', self.success_text(self.execute('meta')))
             self.assertIn('Registered', self.success_text(self.execute('agent --register-only')))

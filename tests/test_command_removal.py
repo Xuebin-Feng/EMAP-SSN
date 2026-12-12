@@ -120,8 +120,8 @@ class RemovingAnyOneCommandTests(unittest.TestCase):
         imported = self.probe["imported"]
         self.assertGreater(len(imported), 90)
         for module in ("Command_Engine", "EMAPSSN_Viewer", "desktop.Viewer_Widgets", "desktop.Viewer_Zoom",
-                       "desktop.Command_Metadata", "Viewer_Command_Portal", "web_ui.agent_prompt", "web_ui.Web_Server",
-                       "web_ui.esmfold_backend", "web_ui.agent_backend", "web_ui.meta_backend"):
+                       "desktop.Command_Metadata", "Viewer_Command_Portal", "web_ui.agent.agent_prompt", "web_ui.Web_Server",
+                       "web_ui.esmfold.esmfold_backend", "web_ui.agent.agent_backend", "web_ui.meta.meta_backend"):
             self.assertIn(module, imported)
         self.assertEqual({module: error for module, error in imported.items() if error}, {})
 
@@ -216,7 +216,7 @@ class RenamedCommandTests(unittest.TestCase):
         self.assertTrue({renamed(name) for name in REAL_COPIES} <= names)
 
     def test_the_agents_instructions_get_the_modules_item_under_the_new_name(self):
-        from web_ui.agent_prompt import render_system_prompt
+        from web_ui.agent.agent_prompt import render_system_prompt
 
         template = (SRC_DIR / "resources" / "agent" / "system_prompt.md").read_text(encoding="utf-8")
         with scratch_commands(copies(("meta", "color", "jobs"))):

@@ -426,12 +426,12 @@ class ApplicationFontTests(unittest.TestCase):
             self.assertTrue((src_font_dir / filename).is_file(), filename)
             self.assertTrue((docs_font_dir / filename).is_file(), filename)
 
-        agent_html = (SRC_DIR / "web_ui" / "agent.html").read_text(
+        agent_html = (SRC_DIR / "web_ui" / "agent" / "agent.html").read_text(
             encoding="utf-8"
         )
         self.assertIn("--font-family: 'Noto Sans'", agent_html)
         self.assertIn("--font-mono: 'Noto Sans Mono'", agent_html)
-        meta_html = (SRC_DIR / "web_ui" / "meta.html").read_text(encoding="utf-8")
+        meta_html = (SRC_DIR / "web_ui" / "meta" / "meta.html").read_text(encoding="utf-8")
         self.assertIn('href="/fonts/fonts.css"', meta_html)
         self.assertIn("--font-family: 'Noto Sans'", meta_html)
         # The documentation pages take their fonts from docs/assets/docs.css (the
@@ -768,8 +768,8 @@ class SimplifiedChineseFontTests(unittest.TestCase):
         # right after the core one, as the Qt stacks name the language fonts;
         # without its rules it is skipped. No page names a language's own font.
         stacks = [WEB_UI_FONT_STACK, WEB_MONOSPACE_FONT_STACK]
-        for page in ("agent.html", "meta.html"):
-            html = (SRC_DIR / "web_ui" / page).read_text(encoding="utf-8")
+        for plugin, page in (("agent", "agent.html"), ("meta", "meta.html")):
+            html = (SRC_DIR / "web_ui" / plugin / page).read_text(encoding="utf-8")
             found = re.findall(r"(?:font-family|--font-family|--font-mono):\s*('Noto Sans[^']*'[^;\"]*)", html)
             self.assertGreaterEqual(len(found), 1, page)
             self.assertNotIn(self.font.family, html, page)

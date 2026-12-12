@@ -4,18 +4,18 @@
 
 WEB_PLUGIN = {
     "api_version": 1,
-    "id": "agent",
-    "backend": "web_ui.agent_backend",
+    "id": "meta",
+    "backend": "web_ui.meta.meta_backend",
     "register": "register_backend",
     "pages": [
         {
-            "path": "/agent.html",
-            "label": "Agent UI",
-            "client": "agent",
+            "path": "/meta.html",
+            "label": "Metadata UI",
+            "client": "meta",
             "themed": True,
             "i18n": {
-                "context": "AgentPage",
-                "files": ["web_ui/agent.html", "resources/agent/attachments.js"],
+                "context": "MetadataPage",
+                "files": ["web_ui/meta/meta.html"],
             },
         },
     ],

@@ -107,8 +107,8 @@ CANVAS_MARKED = frozenset({
     "commands/zoom.py",
     "desktop/Viewer_Repack.py",
     "web_ui/Browser_Page.py",
-    "web_ui/agent_backend.py",
-    "web_ui/meta_backend.py",
+    "web_ui/agent/agent_backend.py",
+    "web_ui/meta/meta_backend.py",
 })
 
 
@@ -126,7 +126,9 @@ def open_viewer_window(test_case):
     from types import SimpleNamespace
 
     from EMAPSSN_Viewer import MainViewer
-    from web_ui import agent_backend, esmfold_backend, meta_backend
+    from web_ui.agent import agent_backend
+    from web_ui.esmfold import esmfold_backend
+    from web_ui.meta import meta_backend
 
     viewer = MainViewer.__new__(MainViewer)
     viewer.canvas = SimpleNamespace(native=QWidget(), size=(1800, 1000))
@@ -706,7 +708,7 @@ class ViewerRunTimeTextTests(WindowTestCase):
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QDialog, QFileDialog
 
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         texts = []
 
@@ -1425,7 +1427,7 @@ class ViewerCanvasTextTests(WindowTestCase):
             self.assert_translated(display_text(caught.exception), "9", "1", "Node ID")
 
     def test_the_model_card_errors(self):
-        from web_ui import agent_backend
+        from web_ui.agent import agent_backend
 
         folder = Path(tempfile.mkdtemp())
         self.addCleanup(__import__("shutil").rmtree, folder, True)

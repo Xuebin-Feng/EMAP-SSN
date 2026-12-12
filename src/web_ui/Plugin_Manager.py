@@ -16,7 +16,8 @@
 """Discovery and registration for bundled Viewer web-utility plugins.
 
 A plugin declares itself in a literal ``WEB_PLUGIN`` manifest
-(src/web_ui/plugins/<id>.py, docs/web_plugin_development.md). Besides the
+(src/web_ui/<id>/plugin.py or src/web_ui/plugins/<id>.py,
+docs/web_plugin_development.md). Besides the
 backend to register, the manifest describes the browser pages the plugin
 serves: where each is, what it is called, which Studio theme and
 Content-Security-Policy it takes, and which files hold its translated texts.
@@ -247,7 +248,7 @@ class WebPluginDescriptor:
 
     @property
     def web_root(self) -> str:
-        """The folder the web layer's pages are in: the one that holds this descriptor's plugins folder."""
+        """The folder the web layer's pages are in: the web root that holds this plugin's folder or plugins folder."""
         return os.path.dirname(os.path.dirname(self.source_path))
 
     @property
@@ -265,8 +266,14 @@ class WebPluginDiagnostic:
 
     def format(self) -> str:
         label = f"'{self.plugin_id}'" if self.plugin_id else "<unknown>"
+        base = os.path.basename(self.source_path)
+        if base == "plugin.py":
+            parent = os.path.basename(os.path.dirname(self.source_path))
+            location = f"{parent}/{base}" if parent else base
+        else:
+            location = base
         return (
-            f"Web plugin {label} ({os.path.basename(self.source_path)}): "
+            f"Web plugin {label} ({location}): "
             f"{self.stage} failed: {self.message}"
         )
 
@@ -395,26 +402,12 @@ def read_plugin_descriptor(path: str) -> WebPluginDescriptor:
     )
 
 
-def discover_plugin_descriptors(plugin_dir: str):
-    """Return valid descriptors and diagnostics in deterministic filename order."""
+def _discover_paths(paths):
+    """Validate manifest files in deterministic order, rejecting duplicate plugin IDs."""
     descriptors = []
     diagnostics = []
     seen_ids = set()
-    if not os.path.isdir(plugin_dir):
-        diagnostics.append(
-            WebPluginDiagnostic(
-                source_path=os.path.abspath(plugin_dir),
-                plugin_id=None,
-                stage="discovery",
-                message="plugin directory does not exist",
-            )
-        )
-        return descriptors, diagnostics
-
-    for name in sorted(os.listdir(plugin_dir), key=str.casefold):
-        if not name.endswith(".py") or name == "__init__.py":
-            continue
-        path = os.path.join(plugin_dir, name)
+    for path in paths:
         descriptor = None
         try:
             descriptor = read_plugin_descriptor(path)
@@ -436,9 +429,83 @@ def discover_plugin_descriptors(plugin_dir: str):
     return descriptors, diagnostics
 
 
+def discover_plugin_descriptors(plugin_dir: str):
+    """Return valid descriptors and diagnostics in deterministic filename order.
+
+    Scans both top-level ``<name>.py`` descriptor files (excluding ``__init__.py``)
+    and standalone ``<subdir>/plugin.py`` package manifests inside ``plugin_dir``.
+    """
+    if not os.path.isdir(plugin_dir):
+        return [], [
+            WebPluginDiagnostic(
+                source_path=os.path.abspath(plugin_dir),
+                plugin_id=None,
+                stage="discovery",
+                message="plugin directory does not exist",
+            )
+        ]
+
+    candidates = []
+    for name in os.listdir(plugin_dir):
+        path = os.path.join(plugin_dir, name)
+        if os.path.isfile(path) and name.endswith(".py") and name != "__init__.py":
+            candidates.append((os.path.splitext(name)[0].casefold(), name.casefold(), path))
+        elif os.path.isdir(path) and name != "__pycache__" and not name.startswith("."):
+            manifest = os.path.join(path, "plugin.py")
+            if os.path.isfile(manifest):
+                candidates.append((name.casefold(), f"{name}/plugin.py".casefold(), manifest))
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    return _discover_paths([path for _, _, path in candidates])
+
+
+def bundled_web_root() -> str:
+    """The folder of the web layer, which holds bundled plugin subpackages and ``plugins/``."""
+    return os.path.dirname(os.path.abspath(__file__))
+
+
 def bundled_plugin_dir() -> str:
-    """The folder of the bundled plugins' manifests."""
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "plugins")
+    """The folder of drop-in plugin manifests (``web_ui/plugins``)."""
+    return os.path.join(bundled_web_root(), "plugins")
+
+
+def discover_web_plugins(web_root: str | None = None):
+    """Return descriptors and diagnostics for all plugins under ``web_root``.
+
+    Discovers standalone plugin packages (``<web_root>/<id>/plugin.py``) and
+    drop-in manifests (``<web_root>/plugins/<id>.py``) in deterministic order,
+    without inspecting top-level central web modules in ``web_root``.
+    """
+    root = bundled_web_root() if web_root is None else web_root
+    if not os.path.isdir(root):
+        return [], [
+            WebPluginDiagnostic(
+                source_path=os.path.abspath(root),
+                plugin_id=None,
+                stage="discovery",
+                message="plugin directory does not exist",
+            )
+        ]
+
+    candidates = []
+    for name in os.listdir(root):
+        if name in ("plugins", "__pycache__") or name.startswith("."):
+            continue
+        subdir = os.path.join(root, name)
+        if not os.path.isdir(subdir):
+            continue
+        manifest = os.path.join(subdir, "plugin.py")
+        if os.path.isfile(manifest):
+            candidates.append((name.casefold(), f"{name}/plugin.py".casefold(), manifest))
+    drop_in = os.path.join(root, "plugins")
+    if os.path.isdir(drop_in):
+        for name in os.listdir(drop_in):
+            if not name.endswith(".py") or name == "__init__.py":
+                continue
+            path = os.path.join(drop_in, name)
+            if os.path.isfile(path):
+                candidates.append((os.path.splitext(name)[0].casefold(), f"plugins/{name}".casefold(), path))
+    candidates.sort(key=lambda item: (item[0], item[1]))
+    return _discover_paths([path for _, _, path in candidates])
 
 
 def page_file_key(path) -> str:
@@ -490,15 +557,15 @@ def contexts_of(descriptors, src_root: str) -> dict:
 def page_contexts(src_root: str):
     """{file relative to src_root: catalog context} for every page the plugins under src_root declare.
 
-    Read from the manifests in <src_root>/web_ui/plugins without importing
-    anything, as the update of the translations needs it. Returns it with the
-    diagnostics of the manifests that could not be read, and raises
-    WebPluginError when two pages claim a file.
+    Read from the manifests in <src_root>/web_ui/<id>/plugin.py and
+    <src_root>/web_ui/plugins without importing anything, as the update of the
+    translations needs it. Returns it with the diagnostics of the manifests that
+    could not be read, and raises WebPluginError when two pages claim a file.
     """
-    plugin_dir = os.path.join(src_root, "web_ui", "plugins")
-    if not os.path.isdir(plugin_dir):
+    web_root = os.path.join(src_root, "web_ui")
+    if not os.path.isdir(web_root):
         return {}, []
-    descriptors, diagnostics = discover_plugin_descriptors(plugin_dir)
+    descriptors, diagnostics = discover_web_plugins(web_root)
     return contexts_of(descriptors, src_root), diagnostics
 
 
@@ -820,14 +887,20 @@ class WebPluginRegistry:
                         f"page '{page.path}' is in the route '{prefix}' of plugin '{owner}', not of its own"
                     )
                 return page_file_key(os.path.join(folder, *page.path[len(prefix):].split("/")))
-        first = page.path[1:].split("/")[0]
+        parts = page.path[1:].split("/")
+        first = parts[0]
         stem = first[:-len(".html")] if first.endswith(".html") else first
         if stem != page.plugin_id and not stem.startswith(page.plugin_id + "_"):
             raise WebPluginError(
                 f"page '{page.path}' is not in a route of plugin '{page.plugin_id}'; a page of the web "
                 f"folder is named for its plugin: /{page.plugin_id}.html or /{page.plugin_id}_<name>.html"
             )
-        return page_file_key(os.path.join(web_root, *page.path[1:].split("/")))
+        direct = os.path.join(web_root, *parts)
+        if len(parts) == 1 and not os.path.isfile(direct):
+            packaged = os.path.join(web_root, page.plugin_id, parts[0])
+            if os.path.isfile(packaged):
+                return page_file_key(packaged)
+        return page_file_key(direct)
 
     def register_page(self, page: WebPageDescriptor, *, web_root: str, src_root: str):
         """Take page, a plugin's page, into the tables the server reads.
@@ -946,13 +1019,13 @@ class WebPluginRegistry:
 _bundled_pages_registry = None
 
 
-def register_bundled_pages(registry: WebPluginRegistry) -> WebPluginRegistry:
+def register_bundled_pages(registry: WebPluginRegistry, *, web_root: str | None = None) -> WebPluginRegistry:
     """Take the pages the bundled manifests declare into registry, without their backends; returns registry.
 
     A page that lives in a route of its plugin needs that route, which only
     the plugin's backend registers, so such a page is left out here.
     """
-    descriptors, _ = discover_plugin_descriptors(bundled_plugin_dir())
+    descriptors, _ = discover_web_plugins(web_root)
     for descriptor in descriptors:
         for page in descriptor.pages:
             try:
@@ -997,10 +1070,12 @@ def ensure_registry(viewer) -> WebPluginRegistry:
 class WebPluginManager:
     """Discover, import, and atomically register bundled web plugins."""
 
-    def __init__(self, viewer, plugin_dir: str | None = None):
+    def __init__(self, viewer, plugin_dir: str | None = None, *, web_root: str | None = None):
         self.viewer = viewer
         self.registry = ensure_registry(viewer)
-        self.plugin_dir = plugin_dir or bundled_plugin_dir()
+        self._explicit_plugin_dir = plugin_dir
+        self.web_root = web_root
+        self.plugin_dir = plugin_dir or (web_root if web_root is not None else bundled_web_root())
         self.descriptors: dict[str, WebPluginDescriptor] = {}
         self.diagnostics: list[WebPluginDiagnostic] = []
 
@@ -1015,7 +1090,10 @@ class WebPluginManager:
         print(diagnostic.format())
 
     def discover_and_register(self):
-        descriptors, diagnostics = discover_plugin_descriptors(self.plugin_dir)
+        if self._explicit_plugin_dir is not None:
+            descriptors, diagnostics = discover_plugin_descriptors(self._explicit_plugin_dir)
+        else:
+            descriptors, diagnostics = discover_web_plugins(self.web_root)
         self.diagnostics.extend(diagnostics)
         for diagnostic in diagnostics:
             print(diagnostic.format())

@@ -1429,7 +1429,7 @@ class DatabaseClientAndCacheTests(unittest.TestCase):
 
     def test_structure_prediction_has_no_web_ui_import_and_shares_sequence_constants(self):
         from utilities import Sequence_Utils
-        from web_ui import residue_layers
+        from web_ui.esmfold import residue_layers
 
         source = (SRC / "tools" / "tool_helpers" / "Structure_Prediction.py").read_text(encoding="utf-8")
         tree = ast.parse(source)
@@ -1524,7 +1524,7 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
                 self.assertEqual(viewer2.metadata["Annotation_Score"]["values"][0], 5.0)
 
     def test_meta_backend_preview_status_fetch_and_cancel(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
         from web_ui.Plugin_Manager import WebPluginRegistry
 
         api = _FakeDatabaseApi()
@@ -1625,7 +1625,7 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
         self.assertEqual(res.columns["DB_Match_Status"]["values"][0], "cropped_domain")
 
     def test_single_flight_guard_and_inflight_cancel_broadcast_cancelled_event(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         gate = threading.Event()
         entered = threading.Event()
@@ -1666,7 +1666,7 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
             self.assertFalse(meta_backend._db_fetch_state(viewer).snapshot()["running"])
 
     def test_meta_html_exposes_fetch_from_db_dialog_and_attribution(self):
-        html = (SRC / "web_ui" / "meta.html").read_text(encoding="utf-8")
+        html = (SRC / "web_ui" / "meta" / "meta.html").read_text(encoding="utf-8")
         self.assertIn('id="db-fetch-btn"', html)
         self.assertIn('id="db-fetch-modal"', html)
         self.assertIn('/api/meta/db_preview', html)
@@ -1686,7 +1686,7 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
         self.assertIn('MD5', html)
 
     def test_cache_clear_endpoint_status_preview_and_409_while_running(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
         from web_ui.Plugin_Manager import WebPluginRegistry
 
         viewer = self._make_viewer(["sp|P00918|CAH2_HUMAN"])
@@ -1733,7 +1733,7 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
             self.assertEqual(ok_payload["cache"]["size_bytes"], 0)
 
     def test_ncbi_api_key_forwarded_to_ncbi_and_never_leaked(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         api = _FakeDatabaseApi()
         api.ncbi_proteins["WP_012345678.1"] = {
@@ -1789,7 +1789,7 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
         self.assertNotIn(secret_key, " ".join(printed_messages))
 
     def test_meta_backend_validates_local_blast_db_path_at_launch(self):
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         viewer = self._make_viewer(["NovelSeq_1"], {"NovelSeq_1": "MSHHWGYGKH"})
         started = meta_backend.handle_start_database_fetch(
@@ -1806,7 +1806,7 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
 
     def test_http_status_and_preview_use_bridge_and_never_mutate_viewer_sequences_map(self):
         import Metadata_Fetch
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         bridge_calls = []
 
@@ -1847,7 +1847,8 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
 
     def test_live_http_db_status_and_preview_marshal_reads_onto_qt_thread(self):
         from PySide6.QtWidgets import QApplication
-        from web_ui import Web_Server, meta_backend
+        from web_ui import Web_Server
+        from web_ui.meta import meta_backend
         from web_ui.Plugin_Manager import WebPluginRegistry
 
         app = QApplication.instance() or QApplication([])
@@ -2086,7 +2087,7 @@ class MetaFetchCliTests(unittest.TestCase):
 
     def test_meta_fetch_executes_headless_end_to_end_and_reports_outcomes(self):
         from commands import meta as meta_command
-        from web_ui import meta_backend
+        from web_ui.meta import meta_backend
 
         api = _FakeDatabaseApi()
         seq = "MSHHWGYGKH"
@@ -2161,8 +2162,8 @@ class MetaFetchCliTests(unittest.TestCase):
         }]
         http = PoliteHttpClient(opener=api.opener, no_redirect_opener=api.opener)
 
-        # Load commands/meta.py fresh while web_ui.meta_backend and web_ui.plugins.meta are blocked.
-        with mock.patch.dict(sys.modules, {"web_ui.meta_backend": None, "web_ui.plugins.meta": None}):
+        # Load commands/meta.py fresh while web_ui.meta is blocked.
+        with mock.patch.dict(sys.modules, {"web_ui.meta": None, "web_ui.meta.meta_backend": None, "web_ui.meta.plugin": None}):
             spec = importlib.util.spec_from_file_location("commands_meta_isolated", SRC / "commands" / "meta.py")
             isolated_meta = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(isolated_meta)

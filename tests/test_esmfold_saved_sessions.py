@@ -37,7 +37,7 @@ from tests.esmfold_saved_session_data import MOLSTAR
 from tests.esmfold_saved_sessions import (
     FIRST, OPENED_NAME, SCENES, SECOND, SUMMARY_JS, opened_structure_pdb, saved_scene, write_saved_structures)
 from tests.esmfold_page_helpers import POINTER
-from web_ui.residue_layers import layer_annotation, read_residue_data
+from web_ui.esmfold.residue_layers import layer_annotation, read_residue_data
 
 ROUTES = ("viewer", "file")
 BANDS = ((90, "#0053d6"), (70, "#65cbf3"), (50, "#ffdb13"), (-1, "#ff7d45"))
@@ -153,7 +153,7 @@ class PageReadsTheHierarchyThroughOneDoorTests(unittest.TestCase):
 
     def test_only_the_layers_script_reads_the_hierarchy_and_walks_a_nodes_parents(self):
         readers = {}
-        for script in sorted((SRC / "web_ui").glob("esmfold_*.js")):
+        for script in sorted((SRC / "web_ui" / "esmfold").glob("esmfold_*.js")):
             text = script.read_text(encoding="utf-8")
             for door in ("hierarchy.current.structures", "transform.parent"):
                 if door in text:

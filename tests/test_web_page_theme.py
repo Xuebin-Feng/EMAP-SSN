@@ -52,20 +52,26 @@ THEMED = ("agent.html", "meta.html", "esmfold.html", "tree.html")
 DECLARATION = re.compile(r"^\s*(--[a-z0-9-]+)\s*:\s*(.*?);\s*$", re.MULTILINE)
 
 
+def page_file(name):
+    plugin = Path(name).stem.split("_", 1)[0]
+    return PAGES / plugin / name
+
+
 class PageHandler(WebServerHandler):
     """Serves the bundled pages through the Viewer's own serve_file."""
 
     def do_GET(self):
-        file = PAGES / self.path.lstrip("/")
-        if file.name not in THEMED:
+        name = self.path.lstrip("/")
+        if name not in THEMED:
             self.send_error(404)
             return
+        file = page_file(name)
         self.serve_file(str(file), MIME_TYPES[file.suffix])
 
 
 def declared(page, selector):
     """The custom properties the page's own block for selector declares, with their values."""
-    source = (PAGES / page).read_text(encoding="utf-8")
+    source = page_file(page).read_text(encoding="utf-8")
     start = source.index(selector + " {")
     return dict(DECLARATION.findall(source[start:source.index("}", start)]))
 
@@ -104,7 +110,7 @@ class ServedPageThemeTests(unittest.TestCase):
         styles = f"<style>\n{web_theme_css('teal')}\n</style>\n"
         self.assertTrue(end and head.endswith(styles), head[-300:])
         self.assertEqual(shown.count(web_theme_css("teal")), 1)
-        self.assertEqual(response.getheader("Content-Security-Policy"), content_security_policy(str(PAGES / page), body))
+        self.assertEqual(response.getheader("Content-Security-Policy"), content_security_policy(str(page_file(page)), body))
         return body
 
     def test_the_pages_end_their_head_with_the_theme_colour(self):
@@ -114,8 +120,8 @@ class ServedPageThemeTests(unittest.TestCase):
                 self.assertIn(b'<html lang="', body)
                 self.assertNotIn(b"<html data-contrast", body)
                 # An inline style leaves the policy as the page's own bytes have it.
-                self.assertEqual(content_security_policy(str(PAGES / page), body),
-                                 content_security_policy(str(PAGES / page), (PAGES / page).read_bytes()))
+                self.assertEqual(content_security_policy(str(page_file(page)), body),
+                                 content_security_policy(str(page_file(page)), page_file(page).read_bytes()))
 
     def test_in_high_contrast_mode_the_pages_are_marked_and_take_the_darker_greys(self):
         set_theme_color("teal", high_contrast=True)
@@ -138,15 +144,15 @@ class ServedPageThemeTests(unittest.TestCase):
                     self.addCleanup(install_translations, self.app, None)
                 for page in THEMED:
                     with self.subTest(page=page):
-                        self.assertNotEqual(self.assert_themed(page), (PAGES / page).read_bytes())
+                        self.assertNotEqual(self.assert_themed(page), page_file(page).read_bytes())
 
     def test_the_fold_view_page_keeps_its_script_policy_with_the_theme_colour(self):
         # Its additions for Mol* (compiling code, public servers) stay on, and
         # the styles the server adds change no inline script's hash.
         body = self.assert_themed("esmfold.html")
-        policy = content_security_policy(str(PAGES / "esmfold.html"), body)
+        policy = content_security_policy(str(page_file("esmfold.html")), body)
         self.assertIn("'unsafe-eval'", policy)
-        self.assertEqual(policy, content_security_policy(str(PAGES / "esmfold.html"), (PAGES / "esmfold.html").read_bytes()))
+        self.assertEqual(policy, content_security_policy(str(page_file("esmfold.html")), page_file("esmfold.html").read_bytes()))
 
     def test_only_the_viewers_own_pages_take_it(self):
         page = b"<html><head><style>p {}</style></head><body></body></html>"
@@ -155,10 +161,10 @@ class ServedPageThemeTests(unittest.TestCase):
         script = SRC / "resources" / "agent" / "attachments.js"
         self.assertEqual(page_in_theme_color(str(script), script.read_bytes()), script.read_bytes())
         for name in THEMED:
-            self.assertIn(web_theme_css(), page_in_theme_color(str(PAGES / name), page).decode("utf-8"))
+            self.assertIn(web_theme_css(), page_in_theme_color(str(page_file(name)), page).decode("utf-8"))
         # Mol*'s own style sheets and the page's scripts come as they are.
         for name in ("esmfold_shell.js", "esmfold_layers.js"):
-            self.assertEqual(page_in_theme_color(str(PAGES / name), b"x"), b"x")
+            self.assertEqual(page_in_theme_color(str(page_file(name)), b"x"), b"x")
 
 
 class PageFallbackTests(unittest.TestCase):
@@ -168,7 +174,7 @@ class PageFallbackTests(unittest.TestCase):
 
     def test_the_pages_own_values_are_purples(self):
         for page in THEMED:
-            source = (PAGES / page).read_text(encoding="utf-8")
+            source = page_file(page).read_text(encoding="utf-8")
             used = set(re.findall(r"var\((--[a-z0-9-]+)", source))
             for selector, dark in self.BLOCKS:
                 with self.subTest(page=page, block=selector):
@@ -194,7 +200,7 @@ class PageHighContrastTests(unittest.TestCase):
 
     def test_each_page_darkens_its_own_red(self):
         for page in THEMED:
-            source = (PAGES / page).read_text(encoding="utf-8")
+            source = page_file(page).read_text(encoding="utf-8")
             with self.subTest(page=page):
                 self.assertEqual(source.count(self.RULE), 1)
                 start = source.index(self.RULE) + len(self.RULE)
@@ -210,7 +216,7 @@ class PageSizeTests(unittest.TestCase):
     def test_no_page_sizes_anything_by_the_browsers_text_size(self):
         for page in THEMED:
             with self.subTest(page=page):
-                self.assertEqual(re.findall(r"\d*\.?\d+rem\b", (PAGES / page).read_text(encoding="utf-8")), [])
+                self.assertEqual(re.findall(r"\d*\.?\d+rem\b", page_file(page).read_text(encoding="utf-8")), [])
 
 
 if __name__ == "__main__":

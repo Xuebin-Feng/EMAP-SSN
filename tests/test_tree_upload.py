@@ -2,7 +2,7 @@
 # Author affiliation: University of Toronto
 # SPDX-License-Identifier: Apache-2.0
 
-"""Tree View's uploaded tree (src/web_ui/tree_backend.py): the tree_upload action and its route.
+"""Tree View's uploaded tree (src/web_ui/tree/tree_backend.py): the tree_upload action and its route.
 
 The page reads a tree file and sends the tree's arrays; the Viewer never trusts them. Every malformed payload is refused
 whole, with a note, and leaves the tree that was kept (and the choice of source) as it was. A tree that is taken is matched
@@ -27,7 +27,8 @@ for folder in (SRC_DIR, PROJECT_ROOT):
         sys.path.insert(0, str(folder))
 
 from tests.tree_fixtures import page_headers, server_viewer  # noqa: E402
-from web_ui import Web_Server, tree_backend  # noqa: E402
+from web_ui import Web_Server  # noqa: E402
+from web_ui.tree import tree_backend  # noqa: E402
 from web_ui.Plugin_Manager import ApiRequest  # noqa: E402
 
 

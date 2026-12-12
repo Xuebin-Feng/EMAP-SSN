@@ -20,8 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from PySide6 import QtWidgets
 from utilities.Localization import display_text
-from web_ui import agent_backend as agent
-from web_ui.agent_prompt import PLACEHOLDERS
+from web_ui.agent import agent_backend as agent
+from web_ui.agent.agent_prompt import PLACEHOLDERS
 from tests.git_availability import git_executable_for
 from tests.agent_fixtures import FakeProvider, Stalled, completion, self_signed_tls
 from tests.viewer_fixtures import PortalFixture
@@ -83,7 +83,7 @@ class ConsoleButtonTests(unittest.TestCase):
         agent.activate(SimpleNamespace(open_page=mock.Mock()))
 
     def test_the_backend_no_longer_reaches_for_the_sidebar(self):
-        self.assertNotIn("add_sidebar_button", (ROOT / "src" / "web_ui" / "agent_backend.py").read_text(encoding="utf-8"))
+        self.assertNotIn("add_sidebar_button", (ROOT / "src" / "web_ui" / "agent" / "agent_backend.py").read_text(encoding="utf-8"))
 
 
 class ModelCardTests(unittest.TestCase):

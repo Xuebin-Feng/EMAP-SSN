@@ -30,7 +30,7 @@ for folder in (SRC_DIR, PROJECT_ROOT):
 from tests.tree_page_helpers import BASE_PAINT, EIGHT_LEAVES, NO_CLASS, SPY, write_tree_file  # noqa: E402
 from tests.tree_fixtures import headers_of, node_colors  # noqa: E402
 from tests.tree_page_harness import TreePageMixin  # noqa: E402
-from web_ui import tree_backend  # noqa: E402
+from web_ui.tree import tree_backend  # noqa: E402
 
 KINDS = ("rectangular", "circular", "unrooted")
 PLAIN = [0x44, 0x88, 0xFF]
@@ -251,12 +251,12 @@ class SelectionColourTests(AppearanceCase):
     """The nodes the network has selected are drawn in the colour the Viewer outlines them in, which the Viewer sends."""
 
     def test_the_page_declares_no_colour_of_its_own_for_them(self):
-        html = (SRC_DIR / "web_ui" / "tree.html").read_text(encoding="utf-8")
+        html = (SRC_DIR / "web_ui" / "tree" / "tree.html").read_text(encoding="utf-8")
         for source in ("tree.html", "tree_render.js"):
-            self.assertNotIn("--tree-selected", (SRC_DIR / "web_ui" / source).read_text(encoding="utf-8"), source)
+            self.assertNotIn("--tree-selected", (SRC_DIR / "web_ui" / "tree" / source).read_text(encoding="utf-8"), source)
         # A hex colour in a script would be a copy of a setting the Viewer owns.
         for name in ("tree_render.js", "tree_select.js", "tree_nav.js", "tree_session.js", "tree_minimap.js"):
-            text = (SRC_DIR / "web_ui" / name).read_text(encoding="utf-8")
+            text = (SRC_DIR / "web_ui" / "tree" / name).read_text(encoding="utf-8")
             for value in ("#ffaa00", "#ff0000", "#4488ff"):
                 self.assertNotIn(value, text.lower(), f"{name} copies {value}")
         self.assertIn("--accent", html)

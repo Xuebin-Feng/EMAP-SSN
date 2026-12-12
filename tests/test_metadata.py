@@ -29,7 +29,7 @@ from commands import meta as meta_command
 from commands import save as save_command
 from tests.command_fixtures import one_node_viewer, reported_outcomes
 from tests.layout_fixtures import make_provenance
-from web_ui import meta_backend
+from web_ui.meta import meta_backend
 from web_ui.Plugin_Manager import WebPluginRegistry
 
 
@@ -357,7 +357,7 @@ class MetadataCliDeletionTests(unittest.TestCase):
 
 class MetadataWebMarkupTests(unittest.TestCase):
     def test_web_headers_have_confirmed_delete_and_server_undo_actions(self):
-        html = (SRC_DIR / "web_ui" / "meta.html").read_text(encoding="utf-8")
+        html = (SRC_DIR / "web_ui" / "meta" / "meta.html").read_text(encoding="utf-8")
 
         self.assertIn('className = "metadata-delete-column"', html)
         self.assertIn("window.confirm(t('Delete metadata column \"{column}\"?'", html)
@@ -383,7 +383,7 @@ class MetadataWebMarkupTests(unittest.TestCase):
         """What Qt WebEngine can't show the tests: Windows' contrast themes, which take
         off backgrounds and shadows and recolour borders, and the scrollbars' colours.
         (Its sizes are in px, as tests/test_web_page_theme.py checks for every page.)"""
-        html = (SRC_DIR / "web_ui" / "meta.html").read_text(encoding="utf-8")
+        html = (SRC_DIR / "web_ui" / "meta" / "meta.html").read_text(encoding="utf-8")
         style = html[html.index("<style>"):html.index("</style>")]
 
         self.assertIn('<main class="workspace">', html)

@@ -242,9 +242,9 @@ They, and the other vendored web assets, are served locally as follows:
 
 | Asset | Served by |
 |---|---|
-| `marked.umd.js` | the agent plugin's static route `/agent_resource/` (`src/web_ui/agent_backend.py`) |
-| Tabulator (`tabulator.min.css`, `tabulator.min.js`) | the Meta Data plugin's static route `/meta_resource/` (`src/web_ui/meta_backend.py`, used by `meta.html`) |
-| Mol* (`molstar.js`, `molstar.css`, `molstar-dark.css`) | the Fold View plugin's static route `/esmfold/` (`src/web_ui/esmfold_backend.py`) |
+| `marked.umd.js` | the agent plugin's static route `/agent_resource/` (`src/web_ui/agent/agent_backend.py`) |
+| Tabulator (`tabulator.min.css`, `tabulator.min.js`) | the Meta Data plugin's static route `/meta_resource/` (`src/web_ui/meta/meta_backend.py`, used by `meta.html`) |
+| Mol* (`molstar.js`, `molstar.css`, `molstar-dark.css`) | the Fold View plugin's static route `/esmfold/` (`src/web_ui/esmfold/esmfold_backend.py`) |
 | `fonts.css`, `*.woff2` | `Web_Server.py` static route `/fonts/` |
 | KaTeX CSS/JS | `EMAPSSN_Tools.py`, via a `file://` baseUrl on `setHtml()` |
 | Fonts in `docs/list_of_commands.html` and `docs/quickstart.html` | relative path, pages are opened from disk |
@@ -253,7 +253,7 @@ The Fold View's Mol* viewer contacts public servers only when the user asks it
 to download a structure, density map or saved state. Since 2026-10-11 it no
 longer lists Mol*'s public remote states, which Mol* otherwise fetches from
 `webchem.ncbr.muni.cz` every time it loads (`layoutShowRemoteState: false` in
-`src/web_ui/esmfold_shell.js`).
+`src/web_ui/esmfold/esmfold_shell.js`).
 
 Remaining network use is by design rather than asset loading: model weights are
 downloaded from Hugging Face on first use and cached, the ESM C 6B embedding and

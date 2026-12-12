@@ -1,6 +1,6 @@
 """Web plugin discovery, registration and declared pages (src/web_ui/Plugin_Manager.py).
 
-A plugin's manifest (src/web_ui/plugins/<id>.py) declares its backend and its pages: where each is, what it is
+A plugin's manifest (src/web_ui/<id>/plugin.py or src/web_ui/plugins/<id>.py) declares its backend and its pages: where each is, what it is
 called, its theme, the relaxations of the Content-Security-Policy it needs and the files of its texts. A backend
 registers its actions, static routes, API routes and state. The web server, the translation update and the
 Viewer's page opener read all of that, so none of them names a page: the tests below build a plugin that exists
@@ -40,6 +40,7 @@ from web_ui.Plugin_Manager import (  # noqa: E402
     WebPluginManager,
     WebPluginRegistry,
     discover_plugin_descriptors,
+    discover_web_plugins,
 )
 
 
@@ -78,16 +79,39 @@ class ManifestDiscoveryTests(unittest.TestCase):
         return path
 
     def test_bundled_descriptors_are_discovered_without_importing_backends(self):
-        plugin_dir = SRC_DIR / "web_ui" / "plugins"
+        web_root = SRC_DIR / "web_ui"
         with mock.patch.object(Plugin_Manager.importlib, "import_module") as importer:
-            descriptors, diagnostics = discover_plugin_descriptors(str(plugin_dir))
+            descriptors, diagnostics = discover_web_plugins(str(web_root))
 
         self.assertEqual(
             [descriptor.plugin_id for descriptor in descriptors],
             ["agent", "esmfold", "meta", "tree"],
         )
+        self.assertEqual(
+            [Path(descriptor.source_path).relative_to(web_root).as_posix() for descriptor in descriptors],
+            ["agent/plugin.py", "esmfold/plugin.py", "meta/plugin.py", "tree/plugin.py"],
+        )
         self.assertEqual(diagnostics, [])
         importer.assert_not_called()
+
+    def test_web_plugin_discovery_supports_both_subpackages_and_drop_in_manifests(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "Web_Server.py").write_text("# central web module, never parsed as a manifest\n", encoding="utf-8")
+            (root / "alpha").mkdir()
+            (root / "alpha" / "plugin.py").write_text(
+                "WEB_PLUGIN = {'api_version': 1, 'id': 'alpha', 'backend': 'fake.alpha', 'register': 'register_backend'}\n",
+                encoding="utf-8",
+            )
+            (root / "plugins").mkdir()
+            self._write_descriptor(root / "plugins", "beta")
+            self._write_descriptor(root / "plugins", "dup_alpha", id="alpha")
+
+            descriptors, diagnostics = discover_web_plugins(str(root))
+
+        self.assertEqual([d.plugin_id for d in descriptors], ["alpha", "beta"])
+        self.assertEqual(len(diagnostics), 1)
+        self.assertIn("duplicate plugin id 'alpha'", diagnostics[0].message)
 
     def test_manifest_errors_and_duplicate_ids_do_not_hide_valid_plugins(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -222,7 +246,8 @@ class ManagerTests(unittest.TestCase):
         self.assertIn("attempted to register", manager.diagnostics[0].message)
 
     def test_bundled_registration_does_not_activate_console_buttons(self):
-        from web_ui import agent_backend, meta_backend
+        from web_ui.agent import agent_backend
+        from web_ui.meta import meta_backend
 
         viewer = FakeViewer()
         original_state_method = viewer.get_initial_web_state.__func__
@@ -250,7 +275,8 @@ class ManagerTests(unittest.TestCase):
         self.assertEqual(len(viewer.buttons), 1)
 
     def test_compatibility_registration_activates_meta_and_defers_structure_directory(self):
-        from web_ui import esmfold_backend, meta_backend
+        from web_ui.esmfold import esmfold_backend
+        from web_ui.meta import meta_backend
 
         viewer = FakeViewer()
         meta_backend.register(viewer)
@@ -277,22 +303,22 @@ class ManagerTests(unittest.TestCase):
 # The pages, API routes, policy, theme, texts and opener a manifest declares
 # ---------------------------------------------------------------------------
 
-BUNDLED_PLUGIN_DIR = SRC_DIR / "web_ui" / "plugins"
+BUNDLED_WEB_ROOT = SRC_DIR / "web_ui"
 # The files that hold the bundled pages' texts, and the catalog context of each: the three pages the program had
 # in Page_Texts.PAGE_CONTEXTS before the manifests declared them, and Tree View's, whose scripts without texts
 # (tree_model.js, tree_layout.js, tree_render.js) are declared by no one.
 EXPECTED_PAGE_CONTEXTS = {
-    "web_ui/agent.html": "AgentPage",
+    "web_ui/agent/agent.html": "AgentPage",
     "resources/agent/attachments.js": "AgentPage",
-    "web_ui/meta.html": "MetadataPage",
-    "web_ui/esmfold.html": "EsmfoldPage",
-    **{f"web_ui/esmfold_{name}.js": "EsmfoldPage" for name in (
+    "web_ui/meta/meta.html": "MetadataPage",
+    "web_ui/esmfold/esmfold.html": "EsmfoldPage",
+    **{f"web_ui/esmfold/esmfold_{name}.js": "EsmfoldPage" for name in (
         "shell", "layers", "superposition", "structures", "session", "color", "residue", "sequence", "tools",
         "image", "jobs")},
-    "web_ui/tree.html": "TreePage",
-    "web_ui/tree_session.js": "TreePage",
-    "web_ui/tree_nav.js": "TreePage",
-    **{f"web_ui/tree_{name}.js": "TreePage" for name in ("open", "data", "read", "read_xml", "read_json", "legend", "image")},
+    "web_ui/tree/tree.html": "TreePage",
+    "web_ui/tree/tree_session.js": "TreePage",
+    "web_ui/tree/tree_nav.js": "TreePage",
+    **{f"web_ui/tree/tree_{name}.js": "TreePage" for name in ("open", "data", "read", "read_xml", "read_json", "legend", "image")},
 }
 
 
@@ -326,7 +352,7 @@ class BundledManifestTests(unittest.TestCase):
     """What the three bundled manifests declare of their pages: the program's own tables read from them."""
 
     def descriptors(self):
-        descriptors, diagnostics = discover_plugin_descriptors(str(BUNDLED_PLUGIN_DIR))
+        descriptors, diagnostics = discover_web_plugins(str(BUNDLED_WEB_ROOT))
         self.assertEqual(diagnostics, [])
         return {descriptor.plugin_id: descriptor for descriptor in descriptors}
 
@@ -447,7 +473,7 @@ class ManifestValidationTests(unittest.TestCase):
         self.assertFalse(page.initial_state)
 
     def test_only_the_tree_page_skips_the_initial_state(self):
-        descriptors, _ = discover_plugin_descriptors(str(BUNDLED_PLUGIN_DIR))
+        descriptors, _ = discover_web_plugins(str(BUNDLED_WEB_ROOT))
         flags = {page.client: page.initial_state for d in descriptors for page in d.pages}
         self.assertEqual(flags, {"tree": False, "agent": True, "meta": True, "esmfold": True})
 
@@ -1120,29 +1146,44 @@ ALLOWED = {
 def declared_page_names():
     """The names the plugins' own files give: ids, backends, clients, labels, contexts, pages and their files.
 
-    Read from disk, so a plugin added later is covered without a change here. Returns (words, paths):
-    words a string constant may equal, paths that a string constant may contain.
+    Read from disk, so a plugin added later is covered without a change here. Returns (words, paths, modules, packages):
+    words a string constant may equal, paths that a string constant may contain, leaf module names, and plugin subpackages.
     """
-    descriptors, diagnostics = discover_plugin_descriptors(str(BUNDLED_PLUGIN_DIR))
+    descriptors, diagnostics = discover_web_plugins(str(BUNDLED_WEB_ROOT))
     assert not diagnostics, diagnostics
     words, paths = set(), set()
+    packages = set()
     for descriptor in descriptors:
-        words |= {descriptor.plugin_id, descriptor.backend, descriptor.backend.split(".")[-1], Path(descriptor.source_path).stem}
+        manifest_stem = Path(descriptor.source_path).stem
+        words |= {descriptor.plugin_id, descriptor.backend, descriptor.backend.split(".")[-1]}
+        if manifest_stem != "plugin":
+            words.add(manifest_stem)
         for page in descriptor.pages:
             words |= {page.client, page.label, page.i18n_context} - {None}
             paths |= {page.path, page.path.lstrip("/")}
-    modules = {path.stem for path in WEB_DIR.glob("*.py") if path.stem not in CENTRAL_MODULES and path.stem != "__init__"}
-    words |= modules | {f"web_ui.{name}" for name in modules}
-    paths |= {path.name for path in WEB_DIR.glob("*.html")} | {path.name for path in WEB_DIR.glob("*.js")}
-    return words, paths, modules
+    modules = set()
+    for path in WEB_DIR.rglob("*.py"):
+        if path.stem in ("__init__", "plugin") or (path.parent == WEB_DIR and path.stem in CENTRAL_MODULES):
+            continue
+        rel = path.relative_to(WEB_DIR).with_suffix("")
+        modules.add(path.stem)
+        words.add(path.stem)
+        words.add(".".join(("web_ui", *rel.parts)))
+        if len(rel.parts) > 1 and rel.parts[0] != "plugins":
+            packages.add(rel.parts[0])
+            words.add(f"web_ui.{rel.parts[0]}")
+    paths |= {path.name for path in WEB_DIR.rglob("*.html")} | {path.name for path in WEB_DIR.rglob("*.js")}
+    paths |= {path.relative_to(WEB_DIR).as_posix() for path in WEB_DIR.rglob("*.html")}
+    paths |= {path.relative_to(WEB_DIR).as_posix() for path in WEB_DIR.rglob("*.js")}
+    return words, paths, modules, packages
 
 
-def page_words_in(source, words, paths, modules):
+def page_words_in(source, words, paths, modules, packages=frozenset()):
     """Counter of (enclosing scope, 'string' | 'import' | 'name', word) for the code of a module's source.
 
     A string constant equal to a plugin's id, backend, client, label or catalog context, or holding the path of a
-    page or a file of the web folder; an import of a plugin's module; a use of an imported plugin module's name.
-    Docstrings and comments are not counted.
+    page or a file of the web folder; an import of a plugin's module or package; a use of an imported plugin
+    module's name. Docstrings and comments are not counted.
     """
     tree = ast.parse(source)
     parents = {}
@@ -1164,6 +1205,7 @@ def page_words_in(source, words, paths, modules):
                 parts.append(node.name)
         return ".".join(reversed(parts)) or "<module>"
 
+    importable = set(modules) | set(packages)
     found = collections.Counter()
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docstrings:
@@ -1174,13 +1216,13 @@ def page_words_in(source, words, paths, modules):
         elif isinstance(node, ast.ImportFrom):
             module = (node.module or "").split(".")
             if module == ["web_ui"]:
-                found.update((scope(node), "import", alias.name) for alias in node.names if alias.name in modules)
-            elif module[0] == "web_ui" and len(module) > 1 and module[1] in modules:
+                found.update((scope(node), "import", alias.name) for alias in node.names if alias.name in importable)
+            elif module[0] == "web_ui" and len(module) > 1 and module[1] in importable:
                 found[(scope(node), "import", module[1])] += 1
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 parts = alias.name.split(".")
-                if parts[0] == "web_ui" and len(parts) > 1 and parts[1] in modules:
+                if parts[0] == "web_ui" and len(parts) > 1 and parts[1] in importable:
                     found[(scope(node), "import", parts[1])] += 1
         elif isinstance(node, ast.Name) and node.id in modules:
             found[(scope(node), "name", node.id)] += 1
@@ -1190,56 +1232,61 @@ def page_words_in(source, words, paths, modules):
 class CentralCodeNamesNoPageTests(unittest.TestCase):
     """The web server, the plugin manager, the page opener, the page texts and the Viewer's web code name no page.
 
-    A plugin declares its pages, routes and texts (web_ui/plugins/<id>.py); the central code reads what
-    they declare, and a new plugin needs no change in it.
+    A plugin declares its pages, routes and texts (web_ui/<id>/plugin.py or web_ui/plugins/<id>.py); the central
+    code reads what they declare, and a new plugin needs no change in it.
     """
 
     def test_the_scanner_finds_a_page_named_in_code(self):
         # A positive control: without it a scanner that finds nothing would pass every file.
-        words = {"agent", "Agent UI", "AgentPage", "esmfold_backend", "web_ui.meta_backend"}
+        words = {"agent", "Agent UI", "AgentPage", "esmfold_backend", "web_ui.meta.meta_backend"}
         paths = {"/agent.html", "agent.html", "esmfold_shell.js"}
         modules = {"agent_backend", "esmfold_backend", "meta_backend"}
-        source = ("from web_ui import agent_backend\n"
-                  "import web_ui.esmfold_backend\n"
-                  "from web_ui.meta_backend import handle\n"
+        packages = {"agent", "esmfold", "meta"}
+        source = ("from web_ui.agent import agent_backend\n"
+                  "import web_ui.esmfold.esmfold_backend\n"
+                  "from web_ui.meta.meta_backend import handle\n"
                   "from web_ui import Plugin_Manager\n"
                   "'''a docstring about the agent'''\n"
                   "def serve(path):\n"
                   "    '''A docstring that says agent.html.'''\n"
                   "    if path == '/agent.html' or path in ('agent', 'Agent UI', 'AgentPage', 'sidebar'):\n"
-                  "        return agent_backend.go('web_ui/esmfold_shell.js', 'web_ui.meta_backend')\n"
+                  "        return agent_backend.go('web_ui/esmfold/esmfold_shell.js', 'web_ui.meta.meta_backend')\n"
                   "    return 'a sentence about the agent'\n")
-        self.assertEqual(page_words_in(source, words, paths, modules), collections.Counter({
-            ("<module>", "import", "agent_backend"): 1, ("<module>", "import", "esmfold_backend"): 1,
-            ("<module>", "import", "meta_backend"): 1,
+        self.assertEqual(page_words_in(source, words, paths, modules, packages), collections.Counter({
+            ("<module>", "import", "agent"): 1, ("<module>", "import", "esmfold"): 1,
+            ("<module>", "import", "meta"): 1,
             ("serve", "string", "/agent.html"): 1, ("serve", "string", "agent.html"): 1,  # a string holds both paths
             ("serve", "string", "agent"): 1, ("serve", "string", "Agent UI"): 1, ("serve", "string", "AgentPage"): 1,
-            ("serve", "string", "esmfold_shell.js"): 1, ("serve", "string", "web_ui.meta_backend"): 1,
+            ("serve", "string", "esmfold_shell.js"): 1, ("serve", "string", "web_ui.meta.meta_backend"): 1,
             ("serve", "name", "agent_backend"): 1,
         }))
 
     def test_the_names_are_read_from_the_plugins_and_the_web_folder_on_disk(self):
-        words, paths, modules = declared_page_names()
-        self.assertTrue({"agent", "esmfold", "meta", "AgentPage", "Agent UI", "agent_backend", "web_ui.esmfold_backend"} <= words)
-        self.assertTrue({"/agent.html", "meta.html", "esmfold.html", "esmfold_shell.js", "page_text.js"} <= paths)
-        self.assertTrue({"agent_backend", "agent_images", "esmfold_backend", "meta_backend", "residue_layers"} <= modules)
+        words, paths, modules, packages = declared_page_names()
+        self.assertTrue({"agent", "esmfold", "meta", "tree", "AgentPage", "Agent UI", "agent_backend",
+                         "web_ui.esmfold.esmfold_backend", "web_ui.meta"} <= words)
+        self.assertTrue({"/agent.html", "meta.html", "esmfold.html", "esmfold_shell.js",
+                         "esmfold/esmfold_shell.js", "page_text.js"} <= paths)
+        self.assertTrue({"agent_backend", "agent_images", "esmfold_backend", "meta_backend",
+                         "residue_layers", "tree_backend", "tree_snapshot"} <= modules)
+        self.assertEqual(packages, {"agent", "esmfold", "meta", "tree"})
         self.assertFalse(modules & CENTRAL_MODULES)
 
     def test_no_central_web_file_names_a_page_plugin_or_backend(self):
-        words, paths, modules = declared_page_names()
+        words, paths, modules, packages = declared_page_names()
         for relative in CENTRAL_WEB_FILES:
             source = (SRC_DIR.parent / relative).read_text(encoding="utf-8")
-            found = page_words_in(source, words, paths, modules)
+            found = page_words_in(source, words, paths, modules, packages)
             expected = collections.Counter({key: count for key, (count, _reason) in ALLOWED[relative].items()})
             with self.subTest(file=relative):
                 self.assertFalse(found - expected, f"{relative} names a page, plugin or backend in code: {dict(found - expected)}. "
-                                 "A plugin declares them in its manifest (web_ui/plugins), and this code reads that.")
+                                 "A plugin declares them in its manifest (web_ui/<id>/plugin.py), and this code reads that.")
                 self.assertFalse(expected - found, f"{relative} no longer holds {dict(expected - found)}: remove it from ALLOWED.")
 
     def test_the_viewers_web_code_names_no_page_plugin_or_backend(self):
         import textwrap
 
-        words, paths, modules = declared_page_names()
+        words, paths, modules, packages = declared_page_names()
         source = (SRC_DIR.parent / VIEWER_FILE).read_text(encoding="utf-8")
         found_methods = set()
         for node in ast.walk(ast.parse(source)):
@@ -1247,15 +1294,15 @@ class CentralCodeNamesNoPageTests(unittest.TestCase):
                 found_methods.add(node.name)
                 text = textwrap.dedent(" " * node.col_offset + ast.get_source_segment(source, node))
                 with self.subTest(function=node.name):
-                    self.assertEqual(page_words_in(text, words, paths, modules), collections.Counter())
+                    self.assertEqual(page_words_in(text, words, paths, modules, packages), collections.Counter())
         self.assertEqual(found_methods, VIEWER_WEB_METHODS | {"_web_clients_connected"})
 
     def test_the_central_files_are_the_ones_that_serve_open_and_translate(self):
-        # A file that moved or was renamed would otherwise stop being checked.
+        # A file that moved or was renamed would otherwise stop being checked, and no plugin files stay flat in web_ui/.
         for relative in CENTRAL_WEB_FILES:
             self.assertTrue((SRC_DIR.parent / relative).is_file(), relative)
         self.assertEqual(set(ALLOWED), set(CENTRAL_WEB_FILES))
-        self.assertEqual({path.stem for path in WEB_DIR.glob("*.py")} & CENTRAL_MODULES, CENTRAL_MODULES)
+        self.assertEqual({path.stem for path in WEB_DIR.glob("*.py") if path.stem != "__init__"}, CENTRAL_MODULES)
 
 
 class EveryPageIsDeclaredTests(unittest.TestCase):
@@ -1272,16 +1319,24 @@ class EveryPageIsDeclaredTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.descriptors, diagnostics = discover_plugin_descriptors(str(BUNDLED_PLUGIN_DIR))
+        cls.descriptors, diagnostics = discover_web_plugins(str(BUNDLED_WEB_ROOT))
         assert not diagnostics, diagnostics
         cls.pages = [page for descriptor in cls.descriptors for page in descriptor.pages]
 
     def test_every_html_page_of_the_web_folder_is_one_pages_file(self):
+        from web_ui import Web_Server
+
         declared = [page.path for page in self.pages]
         self.assertEqual(len(declared), len(set(declared)))
-        found = ["/" + path.relative_to(WEB_DIR).as_posix() for path in sorted(WEB_DIR.rglob("*.html"))]
+        resolved = []
+        for page in self.pages:
+            filepath, forbidden = Web_Server.resolve_web_file(str(WEB_DIR), page.path.lstrip("/"))
+            self.assertFalse(forbidden, page.path)
+            self.assertTrue(Path(filepath).is_file(), page.path)
+            resolved.append(Path(filepath).relative_to(WEB_DIR).as_posix())
+        found = [path.relative_to(WEB_DIR).as_posix() for path in sorted(WEB_DIR.rglob("*.html"))]
         self.assertTrue(found)
-        self.assertEqual(sorted(found), sorted(declared))
+        self.assertEqual(sorted(found), sorted(resolved))
 
     def test_every_script_with_marked_texts_in_the_web_folder_is_declared_by_exactly_one_page(self):
         from web_ui.Page_Texts import PAGE_CONTEXTS, read_page
@@ -1292,15 +1347,18 @@ class EveryPageIsDeclaredTests(unittest.TestCase):
                 owners.update(Plugin_Manager.i18n_files(page, descriptor.src_root))
         self.assertEqual(set(owners), set(PAGE_CONTEXTS))
         self.assertEqual({name: count for name, count in owners.items() if count != 1}, {})
-        for script in sorted(WEB_DIR.glob("*.js")):
-            relative = f"web_ui/{script.name}"
+        for script in sorted(WEB_DIR.rglob("*.js")):
+            relative = f"web_ui/{script.relative_to(WEB_DIR).as_posix()}"
             with self.subTest(script=relative):
                 has_texts = bool(read_page(script.read_text(encoding="utf-8"), ".js").texts)
                 self.assertEqual(relative in PAGE_CONTEXTS, has_texts, "a script with marked texts must be declared, and "
                                  "a declared one must have some")
 
     def test_every_local_script_a_page_loads_is_found_by_its_plugins_routes_and_declared_if_it_has_texts(self):
-        from web_ui import agent_backend, esmfold_backend, meta_backend
+        from web_ui import Web_Server
+        from web_ui.agent import agent_backend
+        from web_ui.esmfold import esmfold_backend
+        from web_ui.meta import meta_backend
         from web_ui.Page_Texts import PAGE_CONTEXTS, read_page
 
         registry = WebPluginRegistry(FakeViewer())
@@ -1312,7 +1370,9 @@ class EveryPageIsDeclaredTests(unittest.TestCase):
         registry._active_registration_owner = None
         loaded, vendored_seen = 0, set()
         for page in self.pages:
-            source = (WEB_DIR / page.path.lstrip("/")).read_text(encoding="utf-8")
+            page_path, forbidden = Web_Server.resolve_web_file(str(WEB_DIR), page.path.lstrip("/"))
+            self.assertFalse(forbidden, page.path)
+            source = Path(page_path).read_text(encoding="utf-8")
             for address in self.SCRIPT.findall(source):
                 if "://" in address:
                     continue
@@ -1320,7 +1380,11 @@ class EveryPageIsDeclaredTests(unittest.TestCase):
                 path = path if path.startswith("/") else "/" + path
                 route = next(((prefix, folder) for prefix, folder in registry.static_routes.items()
                               if path.startswith(prefix)), None)
-                file = Path(route[1]) / path[len(route[0]):] if route else WEB_DIR / path.lstrip("/")
+                if route:
+                    file = Path(route[1]) / path[len(route[0]):]
+                else:
+                    resolved, _ = Web_Server.resolve_web_file(str(WEB_DIR), path.lstrip("/"))
+                    file = Path(resolved) if resolved else WEB_DIR / path.lstrip("/")
                 with self.subTest(page=page.path, script=address):
                     self.assertTrue(file.is_file(), f"{address} is not served from any folder")
                     loaded += 1
@@ -1349,7 +1413,7 @@ class EveryPageIsDeclaredTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as stage:
             self.assertEqual(Update_Translations.stage_pages(SRC_DIR, stage), [])
             staged = {path.relative_to(stage).as_posix() for path in Path(stage).rglob("*") if path.is_file()}
-            manifests = {f"web_ui/plugins/{path.name}" for path in BUNDLED_PLUGIN_DIR.glob("*.py") if path.name != "__init__.py"}
+            manifests = {f"web_ui/{Path(d.source_path).relative_to(WEB_DIR).as_posix()}" for d in self.descriptors}
         self.assertEqual(staged - manifests, set(PAGE_CONTEXTS))
         self.assertEqual(len(staged - manifests), 25)
         self.assertEqual(staged & manifests, manifests)  # each manifest, for its pages' labels
@@ -1396,7 +1460,8 @@ class InitialWebStateTests(unittest.TestCase):
     def test_the_agent_plugins_provider_adds_the_model_keys_straight_after_the_viewers(self):
         # The page is sent the same state, key for key, as when the Viewer held these three keys itself.
         from EMAPSSN_Viewer import MainViewer
-        from web_ui import agent_backend, meta_backend
+        from web_ui.agent import agent_backend
+        from web_ui.meta import meta_backend
 
         for attributes, expected in (
             ({"llm_loaded": True, "llm_backend": "server", "llm_model_name": "fake-model"}, [True, "server", "fake-model"]),
@@ -1415,7 +1480,7 @@ class InitialWebStateTests(unittest.TestCase):
                 self.assertEqual(state["types"], {"Org": "text"})
 
     def test_the_models_keys_are_the_ones_the_page_is_told_when_the_model_changes(self):
-        from web_ui import agent_backend
+        from web_ui.agent import agent_backend
 
         viewer = SimpleNamespace(llm_loaded=True, llm_backend="server", llm_model_name="m", broadcast_event=mock.Mock())
         agent_backend.broadcast_backend_state(viewer)

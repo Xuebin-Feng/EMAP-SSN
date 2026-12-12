@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / 'src'))
 from desktop import Command_Metadata
 from desktop.Command_Metadata import (AGENT_POLICY, UNLISTED_POLICY, agent_policy, agent_policy_summary,
                                       agent_prompt_items, declarations_of, refused_in_every_form as policy_refuses)
-from web_ui.agent_prompt import COMMAND_ITEMS, PLACEHOLDERS, numbered_item, render_system_prompt
+from web_ui.agent.agent_prompt import COMMAND_ITEMS, PLACEHOLDERS, numbered_item, render_system_prompt
 
 PROMPT_FILE = ROOT / 'src' / 'resources' / 'agent' / 'system_prompt.md'
 COMMANDS_DIR = ROOT / 'src' / 'commands'
@@ -394,7 +394,7 @@ class WhatThePromptSaysTests(unittest.TestCase):
 
 class AgentLoadsTheRenderedPromptTests(unittest.TestCase):
     def test_a_turn_sends_the_prompt_with_the_policy_lists_filled_in(self):
-        from web_ui import agent_backend as agent
+        from web_ui.agent import agent_backend as agent
         viewer = SimpleNamespace(llm_loaded=True, llm_backend='server', llm_model_name='m', llm_url='http://x/v1',
                                  events=[])
         viewer.broadcast_event = viewer.events.append
@@ -407,7 +407,7 @@ class AgentLoadsTheRenderedPromptTests(unittest.TestCase):
         self.assertFalse('%%' in system)
 
     def test_a_prompt_that_cannot_be_filled_in_rejects_the_turn(self):
-        from web_ui import agent_backend as agent
+        from web_ui.agent import agent_backend as agent
         viewer = SimpleNamespace(llm_loaded=True, llm_backend='server', llm_model_name='m', events=[])
         viewer.broadcast_event = viewer.events.append
         with mock.patch.object(agent, 'render_system_prompt', side_effect=ValueError('%%RUN_AT_ONCE%% must occur exactly once')), \

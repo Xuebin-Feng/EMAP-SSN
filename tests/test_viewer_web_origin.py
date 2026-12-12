@@ -297,7 +297,7 @@ class WebOriginTests(unittest.TestCase):
         # validate_attachments would then have accepted, so the two must move
         # together; this pins them.
         from web_ui.Web_Server import MAX_ACTION_BYTES
-        from web_ui.agent_images import MAX_ATTACHMENTS, MAX_IMAGE_BYTES
+        from web_ui.agent.agent_images import MAX_ATTACHMENTS, MAX_IMAGE_BYTES
         per_attachment = MAX_IMAGE_BYTES * 4 // 3 + 100
         self.assertGreater(MAX_ACTION_BYTES, MAX_ATTACHMENTS * per_attachment)
 

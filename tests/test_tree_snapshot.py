@@ -2,7 +2,7 @@
 # Author affiliation: University of Toronto
 # SPDX-License-Identifier: Apache-2.0
 
-"""A tree held in an inspection snapshot: the clades and names it answers (web_ui.tree_snapshot).
+"""A tree held in an inspection snapshot: the clades and names it answers (web_ui.tree.tree_snapshot).
 
 The tree of most tests is tests.tree_fixtures.SMALL_TREE, opened in a Viewer as an uploaded tree, so every number
 can be worked out by hand: six leaves A to F (network nodes 0 to 5), the nodes X and Y (6, 7) that no leaf names, and
@@ -35,7 +35,7 @@ from tests.tree_fixtures import (  # noqa: E402
     SMALL_TREE, give_edges, headers_of, make_alignment_folder, make_viewer, neighbor_joining_tree, snapshot_viewer,
     upload_tree,
 )
-from web_ui import tree_backend, tree_snapshot  # noqa: E402
+from web_ui.tree import tree_backend, tree_snapshot  # noqa: E402
 
 HEADERS = list("ABCDEF") + ["X", "Y"]
 # E is hidden; the clusters are A B: 0, C D E: 1, F: noise, X Y: 2.

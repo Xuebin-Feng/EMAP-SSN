@@ -300,7 +300,7 @@ class RegistryTests(unittest.TestCase):
 
     def test_the_fold_view_page_translates_the_labels_the_providers_write(self):
         # The labels are saved in the file in English; the page shows them in its language by this table.
-        page = os.path.join(SRC_DIR, "web_ui", "esmfold_layers.js")
+        page = os.path.join(SRC_DIR, "web_ui", "esmfold", "esmfold_layers.js")
         with open(page, encoding="utf-8") as handle:
             source = handle.read()
         for property_id, provider in Residue_Data.PROVIDERS.items():

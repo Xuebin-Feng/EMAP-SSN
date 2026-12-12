@@ -149,7 +149,7 @@ class OfACommandTests(PortalFixture, unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.viewer.alignment = SimpleNamespace(aln=[object()], has_reference=True)
-        for target in ("web_ui.agent_backend.register", "web_ui.meta_backend.register"):
+        for target in ("web_ui.agent.agent_backend.register", "web_ui.meta.meta_backend.register"):
             patcher = mock.patch(target)
             patcher.start()
             self.addCleanup(patcher.stop)

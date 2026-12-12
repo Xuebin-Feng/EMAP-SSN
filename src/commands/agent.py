@@ -16,14 +16,14 @@
 """
 commands/agent.py — CLI portal and registration stub for the EMAP-SSN Viewer LLM agent.
 
-All backend logic lives in web_ui/agent_backend.py.
+All backend logic lives in web_ui/agent/agent_backend.py.
 """
 
 import Command_Engine
 from utilities.Localization import JoinedMessage, Message
 from web_ui.Browser_Page import is_headless, page_address
 
-from web_ui.agent_backend import (
+from web_ui.agent.agent_backend import (
     activate_agent_from_card,
     activate_agent,
     deactivate_agent,
@@ -105,7 +105,7 @@ def print_help():
 
 def _load_saved_cards(viewer):
     """Return the saved model cards, or None after reporting an unusable model_card.json."""
-    from web_ui.agent_backend import ModelCardsError, load_model_cards
+    from web_ui.agent.agent_backend import ModelCardsError, load_model_cards
     try:
         return load_model_cards()
     except ModelCardsError as error:

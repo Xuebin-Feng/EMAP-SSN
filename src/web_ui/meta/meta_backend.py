@@ -416,7 +416,7 @@ def register_backend(registry, viewer):
         max_body=4096,
         content_types=("application/json",),
     )
-    src_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    src_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     registry.register_static_route(
         "meta", "/meta_resource/", os.path.join(src_dir, "resources", "meta")
     )

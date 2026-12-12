@@ -609,7 +609,7 @@ class MessageTests(PageTestCase):
         self.assertEqual(found, {"first": ["Done before.", "Done before."], "loading": ["Loading structure 22...", "Done before."],
                                  "loaded": ["Loaded 22.", "Loaded 22."]})
         # The page's own messages of a load under way are quiet ones.
-        source = (ROOT / "src" / "web_ui" / "esmfold_shell.js").read_text(encoding="utf-8")
+        source = (ROOT / "src" / "web_ui" / "esmfold" / "esmfold_shell.js").read_text(encoding="utf-8")
         for text in ("Loading structure {name}...", "Aligning {name} to the pivot structure...", "Processing queued structure: {name}...",
                      "New structure received: {name}. Loading..."):
             self.assertRegex(source, r't\("%s"[^)]*\)[^;]*\{quiet: true\}' % re.escape(text))

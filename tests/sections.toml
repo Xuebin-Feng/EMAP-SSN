@@ -122,6 +122,7 @@ modules = [
     "test_viewer_widgets",
     "test_viewer_worker_tracking",
     "test_web_plugin_discovery",
+    "test_web_plugin_removal",
     "test_web_server",
     "test_web_state_broadcast",
 ]
@@ -542,34 +543,34 @@ paths = ["src/mcp_server/pipeline/Pipeline_Settings_Contracts.json"]
 sections = ["mcp", "tools"]
 
 [[rules]]
-paths = ["src/web_ui/plugins/**", "src/resources/agent/**", "src/resources/meta/**"]
+paths = ["src/web_ui/plugins/**", "src/web_ui/*/plugin.py", "src/resources/agent/**", "src/resources/meta/**"]
 sections = ["plugins", "viewer", "viewer_ui"]
 
 # The Fold View page, its scripts and the test helpers that open it reach every one of its page sections through
 # the web server, not through an import: a change to any of them runs them all.
 [[rules]]
 paths = [
-    "src/web_ui/esmfold.html", "src/web_ui/esmfold_*.js", "src/web_ui/page_text.js", "src/web_ui/residue_layers.py",
+    "src/web_ui/esmfold/esmfold.html", "src/web_ui/esmfold/esmfold_*.js", "src/web_ui/page_text.js", "src/web_ui/esmfold/residue_layers.py",
     "tests/esmfold_*", "tests/molstar_api_probe.py",
 ]
 sections = ["fold_color", "fold_struct", "fold_canvas", "fold_session", "fold_layout", "fold_text", "fold_panel", "fold_webgl"]
 
 [[rules]]
-paths = ["src/web_ui/residue_layers.py"]
+paths = ["src/web_ui/esmfold/residue_layers.py"]
 sections = ["plugins", "tools"]
 
 # Tree View's page, its scripts and the helpers that open it reach its page section through the web server, not
 # through an import. Its backend and the helpers it shares with the backend's tests select the sections that run them.
 [[rules]]
-paths = ["src/web_ui/tree.html", "src/web_ui/tree_*.js", "src/web_ui/page_text.js", "tests/tree_*"]
+paths = ["src/web_ui/tree/tree.html", "src/web_ui/tree/tree_*.js", "src/web_ui/page_text.js", "tests/tree_*"]
 sections = ["tree_core", "tree_detail", "tree_color", "tree_select", "tree_look", "tree_open"]
 
 [[rules]]
-paths = ["src/web_ui/tree_backend.py", "src/commands/tree.py", "tests/tree_fixtures.py", "src/utilities/Guide_Tree_File.py"]
+paths = ["src/web_ui/tree/tree_backend.py", "src/commands/tree.py", "tests/tree_fixtures.py", "src/utilities/Guide_Tree_File.py"]
 sections = ["plugins", "tree_core", "tree_detail", "tree_color", "tree_select", "tree_look", "tree_open"]
 
 [[rules]]
-paths = ["src/web_ui/tree_snapshot.py"]
+paths = ["src/web_ui/tree/tree_snapshot.py"]
 sections = ["commands", "plugins", "tree_core", "tree_detail", "tree_color", "tree_select", "tree_look", "tree_open"]
 
 # The desktop probe (tests/desktop_probe) is loaded by file path and as a package of its own, which the reference
@@ -593,7 +594,7 @@ sections = ["plugins", "viewer", "viewer_ui", "fold_color", "fold_struct", "fold
 # server, not through an import. (The page sections that run the command or read what the worker writes are
 # found by the reference scan.)
 [[rules]]
-paths = ["src/web_ui/esmfold_backend.py"]
+paths = ["src/web_ui/esmfold/esmfold_backend.py"]
 sections = ["plugins", "fold_color", "fold_struct", "fold_canvas", "fold_session", "fold_layout", "fold_text", "fold_panel", "fold_webgl"]
 
 [[rules]]

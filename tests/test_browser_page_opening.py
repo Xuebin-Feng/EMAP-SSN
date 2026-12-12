@@ -1,6 +1,6 @@
 """Opening the bundled browser pages: one tab per page and Viewer
 (src/web_ui/Browser_Page.py), each Viewer's own URL, and the ESMFold page's
-opener (src/web_ui/esmfold_backend.py)."""
+opener (src/web_ui/esmfold/esmfold_backend.py)."""
 
 import sys
 import tempfile
@@ -17,7 +17,8 @@ if str(SRC_DIR) not in sys.path:
 
 from commands import agent, meta  # noqa: E402
 from EMAPSSN_Viewer import MainViewer  # noqa: E402
-from web_ui import Browser_Page, esmfold_backend  # noqa: E402
+from web_ui import Browser_Page  # noqa: E402
+from web_ui.esmfold import esmfold_backend  # noqa: E402
 from web_ui.Plugin_Manager import WebPageUnavailable, bundled_pages  # noqa: E402
 from tests.viewer_fixtures import NO_WINDOW_STATES, WINDOW_STATES, apply_window_state  # noqa: E402
 
@@ -488,7 +489,8 @@ class ViewerPageOpenerTests(unittest.TestCase):
         # A Console button connects its callback to clicked(bool), whose checked
         # flag must not reach the opener's keyword.
         from PySide6.QtWidgets import QApplication, QPushButton
-        from web_ui import agent_backend, meta_backend
+        from web_ui.agent import agent_backend
+        from web_ui.meta import meta_backend
 
         QApplication.instance() or QApplication([])
         for backend, client_id in ((agent_backend, "agent"), (meta_backend, "meta")):

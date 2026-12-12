@@ -16,7 +16,7 @@
 """
 commands/tree.py — Thin CLI portal stub for Tree View, trees beside the network.
 
-Delegates what the page shows, and how it finds the tree, to web_ui/tree_backend.py.
+Delegates what the page shows, and how it finds the tree, to web_ui/tree/tree_backend.py.
 """
 
 import Command_Engine
@@ -24,7 +24,7 @@ from Viewer_Command_Portal import CURRENT
 from desktop.Command_Metadata import argument, choice, entry
 from utilities.Localization import JoinedMessage, Message
 from web_ui.Browser_Page import is_headless, page_address, page_is_open
-from web_ui.tree_backend import SOURCE_GUIDE, SOURCE_THRESHOLD, SOURCE_UPLOADED, opening_source, register, stored_upload
+from web_ui.tree.tree_backend import SOURCE_GUIDE, SOURCE_THRESHOLD, SOURCE_UPLOADED, opening_source, register, stored_upload
 
 # --- What this command declares about itself ---
 # Opens a page in the user's browser, as `meta` and `esmfold` do, so an Agent reply that holds it waits for the

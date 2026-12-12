@@ -36,7 +36,7 @@ from tests.esmfold_worker_fixtures import (
 )
 from tests.held_file_fixtures import held_file_error, transient_hold
 from utilities import Job_Cancellation
-from web_ui import esmfold_backend
+from web_ui.esmfold import esmfold_backend
 from web_ui.Plugin_Manager import WebPluginRegistry
 
 import torch  # after the imports above: a lone import of torch can segfault here

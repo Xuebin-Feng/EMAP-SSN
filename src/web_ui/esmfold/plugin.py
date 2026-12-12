@@ -5,7 +5,7 @@
 WEB_PLUGIN = {
     "api_version": 1,
     "id": "esmfold",
-    "backend": "web_ui.esmfold_backend",
+    "backend": "web_ui.esmfold.esmfold_backend",
     "register": "register_backend",
     "pages": [
         {
@@ -25,7 +25,7 @@ WEB_PLUGIN = {
             },
             "i18n": {
                 "context": "EsmfoldPage",
-                "files": ["web_ui/esmfold.html", "web_ui/esmfold_*.js"],
+                "files": ["web_ui/esmfold/esmfold.html", "web_ui/esmfold/esmfold_*.js"],
             },
         },
     ],

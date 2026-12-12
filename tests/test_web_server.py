@@ -36,6 +36,12 @@ SRC_DIR = Path(__file__).resolve().parents[1] / 'src'
 PAGES = SRC_DIR / 'web_ui'
 
 
+def page_file(name):
+    """Path to a bundled page or plugin script under src/web_ui/<id>/."""
+    plugin = Path(name).stem.split('_', 1)[0]
+    return PAGES / plugin / name
+
+
 def directives(policy):
     parsed = {}
     for directive in policy.split(';'):
@@ -82,7 +88,7 @@ class PagePolicyTests(unittest.TestCase):
         inline_scripts = {'agent.html': 2, 'meta.html': 2, 'esmfold.html': 2, 'tree.html': 1}
         for page, count in inline_scripts.items():
             with self.subTest(page=page):
-                policy = directives(content_security_policy(str(PAGES / page), (PAGES / page).read_bytes()))
+                policy = directives(content_security_policy(str(page_file(page)), page_file(page).read_bytes()))
                 script_src = policy['script-src']
                 self.assertNotIn("'unsafe-inline'", script_src)
                 self.assertEqual(sum(source.startswith("'sha256-") for source in script_src), count)
@@ -94,25 +100,25 @@ class PagePolicyTests(unittest.TestCase):
     def test_only_mol_star_may_evaluate_code_and_reach_public_servers(self):
         for page in ('agent.html', 'meta.html', 'tree.html'):
             with self.subTest(page=page):
-                policy = directives(content_security_policy(str(PAGES / page), b''))
+                policy = directives(content_security_policy(str(page_file(page)), b''))
                 self.assertNotIn("'unsafe-eval'", policy['script-src'])
                 self.assertEqual(policy['connect-src'], ["'self'"])
                 self.assertEqual(policy['img-src'], ["'self'", 'data:', 'blob:'])
-        esmfold = directives(content_security_policy(str(PAGES / 'esmfold.html'), b''))
+        esmfold = directives(content_security_policy(str(page_file('esmfold.html')), b''))
         self.assertIn("'unsafe-eval'", esmfold['script-src'])
         self.assertEqual(esmfold['connect-src'], ["'self'", 'https:', 'data:'])
 
     def test_mol_stars_additions_belong_to_the_pages_file_not_to_its_name(self):
         # The file of the page that ships with the Viewer, however its path is
         # written; a file of the same name anywhere else gets the base policy.
-        written = [PAGES / 'esmfold.html', PAGES / 'plugins' / '..' / 'esmfold.html']
+        written = [page_file('esmfold.html'), PAGES / 'plugins' / '..' / 'esmfold' / 'esmfold.html']
         if os.name == 'nt':
-            written.append(PAGES / 'ESMFOLD.HTML')
+            written.append(PAGES / 'esmfold' / 'ESMFOLD.HTML')
         for path in written:
             with self.subTest(path=str(path)):
                 self.assertIn("'unsafe-eval'", directives(content_security_policy(str(path), b''))['script-src'])
-        others = [SRC_DIR / 'esmfold.html', PAGES / 'plugins' / 'esmfold.html', PAGES / 'esmfold.html.js',
-                  Path(tempfile.gettempdir()) / 'esmfold.html']
+        others = [SRC_DIR / 'esmfold.html', PAGES / 'esmfold.html', PAGES / 'plugins' / 'esmfold.html',
+                  PAGES / 'esmfold' / 'esmfold.html.js', Path(tempfile.gettempdir()) / 'esmfold.html']
         for path in others:
             with self.subTest(path=str(path)):
                 policy = directives(content_security_policy(str(path), b''))
@@ -137,10 +143,10 @@ class BundledPageIconTests(unittest.TestCase):
     # The scripts a page loads that draw its icons too.
     PAGE_SCRIPTS = {
         'agent.html': (SRC_DIR / 'resources' / 'agent' / 'attachments.js',),
-        'esmfold.html': tuple(PAGES / name for name in (
+        'esmfold.html': tuple(page_file(name) for name in (
             'esmfold_shell.js', 'esmfold_layers.js', 'esmfold_structures.js', 'esmfold_session.js', 'esmfold_color.js',
             'esmfold_residue.js', 'esmfold_sequence.js', 'esmfold_tools.js', 'esmfold_image.js', 'esmfold_jobs.js')),
-        'tree.html': tuple(PAGES / name for name in (
+        'tree.html': tuple(page_file(name) for name in (
             'tree_model.js', 'tree_layout.js', 'tree_render.js', 'tree_nav.js', 'tree_session.js')),
     }
     # The icons a page draws itself (the Fold View's three kinds of secondary structure, small and as the pictures of the Residue
@@ -159,7 +165,7 @@ class BundledPageIconTests(unittest.TestCase):
     def test_each_icon_is_a_bundled_lucide_icon_in_the_pages_sprite(self):
         for page in ('agent.html', 'meta.html', 'esmfold.html', 'tree.html'):
             with self.subTest(page=page):
-                source = (PAGES / page).read_text(encoding='utf-8')
+                source = page_file(page).read_text(encoding='utf-8')
                 self.assertIn('Icons from Lucide 1.47.0, ISC licence', source)
                 symbols = {}
                 for name, attributes, shapes in self.SYMBOL.findall(source):
@@ -184,7 +190,7 @@ class BundledPageIconTests(unittest.TestCase):
     def test_no_page_shows_an_emoji_as_an_icon(self):
         for page in ('agent.html', 'meta.html', 'esmfold.html', 'tree.html'):
             with self.subTest(page=page):
-                source = (PAGES / page).read_text(encoding='utf-8')
+                source = page_file(page).read_text(encoding='utf-8')
                 self.assertEqual([glyph for glyph in '🤖🌙☀⚙✕💾✓☰⏳📊📤🔍🖱' if glyph in source], [])
 
 
@@ -222,11 +228,11 @@ class PagePolicyOverHTTPTests(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 # The Agent and Meta Data pages come in the theme colour
                 # (tests/test_web_page_theme.py).
-                self.assertEqual(body, Web_Server.page_in_theme_color(str(PAGES / page), (PAGES / page).read_bytes()))
+                self.assertEqual(body, Web_Server.page_in_theme_color(str(page_file(page)), page_file(page).read_bytes()))
                 self.assertEqual(response.getheader('Content-Type'), 'text/html; charset=utf-8')
                 self.assertEqual(
                     response.msg.get_all('Content-Security-Policy'),
-                    [content_security_policy(str(PAGES / page), body)],
+                    [content_security_policy(str(page_file(page)), body)],
                 )
                 script_src = directives(response.getheader('Content-Security-Policy'))['script-src']
                 self.assertEqual("'unsafe-eval'" in script_src, page == 'esmfold.html')
@@ -326,7 +332,7 @@ class ServedFileTypeTests(RunningServerTestCase):
 
     def test_every_file_the_pages_name_is_served(self):
         for page in ('agent.html', 'meta.html', 'esmfold.html', 'tree.html'):
-            names = self.LOCAL_NAME.findall((PAGES / page).read_text(encoding='utf-8'))
+            names = self.LOCAL_NAME.findall(page_file(page).read_text(encoding='utf-8'))
             self.assertTrue(names, page)
             for name in names:
                 with self.subTest(page=page, name=name):
@@ -354,7 +360,8 @@ class ServedFileTypeTests(RunningServerTestCase):
         sources = sorted(path for path in PAGES.rglob('*') if path.suffix in ('.py', '.pyc'))
         self.assertGreater(len(sources), 8)
         names = ['/' + path.relative_to(PAGES).as_posix() for path in sources]
-        names += ['/agent_backend.py', '/Web_Server.py', '/Plugin_Manager.py', '/plugins/agent.py', '/__init__.py']
+        names += ['/agent_backend.py', '/agent/agent_backend.py', '/Web_Server.py', '/Plugin_Manager.py',
+                  '/agent/plugin.py', '/__init__.py']
         self.assert_statuses({name: 404 for name in names})
 
     def test_a_compiled_file_in_the_pages_folder_is_not_served(self):
@@ -394,8 +401,8 @@ class ServedFileTypeTests(RunningServerTestCase):
 
     def test_a_query_string_changes_no_answer(self):
         self.assert_statuses({
-            '/agent_backend.py?x=1': 404, '/plugins/agent.py?v=1': 404, '/files/x.py?x=1': 404,
-            '/files/page.html?v=1': 200, '/page_text.js?v=1': 200, '/esmfold/molstar.js?v=1': 200,
+            '/agent_backend.py?x=1': 404, '/agent/agent_backend.py?x=1': 404, '/agent/plugin.py?v=1': 404,
+            '/files/x.py?x=1': 404, '/files/page.html?v=1': 200, '/page_text.js?v=1': 200, '/esmfold/molstar.js?v=1': 200,
         })
 
 
@@ -423,7 +430,7 @@ class FoldViewPolicyTests(RunningServerTestCase):
     def test_a_page_of_that_name_under_a_route_gets_the_base_policy(self):
         files = self.make_folder({
             'esmfold.html': self.PAGE, 'sub/esmfold.html': self.PAGE,
-            'copy/esmfold.html': (PAGES / 'esmfold.html').read_bytes(),
+            'copy/esmfold.html': page_file('esmfold.html').read_bytes(),
         })
         self.registry.register_static_route('files', '/files/', str(files))
         for name in ('esmfold.html', 'sub/esmfold.html', 'copy/esmfold.html'):
@@ -620,12 +627,11 @@ class PluginRoutesAndEventClientsTests(unittest.TestCase):
             "meta.html": "meta",
             "agent.html": "agent",
         }
-        web_ui_dir = SRC_DIR / "web_ui"
         for filename, client_id in expected_clients.items():
             with self.subTest(filename=filename):
                 # The Fold View page opens its stream in its shell script.
                 names = (filename, "esmfold_shell.js") if client_id == "esmfold" else (filename,)
-                source = "".join((web_ui_dir / name).read_text(encoding="utf-8") for name in names)
+                source = "".join(page_file(name).read_text(encoding="utf-8") for name in names)
                 self.assertIn(f"/api/events?client={client_id}", source)
 
 

@@ -50,7 +50,7 @@ from tests.tree_page_helpers import (  # noqa: E402
     write_tree_file,
 )
 from utilities.Guide_Tree_File import read_guide_tree  # noqa: E402
-from web_ui import tree_backend  # noqa: E402
+from web_ui.tree import tree_backend  # noqa: E402
 
 
 class EmptyStateTests(TreePageMixin, unittest.TestCase):

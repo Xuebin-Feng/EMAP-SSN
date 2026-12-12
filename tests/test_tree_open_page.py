@@ -29,7 +29,7 @@ for folder in (SRC_DIR, PROJECT_ROOT):
 
 from tests.tree_fixtures import give_edges, headers_of, node_colors  # noqa: E402
 from tests.tree_page_harness import TreePageMixin  # noqa: E402
-from web_ui import tree_backend  # noqa: E402
+from web_ui.tree import tree_backend  # noqa: E402
 
 FORMATS = PROJECT_ROOT / "tests" / "tree_formats"
 PRIMATES = ["Homo_sapiens", "Pan_troglodytes", "Mus_musculus", "Rattus_norvegicus", "Bos_taurus"]
