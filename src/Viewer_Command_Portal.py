@@ -109,9 +109,25 @@ def viewer_shows_windows(viewer):
 
 
 def agent_page_connected(viewer):
-    """Whether an Agent page is open, which is where a reviewed command gets its Run and Discard buttons."""
-    has_event_client = getattr(getattr(viewer, 'web_server', None), 'has_event_client', None)
-    return bool(callable(has_event_client) and has_event_client('agent'))
+    """Whether a browser page that can approve reviewed commands is connected.
+
+    Which pages can approve them is declared in each plugin's manifest
+    (``approves_commands`` in ``web_ui/Plugin_Manager.py``), so this module
+    names no plugin. A stand-in viewer without a plugin registry falls back
+    on the bundled manifests' pages, as Web_Server does.
+    """
+    web_server = getattr(viewer, 'web_server', None)
+    has_event_client = getattr(web_server, 'has_event_client', None)
+    if not callable(has_event_client):
+        return False
+    registry = getattr(viewer, 'web_plugin_registry', None)
+    if registry is None:
+        registry = getattr(web_server, 'page_registry', None)
+    if registry is None:
+        from web_ui.Plugin_Manager import bundled_pages
+        registry = bundled_pages()
+    approval_clients = getattr(registry, 'command_approval_clients', None)
+    return bool(callable(approval_clients) and any(has_event_client(client) for client in approval_clients()))
 
 
 @contextmanager

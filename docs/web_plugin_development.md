@@ -15,8 +15,8 @@ plugin without affecting the Viewer, the web server, or the remaining plugins.
 
 A plugin declares itself. Its manifest says which pages it serves and what each
 page needs; its backend registers what the page talks to. The web server, the
-Viewer's page opener and the translation update read those declarations, so
-adding a plugin changes none of them.
+command portal, the Viewer's page opener and the translation update read those
+declarations, so adding a plugin changes none of them.
 
 ## Descriptor contract
 
@@ -66,6 +66,7 @@ every value is checked.
 | `client` | yes | The id the page's event stream connects with (`/api/events?client=<id>`): 1 to 64 characters of `a-z`, `0-9`, `_` and `-`. It is how the Viewer tells that the page is open, and how `viewer.open_page` names it. One page has one client. |
 | `themed` | no | `True` for a page that takes the Viewer's Studio theme colour: the server ends its head with the theme's custom properties. In high contrast mode those carry its darker greys, and the page's `<html>` is marked `data-contrast="high"` for rules of its own, such as `:root[data-contrast="high"] { ... }`. Default `False`. |
 | `initial_state` | no | `False` for a page that does not read the Viewer's whole state: the first message of its event stream is then `{"type": "init", "data": null}` instead of the state, which at 44,000 sequences is about 9 MB. Default `True`. |
+| `approves_commands` | no | `True` for a page that can approve or discard reviewed portal commands (`Viewer_Command_Portal.decide`). While such a page's event stream is connected, a reviewed command waits for approval even when the Viewer shows no window. Default `False`. |
 | `csp` | no | The relaxations of the base Content-Security-Policy the page needs, as `{directive: [sources]}`. Only the relaxations the Viewer allows are accepted (see below). |
 | `i18n` | no | `{"context": ..., "files": [...]}`: the catalog context of the page's texts, and the files that hold them, relative to `src/`. A name may hold `*` and `?` to name several files, as in `web_ui/example/example_*.js`. A file belongs to one page, and a context to one plugin. |
 
@@ -332,10 +333,11 @@ because a plugin cannot be trusted to hold itself to it:
 4. Add focused tests for discovery, registration, initial state, command
    activation, and any routes or actions introduced by the plugin.
 
-No edit to `EMAPSSN_Viewer.py`, `Web_Server.py`, `Page_Texts.py` or
-`Update_Translations.py` is required for subsequent bundled utilities that follow
-this contract: the server's policy, theme and texts, the translation catalog's
-page texts and labels, and the Viewer's page opener are read from the manifest.
+No edit to `EMAPSSN_Viewer.py`, `Viewer_Command_Portal.py`, `Web_Server.py`,
+`Page_Texts.py` or `Update_Translations.py` is required for subsequent bundled
+utilities that follow this contract: the server's policy, theme and texts, the
+command portal's approval clients, the translation catalog's page texts and
+labels, and the Viewer's page opener are read from the manifest.
 `tests/test_web_plugin_discovery.py` serves a plugin that exists only in a
 temporary tree through the real server to show it, and scans the central web code
 for the name of any bundled page, plugin or backend.

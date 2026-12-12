@@ -421,7 +421,8 @@ class ManifestValidationTests(unittest.TestCase):
 
     def test_a_page_with_only_the_required_keys_takes_no_theme_policy_or_translation(self):
         [page] = read_manifest(pages=[page_entry(themed=None, csp=None, i18n=None)]).pages
-        self.assertEqual((page.themed, page.csp, page.i18n_context, page.i18n_files), (False, (), None, ()))
+        self.assertEqual((page.themed, page.approves_commands, page.csp, page.i18n_context, page.i18n_files),
+                         (False, False, (), None, ()))
 
     def test_unknown_and_missing_keys_are_refused(self):
         self.refused_page("unknown page field(s): theme", theme=True)
@@ -476,6 +477,20 @@ class ManifestValidationTests(unittest.TestCase):
         descriptors, _ = discover_web_plugins(str(BUNDLED_WEB_ROOT))
         flags = {page.client: page.initial_state for d in descriptors for page in d.pages}
         self.assertEqual(flags, {"tree": False, "agent": True, "meta": True, "esmfold": True})
+
+    def test_approves_commands_is_a_boolean_that_defaults_to_false(self):
+        for value in ("yes", "true", 1, 0):
+            with self.subTest(approves_commands=value):
+                self.refused_page("approves_commands", approves_commands=value)
+        [page] = read_manifest(pages=[page_entry()]).pages
+        self.assertFalse(page.approves_commands)
+        [page] = read_manifest(pages=[page_entry(approves_commands=True)]).pages
+        self.assertTrue(page.approves_commands)
+
+    def test_only_the_agent_page_declares_command_approval(self):
+        descriptors, _ = discover_web_plugins(str(BUNDLED_WEB_ROOT))
+        flags = {page.client: page.approves_commands for d in descriptors for page in d.pages}
+        self.assertEqual(flags, {"agent": True, "esmfold": False, "meta": False, "tree": False})
 
     def test_a_relaxation_the_server_does_not_allow_is_refused(self):
         refused = [
@@ -585,6 +600,13 @@ class PageRegistryTests(unittest.TestCase):
         self.assertIs(self.registry.page("alpha"), page)
         with self.assertRaises(Plugin_Manager.WebPageUnavailable):
             self.registry.page("beta")
+
+    def test_command_approval_clients_lists_only_pages_that_declared_it(self):
+        self.register(i18n=None)
+        self.assertEqual(self.registry.command_approval_clients(), ())
+        self.register(path="/alpha_two.html", client="reviewer_b", approves_commands=True, i18n=None)
+        self.register(path="/alpha/index.html", client="reviewer_a", approves_commands=True, i18n=None)
+        self.assertEqual(self.registry.command_approval_clients(), ("reviewer_a", "reviewer_b"))
 
     def test_a_page_in_a_route_of_its_plugin_is_found_by_that_routes_file(self):
         self.registry.register_static_route("alpha", "/alpha_resource/", str(self.routes))
@@ -1297,6 +1319,11 @@ class CentralCodeNamesNoPageTests(unittest.TestCase):
                     self.assertEqual(page_words_in(text, words, paths, modules, packages), collections.Counter())
         self.assertEqual(found_methods, VIEWER_WEB_METHODS | {"_web_clients_connected"})
 
+    def test_the_command_portal_names_no_page_plugin_or_backend(self):
+        words, paths, modules, packages = declared_page_names()
+        source = (SRC_DIR / "Viewer_Command_Portal.py").read_text(encoding="utf-8")
+        self.assertEqual(page_words_in(source, words, paths, modules, packages), collections.Counter())
+
     def test_the_central_files_are_the_ones_that_serve_open_and_translate(self):
         # A file that moved or was renamed would otherwise stop being checked, and no plugin files stay flat in web_ui/.
         for relative in CENTRAL_WEB_FILES:
@@ -1356,18 +1383,15 @@ class EveryPageIsDeclaredTests(unittest.TestCase):
 
     def test_every_local_script_a_page_loads_is_found_by_its_plugins_routes_and_declared_if_it_has_texts(self):
         from web_ui import Web_Server
-        from web_ui.agent import agent_backend
-        from web_ui.esmfold import esmfold_backend
-        from web_ui.meta import meta_backend
         from web_ui.Page_Texts import PAGE_CONTEXTS, read_page
 
-        registry = WebPluginRegistry(FakeViewer())
-        with tempfile.TemporaryDirectory() as structures, \
-                mock.patch.object(esmfold_backend, "get_structures_directory", return_value=structures):
-            for plugin_id, backend in (("agent", agent_backend), ("esmfold", esmfold_backend), ("meta", meta_backend)):
-                registry._active_registration_owner = plugin_id
-                backend.register_backend(registry, FakeViewer())
-        registry._active_registration_owner = None
+        descriptors, diagnostics = discover_web_plugins(str(BUNDLED_WEB_ROOT))
+        self.assertEqual(diagnostics, [])
+        manager = WebPluginManager(FakeViewer(), web_root=str(BUNDLED_WEB_ROOT))
+        manager.discover_and_register()
+        self.assertEqual(manager.diagnostics, [])
+        self.assertEqual(manager.registry.registered_plugins, {d.plugin_id for d in descriptors})
+        registry = manager.registry
         loaded, vendored_seen = 0, set()
         for page in self.pages:
             page_path, forbidden = Web_Server.resolve_web_file(str(WEB_DIR), page.path.lstrip("/"))
