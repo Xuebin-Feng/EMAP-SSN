@@ -44,6 +44,16 @@ still change before version 1.0.0.
     to a bounded 30-day SQLite TTL cache (`Cache_Files/Database_Metadata/cache.sqlite3`) so partial
     fetches survive cancellation or errors, configurable column merge policy (`Fill blanks`,
     `Overwrite`, `Skip`), and atomic single-step Undo (`Ctrl+Z`).
+  - **CLI/Agent `meta fetch`, local cache management, optional NCBI API key, and opt-in sequence
+    verification:** Added `meta fetch` CLI/Agent support (requiring user approval; supports
+    `selected` / `--scope`, `--groups`, `--mode`, `--column`, `--delimiter`/`--token`/`--regex`,
+    `--policy`, `--no-ncbi`, `--refresh`, `--verify-seq`, and `--ncbi-api-key`) routed through the
+    same `database` background job lane; added live local cache stats and a **Clear Cache** button
+    (`POST /api/meta/db_cache_clear`) plus an optional browser-persisted masked **NCBI API Key**
+    field in the Fetch from DB modal; and added opt-in amino acid sequence verification against
+    UniProt (`--verify-seq` / dialog checkbox, cached under a separate `uniprotkb_seq` namespace so
+    unverified entries never bypass residue checks) reporting `exact_seq`, `subsequence_match`, or
+    `id_match_seq_differs` in `DB_Match_Status`.
 
 - **One-Click Animated SSN Re-Packing Button in the desktop 2D Viewer.**
   - **Top-right Repack button (`[Legend] [Play/Stop] [Repack] [Undo] [Redo]`):** In SSN mode

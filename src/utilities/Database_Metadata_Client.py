@@ -83,6 +83,14 @@ UNIPROT_ALL_FIELDS: tuple[str, ...] = tuple(dict.fromkeys([
     *UNIPROT_CORE_FIELDS,
     *(f for extra in UNIPROT_GROUP_EXTRA_FIELDS.values() for f in extra),
 ]))
+UNIPROT_ALL_FIELDS_WITH_SEQUENCE: tuple[str, ...] = (*UNIPROT_ALL_FIELDS, "sequence")
+UNIPROT_CACHE_PROVIDER = "uniprotkb"
+UNIPROT_SEQ_CACHE_PROVIDER = "uniprotkb_seq"
+
+
+def uniprot_cache_provider(verify_sequences: bool = False) -> str:
+    """Return the SQLite cache provider namespace for UniProtKB rows."""
+    return UNIPROT_SEQ_CACHE_PROVIDER if verify_sequences else UNIPROT_CACHE_PROVIDER
 
 # Batching & retry constants
 # Direct UniProtKB/UniRef mapping is fast in chunks of 5,000; external namespaces
@@ -203,8 +211,26 @@ class MetadataCache:
         self._lock = threading.Lock()
         self._memory: dict[str, tuple[float, Any]] = {}
         self._sqlite_ready = False
-        if self.db_path:
+        self._sqlite_failed = False
+        if self.db_path and os.path.exists(self.db_path):
             self._init_sqlite()
+
+    def _ensure_sqlite_for_read(self) -> bool:
+        if not self.db_path or self._sqlite_failed:
+            return False
+        if not os.path.exists(self.db_path):
+            self._sqlite_ready = False
+            return False
+        if not self._sqlite_ready:
+            self._init_sqlite()
+        return self._sqlite_ready
+
+    def _ensure_sqlite_for_write(self) -> bool:
+        if not self.db_path or self._sqlite_failed:
+            return False
+        if not self._sqlite_ready or not os.path.exists(self.db_path):
+            self._init_sqlite()
+        return self._sqlite_ready
 
     @staticmethod
     def _make_key(provider: str, namespace: str, query_id: str) -> str:
@@ -245,9 +271,99 @@ class MetadataCache:
                     "ON metadata_cache(last_used)"
                 )
             self._sqlite_ready = True
+            self._sqlite_failed = False
         except Exception as error:
             print(f"Warning: Database metadata SQLite cache unavailable ({error}); using memory cache.")
             self._sqlite_ready = False
+            self._sqlite_failed = True
+
+    def stats(self) -> dict[str, Any]:
+        """Return cache statistics without creating a missing database file."""
+        ttl_days = max(0, int(round(self.ttl_seconds / 86400.0)))
+        path_str = self.db_path or ""
+        with self._lock:
+            if not self._ensure_sqlite_for_read():
+                mem_bytes = sum(
+                    len(json.dumps(val, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+                    for _ts, val in self._memory.values()
+                )
+                return {
+                    "entry_count": len(self._memory),
+                    "size_bytes": int(mem_bytes),
+                    "path": path_str,
+                    "ttl_days": ttl_days,
+                    "max_bytes": self.max_bytes,
+                }
+            entry_count = 0
+            payload_bytes = 0
+            try:
+                with self._session() as conn:
+                    row = conn.execute(
+                        "SELECT COUNT(*), COALESCE(SUM(byte_size), 0) FROM metadata_cache "
+                        "WHERE schema_version = ?",
+                        (CACHE_SCHEMA_VERSION,),
+                    ).fetchone()
+                    if row:
+                        entry_count = int(row[0] or 0)
+                        payload_bytes = int(row[1] or 0)
+            except Exception as error:
+                print(f"Warning: Database metadata cache stats read failed ({error}).")
+                return {
+                    "entry_count": 0,
+                    "size_bytes": 0,
+                    "path": path_str,
+                    "ttl_days": ttl_days,
+                    "max_bytes": self.max_bytes,
+                }
+            if entry_count <= 0:
+                size_bytes = 0
+            else:
+                file_bytes = 0
+                for candidate in (self.db_path, f"{self.db_path}-wal"):
+                    if candidate and os.path.exists(candidate):
+                        try:
+                            file_bytes += os.path.getsize(candidate)
+                        except OSError:
+                            pass
+                size_bytes = max(file_bytes, payload_bytes)
+            return {
+                "entry_count": entry_count,
+                "size_bytes": int(size_bytes),
+                "path": path_str,
+                "ttl_days": ttl_days,
+                "max_bytes": self.max_bytes,
+            }
+
+    def clear(self) -> int:
+        """Delete all cached entries (and VACUUM SQLite cleanly); return deleted row count."""
+        with self._lock:
+            if not self._ensure_sqlite_for_read():
+                deleted = len(self._memory)
+                self._memory.clear()
+                return deleted
+            deleted = 0
+            conn = sqlite3.connect(self.db_path, timeout=15.0)
+            try:
+                tbl = conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='metadata_cache'"
+                ).fetchone()
+                if tbl is not None:
+                    with conn:
+                        cur = conn.execute("DELETE FROM metadata_cache")
+                        deleted = int(cur.rowcount or 0)
+                    # VACUUM cannot execute inside an active transaction.
+                    conn.isolation_level = None
+                    conn.execute("VACUUM")
+                    try:
+                        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                    except sqlite3.OperationalError:
+                        pass
+            except Exception as error:
+                print(f"Warning: Database metadata cache clear failed ({error}).")
+            finally:
+                conn.close()
+            self._memory.clear()
+            return deleted
 
     def get_many(
         self,
@@ -264,21 +380,18 @@ class MetadataCache:
         ts = time.time() if now is None else float(now)
         cutoff = ts - self.ttl_seconds
 
-        if not self._sqlite_ready:
-            with self._lock:
-                found = {}
-                for qid in unique:
-                    entry = self._memory.get(self._make_key(provider, namespace, qid))
-                    if entry is not None and entry[0] >= cutoff:
-                        found[qid] = entry[1]
-                return found
-
         found: dict[str, Any] = {}
         touched_keys: list[str] = []
         key_to_qid = {self._make_key(provider, namespace, qid): qid for qid in unique}
         all_keys = list(key_to_qid.keys())
 
         with self._lock:
+            if not self._ensure_sqlite_for_read():
+                for qid in unique:
+                    entry = self._memory.get(self._make_key(provider, namespace, qid))
+                    if entry is not None and entry[0] >= cutoff:
+                        found[qid] = entry[1]
+                return found
             try:
                 with self._session() as conn:
                     for batch in _chunked(all_keys, 500):
@@ -323,16 +436,14 @@ class MetadataCache:
         ts = time.time() if now is None else float(now)
         cutoff = ts - self.ttl_seconds
 
-        if not self._sqlite_ready:
-            with self._lock:
+        keys = [self._make_key(p, ns, q) for p, ns, q in unique]
+        total = 0
+        with self._lock:
+            if not self._ensure_sqlite_for_read():
                 return sum(
                     1 for p, ns, q in unique
                     if (entry := self._memory.get(self._make_key(p, ns, q))) is not None and entry[0] >= cutoff
                 )
-
-        keys = [self._make_key(p, ns, q) for p, ns, q in unique]
-        total = 0
-        with self._lock:
             try:
                 with self._session() as conn:
                     for batch in _chunked(keys, 500):
@@ -361,29 +472,28 @@ class MetadataCache:
             return
         ts = time.time() if now is None else float(now)
 
-        if not self._sqlite_ready:
-            with self._lock:
+        with self._lock:
+            if not self._ensure_sqlite_for_write():
                 for qid, payload in entries.items():
                     self._memory[self._make_key(provider, namespace, str(qid))] = (ts, payload)
-            return
+                return
 
-        rows = []
-        for qid, payload in entries.items():
-            qid_str = str(qid)
-            encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-            rows.append((
-                self._make_key(provider, namespace, qid_str),
-                provider,
-                namespace,
-                qid_str,
-                CACHE_SCHEMA_VERSION,
-                encoded,
-                ts,
-                ts,
-                len(encoded.encode("utf-8")),
-            ))
+            rows = []
+            for qid, payload in entries.items():
+                qid_str = str(qid)
+                encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+                rows.append((
+                    self._make_key(provider, namespace, qid_str),
+                    provider,
+                    namespace,
+                    qid_str,
+                    CACHE_SCHEMA_VERSION,
+                    encoded,
+                    ts,
+                    ts,
+                    len(encoded.encode("utf-8")),
+                ))
 
-        with self._lock:
             try:
                 with self._session() as conn:
                     conn.executemany(
@@ -1054,6 +1164,7 @@ def fetch_database_metadata(
     sequences_map: Mapping[str, str] | None = None,
     use_ncbi_fallback: bool = True,
     bypass_cache: bool = False,
+    verify_sequences: bool = False,
     cache: MetadataCache | None = None,
     cache_path: str | None = None,
     ncbi_api_key: str | None = None,
@@ -1167,6 +1278,9 @@ def fetch_database_metadata(
     # taxid -> list[(rank, sci_name)]
     ncbi_tax_hits: dict[str, list[tuple[str, str]]] = {}
 
+    uniprot_provider_key = uniprot_cache_provider(verify_sequences)
+    uniprot_fields = UNIPROT_ALL_FIELDS_WITH_SEQUENCE if verify_sequences else UNIPROT_ALL_FIELDS
+
     def _fetch_uniprot_batch(
         namespace: str,
         ids: Sequence[str],
@@ -1179,7 +1293,7 @@ def fetch_database_metadata(
         unique = [q for q in dict.fromkeys(ids) if q and (namespace, q) not in uniprot_hits]
         if not unique:
             return
-        cached = {} if bypass_cache else cache_obj.get_many("uniprotkb", namespace, unique)
+        cached = {} if bypass_cache else cache_obj.get_many(uniprot_provider_key, namespace, unique)
         for qid, rows in cached.items():
             uniprot_hits[(namespace, qid)] = list(rows) if isinstance(rows, list) else []
         cache_hits += len(cached)
@@ -1207,7 +1321,7 @@ def fetch_database_metadata(
             for qid, rows in chunk_dict.items():
                 uniprot_hits[(namespace, qid)] = rows
             # Persist every completed chunk to SQLite immediately so progress survives cancellation/errors.
-            cache_obj.put_many("uniprotkb", namespace, chunk_dict)
+            cache_obj.put_many(uniprot_provider_key, namespace, chunk_dict)
             emit(
                 stage_label,
                 sub_offset + len(cached) + done,
@@ -1221,7 +1335,7 @@ def fetch_database_metadata(
         uniprot.map_to_uniprotkb(
             namespace,
             missing,
-            fields=UNIPROT_ALL_FIELDS,
+            fields=uniprot_fields,
             job=job,
             on_chunk_result=_on_chunk_result,
             on_status=_on_status,

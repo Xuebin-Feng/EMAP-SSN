@@ -259,6 +259,7 @@
 
         .btn:hover { background-color: var(--bg-muted); }
         .btn:active { background-color: var(--border-color); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
         /* The outline, clear here, is the ring where Windows' contrast
            themes take off shadows and recolour borders. */
         .btn:focus-visible { position: relative; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); outline: 2px solid transparent; }
@@ -1125,11 +1126,44 @@
             color: var(--danger);
             border-color: var(--danger);
         }
+        .db-extras-row {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: end;
+            gap: 12px 16px;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--border-color);
+        }
+        .db-cache-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            min-height: 32px;
+            padding: 0 10px;
+            background-color: var(--bg-main);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            box-sizing: border-box;
+        }
+        .db-cache-stats {
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+        .db-cache-clear-btn {
+            min-height: 24px;
+            padding: 0 8px;
+            font-size: 12px;
+        }
         @media (max-width: 720px) {
             .db-form-grid,
             .db-form-grid-3,
             .db-groups-grid,
-            .db-options-row { grid-template-columns: minmax(0, 1fr); }
+            .db-options-row,
+            .db-extras-row { grid-template-columns: minmax(0, 1fr); }
         }
 
         /* The slide-in is for those who have not asked for less motion. */
@@ -2160,6 +2194,60 @@
         let dbFetchGroupsBuilt = false;
         let dbFetchControlsReady = false;
         let dbPreviewTimer = null;
+        let dbCacheEntryCount = 0;
+
+        function loadSavedNcbiApiKey() {
+            const input = document.getElementById("db-ncbi-api-key");
+            if (!input) return;
+            try {
+                const saved = localStorage.getItem("ssn_ncbi_api_key");
+                if (typeof saved === "string") input.value = saved;
+            } catch (error) {}
+        }
+
+        function saveNcbiApiKey(value) {
+            const trimmed = String(value || "").trim();
+            try {
+                if (trimmed) localStorage.setItem("ssn_ncbi_api_key", trimmed);
+                else localStorage.removeItem("ssn_ncbi_api_key");
+            } catch (error) {}
+        }
+
+        function formatCacheBytes(bytes) {
+            const n = Number(bytes) || 0;
+            if (n < 1024) return t("{n} B", { n: n });
+            if (n < 1024 * 1024) return t("{n} KB", { n: (n / 1024).toFixed(1) });
+            return t("{n} MB", { n: (n / (1024 * 1024)).toFixed(1) });
+        }
+
+        function renderDbCacheStats(cache) {
+            const statsEl = document.getElementById("db-cache-stats");
+            const clearBtn = document.getElementById("db-cache-clear-btn");
+            if (!statsEl) return;
+            const count = cache && Number(cache.entry_count) > 0 ? Number(cache.entry_count) : 0;
+            const sizeBytes = cache && Number(cache.size_bytes) > 0 ? Number(cache.size_bytes) : 0;
+            dbCacheEntryCount = count;
+            if (count === 0) {
+                statsEl.textContent = t("Local cache: empty");
+            } else {
+                statsEl.textContent = t("Local cache: {count} entries ({size})", {
+                    count: count.toLocaleString(),
+                    size: formatCacheBytes(sizeBytes),
+                });
+            }
+            if (clearBtn) {
+                clearBtn.disabled = dbFetchRunning || count === 0;
+            }
+        }
+
+        function refreshDbCacheStats() {
+            fetch("/api/meta/db_status")
+                .then(resp => resp.ok ? resp.json() : null)
+                .then(body => {
+                    if (body && body.cache) renderDbCacheStats(body.cache);
+                })
+                .catch(() => {});
+        }
 
         function dbGroupLabel(group) {
             const labels = {
@@ -2221,10 +2309,11 @@
             document.getElementById("db-custom-row").classList.toggle("db-hidden", mode !== "custom");
         }
 
-        function collectDbFetchPayload() {
+        function collectDbFetchPayload(options) {
+            const includeApiKey = Boolean(options && options.includeApiKey);
             const groups = Array.from(document.querySelectorAll('input[name="db-field-group"]:checked'))
                 .map(el => el.value);
-            return {
+            const payload = {
                 scope: document.getElementById("db-scope-select").value,
                 mode: document.getElementById("db-mode-select").value,
                 column_name: document.getElementById("db-column-select").value || null,
@@ -2235,7 +2324,14 @@
                 conflict_policy: document.getElementById("db-conflict-select").value,
                 use_ncbi_fallback: document.getElementById("db-ncbi-fallback").checked,
                 bypass_cache: document.getElementById("db-bypass-cache").checked,
+                verify_sequences: document.getElementById("db-verify-seq").checked,
             };
+            if (includeApiKey) {
+                const keyInput = document.getElementById("db-ncbi-api-key");
+                const apiKey = keyInput ? keyInput.value.trim() : "";
+                if (apiKey) payload.ncbi_api_key = apiKey;
+            }
+            return payload;
         }
 
         function setDbStatusBox(kind, text, progressPct) {
@@ -2277,6 +2373,8 @@
                 "#db-fetch-modal select, #db-fetch-modal input"
             );
             formControls.forEach((el) => { el.disabled = dbFetchRunning; });
+            const clearBtn = document.getElementById("db-cache-clear-btn");
+            if (clearBtn) clearBtn.disabled = dbFetchRunning || dbCacheEntryCount === 0;
         }
 
         function syncDbColumnsDropdown(availableColumns) {
@@ -2379,6 +2477,9 @@
                 if (body.preview) {
                     renderDbPreview(body.preview);
                 }
+                if (body.cache) {
+                    renderDbCacheStats(body.cache);
+                }
                 if (body.status && body.status.running) {
                     setDbFetchRunningUi(true);
                     const pct = body.status.total > 0
@@ -2401,14 +2502,45 @@
         function setupDbFetchControls() {
             if (dbFetchControlsReady) return;
             dbFetchControlsReady = true;
-            ["db-scope-select", "db-mode-select", "db-column-select", "db-bypass-cache"].forEach((id) => {
+            loadSavedNcbiApiKey();
+            ["db-scope-select", "db-mode-select", "db-column-select", "db-bypass-cache", "db-verify-seq"].forEach((id) => {
                 document.getElementById(id).addEventListener("change", requestDbPreview);
             });
             ["db-custom-delim", "db-custom-index", "db-custom-regex"].forEach((id) => {
                 document.getElementById(id).addEventListener("input", scheduleDbPreview);
             });
+            const ncbiKeyInput = document.getElementById("db-ncbi-api-key");
+            if (ncbiKeyInput) {
+                ["input", "change"].forEach((evt) => {
+                    ncbiKeyInput.addEventListener(evt, () => saveNcbiApiKey(ncbiKeyInput.value));
+                });
+            }
+            const clearCacheBtn = document.getElementById("db-cache-clear-btn");
+            if (clearCacheBtn) {
+                clearCacheBtn.addEventListener("click", () => {
+                    if (dbFetchRunning) return;
+                    if (!window.confirm(t("Clear all cached database metadata entries?"))) return;
+                    clearCacheBtn.disabled = true;
+                    fetch("/api/meta/db_cache_clear", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({}),
+                    }).then(resp => resp.json().then(body => ({ ok: resp.ok, body })))
+                    .then(({ ok, body }) => {
+                        if (body && body.cache) renderDbCacheStats(body.cache);
+                        if (!ok) {
+                            setDbStatusBox("error", (body && body.error) || t("Could not clear local cache."), null);
+                            return;
+                        }
+                        requestDbPreview();
+                    }).catch(() => {
+                        setDbStatusBox("error", t("Could not reach the Viewer to clear local cache."), null);
+                        if (clearCacheBtn) clearCacheBtn.disabled = dbFetchRunning || dbCacheEntryCount === 0;
+                    });
+                });
+            }
             document.getElementById("db-start-btn").addEventListener("click", () => {
-                const payload = collectDbFetchPayload();
+                const payload = collectDbFetchPayload({ includeApiKey: true });
                 if (!payload.field_groups.length) {
                     setDbStatusBox("warn", t("Select at least one metadata field group to fetch."), null);
                     return;
@@ -2425,6 +2557,7 @@
 
         function openDbFetchModal() {
             const modal = document.getElementById("db-fetch-modal");
+            loadSavedNcbiApiKey();
             if (!modal.open) modal.showModal();
             requestDbPreview();
         }
@@ -2456,6 +2589,7 @@
                 text += " " + res.warnings.join(" ");
             }
             setDbStatusBox(res.matched_nodes > 0 ? "ok" : "warn", text, 100);
+            refreshDbCacheStats();
         }
 
         function handleDbFetchCancelled(event) {
@@ -2702,6 +2836,20 @@
                         <input id="db-bypass-cache" type="checkbox">
                         <span data-i18n>Bypass local 30-day cache (refresh)</span>
                     </label>
+                    <label class="db-checkbox-label">
+                        <input id="db-verify-seq" type="checkbox">
+                        <span data-i18n>Verify amino acid sequences against UniProt (slower; checks exact/subsequence match)</span>
+                    </label>
+                </div>
+            </div>
+            <div class="db-extras-row">
+                <div class="db-field">
+                    <label for="db-ncbi-api-key" data-i18n>NCBI API Key (optional)</label>
+                    <input id="db-ncbi-api-key" class="db-input mono" type="password" placeholder="Optional — raises NCBI rate limit from 3 to 10 req/s" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="db-cache-bar">
+                    <span id="db-cache-stats" class="db-cache-stats" data-i18n>Local cache: empty</span>
+                    <button class="btn db-cache-clear-btn" id="db-cache-clear-btn" type="button" disabled data-i18n>Clear Cache</button>
                 </div>
             </div>
         </section>

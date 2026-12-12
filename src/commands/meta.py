@@ -27,6 +27,7 @@ import EMAPSSN_Config as cfg
 from Metadata_Core import show_property_name
 from Viewer_Command_Portal import CURRENT
 from desktop.Desktop_App import translate
+from utilities.Database_Metadata_Normalize import FIELD_GROUPS, validate_field_groups
 from utilities.Localization import Message
 from web_ui.Browser_Page import is_headless, page_address, page_is_open
 from web_ui.meta_backend import (
@@ -34,6 +35,7 @@ from web_ui.meta_backend import (
     delete_metadata_columns,
     format_metadata_value,
     register,
+    start_database_fetch,
     upload_metadata,
     metadata_download_path,
     download_metadata,
@@ -47,19 +49,21 @@ AGENT_POLICY = {'default': 'approve', 'first_argument': {
     '': 'run', 'show': 'run', 'display': 'run', 'delete': 'run', 'remove': 'run', 'clear': 'run', 'help': 'run',
     '-h': 'run', '--help': 'run', '--register-only': 'run'}}
 
-CATALOG_ENTRY = entry('Open the metadata spreadsheet, import/export metadata, or manage columns and the metadata HUD.',
-    argument('action', 'Omit to open the spreadsheet. upload accepts files; download writes metadata; delete removes columns; show enables the HUD. A filename without upload also imports it.',
-        choice('upload', 'import'), choice('download', 'retrieve', 'export'), choice('delete', 'remove', 'clear'), choice('show', 'display'), choice('--register-only')),
+CATALOG_ENTRY = entry('Open the metadata spreadsheet, import/export metadata, fetch database annotations, or manage columns and the metadata HUD.',
+    argument('action', 'Omit to open the spreadsheet. upload accepts files; download writes metadata; fetch enriches nodes from UniProtKB, UniParc, and NCBI in the background; delete removes columns; show enables the HUD. A filename without upload also imports it.',
+        choice('upload', 'import'), choice('download', 'retrieve', 'export'), choice('fetch'), choice('delete', 'remove', 'clear'), choice('show', 'display'), choice('--register-only')),
     argument('filenames', 'Upload one or more CSV/XLS/XLSX paths or names from the metadata directory; in a text column the words NA, N/A, None, null and NaN are kept as written and only an empty cell is blank, while in a number column they are missing. Download accepts an optional plain filename, not a path, written to the metadata directory: .csv or .xlsx in any case, .csv when the extension is omitted; an explicit name overwrites, automatic names avoid overwrite.'),
+    argument('fetch_options', 'Only after fetch: optional scope (all or selected, or --scope all|selected), --groups core,taxonomy,function,domains,structure,uniref,provenance|all (default core,provenance), --mode auto|sequence|header|column|custom (also sequence_first, header_only), --column <name>, --delimiter <str>, --token <int>, --regex <pat>, --policy fill|overwrite|skip (also fill_blanks), --no-ncbi, --refresh, --verify-seq, --ncbi-api-key <key>, or help/--help.'),
     argument('properties', 'delete requires one or more existing column names, case-insensitive, bare or in braces as spectrum writes them ({Length}); deleting all with all is unsupported. show takes one property name, bare or in braces as spectrum writes it ({Length}); a name in braces is never read as clear or off; an unknown name fails, listing the available properties.'),
     argument('display_action', 'Only after show/display: clear the metadata HUD. Undo and redo then leave it closed until the next show or spectrum opens it.', choice('clear', 'off')), writes_files=True, opens_interface=True)
 
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
 AGENT_PROMPT_ORDER = 180
 AGENT_PROMPT = """
-`meta | meta [upload|import] <FILENAME> [FILENAME ...] | meta show <PROPERTY_NAME>|{PROPERTY_NAME} | meta download [FILENAME] | meta delete|remove|clear <PROPERTY_NAME>|{PROPERTY_NAME} [PROPERTY_NAME ...]`
+`meta | meta [upload|import] <FILENAME> [FILENAME ...] | meta fetch [OPTIONS] | meta show <PROPERTY_NAME>|{PROPERTY_NAME} | meta download [FILENAME] | meta delete|remove|clear <PROPERTY_NAME>|{PROPERTY_NAME} [PROPERTY_NAME ...]`
 - `meta` opens the browser metadata spreadsheet and adds its Console button.
 - One or more bare filenames, or filenames after `upload`/`import`, load and merge `.xlsx`, `.xls`, or `.csv` metadata into the current session in argument order. Paths may be absolute, relative, or relative to the configured metadata directory. In a text column the words `NA`, `N/A`, `None`, `null`, and `NaN` are kept as written and only an empty cell is blank; in a number column they are missing, like any other non-number.
+- `fetch` enriches nodes in the background from UniProtKB, UniParc (exact sequence MD5 checksums), and NCBI E-utilities, merging columns atomically with one undo step (waits for user approval). Options: `selected` or `--scope all|selected` (default `all`), `--groups core,taxonomy,function,domains,structure,uniref,provenance|all` (default `core,provenance`), `--mode auto|sequence|header|column|custom` (also `sequence_first`, `header_only`), `--column <NAME>`, `--delimiter <STR>`, `--token <INT>`, `--regex <PAT>`, `--policy fill|overwrite|skip` (also `fill_blanks`, default `fill`), `--no-ncbi`, `--refresh`, `--verify-seq`, and `--ncbi-api-key <KEY>` (prefer the `NCBI_API_KEY` environment variable rather than putting keys in commands).
 - `show`/`display` enables a click-driven HUD for one property, named bare (`meta show Length`) or in braces as `spectrum` writes it (`meta show {Length}`); a name in braces is always a property, so `meta show {off}` shows a property called `off`. `meta show clear` and `meta show off` remove the HUD, and undo and redo leave it removed until the next `meta show` or `spectrum` opens it again.
 - `delete`/`remove`/`clear` atomically deletes one or more metadata properties, named bare or as `{Length}`, case-insensitively. Node ID/Sequence Header is protected, the FASTA-derived `Length`, `kDa`, `pI`, and `GRAVY` columns are ordinary deletable metadata, and `all` is not supported. Undo/redo covers them.
 - `download`/`retrieve`/`export` writes all current session metadata into the configured metadata directory. Without a filename it chooses the next free generic CSV name. A filename must be a plain file name (no directory or path) ending in `.csv` or `.xlsx`; `.csv` is added when no extension is present, and an existing file of that name is overwritten. This form does not accept a node expression.
@@ -104,6 +108,18 @@ def print_help(meta_dir):
           name must be a plain file name, not a path, ending in .csv or .xlsx
           (.csv is added when no extension is given). Overwrites the file if
           it already exists.
+      meta fetch [options]
+          Fetches protein annotations from UniProtKB, UniParc (exact sequence
+          MD5 checksums), and NCBI E-utilities in the background, adding columns
+          as one undoable step. Options:
+            selected | --scope all|selected
+            --groups core,taxonomy,function,domains,structure,uniref,provenance|all
+            --mode auto|sequence|header|column|custom  (aliases: sequence_first, header_only)
+            --column <name>        --delimiter <str>   --token <int>   --regex <pat>
+            --policy fill|overwrite|skip               (alias: fill_blanks)
+            --no-ncbi              --refresh           --verify-seq
+            --ncbi-api-key <key>   (prefer NCBI_API_KEY env var)
+          Run "meta fetch help" for full fetch options and examples.
       meta show/display <property_name>
       meta show/display {{property_name}}
           Displays the selected property above the bottom-right status indicators
@@ -130,6 +146,10 @@ def print_help(meta_dir):
       meta upload traits.xlsx taxonomy.csv
       meta download
       meta download my_exported_data
+      meta fetch
+      meta fetch selected --groups all
+      meta fetch --mode sequence --verify-seq
+      meta fetch --mode column --column UniProt_ID --policy overwrite
       meta show Organism
       meta show {{Length}}
       meta show clear
@@ -143,6 +163,261 @@ def _strip_matching_quotes(text):
     if len(text) >= 2 and text[0] == text[-1] and text[0] in ('"', "'"):
         return text[1:-1]
     return text
+
+
+_FETCH_MODE_ALIASES = {
+    "auto": "auto",
+    "sequence": "sequence_first",
+    "sequence_first": "sequence_first",
+    "seq": "sequence_first",
+    "md5": "sequence_first",
+    "header": "header_only",
+    "header_only": "header_only",
+    "column": "column",
+    "custom": "custom",
+}
+
+_FETCH_POLICY_ALIASES = {
+    "fill": "fill_blanks",
+    "fill_blanks": "fill_blanks",
+    "overwrite": "overwrite",
+    "skip": "skip",
+}
+
+
+def print_fetch_help():
+    all_groups = ",".join(spec.group_id for spec in FIELD_GROUPS)
+    print(f"""
+    Database Metadata Enrichment (meta fetch)
+    =========================================
+    Usage:
+      meta fetch [selected] [options]
+      meta fetch help
+
+    Description:
+      Fetches EFI-EST-style protein annotations from UniProtKB, UniParc (exact
+      sequence MD5 checksums), and optional NCBI E-utilities in the background
+      on the "database" job lane, then merges columns as one undoable step.
+      Cancel an active fetch with "jobs cancel".
+
+    Options:
+      selected | --scope all|selected
+          Target all nodes (default) or only the currently selected nodes.
+      --groups <list>|all
+          Comma-separated field groups to add (default: core,provenance).
+          Valid groups: {all_groups}
+          Use "all" to fetch every group.
+      --mode auto|sequence|header|column|custom
+          Identity resolution strategy (default: auto).
+          Aliases: sequence_first (same as sequence), header_only (same as header).
+      --column <name>
+          Metadata column holding accessions (implies --mode column).
+      --delimiter <str>   --token <int>   --regex <pat>
+          Custom header extraction settings (implies --mode custom).
+      --policy fill|overwrite|skip
+          How to merge into existing columns (default: fill / fill_blanks).
+      --no-ncbi
+          Disable NCBI E-utilities fallback for unmapped RefSeq/GenBank IDs.
+      --refresh
+          Bypass the local 30-day SQLite cache and re-query remote APIs.
+      --verify-seq
+          Download UniProt amino acid sequences to verify exact/subsequence matches
+          (slower; sets DB_Match_Status to exact_seq, subsequence_match, or id_match_seq_differs).
+      --ncbi-api-key <key>
+          Optional NCBI API key (raises NCBI limit from 3 to 10 req/s; never stored
+          or logged — prefer setting the NCBI_API_KEY environment variable).
+
+    Examples:
+      meta fetch
+      meta fetch selected --groups all
+      meta fetch --groups core,taxonomy,function --policy overwrite
+      meta fetch --mode sequence --verify-seq
+      meta fetch --column Accession --no-ncbi --refresh
+      meta fetch --delimiter _ --token 1
+      meta fetch --regex "([A-Z0-9]{{6,10}})"
+    """)
+
+
+def _consume_cli_value(tokens, idx, flag_name, inline_val=None):
+    """Consume one option value (rejoining quoted tokens split on whitespace)."""
+    if inline_val is not None:
+        raw = inline_val
+        next_idx = idx
+    else:
+        if idx >= len(tokens):
+            raise ValueError(f"Missing value for {flag_name}.")
+        raw = tokens[idx]
+        next_idx = idx + 1
+
+    if raw and raw[0] in ('"', "'") and (len(raw) == 1 or raw[-1] != raw[0]):
+        quote = raw[0]
+        parts = [raw]
+        closed = False
+        while next_idx < len(tokens):
+            part = tokens[next_idx]
+            next_idx += 1
+            parts.append(part)
+            if part.endswith(quote):
+                closed = True
+                break
+        if not closed:
+            raise ValueError(f"Unterminated quote for {flag_name}.")
+        raw = " ".join(parts)
+    return _strip_matching_quotes(raw), next_idx
+
+
+def parse_fetch_args(fetch_args):
+    """Parse ``meta fetch`` arguments into ``(params_dict, show_help)``."""
+    params = {
+        "scope": "all",
+        "mode": "auto",
+        "field_groups": None,
+        "column_name": None,
+        "custom_delimiter": None,
+        "custom_token_index": 0,
+        "custom_regex": None,
+        "conflict_policy": "fill_blanks",
+        "use_ncbi_fallback": True,
+        "bypass_cache": False,
+        "verify_sequences": False,
+        "ncbi_api_key": None,
+    }
+    mode_explicit = False
+    token_explicit = False
+
+    tokens = list(fetch_args or ())
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        idx += 1
+        low = tok.lower()
+
+        if low in ("help", "-h", "--help"):
+            return {}, True
+
+        if low in ("all", "selected"):
+            params["scope"] = low
+            continue
+
+        if not tok.startswith("--"):
+            raise ValueError(f"Unknown option for meta fetch: {tok!r}. Run 'meta fetch help' for usage.")
+
+        if "=" in tok:
+            flag_part, inline_val = tok.split("=", 1)
+            flag = flag_part.lower()
+        else:
+            flag = low
+            inline_val = None
+
+        if flag in ("--no-ncbi", "--refresh", "--bypass-cache", "--verify-seq", "--verify-sequences"):
+            if inline_val is not None:
+                raise ValueError(f"{flag} does not take a value.")
+            if flag == "--no-ncbi":
+                params["use_ncbi_fallback"] = False
+            elif flag in ("--refresh", "--bypass-cache"):
+                params["bypass_cache"] = True
+            else:
+                params["verify_sequences"] = True
+            continue
+
+        if flag == "--scope":
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            scope_val = val.strip().lower()
+            if scope_val not in ("all", "selected"):
+                raise ValueError(f"Unsupported scope: {val!r}. Use 'all' or 'selected'.")
+            params["scope"] = scope_val
+            continue
+
+        if flag in ("--groups", "--group"):
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            raw_items = [item.strip().lower() for item in val.split(",") if item.strip()]
+            if not raw_items:
+                raise ValueError("Specify at least one metadata field group or 'all'.")
+            if "all" in raw_items:
+                params["field_groups"] = [spec.group_id for spec in FIELD_GROUPS]
+            else:
+                params["field_groups"] = validate_field_groups(raw_items)
+            continue
+
+        if flag == "--mode":
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            mapped = _FETCH_MODE_ALIASES.get(val.strip().lower())
+            if mapped is None:
+                raise ValueError(
+                    f"Unsupported mode: {val!r}. Use auto, sequence, header, column, or custom."
+                )
+            params["mode"] = mapped
+            mode_explicit = True
+            continue
+
+        if flag == "--column":
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            col_name = val.strip()
+            if not col_name:
+                raise ValueError("Missing value for --column.")
+            params["column_name"] = col_name
+            if not mode_explicit:
+                params["mode"] = "column"
+            continue
+
+        if flag in ("--delimiter", "--delim"):
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            params["custom_delimiter"] = val
+            if not mode_explicit:
+                params["mode"] = "custom"
+            continue
+
+        if flag in ("--token", "--token-index"):
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            try:
+                params["custom_token_index"] = int(val.strip())
+            except ValueError as error:
+                raise ValueError("Token index must be an integer.") from error
+            token_explicit = True
+            if not mode_explicit:
+                params["mode"] = "custom"
+            continue
+
+        if flag == "--regex":
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            regex_val = val.strip()
+            if not regex_val:
+                raise ValueError("Missing value for --regex.")
+            params["custom_regex"] = regex_val
+            if not mode_explicit:
+                params["mode"] = "custom"
+            continue
+
+        if flag in ("--policy", "--conflict"):
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            mapped = _FETCH_POLICY_ALIASES.get(val.strip().lower())
+            if mapped is None:
+                raise ValueError(
+                    f"Unsupported conflict policy: {val!r}. Use fill, overwrite, or skip."
+                )
+            params["conflict_policy"] = mapped
+            continue
+
+        if flag == "--ncbi-api-key":
+            val, idx = _consume_cli_value(tokens, idx, flag, inline_val)
+            key_val = val.strip()
+            if not key_val:
+                raise ValueError("Missing value for --ncbi-api-key.")
+            params["ncbi_api_key"] = key_val
+            continue
+
+        raise ValueError(f"Unknown option for meta fetch: {tok!r}. Run 'meta fetch help' for usage.")
+
+    if params["column_name"] is not None and params["mode"] != "column":
+        raise ValueError("--column can only be used with --mode column.")
+    if (
+        params["custom_delimiter"] is not None
+        or token_explicit
+        or params["custom_regex"] is not None
+    ) and params["mode"] != "custom":
+        raise ValueError("--delimiter, --token, and --regex can only be used with --mode custom.")
+
+    return params, False
 
 def _find_metadata_file(path, meta_dir):
     """Return the absolute path a metadata file name refers to, or None."""
@@ -165,7 +440,7 @@ def run(viewer, args):
     # 1. Registration callback support
     # Register the Console button when called alone, or with upload, or via startup flag
     should_register = (not args or 
-                       (args and args[0].lower() not in ['help', '-h', '--help', 'show', 'display', 'download', 'retrieve', 'export', 'delete', 'remove', 'clear', 'off', 'deactivate']) or
+                       (args and args[0].lower() not in ['help', '-h', '--help', 'show', 'display', 'download', 'retrieve', 'export', 'delete', 'remove', 'clear', 'fetch', 'off', 'deactivate']) or
                        (args and args[0] == '--register-only'))
 
     if should_register:
@@ -204,7 +479,34 @@ def run(viewer, args):
         Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
         return
 
-    # 4. Delete Metadata Columns
+    # 4. Fetch Database Metadata
+    if first_arg == 'fetch':
+        try:
+            params, show_help = parse_fetch_args(args[1:])
+        except ValueError as error:
+            msg = Message("Error: {error}", error=error)
+            Command_Engine.print_help(viewer, msg)
+            Command_Engine.command_failed(viewer, msg)
+            return
+
+        if show_help:
+            print_fetch_help()
+            if hasattr(viewer, 'console_text'):
+                Command_Engine.show_status(viewer, Message("Help information printed to the Console"))
+            Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
+            return
+
+        register(viewer)
+        started, msg = start_database_fetch(viewer, params)
+        if started:
+            Command_Engine.print_help(viewer, msg)
+            Command_Engine.command_succeeded(viewer, msg)
+        else:
+            Command_Engine.print_help(viewer, msg)
+            Command_Engine.command_failed(viewer, msg)
+        return
+
+    # 5. Delete Metadata Columns
     if first_arg in ['delete', 'remove', 'clear']:
         if len(args) < 2:
             Command_Engine.command_failed(viewer, "Missing metadata command arguments")

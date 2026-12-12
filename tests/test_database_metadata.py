@@ -94,6 +94,7 @@ class _FakeDatabaseApi:
 
     def __init__(self):
         self.calls: list[tuple[str, str]] = []
+        self.requests: list[tuple[str, str, str]] = []
         self._jobs: dict[str, dict] = {}
         self._job_counter = 0
 
@@ -115,7 +116,9 @@ class _FakeDatabaseApi:
     def opener(self, request, timeout=15.0):
         url = request.full_url
         method = "POST" if request.data is not None else "GET"
+        body_text = request.data.decode("utf-8", errors="replace") if request.data else ""
         self.calls.append((method, url))
+        self.requests.append((method, url, body_text))
         if self.delay_s > 0:
             time.sleep(self.delay_s)
 
@@ -158,6 +161,8 @@ class _FakeDatabaseApi:
         if path.startswith("/idmapping/uniprotkb/results/stream/"):
             jid = path.rsplit("/", 1)[-1]
             info = self._jobs[jid]
+            qs = urllib.parse.parse_qs(parsed.query)
+            req_fields = [f.strip() for f in qs.get("fields", [""])[0].split(",") if f.strip()]
             cols = [
                 "From", "Entry", "Reviewed", "Protein names", "Gene Names (primary)",
                 "Organism", "Organism (ID)", "Taxonomic lineage", "Length", "Fragment",
@@ -166,6 +171,8 @@ class _FakeDatabaseApi:
                 "Gene Ontology (molecular function)", "Gene Ontology (cellular component)",
                 "Pathway", "Catalytic activity", "KEGG", "Rhea ID", "PDB", "AlphaFoldDB", "UniParc",
             ]
+            if "sequence" in req_fields:
+                cols.append("Sequence")
             lines = ["\t".join(cols)]
             for qid in info["ids"]:
                 for row in self.uniprot_rows.get((info["from"], qid), ()):
@@ -381,6 +388,12 @@ class DatabaseNormalizeTests(unittest.TestCase):
         self.assertEqual(evaluate_match_status("MKT", 10), "id_match_shorter")
         self.assertEqual(evaluate_match_status("MKTLL", 3), "id_match_len_differs")
         self.assertEqual(evaluate_match_status("", 3), "id_only")
+        # Opt-in residue-level verification when db_sequence is supplied
+        self.assertEqual(evaluate_match_status("m-kt*", 3, db_sequence="MKT"), "exact_seq")
+        self.assertEqual(evaluate_match_status("KTL", 10, db_sequence="AMKTLLVVVV"), "subsequence_match")
+        self.assertEqual(evaluate_match_status("KTL", 10, db_sequence="AMKTLLVVVV", crop_range="2-4"), "subsequence_match")
+        self.assertEqual(evaluate_match_status("MKX", 3, db_sequence="MKT"), "id_match_seq_differs")
+        self.assertEqual(evaluate_match_status("", 3, db_sequence="MKT"), "id_only")
 
 
 class DatabaseClientAndCacheTests(unittest.TestCase):
@@ -404,6 +417,127 @@ class DatabaseClientAndCacheTests(unittest.TestCase):
             remaining = cache.get_many("uniprotkb", NS_UNIPROT, ["A1", "A2", "A3"], now=2003.0)
             self.assertNotIn("A1", remaining)
             self.assertIn("A3", remaining)
+
+    def test_sqlite_cache_stats_and_clear_handle_missing_and_populated_db(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_db = os.path.join(tmp, "subdir", "cache.sqlite3")
+            cache = MetadataCache(missing_db)
+            empty_stats = cache.stats()
+            self.assertEqual(empty_stats["entry_count"], 0)
+            self.assertEqual(empty_stats["size_bytes"], 0)
+            self.assertEqual(empty_stats["path"], os.path.abspath(missing_db))
+            self.assertEqual(empty_stats["ttl_days"], 30)
+            self.assertGreater(empty_stats["max_bytes"], 0)
+            # Reading stats or clearing a missing DB must NOT create an empty file.
+            self.assertFalse(os.path.exists(missing_db))
+            self.assertEqual(cache.clear(), 0)
+            self.assertFalse(os.path.exists(missing_db))
+
+            cache.put_many("uniprotkb", NS_UNIPROT, {
+                "P00918": [{"Entry": "P00918", "Protein names": "CA2"}],
+                "Q9Y261": [{"Entry": "Q9Y261", "Protein names": "FOXA2"}],
+            })
+            populated = cache.stats()
+            self.assertEqual(populated["entry_count"], 2)
+            self.assertGreater(populated["size_bytes"], 0)
+
+            deleted = cache.clear()
+            self.assertEqual(deleted, 2)
+            after_clear = cache.stats()
+            self.assertEqual(after_clear["entry_count"], 0)
+            self.assertEqual(after_clear["size_bytes"], 0)
+            self.assertEqual(cache.get_many("uniprotkb", NS_UNIPROT, ["P00918", "Q9Y261"]), {})
+
+    def test_verify_sequences_classifies_residues_and_isolates_unverified_cache(self):
+        api = _FakeDatabaseApi()
+        full_seq = "MSHHWGYGKHNGPEHWHKDF"
+        api.uniprot_rows[(NS_UNIPROT, "P00918")] = [{
+            "Entry": "P00918",
+            "Reviewed": "reviewed",
+            "Protein names": "Carbonic anhydrase 2",
+            "Organism": "Homo sapiens (Human)",
+            "Taxonomic lineage": "Eukaryota (domain), Chordata (phylum)",
+            "Length": str(len(full_seq)),
+            "Annotation": "5.0",
+            "Sequence": full_seq,
+        }]
+        headers = [
+            "sp|P00918|CAH2_EXACT",
+            "sp|P00918|CAH2_SUB/4-13",
+            "sp|P00918|CAH2_DIFF",
+        ]
+        seqs = {
+            "sp|P00918|CAH2_EXACT": full_seq,
+            "sp|P00918|CAH2_SUB/4-13": full_seq[3:13],
+            "sp|P00918|CAH2_DIFF": "A" + full_seq[1:],  # same length, mutated N-terminus!
+        }
+        identities = resolve_node_identities(headers, sequences_map=seqs, mode="header_only")
+        http = PoliteHttpClient(opener=api.opener, no_redirect_opener=api.opener)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            # 1. Fast non-verified fetch caches under "uniprotkb" without requesting "sequence"
+            res_fast = fetch_database_metadata(
+                identities,
+                ["core", "provenance"],
+                full_headers=headers,
+                sequences_map=seqs,
+                use_ncbi_fallback=False,
+                verify_sequences=False,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            stream_urls_fast = [u for _m, u in api.calls if "/results/stream/" in u]
+            self.assertEqual(len(stream_urls_fast), 1)
+            self.assertNotIn("sequence", urllib.parse.parse_qs(urllib.parse.urlsplit(stream_urls_fast[0]).query)["fields"][0].split(","))
+            self.assertEqual(res_fast.columns["DB_Match_Status"]["values"][0], "id_match_same_len")
+            self.assertEqual(res_fast.columns["DB_Match_Status"]["values"][1], "cropped_domain")
+            self.assertEqual(res_fast.columns["DB_Match_Status"]["values"][2], "id_match_same_len")
+            self.assertNotIn("Sequence", res_fast.columns)
+
+            # 2. Opt-in verify_sequences=True MUST NOT be bypassed by the unverified cache!
+            calls_before_verify = len(api.calls)
+            res_verified = fetch_database_metadata(
+                identities,
+                ["core", "provenance"],
+                full_headers=headers,
+                sequences_map=seqs,
+                use_ncbi_fallback=False,
+                verify_sequences=True,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertGreater(len(api.calls), calls_before_verify)
+            self.assertEqual(res_verified.cache_hits, 0)
+            self.assertEqual(res_verified.network_queries, 1)
+            stream_urls_verified = [u for _m, u in api.calls[calls_before_verify:] if "/results/stream/" in u]
+            self.assertEqual(len(stream_urls_verified), 1)
+            self.assertIn("sequence", urllib.parse.parse_qs(urllib.parse.urlsplit(stream_urls_verified[0]).query)["fields"][0].split(","))
+            self.assertEqual(res_verified.columns["DB_Match_Status"]["values"][0], "exact_seq")
+            self.assertEqual(res_verified.columns["DB_Match_Status"]["values"][1], "subsequence_match")
+            self.assertEqual(res_verified.columns["DB_Match_Status"]["values"][2], "id_match_seq_differs")
+            # Raw Sequence must NEVER be exposed as a metadata column!
+            self.assertNotIn("Sequence", res_verified.columns)
+            self.assertNotIn("_db_sequence", res_verified.columns)
+
+            # 3. Subsequent verify_sequences=True run hits the "uniprotkb_seq" cache with zero HTTP calls!
+            calls_after_verify = len(api.calls)
+            res_verified_cached = fetch_database_metadata(
+                identities,
+                ["core", "provenance"],
+                full_headers=headers,
+                sequences_map=seqs,
+                use_ncbi_fallback=False,
+                verify_sequences=True,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertEqual(len(api.calls), calls_after_verify)
+            self.assertEqual(res_verified_cached.cache_hits, 1)
+            self.assertEqual(res_verified_cached.network_queries, 0)
+            self.assertEqual(res_verified_cached.columns["DB_Match_Status"]["values"][0], "exact_seq")
+            self.assertEqual(res_verified_cached.columns["DB_Match_Status"]["values"][1], "subsequence_match")
+            self.assertEqual(res_verified_cached.columns["DB_Match_Status"]["values"][2], "id_match_seq_differs")
 
     def test_end_to_end_orchestration_retries_uniparc_ncbi_uniref_and_caching(self):
         api = _FakeDatabaseApi()
@@ -962,11 +1096,310 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
         self.assertIn('id="db-fetch-btn"', html)
         self.assertIn('id="db-fetch-modal"', html)
         self.assertIn('/api/meta/db_preview', html)
+        self.assertIn('/api/meta/db_cache_clear', html)
         self.assertIn('action: "start_database_fetch"', html)
         self.assertIn('action: "cancel_database_fetch"', html)
         self.assertIn('id="db-status-pct"', html)
+        self.assertIn('id="db-verify-seq"', html)
+        self.assertIn('id="db-ncbi-api-key"', html)
+        self.assertIn('id="db-cache-stats"', html)
+        self.assertIn('id="db-cache-clear-btn"', html)
+        self.assertIn('ssn_ncbi_api_key', html)
         self.assertIn('CC BY 4.0', html)
         self.assertIn('MD5', html)
+
+    def test_cache_clear_endpoint_status_preview_and_409_while_running(self):
+        from web_ui import meta_backend
+        from web_ui.Plugin_Manager import WebPluginRegistry
+
+        viewer = self._make_viewer(["sp|P00918|CAH2_HUMAN"])
+        registry = WebPluginRegistry(viewer)
+        meta_backend.register_backend(registry, viewer)
+        self.assertIn(("POST", meta_backend.DB_CACHE_CLEAR_ROUTE), registry.api_routes)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            # Initially empty cache reported in db_status and db_preview
+            code, st = meta_backend.handle_db_status(viewer, cache_path=cache_path)
+            self.assertEqual(code, 200)
+            self.assertEqual(st["cache"]["entry_count"], 0)
+            self.assertEqual(st["cache"]["size_bytes"], 0)
+            self.assertFalse(os.path.exists(cache_path))
+
+            # Populate fast cache entry only
+            MetadataCache(cache_path).put_many("uniprotkb", NS_UNIPROT, {"P00918": [{"Entry": "P00918"}]})
+            req_fast = SimpleNamespace(body=json.dumps({"scope": "all", "mode": "header_only", "verify_sequences": False}).encode("utf-8"))
+            req_seq = SimpleNamespace(body=json.dumps({"scope": "all", "mode": "header_only", "verify_sequences": True}).encode("utf-8"))
+            pv_code1, pv1 = meta_backend.handle_db_preview(viewer, req_fast, cache_path=cache_path)
+            pv_code2, pv2 = meta_backend.handle_db_preview(viewer, req_seq, cache_path=cache_path)
+            self.assertEqual((pv_code1, pv_code2), (200, 200))
+            self.assertEqual(pv1["preview"]["cached_queries"], 1)
+            self.assertEqual(pv2["preview"]["cached_queries"], 0)
+            self.assertEqual(pv1["cache"]["entry_count"], 1)
+
+            # While a fetch is running, POST /api/meta/db_cache_clear refuses with HTTP 409!
+            state = meta_backend._db_fetch_state(viewer)
+            self.assertTrue(state.try_begin())
+            try:
+                busy_code, busy_payload = meta_backend.handle_db_cache_clear(viewer, cache_path=cache_path)
+                self.assertEqual(busy_code, 409)
+                self.assertIn("error", busy_payload)
+                self.assertEqual(busy_payload["cache"]["entry_count"], 1)
+            finally:
+                state.finish()
+
+            # Once idle, cache clear succeeds with HTTP 200 and empties the SQLite cache
+            ok_code, ok_payload = meta_backend.handle_db_cache_clear(viewer, cache_path=cache_path)
+            self.assertEqual(ok_code, 200)
+            self.assertEqual(ok_payload["deleted"], 1)
+            self.assertEqual(ok_payload["cache"]["entry_count"], 0)
+            self.assertEqual(ok_payload["cache"]["size_bytes"], 0)
+
+    def test_ncbi_api_key_forwarded_to_ncbi_and_never_leaked(self):
+        from web_ui import meta_backend
+
+        api = _FakeDatabaseApi()
+        api.ncbi_proteins["WP_012345678.1"] = {
+            "caption": "WP_012345678",
+            "accessionversion": "WP_012345678.1",
+            "title": "hydrolase [Escherichia coli]",
+            "organism": "Escherichia coli",
+            "taxid": 562,
+            "slen": 12,
+        }
+        api.ncbi_taxonomy["562"] = (
+            "Escherichia coli",
+            "species",
+            [("domain", "Bacteria"), ("phylum", "Pseudomonadota")],
+        )
+        http = PoliteHttpClient(opener=api.opener, no_redirect_opener=api.opener)
+        viewer = self._make_viewer(["WP_012345678.1"], {"WP_012345678.1": "A" * 12})
+        secret_key = "SUPER_SECRET_NCBI_KEY_98765"
+        printed_messages: list[str] = []
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("Command_Engine.print_help", side_effect=lambda _v, m, **_kw: printed_messages.append(str(m))):
+            started = meta_backend.handle_start_database_fetch(
+                viewer,
+                {
+                    "scope": "all",
+                    "mode": "header_only",
+                    "field_groups": ["core", "provenance"],
+                    "use_ncbi_fallback": True,
+                    "ncbi_api_key": secret_key,
+                },
+                http_client=http,
+                cache_path=os.path.join(tmp, "cache.sqlite3"),
+            )
+            self.assertTrue(started)
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                if any(ev.get("type") == "db_fetch_finished" for ev in viewer.events):
+                    break
+                time.sleep(0.02)
+
+        # Key MUST have been sent to NCBI E-utilities
+        ncbi_bodies = [body for _m, url, body in api.requests if "eutils.ncbi.nlm.nih.gov" in url]
+        self.assertGreaterEqual(len(ncbi_bodies), 2)
+        self.assertTrue(all(f"api_key={secret_key}" in body for body in ncbi_bodies), ncbi_bodies)
+
+        # Key MUST NEVER appear in metadata, SSE events, or Console/printed messages
+        for col, entry in viewer.metadata.items():
+            self.assertNotIn(secret_key, col)
+            for val in entry["values"]:
+                self.assertNotIn(secret_key, str(val))
+        self.assertNotIn(secret_key, json.dumps(viewer.events))
+        self.assertNotIn(secret_key, " ".join(printed_messages))
+
+
+class MetaFetchCliTests(unittest.TestCase):
+    def _make_viewer(self, headers, seqs=None, selected=None):
+        n = len(headers)
+        viewer = SimpleNamespace(
+            n_nodes=n,
+            full_headers=list(headers),
+            sequences_map=dict(seqs or {}),
+            visible_mask=np.ones(n, dtype=bool),
+            selected_indices=list(selected or ()),
+            metadata={
+                "Length": {"type": "number", "values": np.array([10.0] * n, dtype=np.float64)},
+                "Custom_AC": {"type": "text", "values": np.array(["P00918"] * n, dtype=object)},
+            },
+            position_history=[],
+            hud_displays={},
+            meta_display_prop=None,
+            events=[],
+        )
+        viewer._save_state = lambda: viewer.position_history.append(
+            {k: {"type": v["type"], "values": v["values"].copy()} for k, v in viewer.metadata.items()}
+        )
+        viewer.broadcast_event = lambda ev: viewer.events.append(ev)
+        viewer.broadcast_metadata_state = lambda: viewer.events.append({"type": "state_updated"})
+        return viewer
+
+    def test_parse_fetch_args_defaults_flags_aliases_and_errors(self):
+        from commands import meta as meta_command
+
+        params, show_help = meta_command.parse_fetch_args([])
+        self.assertFalse(show_help)
+        self.assertEqual(params["scope"], "all")
+        self.assertEqual(params["mode"], "auto")
+        self.assertIsNone(params["field_groups"])
+        self.assertEqual(params["conflict_policy"], "fill_blanks")
+        self.assertTrue(params["use_ncbi_fallback"])
+        self.assertFalse(params["bypass_cache"])
+        self.assertFalse(params["verify_sequences"])
+        self.assertIsNone(params["ncbi_api_key"])
+
+        for help_arg in (["help"], ["--help"], ["-h"], ["selected", "--help"]):
+            _p, is_help = meta_command.parse_fetch_args(help_arg)
+            self.assertTrue(is_help, help_arg)
+
+        params2, _ = meta_command.parse_fetch_args([
+            "selected",
+            "--groups", "core,taxonomy,function",
+            "--mode", "sequence",
+            "--policy", "overwrite",
+            "--no-ncbi",
+            "--refresh",
+            "--verify-seq",
+            "--ncbi-api-key", "KEY_ABC",
+        ])
+        self.assertEqual(params2["scope"], "selected")
+        self.assertEqual(params2["field_groups"], ["core", "taxonomy", "function"])
+        self.assertEqual(params2["mode"], "sequence_first")
+        self.assertEqual(params2["conflict_policy"], "overwrite")
+        self.assertFalse(params2["use_ncbi_fallback"])
+        self.assertTrue(params2["bypass_cache"])
+        self.assertTrue(params2["verify_sequences"])
+        self.assertEqual(params2["ncbi_api_key"], "KEY_ABC")
+
+        # Friendly aliases & --groups all
+        params_all, _ = meta_command.parse_fetch_args([
+            "--scope=selected", "--groups=all", "--mode=sequence_first", "--policy=fill_blanks",
+        ])
+        self.assertEqual(params_all["scope"], "selected")
+        self.assertEqual(len(params_all["field_groups"]), len(FIELD_GROUPS))
+        self.assertEqual(params_all["mode"], "sequence_first")
+        self.assertEqual(params_all["conflict_policy"], "fill_blanks")
+
+        # --column implies --mode column and rejoins quoted whitespace tokens
+        params_col, _ = meta_command.parse_fetch_args(["--column", '"UniProt', 'ID"'])
+        self.assertEqual(params_col["mode"], "column")
+        self.assertEqual(params_col["column_name"], "UniProt ID")
+
+        # --delimiter / --token / --regex imply --mode custom
+        params_custom, _ = meta_command.parse_fetch_args(["--delimiter", "_", "--token", "2", "--regex", '"([A-Z]+)"'])
+        self.assertEqual(params_custom["mode"], "custom")
+        self.assertEqual(params_custom["custom_delimiter"], "_")
+        self.assertEqual(params_custom["custom_token_index"], 2)
+        self.assertEqual(params_custom["custom_regex"], "([A-Z]+)")
+
+        # Invalid forms raise ValueError cleanly
+        for bad in (
+            ["--unknown-flag"],
+            ["--scope", "visible"],
+            ["--groups", "nonexistent_group"],
+            ["--mode", "invalid_mode"],
+            ["--policy", "merge"],
+            ["--token", "not_an_int"],
+            ["--mode", "header", "--column", "Custom_AC"],
+            ["--mode", "auto", "--delimiter", "|"],
+            ["--refresh=true"],
+            ["--ncbi-api-key"],
+        ):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    meta_command.parse_fetch_args(bad)
+
+    def test_meta_fetch_policy_catalog_and_help_text(self):
+        from desktop.Command_Metadata import agent_policy
+        from desktop.Viewer_Inspection import command_catalog
+        from commands import meta as meta_command
+
+        self.assertEqual(agent_policy("meta fetch"), "approve")
+        self.assertEqual(agent_policy("meta fetch selected --groups all"), "approve")
+
+        catalog_entry = command_catalog("meta")["commands"][0]
+        action_choices = [c["value"] for c in catalog_entry["arguments"][0]["choices"]]
+        self.assertIn("fetch", action_choices)
+        self.assertIn("meta fetch [options]", catalog_entry["syntax"])
+
+        buf = io.StringIO()
+        viewer = self._make_viewer(["sp|P00918|CAH2_HUMAN"])
+        with mock.patch("sys.stdout", buf), \
+                mock.patch.object(meta_command, "register") as reg_mock, \
+                mock.patch.object(meta_command, "start_database_fetch") as fetch_mock, \
+                mock.patch("Command_Engine.command_succeeded") as ok_mock, \
+                mock.patch("Command_Engine.command_failed") as fail_mock:
+            meta_command.run(viewer, ["fetch", "help"])
+        reg_mock.assert_not_called()
+        fetch_mock.assert_not_called()
+        fail_mock.assert_not_called()
+        ok_mock.assert_called_once()
+        self.assertIn("--verify-seq", buf.getvalue())
+        self.assertIn("--ncbi-api-key", buf.getvalue())
+
+    def test_meta_fetch_executes_headless_end_to_end_and_reports_outcomes(self):
+        from commands import meta as meta_command
+        from web_ui import meta_backend
+
+        api = _FakeDatabaseApi()
+        seq = "MSHHWGYGKH"
+        api.uniprot_rows[(NS_UNIPROT, "P00918")] = [{
+            "Entry": "P00918",
+            "Reviewed": "reviewed",
+            "Protein names": "Carbonic anhydrase 2",
+            "Gene Names (primary)": "CA2",
+            "Organism": "Homo sapiens (Human)",
+            "Taxonomic lineage": "Eukaryota (domain), Chordata (phylum)",
+            "Length": str(len(seq)),
+            "Annotation": "5.0",
+            "Pfam": "PF00194;",
+            "Sequence": seq,
+        }]
+        http = PoliteHttpClient(opener=api.opener, no_redirect_opener=api.opener)
+        viewer = self._make_viewer(
+            ["sp|P00918|CAH2_HUMAN", "UnmatchedNode"],
+            {"sp|P00918|CAH2_HUMAN": seq},
+            selected=[0],
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            real_start = meta_backend.start_database_fetch
+
+            def _injected_start(v, data):
+                return real_start(v, data, http_client=http, cache_path=cache_path)
+
+            with mock.patch.object(meta_command, "start_database_fetch", side_effect=_injected_start), \
+                    mock.patch("Command_Engine.print_help"), \
+                    mock.patch("Command_Engine.command_succeeded") as ok_mock, \
+                    mock.patch("Command_Engine.command_failed") as fail_mock:
+                meta_command.run(viewer, [
+                    "fetch", "selected", "--groups", "core,provenance", "--verify-seq", "--no-ncbi",
+                ])
+                ok_mock.assert_called_once()
+                fail_mock.assert_not_called()
+
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    if any(ev.get("type") == "db_fetch_finished" for ev in viewer.events):
+                        break
+                    time.sleep(0.02)
+
+            self.assertEqual(viewer.metadata["DB_Accession"]["values"][0], "P00918")
+            self.assertEqual(viewer.metadata["DB_Match_Status"]["values"][0], "exact_seq")
+            # Node 1 was outside the 'selected' scope so it remains blank
+            self.assertEqual(viewer.metadata["DB_Accession"]["values"][1], "")
+
+        # Bad option reports command_failed cleanly without opening dialogs
+        with mock.patch("Command_Engine.print_help"), \
+                mock.patch("Command_Engine.command_succeeded") as ok_mock, \
+                mock.patch("Command_Engine.command_failed") as fail_mock:
+            meta_command.run(viewer, ["fetch", "--bogus"])
+            ok_mock.assert_not_called()
+            fail_mock.assert_called_once()
 
 
 if __name__ == "__main__":
