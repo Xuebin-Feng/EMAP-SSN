@@ -1003,10 +1003,6 @@
         }
         .db-preview-card {
             margin-top: 12px;
-            padding: 12px 14px;
-            background-color: var(--bg-main);
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius);
         }
         .db-preview-summary {
             display: flex;
@@ -1048,7 +1044,7 @@
             max-height: 156px;
             overflow: auto;
             border: 1px solid var(--border-color);
-            border-radius: 6px;
+            border-radius: var(--radius);
             background-color: var(--bg-card);
         }
         .db-preview-table {
@@ -1113,16 +1109,16 @@
             color: var(--text-secondary);
             line-height: 1.4;
         }
+        .db-conflict-slot {
+            justify-content: center;
+        }
         .db-options-row {
-            display: grid;
-            grid-template-columns: auto minmax(0, 1fr);
-            align-items: center;
-            gap: 12px 20px;
             margin-top: 12px;
         }
         .db-checkbox-stack {
             display: flex;
             flex-direction: column;
+            align-items: flex-start;
             gap: 8px;
         }
         .db-checkbox-label {
@@ -1226,14 +1222,8 @@
         .db-cache-bar {
             display: flex;
             align-items: center;
-            justify-content: space-between;
             gap: 10px;
             min-height: 32px;
-            padding: 0 10px;
-            background-color: var(--bg-main);
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius);
-            box-sizing: border-box;
         }
         .db-cache-stats {
             font-size: 12px;
@@ -1242,9 +1232,9 @@
             white-space: nowrap;
         }
         .db-cache-clear-btn {
-            min-height: 24px;
-            padding: 0 8px;
-            font-size: 12px;
+            min-height: 32px;
+            padding: 0 12px;
+            font-size: 12.5px;
         }
 
         /* Bulk Column Management dialog */
@@ -1322,7 +1312,6 @@
             .db-form-grid,
             .db-form-grid-3,
             .db-groups-grid,
-            .db-options-row,
             .db-extras-row { grid-template-columns: minmax(0, 1fr); }
         }
 
@@ -2768,8 +2757,13 @@
         function buildDbFieldGroups(groups) {
             const container = document.getElementById("db-groups-grid");
             if (!container || dbFetchGroupsBuilt || !Array.isArray(groups)) return;
+            const conflictField = document.getElementById("db-conflict-field");
+            const hasProvenance = groups.some((g) => g.id === "provenance");
             container.textContent = "";
-            groups.forEach((group) => {
+            groups.forEach((group, index) => {
+                if (conflictField && (group.id === "provenance" || (!hasProvenance && index === groups.length - 1))) {
+                    container.appendChild(conflictField);
+                }
                 const label = document.createElement("label");
                 label.className = "db-group-card";
                 const cb = document.createElement("input");
@@ -2790,6 +2784,9 @@
                 label.appendChild(textWrap);
                 container.appendChild(label);
             });
+            if (conflictField && !conflictField.parentElement) {
+                container.appendChild(conflictField);
+            }
             dbFetchGroupsBuilt = true;
             applyDbFieldGroupPrefs(loadDbFetchPrefs());
         }
@@ -3342,9 +3339,8 @@
 
         <section class="modal-section">
             <h3><svg class="icon" aria-hidden="true"><use href="#i-sheet"/></svg><span data-i18n>2. Annotation Columns &amp; Merge Policy</span></h3>
-            <div id="db-groups-grid" class="db-groups-grid"></div>
-            <div class="db-options-row">
-                <div class="db-field">
+            <div id="db-groups-grid" class="db-groups-grid">
+                <div id="db-conflict-field" class="db-field db-conflict-slot">
                     <label for="db-conflict-select" data-i18n>Existing Columns</label>
                     <select id="db-conflict-select" class="db-select">
                         <option value="fill_blanks" data-i18n>Fill blank cells only (preserve edits)</option>
@@ -3352,6 +3348,8 @@
                         <option value="skip" data-i18n>Skip existing columns</option>
                     </select>
                 </div>
+            </div>
+            <div class="db-options-row">
                 <div class="db-checkbox-stack">
                     <label class="db-checkbox-label">
                         <input id="db-ncbi-fallback" type="checkbox" checked>
