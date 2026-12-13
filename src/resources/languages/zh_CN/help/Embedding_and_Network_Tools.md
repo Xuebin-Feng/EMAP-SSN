@@ -1,4 +1,4 @@
-<!-- Translation of Embedding_and_Network_Tools.md, sha256 c306e2d13fa38118a9ebf60736983c797c4018742d7f55a1f49e3b8a2bd9099c -->
+<!-- Translation of Embedding_and_Network_Tools.md, sha256 da555e7054eb8d146789ac734873cabe41e936aa6106c8158d3057b059caf63c -->
 # Embedding 注入 (`Embedding_Injection.py`)
 
 该脚本把新序列的 embedding 注入（injection）到已有的 HDF5 embedding 数据库中。它扫描传入的 FASTA 序列列表，对已有的匹配项直接从数据库中取出预先计算的 embedding，只为新增的序列计算 embedding，以节省计算时间。
@@ -44,11 +44,11 @@
 3. **增量 embedding 计算**：
      将属于 **H<sub>new</sub>** 的序列片段送入语言模型，计算其残基级 embedding。
 
-4. **同步合并与 HDF5 序列化**：
-     按顺序遍历 $H_{\text{fasta}}$。若某个序列标题属于 $H_{\text{exist}}$，就直接从旧文件复制 embedding 数据集；若属于 $H_{\text{new}}$，则写入新计算的 embedding 张量：
+4. **两阶段合并与 HDF5 序列化**：
+     先写入并刷新已清理的 `/headers` 和 `/sequences`，随后分两个阶段填充 `/embeddings`，使 $H_{\text{fasta}}$ 中的每个序列标题对应为：
      $$v_{\text{final}}(i) = \begin{cases} v_{\text{exist}}(i) & \text{if } h_i \in H_{\text{exist}} \\ v_{\text{new}}(i) & \text{otherwise} \end{cases}$$
      
-     先写入并刷新已清理的 `/headers` 和 `/sequences`，再复制或生成每个 embedding，只有通过最终校验后才设置 `generation_complete=true`。
+     第一阶段通过零反序列化的原始 HDF5 数据集复制（`hf_in.copy()`），将所有属于 $H_{\text{exist}}$ 的未更改条目直接从旧文件批量复制到新文件，并在不将数组加载进内存的情况下校验形状、数据类型和特征维度。第二阶段计算并写入所有属于 $H_{\text{new}}$ 的新增序列：当新增多于 1 条本地序列且模型插件支持批处理时，使用按长度排序的动态微批处理（`run_batched_embeddings`），否则逐条推理并写入。最后仅在校验完成后设置 `generation_complete=true`。
 
 </details>
 
@@ -65,7 +65,7 @@
 *   **创建者**：`Generate_Embeddings.py`（embedding 生成工具）。
 
 #### 目标白名单集 `INPUT_FASTA`
-*   **格式**：目标白名单 FASTA 文件（`.fasta`），或包含所选序列标题的纯文本文件。
+*   **格式**：目标白名单 FASTA 文件（`.fasta`），或包含所选序列标题的纯文本文件。Tools 界面的下拉列表仅列出 `.fasta` 文件；纯文本序列标题列表以及 `.fa`/`.fna` FASTA 文件可通过命令行或 MCP 使用。
 *   **创建者**：用户定义的子集白名单。
 *   **校验**：FASTA 记录的清理方式与生成 embedding 时完全相同，其序列必须与源元数据一致。文本列表会清理序列标题，并从源数据库取得序列。
 

@@ -1,4 +1,4 @@
-<!-- Translation of Sequence_and_Embedding_Preparation.md, sha256 921cc0f8612ed9228281f20e53e68a5aaa980122efbb634d6cad11fbeafe1bea -->
+<!-- Translation of Sequence_and_Embedding_Preparation.md, sha256 32536eb31bafa4ba8fcb9fd94c173ce027bde78387778e224a74be994a6c8f90 -->
 # 清理序列 (`Sanitize_Sequences.py`)
 
 该脚本清理（sanitize）原始 FASTA 序列数据库，为语言模型生成 embedding 做好准备。它会过滤掉长度超出目标范围的序列，排除序列标题（FASTA header）中含有特定关键词（例如片段或不完整序列）的序列，替换不安全的非标准字符，并报告序列长度分布。
@@ -22,8 +22,8 @@
 | :--- | :--- |
 | 覆盖 **`OVER_WRITE`** | 切换后将以原子方式用清理后的序列替换输入的 FASTA。禁用时，会在同一目录保存一个带 `_sanitized.fasta` 后缀的文件。覆盖模式下拒绝写入空结果。 |
 | 启用长度过滤 **`ENABLE_LENGTH_FILTER`** | 切换是否过滤掉不满足最小或最大长度限制的序列。 |
-| 最小序列长度 **`MIN_SEQ_LENGTH`** | 保留一条序列所需的最小序列长度（以氨基酸计）。 |
-| 最大序列长度 **`MAX_SEQ_LENGTH`** | 允许的最大序列长度。 |
+| 最小序列长度 **`MIN_SEQ_LENGTH`** | 保留一条序列所需的最小序列长度（以氨基酸计）。设为 `0`（默认值）可停用下限过滤。 |
+| 最大序列长度 **`MAX_SEQ_LENGTH`** | 允许的最大序列长度。设为 `0`（默认值）可停用上限过滤。 |
 | 按序列标题字符串删除 **`REMOVE_BY_HEADER_STRING`** | 排除序列标题中含有这一子串（区分大小写、精确匹配）的序列，例如 `partial`、`fragment` 或 `low quality`。留空即停用；`None` 会被当作字面意义上的搜索词。 |
 | 显示长度直方图 **`SHOW_LENGTH_HISTOGRAM`** | 运行结束时显示清理后序列的长度直方图。通过设置文件运行（命令行或 MCP）时，改为以表格打印相同的直方图区间。关闭则两者都不输出。 |
 
@@ -37,7 +37,7 @@
 <summary><b>算法详情</b></summary>
 
 1. **序列标题清理**：
-     把方括号和花括号转换为圆括号，把 `? * " # % @ $ / \` 替换为下划线，合并连续的下划线，并在保留可读空格的同时规范空白字符：
+     把方括号和花括号转换为圆括号，把 `? * " # % @ $ / \` 替换为下划线，去除首尾空白并合并连续空白字符，将空格替换为下划线（`_`），再合并连续的下划线：
      $$h_{\text{clean}} = \text{replace\_unsafe}(h_{\text{raw}})$$
 
 2. **序列清理**：
@@ -46,7 +46,7 @@
      随后按清理后的序列去重。相同的序列保留最长的序列标题（选择确定）；清理后序列标题冲突的不同序列会获得避免冲突的数字后缀。
 
 3. **长度与子串过滤**：
-     若启用过滤，满足以下条件的序列会被丢弃：
+     若启用过滤，仅对大于零（`> 0`）的界限生效（将任一界限设为默认值 `0` 即停用该界限）；满足以下条件的序列会被丢弃：
      $$\text{Length}(s_{\text{clean}}) < \text{MIN\_SEQ\_LENGTH} \quad \text{or} \quad \text{Length}(s_{\text{clean}}) > \text{MAX\_SEQ\_LENGTH}$$
      
      区分大小写的序列标题子串过滤作用于规范清理之前的每个原始序列标题：
@@ -75,7 +75,7 @@
 | 参数 | 说明 |
 | :--- | :--- |
 | 模型名称 **`MODEL_NAME`** | 要使用的蛋白质语言模型（pLM）架构。下拉列表给出每个模型的名称，例如 ESM-2 650M 或 ESM C 6B；设置中保存的是它的标识符，标识符也是写入输出文件名的标签。标识符始终为小写（例如 `esmc_600m`、`esmc_6b`、`esm2_t33_650m`、`esm2_t30_150m`、`ankh_base`、`ankh3_large`、`ankh3_large_s2s`、`ankh3_xl`、`ankh3_xl_s2s`、`prot_bert`、`prot_t5`、`prost_t5`，其中 Ankh3 的 `_s2s` 变体使用 `[S2S]` 任务前缀，标准版本使用 `[NLU]`）。 |
-| 保存精度 **`SAVING_MODE`** | 在 HDF5 中存储向量所用的数值精度格式（默认的 `Float16 (Half Size)` 即“Float16（体积减半）”，或 `Float32 (Full Precision)` 即“Float32（全精度）”）。`Float16 (Half Size)` 所占的 embedding 存储空间约为 `Float32 (Full Precision)` 的一半。模型始终以 float32 计算；存储时的舍入只会使比对分数产生很小的变化，在 BAliBASE 和 HomFam 基准数据集上没有改变 MSA 准确度。若需按计算结果原样保存数值，请使用 `Float32 (Full Precision)`。 |
+| 保存精度 **`SAVING_MODE`** | 在 HDF5 中存储向量所用的数值精度格式（默认的 `Float16 (Half Size)` 即“Float16（体积减半）”，或 `Float32 (Full Precision)` 即“Float32（全精度）”）。`Float16 (Half Size)` 所占的 embedding 存储空间约为 `Float32 (Full Precision)` 的一半。本地模型始终以 float32 计算，而远程 `esmc_6b` 在 Biohub 服务器端以 bfloat16 运行，返回后先升精度为 float32 再转换为所选的存储数据类型；存储时的舍入只会使比对分数产生很小的变化，在 BAliBASE 和 HomFam 基准数据集上没有改变 MSA 准确度。若需不经 float16 舍入直接保存数值，请使用 `Float32 (Full Precision)`。 |
 | 计算设备 **`DEVICE_SELECTION`** | `auto` 会在具有代表性的序列长度上对可用、且经安装程序验证的 CPU/加速器候选设备进行基准测试，使用最快的成功设备；若运行时出错，可回退到排名中的下一个设备。本地模型在保持严格 FP32 计算精度的同时，会将按长度排序的序列打包为动态微批次（受激活/注意力内存和不超过 15% 的填充开销限制，遇显存不足自动减半批大小回退）。指定某个 CPU、CUDA、XPU 或 MPS 设备时，生成过程固定在该设备上，出错时报告错误，而不会悄悄切换设备。 |
 | 并行请求数 **`API_PARALLEL_REQUESTS`** | 设置文件/MCP 参数，控制远程 API 模型（`esmc_6b`）同时保持在途的请求数（1–64，默认 `8`；`1` 表示逐条发送序列）。遇到服务器速率限制时会自动降低并发数并逐步回升；结果按输入顺序写入。本地模型忽略此项。 |
 
@@ -141,14 +141,14 @@
 
 | 参数 | 说明 |
 | :--- | :--- |
-| 裁剪模式 **`CROP_MODE`** | `cropped_fasta`（根据 `CROPPED_FASTA` 查找精确连续子串，不运行 pLM）或 `domain_template`（与 `DOMAIN_REFERENCE_SEQ` 执行局部 embedding 比对）。 |
+| 裁剪模式 **`CROP_MODE`** | `cropped_fasta`（根据 `CROPPED_FASTA` 查找精确连续子串，不运行 pLM）或 `domain_template`（与 `DOMAIN_REFERENCE_SEQ` 执行局部 embedding 比对；需要有与 `INPUT_EMBED` 模型匹配的内置 pLM 插件）。 |
 | 参考结构域序列 **`DOMAIN_REFERENCE_SEQ`** | 参考结构域模板的原始氨基酸序列（或单条 FASTA 记录文本，仅 `domain_template` 模式）。在比对前会使用 `INPUT_EMBED` 对应的模型实时生成 embedding。 |
 | 输出 FASTA 名称 **`OUTPUT_NAME`** | 裁剪后的 FASTA、裁剪 HDF5 以及可选报告的基础文件名（仅 `domain_template` 模式）。留空则默认为 `<source_set>_cropped`。 |
 | 空位罚分 **`LOCAL_GAP_P`** | Smith–Waterman 局部结构域比对使用的线性空位罚分（$\le 0$，默认 `-2.0`，仅 `domain_template` 模式；使用 EMAP-SSN 标准的局部得分偏移量 `2.0`）。 |
 | 最小参考覆盖率（%） **`MIN_REF_COVERAGE`** | 局部比对跨越参考结构域长度的可选最小百分比（`0`–`100`，默认留空/`None`，计算公式为 `(Ref_End - Ref_Start + 1) / Ref_Len * 100`）。低于此阈值或没有正局部比对命中的序列会从裁剪后的 embedding 和 FASTA 中排除。 |
 | CPU 工作进程数 **`WORKERS`** | 分配给结构域模板比对动态规划的并行 CPU 工作进程/线程数（默认 `8`）。 |
-| 计算设备 **`DEVICE_SELECTION`** | 用于参考结构域 embedding 生成和局部比对的硬件（仅 `domain_template` 模式）。`auto` 会在部分目标样本上对 CPU 和可用本地加速器（包括融合 GPU CUDA/ROCm 内核、分块/标量 GPU 和 CPU 进程池）进行基准测试，并选用最快的执行方案。 |
-| 加速器精度 **`ACCELERATOR_PRECISION`** | 局部比对矩阵乘法的计算精度（`automatic_32bit`、`float32`、`tf32`、`bf16`；参考结构域的 pLM 推理始终以 FP32 计算）。 |
+| 计算设备 **`DEVICE_SELECTION`** | 用于参考结构域 embedding 生成和局部比对的硬件（仅 `domain_template` 模式）。`auto` 会在部分目标样本上对 CPU 和可用本地加速器进行基准测试并选用最快的执行方案（分块 GPU 方案及融合 GPU 内核仅限 CUDA/ROCm，XPU 和 MPS 使用标量 GPU 方案，与 CPU 进程池一同参与测试）。 |
+| 加速器精度 **`ACCELERATOR_PRECISION`** | 局部比对矩阵乘法的计算精度（`automatic_32bit`、`float32`、`tf32`、`bf16`；参考结构域的 pLM 推理始终以 FP32 计算）。`automatic_32bit` 在少于 4,096 条目标序列时保持 IEEE FP32，仅在目标数达到 `>= 4,096`（`TF32_CROP_MIN_TARGETS = 4096`）时才考虑经验证的 NVIDIA TF32。明确选择 `bf16` 会打印低精度警告，并在最多 2,048 条按长度分层的目标样本上输出仅供参考的相对 FP32 报告（有限的数值差异不会拒绝 BF16）。 |
 | 生成报告 **`GENERATE_REPORT`** | 开关（仅 `domain_template` 模式，默认关闭），用于将可读文本 `.txt` 和兼容 Viewer 的 `.xlsx` 裁剪报告写入 `EMBED_DIR` 下的 `Cropping_Report` 子文件夹。 |
 
 ### 输出
@@ -166,7 +166,7 @@
 
 #### 裁剪报告（`domain_template` 模式，可选）
 *   **位置**：`EMBED_DIR/Cropping_Report/Cropping_Report_{output_stem}_[{model_name}].txt` 和 `.xlsx`（在开启 `GENERATE_REPORT` 时写出）。
-*   **说明**：列出每条源序列的状态（`kept`、`duplicate_removed`、`below_coverage`、`no_alignment`）、全长、原始及按参考长度归一化的局部得分、比对长度、1-based 参考/目标切取坐标以及参考覆盖率（%），并附带完整的输出清理报告（含合并的重复组）。`.xlsx` 结果工作表遵循 EMAP-SSN 的双表头元数据格式，可直接导入 Viewer，同时附带 `Cropping Parameters` 和 `Sanitization Report` 工作表。
+*   **说明**：列出每条源序列的状态（`kept`、`duplicate_removed`、`below_coverage`、`no_alignment`，以及当裁剪片段在清理后为空时的极端状态 `sanitized_empty`）、全长、原始及按参考长度归一化的局部得分、比对长度、1-based 切取坐标以及参考覆盖率（%），并附带完整的输出清理报告（含合并的重复组）。只有 `.xlsx` 中的 `Cropping Results` 工作表同时包含 1-based 参考坐标（`Ref_Start`/`Ref_End`）和目标坐标（`Cut_Start`/`Cut_End`）（遵循 EMAP-SSN 的双表头元数据格式，可直接导入 Viewer，同时附带 `Cropping Parameters` 和 `Sanitization Report` 工作表），而 `.txt` 摘要表报告目标区间 `CUT-RANGE` 与参考覆盖率 `COV%`。
 
 <details markdown="1">
 <summary><b>算法详情</b></summary>

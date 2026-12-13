@@ -21,8 +21,8 @@ This script cleans raw FASTA sequence databases to prepare them for language mod
 | :--- | :--- |
 | Overwrite **`OVER_WRITE`** | Toggle to atomically replace the input FASTA with the cleaned sequences. If disabled, saves a sibling file with a `_sanitized.fasta` suffix. An empty result is refused in overwrite mode. |
 | Enable Length Filter **`ENABLE_LENGTH_FILTER`** | Toggle to filter out sequences that do not meet the minimum or maximum length constraints. |
-| Minimum Sequence Length **`MIN_SEQ_LENGTH`** | The minimum sequence length (in amino acids) required to keep a sequence. |
-| Maximum Sequence Length **`MAX_SEQ_LENGTH`** | The maximum sequence length allowed. |
+| Minimum Sequence Length **`MIN_SEQ_LENGTH`** | The minimum sequence length (in amino acids) required to keep a sequence. Set to `0` (the default) to disable the lower bound. |
+| Maximum Sequence Length **`MAX_SEQ_LENGTH`** | The maximum sequence length allowed. Set to `0` (the default) to disable the upper bound. |
 | Remove by Header String **`REMOVE_BY_HEADER_STRING`** | Excludes sequences whose headers contain this exact case-sensitive substring (e.g., `partial`, `fragment`, or `low quality`). Leave empty to disable; `None` is treated as a literal search word. |
 | Show Length Histogram **`SHOW_LENGTH_HISTOGRAM`** | Displays the length histogram of the sanitized sequences when the run ends. A run from a settings file (CLI or MCP) prints the same bins as a table instead. Turn off to skip both. |
 
@@ -36,7 +36,7 @@ This script cleans raw FASTA sequence databases to prepare them for language mod
 <summary><b>Algorithm Details</b></summary>
 
 1. **Header Sanitization**:
-     Converts square/curly brackets to parentheses, replaces `? * " # % @ $ / \` with underscores, collapses repeated underscores, and normalizes whitespace while preserving readable spaces:
+     Converts square/curly brackets to parentheses, replaces `? * " # % @ $ / \` with underscores, trims and collapses whitespace, replaces spaces with underscores (`_`), and collapses repeated underscores:
      $$h_{\text{clean}} = \text{replace\_unsafe}(h_{\text{raw}})$$
 
 2. **Sequence Cleaning**:
@@ -45,7 +45,7 @@ This script cleans raw FASTA sequence databases to prepare them for language mod
      Records are then deduplicated by sanitized sequence. Identical sequences keep the longest deterministic header, and different sequences that collide on the same sanitized header receive collision-safe numeric suffixes.
 
 3. **Length and Substring Filtering**:
-     If filtering is enabled, a sequence is discarded if:
+     If filtering is enabled, each positive bound (`> 0`) is enforced (setting either bound to `0`, the default, disables that bound); a sequence is discarded if:
      $$\text{Length}(s_{\text{clean}}) < \text{MIN\_SEQ\_LENGTH} \quad \text{or} \quad \text{Length}(s_{\text{clean}}) > \text{MAX\_SEQ\_LENGTH}$$
      
      The case-sensitive header substring filter is applied to each raw header before canonical header sanitization:
@@ -74,7 +74,7 @@ This script extracts sequence embeddings from pre-trained protein language model
 | Parameter | Description |
 | :--- | :--- |
 | Model Name **`MODEL_NAME`** | The protein language model architecture to use. The dropdown names each model, such as ESM-2 650M or ESM C 6B; the setting stores its identifier, which is also the label written into the output filename. Identifiers are always lower case (e.g. `esmc_600m`, `esmc_6b`, `esm2_t33_650m`, `esm2_t30_150m`, `ankh_base`, `ankh3_large`, `ankh3_large_s2s`, `ankh3_xl`, `ankh3_xl_s2s`, `prot_bert`, `prot_t5`, `prost_t5`, where the Ankh3 `_s2s` variants use the `[S2S]` task prefix and the standard ones use `[NLU]`). |
-| Saving Precision **`SAVING_MODE`** | The numeric precision format used to store vectors in HDF5 (`Float16 (Half Size)`, the default, or `Float32 (Full Precision)`). `Float16 (Half Size)` uses roughly half the embedding storage of `Float32 (Full Precision)`. Models always compute in float32; rounding the stored values changes alignment scores only slightly and did not change MSA accuracy on BAliBASE and HomFam benchmark sets. Use `Float32 (Full Precision)` to store the values exactly as computed. |
+| Saving Precision **`SAVING_MODE`** | The numeric precision format used to store vectors in HDF5 (`Float16 (Half Size)`, the default, or `Float32 (Full Precision)`). `Float16 (Half Size)` uses roughly half the embedding storage of `Float32 (Full Precision)`. Local models always compute in float32, whereas remote `esmc_6b` runs server-side on Biohub in bfloat16 and is upcast to float32 on arrival before conversion to the storage dtype; rounding the stored values changes alignment scores only slightly and did not change MSA accuracy on BAliBASE and HomFam benchmark sets. Use `Float32 (Full Precision)` to store the values without float16 rounding. |
 | Compute Device **`DEVICE_SELECTION`** | `auto` benchmarks the available installer-validated CPU/accelerator candidates on representative sequence lengths and uses the fastest successful device, with ranked fallback if a runtime failure occurs. Local models pack length-sorted sequences into dynamic microbatches (bounded by activation/attention memory and at most 15% padding overhead, with automatic batch-halving backoff on OOM) while keeping strict FP32 compute precision. Selecting a specific CPU, CUDA, XPU, or MPS device pins generation to that device and reports an error instead of silently switching. |
 | Parallel Requests **`API_PARALLEL_REQUESTS`** | Settings/MCP parameter controlling how many requests a remote API model (`esmc_6b`) keeps in flight at once (1–64, default `8`; `1` sends sequences one by one). Concurrency backs off automatically on server rate limits and ramps back up; results are written in input order. Ignored by local models. |
 
@@ -140,14 +140,14 @@ Two cropping modes are supported:
 
 | Parameter | Description |
 | :--- | :--- |
-| Cropping Mode **`CROP_MODE`** | `cropped_fasta` (exact contiguous substring lookup from `CROPPED_FASTA`, no pLM run) or `domain_template` (local embedding alignment against `DOMAIN_REFERENCE_SEQ`). |
+| Cropping Mode **`CROP_MODE`** | `cropped_fasta` (exact contiguous substring lookup from `CROPPED_FASTA`, no pLM run) or `domain_template` (local embedding alignment against `DOMAIN_REFERENCE_SEQ`; requires a shipped pLM plugin matching `INPUT_EMBED`'s model). |
 | Reference Domain Sequence **`DOMAIN_REFERENCE_SEQ`** | Raw amino acid sequence (or single-record FASTA text) of the reference domain template (`domain_template` mode only). Embedded on the fly with `INPUT_EMBED`'s model before alignment. |
 | Output FASTA Name **`OUTPUT_NAME`** | Optional plain base name for the cropped FASTA, cropped HDF5, and optional reports (`domain_template` mode only). Leave blank to default to `<source_set>_cropped`. |
 | Gap Penalty **`LOCAL_GAP_P`** | Linear gap penalty ($\le 0$, default `-2.0`) applied in Smith–Waterman local domain alignment (`domain_template` mode only; uses EMAP-SSN's standard local score shift of `2.0`). |
 | Min Ref Coverage (%) **`MIN_REF_COVERAGE`** | Optional minimum percentage (`0`–`100`, default blank/`None`) of the reference domain length spanned by the local alignment (`(Ref_End - Ref_Start + 1) / Ref_Len * 100`). Sequences below this cutoff, or with no positive local hit, are excluded from the cropped embeddings and FASTA. |
 | CPU Workers **`WORKERS`** | Number of parallel CPU worker processes/threads used for domain-template alignment dynamic programming (default `8`). |
-| Compute Device **`DEVICE_SELECTION`** | Hardware used for reference domain embedding and local alignment (`domain_template` mode only). `auto` benchmarks CPU and available local accelerators (including fused GPU CUDA/ROCm kernels, tiled/scalar GPU, and CPU pool) on a sample of targets and picks the fastest plan. |
-| Accelerator Precision **`ACCELERATOR_PRECISION`** | Matrix multiplication precision for local alignment scoring (`automatic_32bit`, `float32`, `tf32`, `bf16`; reference domain pLM inference always computes in FP32). |
+| Compute Device **`DEVICE_SELECTION`** | Hardware used for reference domain embedding and local alignment (`domain_template` mode only). `auto` benchmarks CPU and available local accelerators (tiled GPU plans—including fused GPU kernels—are CUDA/ROCm-only, while XPU/MPS use scalar GPU plans alongside the CPU pool) on a sample of targets and picks the fastest plan. |
+| Accelerator Precision **`ACCELERATOR_PRECISION`** | Matrix multiplication precision for local alignment scoring (`automatic_32bit`, `float32`, `tf32`, `bf16`; reference domain pLM inference always computes in FP32). `automatic_32bit` keeps IEEE FP32 below 4,096 targets and considers validated NVIDIA TF32 only at `>= 4,096` targets (`TF32_CROP_MIN_TARGETS = 4096`). Explicit `bf16` prints a low-precision warning and an informational FP32-relative report on a length-stratified sample of up to 2,048 targets without rejecting finite differences. |
 | Generate Report **`GENERATE_REPORT`** | Toggle (`domain_template` mode only, default OFF) to write human-readable `.txt` and Viewer-compatible `.xlsx` cropping reports into the `Cropping_Report` subfolder inside `EMBED_DIR`. |
 
 ### Output
@@ -165,7 +165,7 @@ Two cropping modes are supported:
 
 #### Cropping Report (`domain_template` mode, optional)
 *   **Location**: `EMBED_DIR/Cropping_Report/Cropping_Report_{output_stem}_[{model_name}].txt` and `.xlsx` (written when `GENERATE_REPORT` is ON).
-*   **Description**: Lists every source sequence with its status (`kept`, `duplicate_removed`, `below_coverage`, `no_alignment`), full length, raw and reference-length-normalized local scores, alignment length, 1-based reference/target cut coordinates, and reference coverage (%), together with the full output sanitization report (including merged duplicate groups). The `.xlsx` results sheet uses EMAP-SSN's two-header-row metadata schema so it can be imported directly into the Viewer, accompanied by `Cropping Parameters` and `Sanitization Report` sheets.
+*   **Description**: Lists every source sequence with its status (`kept`, `duplicate_removed`, `below_coverage`, `no_alignment`, or the edge-case `sanitized_empty` if a cropped slice becomes empty after sanitization), full length, raw and reference-length-normalized local scores, alignment length, 1-based cut coordinates, and reference coverage (%), together with the full output sanitization report (including merged duplicate groups). Only the `.xlsx` `Cropping Results` sheet includes both 1-based reference (`Ref_Start`/`Ref_End`) and target (`Cut_Start`/`Cut_End`) coordinates (using EMAP-SSN's two-header-row metadata schema so it can be imported directly into the Viewer, accompanied by `Cropping Parameters` and `Sanitization Report` sheets), whereas the `.txt` summary table reports target `CUT-RANGE` and `COV%`.
 
 <details markdown="1">
 <summary><b>Algorithm Details</b></summary>

@@ -43,11 +43,11 @@ This script does not require additional configuration parameters.
 3. **Incremental Embedding Computation**:
      Feeds the sequence segments belonging to **H<sub>new</sub>** through the language model, calculating their residue-level embeddings.
 
-4. **Synchronized Merge and HDF5 Serialization**:
-     Iterates through $H_{\text{fasta}}$ in order. If a header belongs to $H_{\text{exist}}$, it copies the embedding dataset directly from the old file. If it belongs to $H_{\text{new}}$, it writes the newly computed embedding tensor:
+4. **Two-Phase Merge and HDF5 Serialization**:
+     Writes and flushes sanitized `/headers` and `/sequences` first, then populates `/embeddings` in two phases so that every header in $H_{\text{fasta}}$ maps to:
      $$v_{\text{final}}(i) = \begin{cases} v_{\text{exist}}(i) & \text{if } h_i \in H_{\text{exist}} \\ v_{\text{new}}(i) & \text{otherwise} \end{cases}$$
      
-     Writes and flushes sanitized `/headers` and `/sequences` first, copies or generates each embedding, then sets `generation_complete=true` only after final validation.
+     First, it bulk-copies all unchanged datasets belonging to $H_{\text{exist}}$ directly from the old HDF5 file with zero-deserialization raw dataset copying (`hf_in.copy()`), verifying shape, dtype, and feature dimension without loading arrays into memory. Second, it computes and writes all newly added sequences belonging to $H_{\text{new}}$ using length-sorted dynamic microbatching (`run_batched_embeddings`) whenever more than one local sequence is added and the model plugin supports batching (falling back to single-sequence inference otherwise). Finally, it sets `generation_complete=true` only after validation completes.
 
 </details>
 
@@ -64,7 +64,7 @@ This script extracts a subset of sequence embeddings from a master HDF5 database
 *   **Created By**: `Generate_Embeddings.py` (Embedding Generation utility).
 
 #### Target Whitelist Set `INPUT_FASTA`
-*   **Format**: Target whitelist FASTA file (`.fasta`) or plain text file containing selected headers.
+*   **Format**: Target whitelist FASTA file (`.fasta`) or plain text file containing selected headers. The Tools GUI dropdown lists `.fasta` files; plain text header lists and `.fa`/`.fna` FASTA files are supported via CLI or MCP.
 *   **Created By**: User-defined subset whitelist.
 *   **Validation**: FASTA records are sanitized exactly as in generation and their sequences must match the source metadata. Text lists sanitize headers and obtain sequences from the source.
 

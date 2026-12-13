@@ -1,4 +1,4 @@
-<!-- Translation of Others.md, sha256 50ce15b6068de086523ab2ab5d46cf5d485e1f0a812b61e18c61fe15522a8540 -->
+<!-- Translation of Others.md, sha256 559b9737c3c70d68b4a8aa6284e306618c8ddf2680a601c634f089bdb967406f -->
 # 双序列 embedding 比对 (`Embedding_PWA.py`)
 
 该脚本使用两条序列的残基级语言模型 embedding 对它们进行比对（alignment）。它计算动态规划（dynamic programming）比对字符串（Needleman-Wunsch 或 Smith-Waterman），并把用户指定的参考序列（reference sequence）残基（residue）位置直接映射到目标序列（target sequence）的位置上，便于比较活性位点和其他特征。
@@ -19,7 +19,7 @@
 | 手动参考序列 **`REF_SEQUENCE`** | 仅在 `MANUAL_REF_SEQ` 开启时使用，并在生成 embedding 之前按规范方式清理；否则按序列标题加载参考序列。 |
 | 手动目标序列开关 **`MANUAL_TAR_SEQ`** | 启用可选的手动目标序列输入框。开启时，即使清理后的序列标题与数据库中存储的序列标题相同，也使用手动输入的序列。默认关闭。 |
 | 手动目标序列 **`TAR_SEQUENCE`** | 仅在 `MANUAL_TAR_SEQ` 开启时使用，并在生成 embedding 之前按规范方式清理；否则按序列标题加载目标序列。 |
-| 高亮映射位置 **`HIGHLIGHT_POSITIONS`** | 以逗号分隔的参考序列残基位置列表（从 1 开始编号），这些位置会被映射到目标序列的比对中并高亮显示。 |
+| 高亮映射位置 **`HIGHLIGHT_POSITIONS`** | 以逗号分隔的参考序列残基位置和/或包含端点的连字符范围（从 1 开始编号，例如 `1, 4-6`），这些位置会被映射到目标序列的比对中并高亮显示。 |
 | Embedding 模型 **`EMBEDDING_MODEL`** | 两条序列都为手动输入时使用的模型。可选模型从 `src/resources/pLM_models` 中发现；只要有一条序列来自 embedding 集，就使用该 embedding 集的模型。 |
 | 比对模式 **`ALIGNMENT_MODE`** | 要运行的比对模式（“全局（Needleman-Wunsch）”或“局部（Smith-Waterman）”）。 |
 | 局部空位罚分 **`LOCAL_GAP_P`** | 局部比对（local alignment）的空位罚分（gap penalty）值。 |
@@ -88,8 +88,8 @@
 | 查询序列标题 ID **`QUERY_HEADER`** | 存储在 embedding 数据库中的序列标题。查找前会先清理。 |
 | 手动查询序列开关 **`MANUAL_QUERY_SEQ`** | 启用可选的手动查询序列输入框。开启时，查询序列与数据库中序列标题相同的记录保持独立，该记录仍可作为搜索命中（hit）出现。默认关闭。 |
 | 手动查询序列 **`QUERY_SEQUENCE`** | 仅在 `MANUAL_QUERY_SEQ` 开启时使用，随后在内存中清理，并用数据库模型的 pLM 插件生成 embedding。 |
-| 输出电子表格前缀 **`OUTPUT_NAME`** | 导出的搜索结果电子表格以及可选 FASTA 文件的名称前缀。 |
-| 最大数据库命中数 **`TOP_K`** | 输出报告中包含的得分最高的数据库命中的最大数量。 |
+| 输出电子表格前缀 **`OUTPUT_NAME`** | 导出的搜索结果电子表格以及可选 FASTA 文件的名称前缀。留空则默认使用查询名称经清理后的前 20 个字符（非字母数字字符替换为 `_`）。 |
+| 最大数据库命中数 **`TOP_K`** | 输出报告中包含的得分最高条目的最大数量。按数据库中存储的序列标题查询（`MANUAL_QUERY_SEQ` 关闭）时，查询序列本身会从数据库命中中排除并占用一个输出槽位，因此最多返回 `TOP_K - 1` 条数据库命中；手动查询则最多保留 `TOP_K` 条数据库命中。 |
 | 归一化得分阈值 **`NORM_THRESHOLD`** | 用于排除归一化相似性低于该阈值的命中。留空（或在 JSON 中设为 `null`）即可停用。 |
 | 比对模式 **`ALIGNMENT_MODE`** | 搜索所用的比对模式（“全局（Needleman-Wunsch）”或“局部（Smith-Waterman）”）。 |
 | 局部空位罚分 **`LOCAL_GAP_P`** | 局部比对的空位罚分值。 |
@@ -221,7 +221,7 @@
 | 6. 聚类 | Leiden、MCL 和 Jaccard 过滤，与查看器的 `cluster` 命令运行方式相同。 |
 | 7. Embedding 数据库搜索 | `Embedding_SSEARCH.py`：用一条查询序列检索主序列集。 |
 | 8. 注入新序列 | 使用 92 条留出的序列运行 `Embedding_Injection.py` 和 `Network_Injection.py`。 |
-| 9. Embedding MSA | 对 100 条乙二醛酶 II 序列运行 `Embedding_MSA.py`。 |
+| 9. Embedding 多序列比对 | 对 100 条乙二醛酶 II 序列运行 `Embedding_MSA.py`。 |
 | 10. BLAST 全对全比对 | `Align_Substitution_Matrix.py`，使用 NCBI BLAST+。 |
 | 11. PaCMAP 布局 | 用 PaCMAP 对同一网络进行布局。 |
 
