@@ -55,11 +55,17 @@ from utilities.Database_Identity import (  # noqa: E402
 )
 from utilities.BLAST_Executables import BlastError, BlastExecutables  # noqa: E402
 from utilities.Database_Metadata_Client import (  # noqa: E402
+    DEFAULT_HTTP_TIMEOUT_S,
+    DEFAULT_STREAM_HTTP_TIMEOUT_S,
     MetadataCache,
+    NcbiProteinProvider,
     PoliteHttpClient,
     UNIPROT_ALL_FIELDS,
     UNIPROT_EXTERNAL_CHUNK_SIZE,
     UNIPROT_IDMAP_CHUNK_SIZE,
+    UNIPROT_MIN_ADAPTIVE_CHUNK_SIZE,
+    UniParcChecksumProvider,
+    UniProtIdMappingProvider,
     fetch_database_metadata,
     parse_gbseq_xml,
     resolve_local_blast_db_input,
@@ -814,8 +820,9 @@ class DatabaseClientAndCacheTests(unittest.TestCase):
 
     def test_uniprot_chunk_size_scales_down_for_external_namespaces(self):
         self.assertEqual(uniprot_chunk_size(NS_UNIPROT), UNIPROT_IDMAP_CHUNK_SIZE)
-        self.assertEqual(UNIPROT_IDMAP_CHUNK_SIZE, 5_000)
-        self.assertEqual(UNIPROT_EXTERNAL_CHUNK_SIZE, 1_000)
+        self.assertEqual(UNIPROT_IDMAP_CHUNK_SIZE, 2_000)
+        self.assertEqual(UNIPROT_EXTERNAL_CHUNK_SIZE, 500)
+        self.assertEqual(UNIPROT_MIN_ADAPTIVE_CHUNK_SIZE, 100)
         for ns in (NS_GENBANK, NS_REFSEQ, NS_PDB, NS_UNIPARC):
             self.assertEqual(uniprot_chunk_size(ns), UNIPROT_EXTERNAL_CHUNK_SIZE)
 
@@ -1400,6 +1407,468 @@ class DatabaseClientAndCacheTests(unittest.TestCase):
                     job=handle,
                 )
 
+    def test_stream_download_uses_dedicated_stream_timeout(self):
+        api = _FakeDatabaseApi()
+        api.uniprot_rows[(NS_UNIPROT, "P00918")] = [{
+            "Entry": "P00918",
+            "Reviewed": "reviewed",
+            "Protein names": "Carbonic anhydrase 2",
+            "Organism": "Homo sapiens (Human)",
+            "Taxonomic lineage": "Eukaryota (domain), Chordata (phylum)",
+            "Length": "260",
+            "Annotation": "5.0",
+        }]
+        api.uniref_map[("UniRef90", "P00918")] = "UniRef90_P00918"
+        api.uniref_map[("UniRef50", "P00918")] = "UniRef50_P00918"
+
+        recorded_timeouts: list[tuple[str, float]] = []
+
+        def recording_opener(request, timeout=None):
+            path = urllib.parse.urlsplit(request.full_url).path
+            recorded_timeouts.append((path, timeout))
+            return api.opener(request, timeout=timeout)
+
+        self.assertEqual(DEFAULT_HTTP_TIMEOUT_S, 45.0)
+        self.assertEqual(DEFAULT_STREAM_HTTP_TIMEOUT_S, 120.0)
+        http = PoliteHttpClient(opener=recording_opener, no_redirect_opener=recording_opener)
+        identities = resolve_node_identities(["sp|P00918|CAH2_HUMAN"], mode="header_only")
+        with tempfile.TemporaryDirectory() as tmp:
+            res = fetch_database_metadata(
+                identities,
+                ["core", "uniref"],
+                use_ncbi_fallback=False,
+                cache_path=os.path.join(tmp, "cache.sqlite3"),
+                http_client=http,
+            )
+        self.assertEqual(res.matched_nodes, 1)
+        run_timeouts = [t for p, t in recorded_timeouts if p == "/idmapping/run"]
+        status_timeouts = [t for p, t in recorded_timeouts if p.startswith("/idmapping/status/")]
+        stream_timeouts = [t for p, t in recorded_timeouts if "/results/stream/" in p]
+        self.assertTrue(run_timeouts)
+        self.assertTrue(status_timeouts)
+        self.assertEqual(len(stream_timeouts), 3)  # UniProtKB + UniRef90 + UniRef50
+        self.assertTrue(all(t == DEFAULT_HTTP_TIMEOUT_S for t in run_timeouts), run_timeouts)
+        self.assertTrue(all(t == DEFAULT_HTTP_TIMEOUT_S for t in status_timeouts), status_timeouts)
+        self.assertTrue(all(t == DEFAULT_STREAM_HTTP_TIMEOUT_S for t in stream_timeouts), stream_timeouts)
+
+    def test_partial_uniprot_chunk_timeout_preserves_succeeded_chunks_and_rescues_downstream(self):
+        import utilities.Database_Metadata_Client as db_client
+
+        api = _FakeDatabaseApi()
+        seq_md5_node = "MKTLLLTLVVVTIVCLDLGYT"
+        md5_hex = sequence_md5(seq_md5_node)
+
+        api.uniprot_rows[(NS_UNIPROT, "P00918")] = [{
+            "Entry": "P00918",
+            "Reviewed": "reviewed",
+            "Protein names": "Carbonic anhydrase 2",
+            "Organism": "Homo sapiens (Human)",
+            "Taxonomic lineage": "Eukaryota (domain), Chordata (phylum)",
+            "Length": "260",
+            "Annotation": "5.0",
+        }]
+        api.uniprot_rows[(NS_REFSEQ, "WP_000000001.1")] = [{
+            "Entry": "Q11111",
+            "Reviewed": "reviewed",
+            "Protein names": "RefSeq enzyme 1",
+            "Organism": "Escherichia coli",
+            "Taxonomic lineage": "Bacteria (domain), Pseudomonadota (phylum)",
+            "Length": "150",
+            "Annotation": "5.0",
+        }]
+        # Timed-out RefSeq node 2 (no sequence) should be rescued by Stage 4 NCBI fallback
+        api.ncbi_proteins["WP_000000002.1"] = {
+            "caption": "WP_000000002",
+            "accessionversion": "WP_000000002.1",
+            "title": "rescued hydrolase [Escherichia coli]",
+            "organism": "Escherichia coli",
+            "taxid": 562,
+            "slen": 180,
+        }
+        api.ncbi_taxonomy["562"] = (
+            "Escherichia coli",
+            "species",
+            [("domain", "Bacteria"), ("phylum", "Pseudomonadota"), ("genus", "Escherichia")],
+        )
+        # Timed-out RefSeq node 3 (with sequence) should be rescued by Stage 2 UniParc MD5
+        api.uniparc_entries[md5_hex] = {
+            "uniParcId": "UPI0000777777",
+            "uniProtKBAccessions": ["Q33333"],
+            "commonTaxons": [],
+            "sequence": {"length": len(seq_md5_node), "md5": md5_hex},
+        }
+        api.uniprot_rows[(NS_UNIPROT, "Q33333")] = [{
+            "Entry": "Q33333",
+            "Reviewed": "reviewed",
+            "Protein names": "MD5 rescued enzyme 3",
+            "Organism": "Bacillus subtilis",
+            "Taxonomic lineage": "Bacteria (domain), Bacillota (phylum)",
+            "Length": str(len(seq_md5_node)),
+            "Annotation": "5.0",
+        }]
+
+        failing_refseqs = {"WP_000000002.1", "WP_000000003.1"}
+        job_ids_by_jid: dict[str, list[str]] = {}
+
+        def flaky_opener(request, timeout=15.0):
+            parsed = urllib.parse.urlsplit(request.full_url)
+            if parsed.path == "/idmapping/run":
+                form = urllib.parse.parse_qs(request.data.decode("utf-8"))
+                ids = [x.strip() for x in form["ids"][0].split(",") if x.strip()]
+                resp = api.opener(request, timeout=timeout)
+                jid = json.loads(resp.read().decode("utf-8"))["jobId"]
+                job_ids_by_jid[jid] = ids
+                return _FakeHttpResponse(json.dumps({"jobId": jid}).encode("utf-8"))
+            if "/results/stream/" in parsed.path:
+                jid = parsed.path.rsplit("/", 1)[-1]
+                if any(i in failing_refseqs for i in job_ids_by_jid.get(jid, ())):
+                    raise TimeoutError("The read operation timed out")
+            return api.opener(request, timeout=timeout)
+
+        headers = [
+            "sp|P00918|CAH2_HUMAN",
+            "WP_000000001.1",
+            "WP_000000002.1",
+            "WP_000000003.1",
+        ]
+        seqs = {"WP_000000003.1": seq_md5_node}
+        identities = resolve_node_identities(headers, sequences_map=seqs, mode="auto")
+        http = PoliteHttpClient(opener=flaky_opener, no_redirect_opener=flaky_opener, max_retries=0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            with mock.patch.object(db_client, "UNIPROT_EXTERNAL_CHUNK_SIZE", 1), \
+                    mock.patch.object(db_client, "UNIPROT_MIN_ADAPTIVE_CHUNK_SIZE", 1):
+                res = fetch_database_metadata(
+                    identities,
+                    ["core", "taxonomy", "provenance"],
+                    full_headers=headers,
+                    sequences_map=seqs,
+                    use_ncbi_fallback=True,
+                    max_workers=2,
+                    cache_path=cache_path,
+                    http_client=http,
+                )
+
+            # All 4 nodes resolved: 2 direct UniProtKB + 1 NCBI fallback + 1 UniParc MD5 rescue!
+            self.assertEqual(res.matched_nodes, 4)
+            self.assertEqual(res.columns["DB_Accession"]["values"][0], "P00918")
+            self.assertEqual(res.columns["DB_Match_Method"]["values"][0], "uniprot_id")
+            self.assertEqual(res.columns["DB_Accession"]["values"][1], "Q11111")
+            self.assertEqual(res.columns["DB_Match_Method"]["values"][1], "refseq_via_uniprot")
+            self.assertEqual(res.columns["DB_Accession"]["values"][2], "WP_000000002.1")
+            self.assertEqual(res.columns["DB_Match_Method"]["values"][2], "ncbi_esummary")
+            self.assertEqual(res.columns["Phylum"]["values"][2], "Pseudomonadota")
+            self.assertEqual(res.columns["DB_Accession"]["values"][3], "Q33333")
+            self.assertEqual(res.columns["DB_Match_Method"]["values"][3], "uniparc_md5")
+            self.assertTrue(
+                any("RefSeq_Protein" in w and "2/3" in w for w in res.warnings),
+                res.warnings,
+            )
+
+            # CRITICAL: timed-out RefSeq IDs must NOT be cached as empty misses in SQLite!
+            cache = MetadataCache(cache_path)
+            cached_refseq = cache.get_many(
+                "uniprotkb", NS_REFSEQ, ["WP_000000001.1", "WP_000000002.1", "WP_000000003.1"]
+            )
+            self.assertIn("WP_000000001.1", cached_refseq)
+            self.assertNotIn("WP_000000002.1", cached_refseq)
+            self.assertNotIn("WP_000000003.1", cached_refseq)
+
+    def test_adaptive_chunk_splitting_rescues_timed_out_chunk_and_skips_client_400(self):
+        import utilities.Database_Metadata_Client as db_client
+
+        api = _FakeDatabaseApi()
+        refseq_ids = [f"WP_0000000{i:02d}.1" for i in range(1, 11)]
+        for i, qid in enumerate(refseq_ids, 1):
+            api.uniprot_rows[(NS_REFSEQ, qid)] = [{
+                "Entry": f"P{i:05d}",
+                "Reviewed": "reviewed",
+                "Protein names": f"Protein {i}",
+                "Organism": "Escherichia coli",
+                "Taxonomic lineage": "Bacteria (domain), Pseudomonadota (phylum)",
+                "Length": "100",
+                "Annotation": "5.0",
+            }]
+            api.uniref_map[("UniRef90", f"P{i:05d}")] = f"UniRef90_P{i:05d}"
+
+        submitted_sizes: list[int] = []
+        persistent_fail_ids = set(refseq_ids[7:])  # IDs 8, 9, 10 stay failing down to min_split_size=4
+
+        def splitting_opener(request, timeout=15.0):
+            parsed = urllib.parse.urlsplit(request.full_url)
+            if parsed.path == "/idmapping/run":
+                form = urllib.parse.parse_qs(request.data.decode("utf-8"))
+                ids = [x.strip() for x in form["ids"][0].split(",") if x.strip()]
+                submitted_sizes.append(len(ids))
+                # Size 10 fails; size 5 right half fails (contains persistent_fail_ids); size 3 (IDs 8..10) fails
+                if len(ids) > 5 or any(i in persistent_fail_ids for i in ids):
+                    raise TimeoutError("timed out contacting UniProt")
+            return api.opener(request, timeout=timeout)
+
+        identities = resolve_node_identities(refseq_ids, mode="header_only")
+        http = PoliteHttpClient(opener=splitting_opener, no_redirect_opener=splitting_opener, max_retries=0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            with mock.patch.object(db_client, "UNIPROT_EXTERNAL_CHUNK_SIZE", 10), \
+                    mock.patch.object(db_client, "UNIPROT_MIN_ADAPTIVE_CHUNK_SIZE", 4):
+                res = fetch_database_metadata(
+                    identities,
+                    ["core", "provenance"],
+                    use_ncbi_fallback=False,
+                    cache_path=cache_path,
+                    http_client=http,
+                )
+
+            # Sequence of attempts: 10 (fail) -> 5 (ok: 1..5) + 5 (fail: 6..10) -> 2 (ok: 6..7) + 3 (fail, <=4)
+            self.assertEqual(submitted_sizes, [10, 5, 5, 2, 3])
+            self.assertEqual(res.matched_nodes, 7)
+            self.assertEqual(res.unmatched_nodes, 3)
+            for idx in range(7):
+                self.assertEqual(res.columns["DB_Accession"]["values"][idx], f"P{idx + 1:05d}")
+            self.assertTrue(any("3/10" in w for w in res.warnings), res.warnings)
+
+            # Succeeded 7 IDs are persisted in SQLite; failed 3 IDs are NOT cached as empty misses!
+            cache = MetadataCache(cache_path)
+            cached = cache.get_many("uniprotkb", NS_REFSEQ, refseq_ids)
+            self.assertEqual(set(cached.keys()), set(refseq_ids[:7]))
+
+            # Re-running Fetch once network recovers queries ONLY the 3 previously failed IDs!
+            retry_batches: list[list[str]] = []
+
+            def healthy_opener(request, timeout=15.0):
+                if urllib.parse.urlsplit(request.full_url).path == "/idmapping/run":
+                    form = urllib.parse.parse_qs(request.data.decode("utf-8"))
+                    retry_batches.append([x.strip() for x in form["ids"][0].split(",") if x.strip()])
+                return api.opener(request, timeout=timeout)
+
+            http_ok = PoliteHttpClient(opener=healthy_opener, no_redirect_opener=healthy_opener, max_retries=0)
+            res_retry = fetch_database_metadata(
+                identities,
+                ["core", "provenance"],
+                use_ncbi_fallback=False,
+                cache_path=cache_path,
+                http_client=http_ok,
+            )
+            self.assertEqual(retry_batches, [refseq_ids[7:]])
+            self.assertEqual(res_retry.cache_hits, 7)
+            self.assertEqual(res_retry.network_queries, 3)
+            self.assertEqual(res_retry.matched_nodes, 10)
+            self.assertEqual(res_retry.warnings, [])
+
+        # Adaptive splitting also works for UniRef mapping (10 -> 5 + 5 both succeed)
+        uniref_sizes: list[int] = []
+
+        def uniref_splitting_opener(request, timeout=15.0):
+            if urllib.parse.urlsplit(request.full_url).path == "/idmapping/run":
+                form = urllib.parse.parse_qs(request.data.decode("utf-8"))
+                ids = [x.strip() for x in form["ids"][0].split(",") if x.strip()]
+                uniref_sizes.append(len(ids))
+                if len(ids) > 5:
+                    raise urllib.error.HTTPError(
+                        request.full_url, 503, "Service Unavailable", {}, io.BytesIO(b"busy")
+                    )
+            return api.opener(request, timeout=timeout)
+
+        uniref_http = PoliteHttpClient(
+            opener=uniref_splitting_opener, no_redirect_opener=uniref_splitting_opener, max_retries=0
+        )
+        uniref_provider = UniProtIdMappingProvider(uniref_http)
+        ur_out = uniref_provider.map_uniprot_to_uniref(
+            [f"P{i:05d}" for i in range(1, 11)],
+            level="UniRef90",
+            chunk_size=10,
+            min_split_size=4,
+        )
+        self.assertEqual(uniref_sizes, [10, 5, 5])
+        self.assertEqual(ur_out["P00001"], "UniRef90_P00001")
+        self.assertEqual(ur_out["P00010"], "UniRef90_P00010")
+
+        # HTTP 400 client error must NEVER trigger adaptive chunk splitting!
+        bad_req_attempts = 0
+
+        def http400_opener(request, timeout=15.0):
+            nonlocal bad_req_attempts
+            bad_req_attempts += 1
+            raise urllib.error.HTTPError(
+                request.full_url, 400, "Bad Request", {}, io.BytesIO(b"invalid from db")
+            )
+
+        bad_http = PoliteHttpClient(opener=http400_opener, no_redirect_opener=http400_opener, max_retries=0)
+        bad_provider = UniProtIdMappingProvider(bad_http)
+        chunk_errors: list[tuple[list[str], Exception]] = []
+        bad_provider.map_to_uniprotkb(
+            NS_REFSEQ,
+            refseq_ids,
+            chunk_size=10,
+            min_split_size=2,
+            on_chunk_error=lambda ids, err: chunk_errors.append((ids, err)),
+        )
+        self.assertEqual(bad_req_attempts, 1)
+        self.assertEqual(len(chunk_errors), 1)
+        self.assertEqual(chunk_errors[0][0], refseq_ids)
+
+    def test_provider_batch_fault_isolation_and_legacy_reraise(self):
+        import utilities.Database_Metadata_Client as db_client
+
+        api = _FakeDatabaseApi()
+        md5_1 = sequence_md5("MKTLLLTLVV")
+        md5_2 = sequence_md5("MSHHWGYGKH")
+        api.uniparc_entries[md5_2] = {
+            "uniParcId": "UPI0000000002",
+            "uniProtKBAccessions": ["P00918"],
+            "commonTaxons": [],
+            "sequence": {"length": 10, "md5": md5_2},
+        }
+        api.ncbi_proteins["WP_000000002.1"] = {
+            "caption": "WP_000000002",
+            "accessionversion": "WP_000000002.1",
+            "title": "ok protein [Escherichia coli]",
+            "organism": "Escherichia coli",
+            "taxid": 562,
+            "slen": 50,
+        }
+        api.ncbi_taxonomy["562"] = ("Escherichia coli", "species", [("domain", "Bacteria")])
+        api.ncbi_genpept_xml["WP_000000002.1"] = (
+            "<GBSeq><GBSeq_accession-version>WP_000000002.1</GBSeq_accession-version>"
+            "<GBSeq_feature-table><GBFeature><GBFeature_key>CDS</GBFeature_key>"
+            "<GBFeature_quals><GBQualifier><GBQualifier_name>gene</GBQualifier_name>"
+            "<GBQualifier_value>okGene</GBQualifier_value></GBQualifier></GBFeature_quals>"
+            "</GBFeature></GBSeq_feature-table></GBSeq>"
+        )
+
+        def first_batch_fails_opener(request, timeout=15.0):
+            url = request.full_url
+            body = request.data.decode("utf-8", errors="replace") if request.data else ""
+            if md5_1 in url or "WP_000000001.1" in body or "id=999999" in body:
+                raise TimeoutError("batch 1 timed out")
+            return api.opener(request, timeout=timeout)
+
+        http = PoliteHttpClient(
+            opener=first_batch_fails_opener, no_redirect_opener=first_batch_fails_opener, max_retries=0
+        )
+        uniparc = UniParcChecksumProvider(http)
+        ncbi = NcbiProteinProvider(http)
+
+        with mock.patch.object(db_client, "UNIPARC_MD5_BATCH_SIZE", 1), \
+                mock.patch.object(db_client, "NCBI_ESUMMARY_BATCH_SIZE", 1), \
+                mock.patch.object(db_client, "NCBI_EFETCH_BATCH_SIZE", 1), \
+                mock.patch.object(db_client, "NCBI_TAXONOMY_BATCH_SIZE", 1):
+            # Legacy behavior (on_batch_error=None): re-raises
+            with self.assertRaises(RuntimeError):
+                uniparc.lookup_md5s([md5_1, md5_2])
+            with self.assertRaises(RuntimeError):
+                ncbi.lookup_proteins(["WP_000000001.1", "WP_000000002.1"])
+            with self.assertRaises(RuntimeError):
+                ncbi.lookup_genpept_xml(["WP_000000001.1", "WP_000000002.1"])
+            with self.assertRaises(RuntimeError):
+                ncbi.lookup_taxonomy(["999999", "562"])
+
+            # Fault-isolated behavior (on_batch_error provided): keeps batch 2 and never emits batch 1 to on_batch_result
+            md5_saved: dict[str, object] = {}
+            md5_errs: list[list[str]] = []
+            uniparc.lookup_md5s(
+                [md5_1, md5_2],
+                on_batch_result=lambda d, _done, _tot: md5_saved.update(d),
+                on_batch_error=lambda ids, _err: md5_errs.append(ids),
+            )
+            self.assertEqual(md5_errs, [[md5_1]])
+            self.assertNotIn(md5_1, md5_saved)
+            self.assertIn(md5_2, md5_saved)
+
+            ncbi_saved: dict[str, object] = {}
+            ncbi_errs: list[list[str]] = []
+            ncbi.lookup_proteins(
+                ["WP_000000001.1", "WP_000000002.1"],
+                on_batch_result=lambda d, _done, _tot: ncbi_saved.update(d),
+                on_batch_error=lambda ids, _err: ncbi_errs.append(ids),
+            )
+            self.assertEqual(ncbi_errs, [["WP_000000001.1"]])
+            self.assertNotIn("WP_000000001.1", ncbi_saved)
+            self.assertIn("WP_000000002.1", ncbi_saved)
+
+            gp_saved: dict[str, object] = {}
+            gp_errs: list[list[str]] = []
+            ncbi.lookup_genpept_xml(
+                ["WP_000000001.1", "WP_000000002.1"],
+                on_batch_result=lambda d, _done, _tot: gp_saved.update(d),
+                on_batch_error=lambda ids, _err: gp_errs.append(ids),
+            )
+            self.assertEqual(gp_errs, [["WP_000000001.1"]])
+            self.assertNotIn("WP_000000001.1", gp_saved)
+            self.assertIn("WP_000000002.1", gp_saved)
+            self.assertEqual(gp_saved["WP_000000002.1"]["gene"], "okGene")
+
+            tax_saved: dict[str, object] = {}
+            tax_errs: list[list[str]] = []
+            ncbi.lookup_taxonomy(
+                ["999999", "562"],
+                on_batch_result=lambda d, _done, _tot: tax_saved.update(d),
+                on_batch_error=lambda ids, _err: tax_errs.append(ids),
+            )
+            self.assertEqual(tax_errs, [["999999"]])
+            self.assertNotIn("999999", tax_saved)
+            self.assertIn("562", tax_saved)
+
+            # JobCancelled must NEVER be swallowed by on_batch_error
+            cancelled = JobHandle()
+            cancelled.request()
+            with self.assertRaises(JobCancelled):
+                uniparc.lookup_md5s([md5_1], job=cancelled, on_batch_error=lambda ids, err: None)
+            with self.assertRaises(JobCancelled):
+                ncbi.lookup_proteins(["WP_000000001.1"], job=cancelled, on_batch_error=lambda ids, err: None)
+            with self.assertRaises(JobCancelled):
+                ncbi.lookup_genpept_xml(["WP_000000001.1"], job=cancelled, on_batch_error=lambda ids, err: None)
+            with self.assertRaises(JobCancelled):
+                ncbi.lookup_taxonomy(["562"], job=cancelled, on_batch_error=lambda ids, err: None)
+
+    def test_total_failure_guard_raises_when_all_providers_fail(self):
+        def offline_opener(request, timeout=15.0):
+            raise TimeoutError("network unreachable")
+
+        http = PoliteHttpClient(opener=offline_opener, no_redirect_opener=offline_opener, max_retries=0)
+        headers = ["sp|P00918|CAH2_HUMAN", "WP_012345678.1"]
+        identities = resolve_node_identities(headers, mode="header_only")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            with self.assertRaises(RuntimeError) as ctx:
+                fetch_database_metadata(
+                    identities,
+                    ["core", "provenance"],
+                    use_ncbi_fallback=True,
+                    cache_path=cache_path,
+                    http_client=http,
+                )
+            msg = str(ctx.exception)
+            self.assertIn("UniProtKB", msg)
+            self.assertIn("NCBI", msg)
+
+            # Once at least one cache hit exists, partial network failure returns cached data + warning!
+            MetadataCache(cache_path).put_many("uniprotkb", NS_UNIPROT, {
+                "P00918": [{
+                    "Entry": "P00918",
+                    "Reviewed": "reviewed",
+                    "Protein names": "Carbonic anhydrase 2",
+                    "Organism": "Homo sapiens (Human)",
+                    "Taxonomic lineage": "Eukaryota (domain), Chordata (phylum)",
+                    "Length": "260",
+                    "Annotation": "5.0",
+                }],
+            })
+            res = fetch_database_metadata(
+                identities,
+                ["core", "provenance"],
+                use_ncbi_fallback=True,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertEqual(res.cache_hits, 1)
+            self.assertEqual(res.matched_nodes, 1)
+            self.assertEqual(res.columns["DB_Accession"]["values"][0], "P00918")
+            self.assertTrue(res.warnings)
+
     def test_pure_modules_have_no_qt_vispy_or_direct_kegg_brenda_urls(self):
         pure_files = (
             SRC / "utilities" / "Database_Identity.py",
@@ -1907,6 +2376,170 @@ class MetadataCoreMergeAndBackendTests(unittest.TestCase):
         self.assertEqual(outcomes["preview"][0], 200)
         self.assertEqual(outcomes["preview"][1]["preview"]["resolvable_nodes"], 1)
         self.assertEqual(observed_read_tids, [gui_tid, gui_tid])
+
+    def test_start_database_fetch_cancellation_does_not_commit_partial_metadata(self):
+        import Metadata_Fetch
+        import utilities.Database_Metadata_Client as db_client
+
+        api = _FakeDatabaseApi()
+        api.uniprot_rows[(NS_GENBANK, "KAI9460880.1")] = [{
+            "Entry": "A0A1111111",
+            "Reviewed": "unreviewed",
+            "Protein names": "Barwin-like endoglucanase",
+            "Organism": "Lactarius psammicola",
+            "Taxonomic lineage": "Eukaryota (domain), Fungi (kingdom)",
+            "Length": "101",
+            "Annotation": "2.0",
+        }]
+        api.uniprot_rows[(NS_GENBANK, "KAK7613448.1")] = [{
+            "Entry": "A0A2222222",
+            "Reviewed": "unreviewed",
+            "Protein names": "Rare lipoprotein A",
+            "Organism": "Phyllosticta paracitricarpa",
+            "Taxonomic lineage": "Eukaryota (domain), Fungi (kingdom)",
+            "Length": "82",
+            "Annotation": "2.0",
+        }]
+        viewer = self._make_viewer(["KAI9460880.1|barwin", "KAK7613448.1|rlpA"])
+        original_keys = set(viewer.metadata.keys())
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(db_client, "UNIPROT_EXTERNAL_CHUNK_SIZE", 1), \
+                mock.patch("Command_Engine.print_help"):
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+
+            def cancelling_opener(request, timeout=15.0):
+                if urllib.parse.urlsplit(request.full_url).path == "/idmapping/run":
+                    form = urllib.parse.parse_qs(request.data.decode("utf-8"))
+                    ids = [x.strip() for x in form["ids"][0].split(",") if x.strip()]
+                    if ids == ["KAK7613448.1"]:
+                        wait_end = time.monotonic() + 3.0
+                        while time.monotonic() < wait_end:
+                            if MetadataCache(cache_path).count_cached([("uniprotkb", NS_GENBANK, "KAI9460880.1")]) == 1:
+                                break
+                            time.sleep(0.01)
+                        Metadata_Fetch.cancel_database_fetch(viewer)
+                        raise JobCancelled("User cancelled on chunk 2")
+                return api.opener(request, timeout=timeout)
+
+            http = PoliteHttpClient(opener=cancelling_opener, no_redirect_opener=cancelling_opener, max_retries=0)
+            started, _msg = Metadata_Fetch.start_database_fetch(
+                viewer,
+                {
+                    "scope": "all",
+                    "mode": "header_only",
+                    "field_groups": ["core", "provenance"],
+                    "use_ncbi_fallback": False,
+                },
+                http_client=http,
+                cache_path=cache_path,
+            )
+            self.assertTrue(started)
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                if any(ev.get("type") in ("db_fetch_cancelled", "db_fetch_finished", "db_fetch_error") for ev in viewer.events):
+                    break
+                time.sleep(0.02)
+
+            self.assertTrue(any(ev.get("type") == "db_fetch_cancelled" for ev in viewer.events), viewer.events)
+            self.assertFalse(any(ev.get("type") == "db_fetch_finished" for ev in viewer.events), viewer.events)
+            # viewer.metadata MUST remain untouched on user cancellation!
+            self.assertEqual(set(viewer.metadata.keys()), original_keys)
+            self.assertEqual(len(viewer.position_history), 0)
+            # Chunk 1 was still safely cached to SQLite for fast resume!
+            cached = MetadataCache(cache_path).get_many("uniprotkb", NS_GENBANK, ["KAI9460880.1", "KAK7613448.1"])
+            self.assertIn("KAI9460880.1", cached)
+            self.assertNotIn("KAK7613448.1", cached)
+
+    def test_start_database_fetch_partial_timeout_commits_once_and_reports_warnings(self):
+        import Metadata_Fetch
+        import utilities.Database_Metadata_Client as db_client
+        from utilities.Localization import display_text
+
+        api = _FakeDatabaseApi()
+        api.uniprot_rows[(NS_UNIPROT, "P00918")] = [{
+            "Entry": "P00918",
+            "Reviewed": "reviewed",
+            "Protein names": "Carbonic anhydrase 2",
+            "Organism": "Homo sapiens (Human)",
+            "Taxonomic lineage": "Eukaryota (domain), Chordata (phylum)",
+            "Length": "260",
+            "Annotation": "5.0",
+            "Pfam": "PF00194;",
+        }]
+        api.ncbi_proteins["WP_012345678.1"] = {
+            "caption": "WP_012345678",
+            "accessionversion": "WP_012345678.1",
+            "title": "zinc-dependent hydrolase [Escherichia coli]",
+            "organism": "Escherichia coli",
+            "taxid": 562,
+            "slen": 150,
+        }
+        api.ncbi_taxonomy["562"] = (
+            "Escherichia coli",
+            "species",
+            [("domain", "Bacteria"), ("phylum", "Pseudomonadota")],
+        )
+
+        def partial_timeout_opener(request, timeout=15.0):
+            if urllib.parse.urlsplit(request.full_url).path == "/idmapping/run":
+                form = urllib.parse.parse_qs(request.data.decode("utf-8"))
+                if form["from"][0] == NS_REFSEQ:
+                    raise TimeoutError("UniProt RefSeq mapping timed out")
+            return api.opener(request, timeout=timeout)
+
+        http = PoliteHttpClient(
+            opener=partial_timeout_opener, no_redirect_opener=partial_timeout_opener, max_retries=0
+        )
+        viewer = self._make_viewer(["sp|P00918|CAH2_HUMAN", "WP_012345678.1"])
+        printed_messages: list[object] = []
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(db_client, "UNIPROT_MIN_ADAPTIVE_CHUNK_SIZE", 1), \
+                mock.patch("Command_Engine.print_help", side_effect=lambda _v, m, **_kw: printed_messages.append(m)):
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            started, _msg = Metadata_Fetch.start_database_fetch(
+                viewer,
+                {
+                    "scope": "all",
+                    "mode": "header_only",
+                    "field_groups": ["core", "provenance"],
+                    "conflict_policy": "fill_blanks",
+                    "use_ncbi_fallback": True,
+                },
+                http_client=http,
+                cache_path=cache_path,
+            )
+            self.assertTrue(started)
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline:
+                if any(ev.get("type") == "db_fetch_finished" for ev in viewer.events):
+                    break
+                time.sleep(0.02)
+
+        finished = [ev for ev in viewer.events if ev.get("type") == "db_fetch_finished"]
+        self.assertEqual(len(finished), 1, viewer.events)
+        result = finished[0]["result"]
+        self.assertEqual(result["matched_nodes"], 2)
+        self.assertTrue(result["warnings"], result)
+        self.assertTrue(any("RefSeq_Protein" in w for w in result["warnings"]), result["warnings"])
+
+        # Committed in ONE single undoable step with both UniProtKB and rescued NCBI rows
+        self.assertEqual(len(viewer.position_history), 1)
+        self.assertEqual(viewer.metadata["DB_Accession"]["values"][0], "P00918")
+        self.assertEqual(viewer.metadata["Pfam"]["values"][0], "PF00194")
+        self.assertEqual(viewer.metadata["DB_Accession"]["values"][1], "WP_012345678.1")
+        self.assertEqual(viewer.metadata["DB_Match_Method"]["values"][1], "ncbi_esummary")
+
+        # Console output includes both summary, partial-results hint, and warning details
+        self.assertEqual(len(printed_messages), 1)
+        console_text = str(printed_messages[0])
+        self.assertIn("Database metadata fetched: matched 2/2 nodes", console_text)
+        self.assertIn("Partial results were applied (1 warning)", console_text)
+        self.assertIn("re-run Fetch to reuse cached hits and retry only failed IDs", console_text)
+        self.assertIn("Warning:", console_text)
+        self.assertIn("RefSeq_Protein", console_text)
+        self.assertEqual(display_text(printed_messages[0]), console_text)
 
 
 class MetaFetchCliTests(unittest.TestCase):

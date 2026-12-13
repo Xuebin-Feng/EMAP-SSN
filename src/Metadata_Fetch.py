@@ -34,7 +34,7 @@ from Metadata_Core import (
     apply_metadata_columns,
 )
 from utilities.Job_Cancellation import JobCancelled, JobHandle
-from utilities.Localization import Message, display_text
+from utilities.Localization import JoinedMessage, Message, display_text
 
 
 DATABASE_LANE = "database"
@@ -513,7 +513,7 @@ def start_database_fetch(viewer, data, *, http_client=None, cache_path=None):
             "changed": applied["changed"],
         }
         summary_holder["result"] = result_payload
-        detail = Message(
+        summary = Message(
             "Database metadata fetched: matched {matched}/{total} nodes ({added} new column(s), {updated} updated). "
             "Data from UniProtKB/UniParc (CC BY 4.0) and NCBI (Public Domain).",
             matched=fetch_result.matched_nodes,
@@ -521,6 +521,20 @@ def start_database_fetch(viewer, data, *, http_client=None, cache_path=None):
             added=len(applied["added_columns"]),
             updated=len(applied["updated_columns"]),
         )
+        if fetch_result.warnings:
+            warning_note = Message(
+                "Partial results were applied (%n warning(s)); re-run Fetch to reuse cached hits and retry only failed IDs.",
+                n=len(fetch_result.warnings),
+            )
+            detail = JoinedMessage(
+                [
+                    JoinedMessage([summary, warning_note], separator=" "),
+                    *(f"Warning: {warning}" for warning in fetch_result.warnings),
+                ],
+                separator="\n",
+            )
+        else:
+            detail = summary
         Command_Engine.print_help(viewer, detail)
         return detail
 

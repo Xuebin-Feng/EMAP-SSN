@@ -6190,6 +6190,12 @@ The whole output is in {log}.</source>
         <source>Database metadata fetched: matched {matched}/{total} nodes ({added} new column(s), {updated} updated). Data from UniProtKB/UniParc (CC BY 4.0) and NCBI (Public Domain).</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>Partial results were applied (%n warning(s)); re-run Fetch to reuse cached hits and retry only failed IDs.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
         <source>Database metadata fetch cancelled.</source>
         <translation type="unfinished"></translation>
