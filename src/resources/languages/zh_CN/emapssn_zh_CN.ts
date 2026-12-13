@@ -5190,7 +5190,7 @@ Command-line usage:
         <location line="+1456"/>
         <location filename="../../../desktop/Viewer_Live_Sim.py" line="+1844"/>
         <location filename="../../../Metadata_Fetch.py" line="+457"/>
-        <location line="+151"/>
+        <location line="+165"/>
         <location filename="../../../web_ui/agent/agent_backend.py" line="+373"/>
         <location filename="../../../web_ui/meta/meta_backend.py" line="+86"/>
         <source>Error: {error}</source>
@@ -9984,7 +9984,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">导出元数据需要打开文件对话框，而不显示任何窗口的查看器无法提供该对话框。</translation>
     </message>
     <message>
-        <location filename="../../../Metadata_Fetch.py" line="-242"/>
+        <location filename="../../../Metadata_Fetch.py" line="-256"/>
         <source>Cannot clear the local cache while a database metadata fetch is running.</source>
         <translation type="unfinished">正在获取数据库元数据时无法清除本地缓存。</translation>
     </message>
@@ -10008,8 +10008,15 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <source>Database metadata fetched: matched {matched}/{total} nodes ({added} new column(s), {updated} updated). Data from UniProtKB/UniParc (CC BY 4.0) and NCBI (Public Domain).</source>
         <translation type="unfinished">数据库元数据获取完成：已匹配 {matched}/{total} 个节点（新增 {added} 列，更新 {updated} 列）。数据来自 UniProtKB/UniParc（CC BY 4.0）和 NCBI（公有领域）。</translation>
     </message>
+    <message numerus="yes">
+        <location line="+9"/>
+        <source>Partial results were applied (%n warning(s)); re-run Fetch to reuse cached hits and retry only failed IDs.</source>
+        <translation type="unfinished">
+            <numerusform>已应用部分结果（%n 条警告）；重新运行获取操作将复用已缓存结果，并仅重试失败的 ID。</numerusform>
+        </translation>
+    </message>
     <message>
-        <location line="+53"/>
+        <location line="+58"/>
         <source>Database metadata fetch cancelled.</source>
         <translation type="unfinished">已取消数据库元数据获取。</translation>
     </message>
