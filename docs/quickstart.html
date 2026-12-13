@@ -271,7 +271,7 @@
                     </li>
                     <li>
                         <strong>UMAP Non-Linear Manifold Projection:</strong>
-                        Applies Uniform Manifold Approximation and Projection (UMAP) to a $k$-nearest-neighbor graph built from the network's pairwise scores, preserving both local cluster micro-structure and global family geometry.
+                        Applies Uniform Manifold Approximation and Projection (UMAP) to a <i>k</i>-nearest-neighbor graph built from the network's pairwise scores, preserving both local cluster micro-structure and global family geometry.
                     </li>
                     <li>
                         <strong>PaCMAP Non-Linear Manifold Projection:</strong>
@@ -289,7 +289,7 @@
             </div>
 
             <p>
-                The <strong>Tools GUI</strong> is the centralized graphical workbench for running all data preparation, embedding calculations, sequence similarity alignments, network edge filterings, and MSA constructions.
+                The <strong>Tools GUI</strong> is the centralized graphical workbench for running all data preparation, embedding calculations, sequence similarity alignments (with optional edge pre-filtering), standalone structure predictions, and MSA constructions.
             </p>
 
             <div class="figure-container">
@@ -316,7 +316,7 @@
                 </p>
                 <ul>
                     <li>
-                        <strong>Sequence &amp; Embedding Preparation:</strong> Contains <code>Sanitize_Sequences.py</code> (cleaning sequence databases, enforcing length thresholds, stripping fragment keywords, deduplicating), <code>Generate_Embeddings.py</code> (computing per-residue representations with models such as ESM-2, ESM C, ProtBERT, ProtT5, ProstT5, Ankh, and Ankh3), <code>Embedding_Cropping.py</code> (slicing embeddings for cropped sequences out of an existing full-sequence database instead of embedding the fragments in isolation), and <code>Embedding_Import.py</code> (converting per-residue embeddings computed elsewhere, such as UniProt's ProtT5 files, into an embedding database).
+                        <strong>Sequence &amp; Embedding Preparation:</strong> Contains <code>Sanitize_Sequences.py</code> (cleaning sequence databases, enforcing length thresholds, stripping fragment keywords, deduplicating), <code>Generate_Embeddings.py</code> (computing per-residue representations with models such as ESM-2, ESM C, ProtBERT, ProtT5, ProstT5, Ankh, and Ankh3), <code>Embedding_Cropping.py</code> (slicing full-context embeddings out of an existing full-sequence database instead of embedding fragments in isolation, either from exact substrings in a cropped FASTA or in <code>domain_template</code> mode via local Smith-Waterman alignment against a reference domain on GPU/CPU with an optional minimum reference coverage filter and a metadata-ready <code>.xlsx</code> report), and <code>Embedding_Import.py</code> (converting per-residue embeddings computed elsewhere, such as UniProt's ProtT5 files, into an embedding database).
                     </li>
                     <li>
                         <strong>Sequence Similarity Calculations:</strong> Hosts <code>Align_Similarity_Matrix.py</code> (all-vs-all dynamic programming alignment over residue-level embedding similarities), <code>Align_Substitution_Matrix.py</code> (all-vs-all BLASTP alignment with traditional substitution matrices; requires NCBI BLAST+, which you can fetch with the <strong>Download</strong> button on the <strong>BLASTP Directory</strong> row to download and SHA-256-verify NCBI BLAST+ 2.17.0), and <code>Parse_BLAST_Output.py</code> (importing existing tabular BLAST or DIAMOND results; run DIAMOND with <code>-k 0</code> so it reports every hit). Both BLAST tools score each pair by its E-value or, with <strong>Score</strong> set to <code>EFI alignment score</code>, by the EFI-EST alignment score, which also needs each hit's bit score.
@@ -331,7 +331,7 @@
                         <strong>Manual Tools:</strong> <code>Embedding_PWA.py</code> aligns two sequences by their residue embeddings and maps positions between them, <code>Embedding_SSEARCH.py</code> searches one query sequence against an embedding database, similar to FASTA's <code>ssearch</code>, and <code>Predict_Structures.py</code> predicts the 3D structure of one typed sequence or of the sequences of a FASTA with either the local ESM3 open model or remote ESMFold 2 through the Biohub API, saving each as a PDB file whose B-factor column holds the per-residue pLDDT (0 to 100). The tab also holds the <strong>Benchmark</strong> card: <strong>Run Benchmark</strong> times EMAP-SSN's heavy calculations on a bundled set of 860 public protein sequences, so computers and versions can be compared, and saves a report in the card's Report Folder. It asks before it starts.
                     </li>
                     <li>
-                        <strong>Directories:</strong> Master path manager defining base directories for FASTA inputs, network outputs, embeddings, layout caches, and analysis results.
+                        <strong>Directories:</strong> Master path manager defining the seven tool folders: Embedding, FASTA, MSA, Network, Alignment Report, Folded Structure, and Setting Export (layout caches and viewer analysis folders are configured in EMAP-SSN Configuration).
                     </li>
                 </ul>
 
@@ -408,7 +408,7 @@
                     <li><strong>Alignment Reference ID &amp; Offset:</strong> Names the protein whose native residue coordinates anchor the alignment. The value is matched against the network headers, preferring an exact header, then a leading identifier, then a substring or wildcard match, and the alignment anchors on the resolved header when the MSA contains it. Numbering across all residue commands (e.g., <code>color K188 red</code>) then aligns 1:1 with this reference protein's native residue coordinates. If nothing matches or the MSA lacks the resolved header, the Viewer warns at startup, uses occupancy numbering instead, and ignores the offset.</li>
                     <li><strong>Layout Method:</strong> Chooses how the layout is computed, at the end of the row with the edge filter and <strong>Min Occupancy %</strong>. <code>SSN</code>, the default, runs the force-directed physics (the Simulation &amp; Physics tab). <code>UMAP</code> and <code>PaCMAP</code> plot a non-linear manifold projection instead: UMAP, with tunable <code>UMAP Nearest Neighbors</code> and <code>Min Distance</code> side by side in the first slot, or PaCMAP, with <code>PaCMAP Nearest Neighbors</code> (2 to 50), the number of each node's strongest edges it keeps close together and the Viewer draws. These fields take the place of the SSN edge-filter slot while <strong>Min Occupancy %</strong> remains available beside them.</li>
                     <li><strong>Min Occupancy %:</strong> The smallest percentage of non-gap characters an alignment column needs to be kept in residue analyses such as logos and conservation. The default is 10.</li>
-                    <li><strong>Similarity Threshold / Top Edge %:</strong> Shares one SSN edge-filter slot with a switch button (<strong>Use Top %</strong> / <strong>Use Score</strong>) to toggle between pruning edges below a given similarity score and keeping only the top $X\%$ strongest edges across the entire network to eliminate topological noise. Only the active mode applies when saving or running; both values are kept in memory when toggling during a session. On a BLAST network the threshold is in the network's score, -log10 of the E-value or the EFI alignment score; the EFI alignment score has no universal cutoff, so start low and raise it until sequences of known function separate.</li>
+                    <li><strong>Similarity Threshold / Top Edge %:</strong> Shares one SSN edge-filter slot with a switch button (<strong>Use Top %</strong> / <strong>Use Score</strong>) to toggle between pruning edges below a given similarity score and keeping only the top <i>X</i>% strongest edges across the entire network to eliminate topological noise. Only the active mode applies when saving or running; both values are kept in memory when toggling during a session. On a BLAST network the threshold is in the network's score, -log10 of the E-value or the EFI alignment score; the EFI alignment score has no universal cutoff, so start low and raise it until sequences of known function separate.</li>
                     <li><strong>Target Cache &amp; Selected Cache File:</strong> Automatically scans for pre-computed layout coordinates in <code>Cache_Files/Saved_Layouts/</code>. If found, the Viewer loads the pre-existing layout instantly without recomputing it. Selecting <code>(New Layout Cache)</code> initiates a fresh simulation.</li>
                 </ul>
 
@@ -454,22 +454,22 @@
                         </thead>
                         <tbody>
                             <tr>
-                                <td><code>Spring K</code></td>
+                                <td><code>Spring Constant</code></td>
                                 <td>5.0</td>
                                 <td>Hooke's law attraction stiffness between connected nodes. Higher values pull homologous proteins tighter into compact clusters.</td>
                             </tr>
                             <tr>
-                                <td><code>Coulomb K</code></td>
+                                <td><code>Repulsion Constant</code></td>
                                 <td>10.0</td>
                                 <td>Electrostatic repulsion constant. Pushes unrelated nodes apart, expanding distinct clusters into visible open space.</td>
                             </tr>
                             <tr>
-                                <td><code>Coulomb Cutoff</code></td>
+                                <td><code>Max Repulsion Cutoff</code></td>
                                 <td>30.0</td>
                                 <td>Spatial cutoff radius for repulsion forces. Nodes further apart than this distance do not compute repulsive interactions, drastically accelerating performance for large graphs.</td>
                             </tr>
                             <tr>
-                                <td><code>Damping</code></td>
+                                <td><code>Damping Coefficient</code></td>
                                 <td>0.9</td>
                                 <td>Velocity damping coefficient (0.1 to 2.0 in the GUI). Absorbs kinetic energy to prevent perpetual orbital oscillation and achieve steady convergence.</td>
                             </tr>
@@ -479,7 +479,7 @@
                                 <td>Hidden setting: not shown on the tab, but included in exported layout settings, where it can be edited. Clamps runaway explosive forces during early iterations when random starting coordinates place nodes in extreme proximity.</td>
                             </tr>
                             <tr>
-                                <td><code>Time Step (DT)</code></td>
+                                <td><code>Step Size</code></td>
                                 <td>0.005</td>
                                 <td>Integration step size of the Euler velocity and position updates. Lower values increase numerical stability; higher values speed up convergence. A stage whose springs would be unstable at this value runs with a smaller one, with its step limits scaled to match, and the log says so. Ignored while Auto is ON.</td>
                             </tr>
@@ -494,7 +494,7 @@
                                 <td>Convergence criterion. When the Root-Mean-Square Deviation of node coordinates over a sliding window drops below this value, the simulation halts automatically.</td>
                             </tr>
                             <tr>
-                                <td><code>Cluster Packing Geometry</code></td>
+                                <td><code>Packing Geometry</code></td>
                                 <td>Square</td>
                                 <td>Shape the packed layout grows into (<code>Square</code> or <code>Circle</code>): disconnected components are placed around the largest one, nearest the centre first. A 3D layout grows into a cube or a ball.</td>
                             </tr>
@@ -510,7 +510,7 @@
                 <h3>4. Visual Effects &amp; Directories Tabs</h3>
                 <ul>
                     <li><strong>Visual Effects:</strong> Sets default node sizes, edge widths, edge alpha transparency, label font sizes, and default colors (Initial node, hover, connected edges). The <strong>Auto</strong> switch beside <strong>Edge Opacity</strong> draws each edge more opaque the higher its score (15% at the threshold, up to 85% at the top score) instead of one opacity for all; it is for the SSN layout method only and is off by default. With 16,777,216 nodes or more, or edges without scores, the Viewer draws every edge at the Edge Opacity instead, and its Console says so once. Under them, four <strong>Low Resource Mode</strong> switches each spare the Viewer one kind of work on slower hardware: <strong>Fewer Edges Drawn While Moving</strong>, <strong>No Zoom Animation</strong>, <strong>Update Colors After Mouse Release</strong> and <strong>Update Web Pages After Mouse Release</strong>; <strong>Show Frame Rate (FPS)</strong> shows at the Viewer's top right how many new pictures it draws a second and the slowest gap between two of them (a redraw of an unchanged picture is not counted). All are off by default.</li>
-                    <li><strong>Directories:</strong> Configures filesystem base paths. Supports portable directory aliases like <code>$input_file$</code>, <code>$cache_file$</code>, <code>$analysis_result$</code>, and <code>$embedding$</code> so configurations can be shared across different computers seamlessly.</li>
+                    <li><strong>Directories:</strong> Configures filesystem base paths, including <strong>Database Metadata Directory</strong> (<code>DATABASE_METADATA_DIR</code>, defaulting to <code>$cache_file$/Database_Metadata</code> for cached UniProt/NCBI annotations and optional local BLASTp indexes). Supports portable directory aliases like <code>$input_file$</code>, <code>$cache_file$</code>, <code>$analysis_result$</code>, and <code>$embedding$</code> so configurations can be shared across different computers seamlessly; node metadata edits also sync automatically to a folder-shared <code>&lt;layout_cache_dir&gt;/metadata.h5</code> across snapshots in the same saved-layout folder.</li>
                 </ul>
             </div>
 
@@ -543,7 +543,7 @@
 
                 <h3>1. OpenGL Canvas &amp; Camera Navigation</h3>
                 <p>
-                    The main viewport is a 2D pan-and-zoom canvas. The info button at the start of the threshold slider opens a card over the canvas. It shows the session (the number of nodes and edges, and the sequence set, network, layout cache, alignment and embedding files, each path written with the alias of its folder), lists these bindings and links to the Viewer Command Reference. The alignment and the embedding can be changed from the card with the button beside each. Below them the <strong>Background jobs</strong> section lists the slow jobs that run beside the commands, each with its time or its place in its line: the files that <code>print</code>, <code>label</code>, <code>logo</code> and <code>identity</code> write, one at a time in the <em>Files</em> line, and the structures that <code>esmfold</code> folds, one at a time in the <em>Folding</em> line beside it, which runs at the same time. The running job comes first, then the jobs waiting; with none, one muted line says so. A waiting job can be moved up or down or removed, and the running one can be stopped and removed after a confirmation: it stops at its next step, listed as stopping until it has, and the unfinished file it was writing is deleted. A job that failed stays listed with its reason, and an <em>Open log</em> button when it has a log, until it is dismissed. <code>jobs</code> lists and cancels the same jobs. A slow command such as <code>cluster</code> is not a background job: it is not listed here, and <code>jobs</code> neither lists nor cancels it; <code>undo</code>, Ctrl+Z (Cmd+Z on macOS) or the Undo button takes it back while it computes. The card stays open while you work on the network and closes only by its &times; or by the info button again. The <strong>Legend</strong> button, always at the left of the Undo and Redo buttons in the canvas's top-right row, opens a card under that row that says what the node colours mean, as the Viewer's colour key records it: the newest command's group first, with a row for each category and its number of shown nodes, a colour bar with its minimum and maximum for a gradient such as <code>spectrum</code>, and the colours the key does not cover under <strong>Unlabelled colours</strong>. Clicking a row selects its nodes (Ctrl+click, or Cmd+click on macOS, adds them, and clicking the row whose nodes are the selection clears it), and pressing or dragging on a bar selects the nodes whose value is in that range; hidden nodes are never selected. The card looks like this one, on a white body; it stays open while you work on the network, and while this card is open too, and it closes only by its &times; or by the Legend button again. It never opens by itself, says so in one line while no colours have been described, and is never in a picture that <code>print</code> takes.
+                    The main viewport is a 2D pan-and-zoom canvas. The info button at the start of the threshold slider opens a card over the canvas. It shows the session (the number of nodes and edges, and the sequence set, network, layout cache, alignment and embedding files, each path written with the alias of its folder), lists these mouse and keyboard bindings in a 5-row scrolling controls list, and links to the Viewer Command Reference. The alignment and the embedding can be changed from the card with the button beside each. Below them the <strong>Background jobs</strong> section lists the slow jobs that run beside the commands across three concurrent lanes, each with its time or its place in its line: the files that <code>print</code>, <code>label</code>, <code>logo</code> and <code>identity</code> write, one at a time in the <em>Files</em> lane; the structures that <code>esmfold</code> folds, one at a time in the <em>Folding</em> lane; and the UniProt/UniParc/NCBI annotation lookups launched by <strong>Fetch from DB</strong> or <code>meta fetch</code>, one at a time in the <em>Database Metadata</em> lane. The running job comes first, then the jobs waiting; with none, one muted line says so. A waiting job can be moved up or down or removed, and the running one can be stopped and removed after a confirmation: it stops at its next step, listed as stopping until it has, and the unfinished file it was writing is deleted. A job that failed stays listed with its reason, and an <em>Open log</em> button when it has a log, until it is dismissed. <code>jobs</code> lists and cancels the same jobs. A slow command such as <code>cluster</code> is not a background job: it is not listed here, and <code>jobs</code> neither lists nor cancels it; <code>undo</code>, Ctrl+Z (Cmd+Z on macOS) or the Undo button takes it back while it computes. The card stays open while you work on the network and closes only by its &times; or by the info button again. The <strong>Legend</strong> button sits at the left end of the canvas's top-right button row (left-to-right: <strong>Legend</strong>, <strong>Play / Stop</strong> and <strong>Repack</strong> in SSN mode, then <strong>Undo</strong> and <strong>Redo</strong>) and opens a card under that row that says what the node colours mean, as the Viewer's colour key records it: the newest command's group first, with a row for each category and its number of shown nodes, a colour bar with its minimum and maximum for a gradient such as <code>spectrum</code>, and the colours the key does not cover under <strong>Unlabelled colours</strong>. Clicking a row selects its nodes (Ctrl+click, or Cmd+click on macOS, adds them, and clicking the row whose nodes are the selection clears it), and pressing or dragging on a bar selects the nodes whose value is in that range; hidden nodes are never selected. The card looks like this one, on a white body; it stays open while you work on the network, and while this card is open too, and it closes only by its &times; or by the Legend button again. It never opens by itself, says so in one line while no colours have been described, and is never in a picture that <code>print</code> takes.
                 </p>
                 <div class="table-responsive">
                     <table>
@@ -622,12 +622,12 @@
                             </tr>
                             <tr>
                                 <td><strong>Real-Time SSN Simulation</strong></td>
-                                <td><strong>Play / Stop</strong> button at the canvas's top right (SSN mode only, beside Undo and Redo)</td>
+                                <td><strong>Play / Stop</strong> button at the canvas's top right (SSN mode only, between Legend and Repack in the Legend &rarr; Play/Stop &rarr; Repack &rarr; Undo &rarr; Redo row)</td>
                                 <td>Runs the SSN force-directed solver live from the currently plotted coordinates over all loaded cache edges (or, when the bottom slider's lightning cutoff switch is ON, over only the edges at or above the active slider cutoff&mdash;updating springs and connected components in real time as you drag the slider, and idling cleanly at 0 edges until the cutoff is lowered). Independent-component isolation and the timestep stability guard stay active while progressive annealing, RMSD convergence limits, and step limits are ignored. A moving-average RMSD line appears below the top-right buttons while simulating, and pressing <strong>Stop</strong> prints the final moving-average RMSD to the Console and records the run as one undo step. Right-dragging selected nodes pins them to the pointer while unpinned neighbors react in real time (<span class="kbd">Esc</span> returns the dragged nodes and keeps the simulation running). Running commands such as <code>select</code>, <code>color</code>, <code>hide</code>, <code>save</code> or <code>print</code> pauses the simulation cleanly while the command runs and resumes it automatically with momentum intact; commands that change node positions (such as <code>reset</code>, <code>undo</code> or <code>redo</code>) stop the simulation cleanly instead. Older SSN caches without stored physics parameters still load normally with the button greyed out; in UMAP and PaCMAP modes the button is omitted.</td>
                             </tr>
                             <tr>
                                 <td><strong>Repack Layout</strong></td>
-                                <td><strong>Repack</strong> grid button at the canvas's top right (SSN mode only, between Play/Stop and Undo/Redo)</td>
+                                <td><strong>Repack</strong> grid button at the canvas's top right (SSN mode only, between Play/Stop and Undo in the Legend &rarr; Play/Stop &rarr; Repack &rarr; Undo &rarr; Redo row)</td>
                                 <td>Re-packs disconnected components onto the boolean raster grid using the layout cache's saved <code>PACKING_GEOMETRY</code>, <code>PACKING_GRID_SIZE</code>, and <code>PACKING_PADDING</code> settings. Respects the bottom slider's lightning cutoff switch (packing components under the active slider cutoff when ON, or all loaded edges when OFF) and includes both visible and hidden nodes so unhiding later causes no overlaps. Stops any running live simulation cleanly first so simulation and repack stay separate undo steps, runs packing off the UI thread, and glides both nodes and the camera fit into place over ~350 ms (or snaps in one frame when Low Resource Mode's animation switch is ON). Recorded as one undo step; omitted in UMAP and PaCMAP modes.</td>
                             </tr>
                             <tr>
@@ -647,7 +647,7 @@
                     <li>Dragging the slider dynamically adjusts edge filtering: in score-cutoff, UMAP, or PaCMAP layouts it raises or lowers the active similarity score cutoff (on a BLAST network, the -log10 E-value or EFI alignment score threshold); in SSN layouts built with <code>Top Edge %</code>, the slider and box operate linearly in percentage of all possible node pairs from <code>Top Edge %</code> on the left (all loaded edges) down to <code>0%</code> on the right (no edges).</li>
                     <li>The box before the slider shows the active threshold (or top percentage, with a <code>%</code> suffix). Type a value and press <span class="kbd">Enter</span>, or use its arrows, the wheel over it or <span class="kbd">Up</span>/<span class="kbd">Down</span> once clicked, to set it exactly; the slider moves with it. Its step is the largest power of ten, at most 1, that still gives 1,000 steps across the active range, and it shows as many decimals as that step has.</li>
                     <li>While dragging the slider handle, a compact readout floats directly above the box showing the live counterpart value&mdash;the percentage of all possible node pairs kept in score mode, or the corresponding score cutoff (<code>&gt; max</code> at <code>0%</code>) in top-percentage mode&mdash;and hides automatically when you release the slider.</li>
-                    <li>By default (lightning cutoff switch OFF), the slider controls edge display only, while commands (<code>hide single</code>/<code>free</code>, <code>cluster</code>, <code>subcluster</code>), connected-node highlighting, and real-time SSN simulation all use the fixed loaded network edges. In SSN mode, clicking the lightning button beside the threshold box turns the active slider cutoff on across all five&mdash;highlighting the box border when edges are filtered and letting you drag the slider live during real-time SSN simulation to split or merge components on the fly. (In UMAP and PaCMAP modes, the lightning cutoff switch is omitted.)</li>
+                    <li>By default (lightning cutoff switch OFF), the slider controls edge display only, while commands (<code>hide single</code>/<code>free</code>, <code>cluster</code>, <code>subcluster</code>), connected-node highlighting, real-time SSN simulation, and <strong>Repack</strong> (<code>repack</code> / Repack button) all use the fixed loaded network edges. In SSN mode, clicking the lightning button beside the threshold box turns the active slider cutoff on across all six&mdash;highlighting the box border when edges are filtered and letting you drag the slider live during real-time SSN simulation to split or merge components on the fly. (In UMAP and PaCMAP modes, the lightning cutoff switch is omitted.)</li>
                     <li>Edges below the active slider threshold instantly disappear from the screen without requiring you to re-run the layout simulation!</li>
                     <li>As the threshold rises (or the kept edge percentage falls), interconnected super-clusters progressively fragment into distinct, specialized sub-clusters, revealing fine-grained evolutionary divergence.</li>
                 </ul>
@@ -676,7 +676,7 @@
                     <div class="grid-card">
                         <h4><svg class="icon" aria-hidden="true"><use href="#i-sheet"/></svg><span>Meta Data Explorer (Tabulator)</span></h4>
                         <p style="font-size: 0.88rem;">
-                            Clicking <strong>Meta Data</strong> launches an interactive, searchable spreadsheet displaying all node annotations, organism taxonomy, EC numbers, and custom metadata. Features two-way live selection sync: selecting rows in the table instantly selects those nodes in the network, and vice-versa! Use <strong>Fetch from DB</strong> in the toolbar to enrich your loaded SSN directly from UniProtKB, UniParc (including header-independent exact-sequence MD5 lookup), and NCBI E-utilities with EFI-EST-style taxonomy, functional, domain, and structure columns as one undoable step.
+                            Clicking <strong>Meta Data</strong> launches an interactive, searchable spreadsheet displaying all node annotations, organism taxonomy, EC numbers, and custom metadata. Features two-way live selection sync: selecting rows in the table instantly selects those nodes in the network, and vice-versa! Built for wide annotation tables, it freezes the left <strong>Row #</strong> and <strong>Sequence Header</strong> columns while scrolling horizontally, offers a <strong>Manage Metadata Columns</strong> modal (with <strong>Select DB Columns</strong> for one-click bulk removal), and lets you Ctrl+Click identifiers to open UniProt, UniParc, NCBI, PDB, AlphaFold, InterPro, or Pfam records directly. Use <strong>Fetch from DB</strong> in the toolbar (or CLI <code>meta fetch</code>) to enrich your loaded SSN directly from UniProtKB, UniParc (including header-independent exact-sequence MD5 lookup), and NCBI E-utilities with EFI-EST-style taxonomy, functional, domain, and structure columns as one undoable step, then color numeric or categorical text columns directly with <code>spectrum</code>.
                         </p>
                     </div>
                     <div class="grid-card">
@@ -710,9 +710,9 @@
                     The bottom-right corner displays real-time telemetry:
                 </p>
                 <ul>
-                    <li><strong>Zoom:</strong> A box level with the threshold slider showing the camera's zoom as a percentage: 100% is a view 300 layout units wide, and a bigger number is closer. Type a percentage and press Enter, or use its arrows or the wheel over it (up and forward zoom in), to zoom to it; it keeps to the limits of the <code>zoom</code> command.</li>
-                    <li><strong>Hidden Nodes:</strong> Count of nodes currently hidden by selection filters or subnet commands.</li>
-                    <li><strong>Active Metadata:</strong> Displays the attribute currently mapped to the node coloring spectrum.</li>
+                    <li><strong>Zoom:</strong> A box level with the threshold slider, preceded by a borderless magnifier icon beside <code>Zoom:</code>, showing the camera's zoom as a percentage: 100% is a view 300 layout units wide, and a bigger number is closer. Type a percentage and press Enter, or use its arrows or the wheel over it (up and forward zoom in), to zoom to it; it keeps to the limits of the <code>zoom</code> command.</li>
+                    <li><strong>Hidden Nodes:</strong> Preceded by a borderless eye-off icon beside <code>Hidden Nodes:</code>, showing the count of nodes currently hidden by selection filters or subnet commands.</li>
+                    <li><strong>Active Metadata:</strong> Click-driven metadata readout enabled by <code>meta show &lt;property&gt;</code>, displaying the clicked or selected node's value as <code>&lt;Property&gt;: &lt;Value&gt;</code> (<code>spectrum</code> displays its color gradient or categories in the Legend card and may also open this clicked-node HUD).</li>
                     <li><strong>Job Status:</strong> A status line by the command line says what the command queue and the background jobs are doing, such as a command running while others wait, or a file job queued or finished. A badge at the top right counts the background jobs while one waits or runs, and the Session card lists them.</li>
                 </ul>
             </div>
@@ -784,7 +784,7 @@
                         </p>
                         <ol style="margin-bottom: 12px;">
                             <li>Select your Sequence Set, Network Edges H5, and MSA Input in the dropdowns, and, optionally, an Embedding Input.</li>
-                            <li>Click the <strong>Compute Network Statistics</strong> button. Review the report in the right panel to choose an appropriate <code>Top Edge %</code> (e.g., 5.0% or 10.0%) to prevent excessive edge clutter.</li>
+                            <li>Click the <strong>Compute Network Statistics</strong> button. Click <strong>Use Top %</strong> to switch the edge-filter slot from <code>Similarity Threshold</code> to <code>Top Edge %</code>, then review the report in the right panel to choose an appropriate percentage (e.g., 5.0% or 10.0%) to prevent excessive edge clutter.</li>
                             <li>Set your <code>Alignment Reference ID</code> to a known reference protein (e.g., a crystallized family archetype).</li>
                             <li>Click the <strong>Consistency Check</strong> button to confirm that sequence counts and headers match 100%.</li>
                             <li>Click <strong>Save &amp; Run</strong> to start the force-directed physics layout solver and open the Viewer!</li>
@@ -800,7 +800,7 @@
                             With the Viewer open, explore and dissect your protein family:
                         </p>
                         <ul>
-                            <li><strong>Cluster Partitioning:</strong> Drag the Edge Visibility slider at the bottom-left to isolate subfamilies. Press <span class="kbd">Enter</span> and type:
+                            <li><strong>Cluster Partitioning:</strong> Drag the Edge Visibility slider at the bottom-left to isolate subfamilies, and turn ON the lightning <strong>Effective Cutoff</strong> switch beside the threshold box (or run <code>cutoff &lt;score|percent%&gt;</code>) if you want clustering to follow the slider cutoff (when OFF, clustering uses all loaded edges). Press <span class="kbd">Enter</span> and type:
                                 <pre><code>cluster 1.0 15</code></pre>
                                 This partitions the network into modular clusters with the default Leiden algorithm (resolution 1.0); clusters smaller than 15 nodes become noise.
                             </li>
@@ -847,13 +847,16 @@
                 </ul>
 
                 <div class="callout callout-warn">
-                    <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>Windows Users: Enable Long Path Support &amp; Developer Mode</div>
+                    <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>Windows Users: Long Path Support, Developer Mode &amp; Smart App Control</div>
                     <p>
                         1. <strong>Long Path Support:</strong> Deep file paths containing predicted structures or long sequence headers can exceed the traditional Windows 260-character limit. Run the following command in an Administrator PowerShell once and reboot:
                     </p>
                     <pre><code>New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled" -Value 1 -PropertyType DWORD -Force</code></pre>
-                    <p style="margin-bottom: 0;">
+                    <p>
                         2. <strong>Developer Mode:</strong> Enabling "Developer Mode" in Windows Settings allows the Hugging Face model cache to create symbolic links without administrative elevation, preventing model weights from consuming duplicate disk space.
+                    </p>
+                    <p style="margin-bottom: 0;">
+                        3. <strong>Disable Smart App Control on Windows 11:</strong> Windows 11 <strong>Smart App Control</strong> blocks unsigned executables and native Python extensions (including the locally built <code>EMAP-SSN.exe</code> launcher and unsigned <code>.pyd</code>/<code>.dll</code> packages inside <code>.venv</code>), preventing EMAP-SSN from opening, and does not support per-folder exclusions. Open <strong>Windows Security &rarr; App &amp; browser control &rarr; Smart App Control settings</strong> and set it to <strong>Off</strong>. <em>(Note: on Windows 11 builds earlier than 25H2, turning Smart App Control off cannot be re-enabled without resetting Windows; Windows 11 25H2 and newer allow toggling it back on without a reset.)</em>
                     </p>
                 </div>
 

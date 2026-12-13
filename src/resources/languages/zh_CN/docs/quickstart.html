@@ -194,7 +194,7 @@
             </div>
 
             <!-- SECTION 2: COMPLETE WORKFLOW -->
-            <div id="workflow" class="section-divider" data-source-sha256="265aa9667a49e6f23c02c6ee3e4bd9d71762df0671b1eb361a2d35732dfa1c3e">
+            <div id="workflow" class="section-divider" data-source-sha256="00d3fcbbbdd0a685cd4bc41d77579869e3de41b79817bde4e2001dc852517177">
                 <span>2. 完整的端到端系统工作流程</span>
             </div>
 
@@ -267,7 +267,7 @@
                         <strong>力导向模拟（弹簧-静电模型）：</strong>将节点视为相互排斥的带电粒子（库仑斥力），并将成对相似性得分视为将同源蛋白质拉在一起的弹簧张力（胡克定律吸引力）。这会形成有机的、符合生物学直觉的簇拓扑，其中空间距离反映进化关系。
                     </li>
                     <li>
-                        <strong>UMAP 非线性流形投影：</strong>将 UMAP（Uniform Manifold Approximation and Projection）应用于由网络成对得分构建的 $k$ 最近邻图，同时保留局部簇微观结构和全局家族几何。
+                        <strong>UMAP 非线性流形投影：</strong>将 UMAP（Uniform Manifold Approximation and Projection）应用于由网络成对得分构建的 <i>k</i> 最近邻图，同时保留局部簇微观结构和全局家族几何。
                     </li>
                     <li>
                         <strong>PaCMAP 非线性流形投影：</strong>将 PaCMAP（Pairwise Controlled Manifold Approximation Projection）应用于每个节点最强的边，并且还会抽取随机节点对、查询它们已存储的得分，使各簇既保留微观结构，又以有意义的次序彼此排布。它在 CPU 线程上数秒即可完成，且无论线程数多少都生成相同的布局。
@@ -279,12 +279,12 @@
             </div>
 
             <!-- SECTION 3: TOOLS GUI -->
-            <div id="gui-tools" class="section-divider" data-source-sha256="29cc403d2115d3b246f2e357bf114942e8927783c487c37a4950f5058abadefe">
+            <div id="gui-tools" class="section-divider" data-source-sha256="eb0c4e0578cab818e728f0ebab064adb45609e48f58926429234a04667965914">
                 <span>3. EMAP-SSN 工具 GUI（EMAPSSN_Tools.py）</span>
             </div>
 
             <p>
-                <strong>工具 GUI</strong> 是一个集中式图形工作台，用于运行所有数据准备、embedding 计算、序列相似性比对、网络边（edge）过滤和 MSA 构建。
+                <strong>工具 GUI</strong> 是一个集中式图形工作台，用于运行所有数据准备、embedding 计算、序列相似性比对（含可选边预过滤）、独立结构预测和 MSA 构建。
             </p>
 
             <div class="figure-container">
@@ -310,7 +310,7 @@
                 </p>
                 <ul>
                     <li>
-                        <strong>序列与 embedding 准备：</strong>包含 <code>Sanitize_Sequences.py</code>（清理序列数据库、执行长度阈值限制、去除片段关键字、去重）、<code>Generate_Embeddings.py</code>（使用 ESM-2、ESM C、ProtBERT、ProtT5、ProstT5、Ankh 和 Ankh3 等模型计算每个残基的表示）、<code>Embedding_Cropping.py</code>（从现有全序列数据库中为裁剪后的序列切取 embedding，而不是单独对片段进行 embedding），以及 <code>Embedding_Import.py</code>（把在别处计算的逐残基 embedding，例如 UniProt 的 ProtT5 文件，转换为 embedding 数据库）。
+                        <strong>序列与 embedding 准备：</strong>包含 <code>Sanitize_Sequences.py</code>（清理序列数据库、执行长度阈值限制、去除片段关键字、去重）、<code>Generate_Embeddings.py</code>（使用 ESM-2、ESM C、ProtBERT、ProtT5、ProstT5、Ankh 和 Ankh3 等模型计算每个残基的表示）、<code>Embedding_Cropping.py</code>（从现有全序列数据库中切取完整上下文的 embedding，而不是单独对片段计算 embedding；既支持按裁剪 FASTA 中的精确子串切取，也支持在 <code>domain_template</code> 模式下于 GPU/CPU 上针对参考结构域执行局部 Smith-Waterman 比对，并可选最小参考覆盖度过滤与可用于元数据的 <code>.xlsx</code> 报告），以及 <code>Embedding_Import.py</code>（把在别处计算的逐残基 embedding，例如 UniProt 的 ProtT5 文件，转换为 embedding 数据库）。
                     </li>
                     <li>
                         <strong>序列相似性计算：</strong>包含 <code>Align_Similarity_Matrix.py</code>（基于残基级 embedding 相似性的全对全动态规划比对）、<code>Align_Substitution_Matrix.py</code>（使用传统替换矩阵进行全对全 BLASTP 比对；需要 NCBI BLAST+，可点击<strong>BLASTP 目录</strong>行上的<strong>下载</strong>按钮下载并经 SHA-256 校验安装 NCBI BLAST+ 2.17.0），以及 <code>Parse_BLAST_Output.py</code>（导入现有的表格形式 BLAST 或 DIAMOND 结果；请使用 <code>-k 0</code> 运行 DIAMOND，以便报告每个命中）。两个 BLAST 工具都按期望值给每个序列对打分；将<strong>得分</strong>设为 <code>EFI alignment score</code>（“EFI 比对得分”）时，则按 EFI-EST 比对得分打分，这还需要每个命中的比特得分。
@@ -325,7 +325,7 @@
                         <strong>手动工具：</strong><code>Embedding_PWA.py</code> 通过两个序列的残基 embedding 进行比对并在它们之间映射位置，<code>Embedding_SSEARCH.py</code> 在 embedding 数据库中搜索一个查询序列，类似于 FASTA 的 <code>ssearch</code>，而 <code>Predict_Structures.py</code> 使用本地 ESM3 开放模型或通过 Biohub API 远程调用 ESMFold 2 来预测一条键入序列或 FASTA 中各序列的三维结构，并将每个结构保存为 PDB 文件，其 B 因子列存放逐残基的 pLDDT（0 到 100）。该选项卡还包含<strong>基准测试</strong>卡片：<strong>运行基准测试</strong>会在内置的 860 条公共蛋白质序列上对 EMAP-SSN 的耗时计算计时，以便比较计算机和版本，并把报告保存到该卡片的报告文件夹中。开始前会先询问。
                     </li>
                     <li>
-                        <strong>目录：</strong>主路径管理器，用于定义 FASTA 输入、网络输出、embedding、布局缓存和分析结果的基础目录。
+                        <strong>目录：</strong>主路径管理器，用于定义 7 个工具文件夹：Embedding、FASTA、MSA、网络、比对报告、折叠结构和设置导出（布局缓存和查看器分析文件夹在 EMAP-SSN 配置中设置）。
                     </li>
                 </ul>
 
@@ -365,7 +365,7 @@
             </div>
 
             <!-- SECTION 4: CONFIGURATION GUI -->
-            <div id="gui-config" class="section-divider" data-source-sha256="ef833e7eee98b8053613585ab4f61d4992001cd7751bf0b760f713f0b6e61320">
+            <div id="gui-config" class="section-divider" data-source-sha256="a7df9e38ac3f2b8c1a6114c798c7238a8c4a9992777c529c2d557e04b6df3ac8">
                 <span>4. EMAP-SSN 配置 GUI（EMAPSSN_Config.py）</span>
             </div>
 
@@ -401,7 +401,7 @@
                     <li><strong>比对参考 ID 与偏移量：</strong>指定一个蛋白质，用其原生残基坐标锚定比对。该值会与网络中的序列标题匹配，优先精确匹配整个标题，其次匹配开头的标识符，再次是子串或通配符匹配；当 MSA 中含有解析出的标题时，比对即锚定在该标题上。随后，所有残基命令（例如 <code>color K188 red</code>）的编号都与这个参考蛋白质的原生残基坐标一一对应（1:1）。若没有任何匹配，或 MSA 中没有解析出的标题，查看器会在启动时发出警告，改用占有率（occupancy）编号，并忽略偏移量。</li>
                     <li><strong>布局方法：</strong>选择布局的计算方式，位于边过滤栏和<strong>最低占有率 %</strong>所在行的末尾。<code>SSN</code>（默认）运行力导向物理模拟（见“模拟与物理”选项卡）。<code>UMAP</code> 和 <code>PaCMAP</code> 则改为绘制非线性流形投影：UMAP 在首栏并排提供可调的 <code>UMAP Nearest Neighbors</code> 和 <code>Min Distance</code>（最小距离）；PaCMAP 提供 <code>PaCMAP Nearest Neighbors</code>（2 到 50），即每个节点最强的、保持靠近且由查看器绘制的边的数量。这些输入项取代 SSN 边过滤栏，而<strong>最低占有率 %</strong>始终保留在其右侧。</li>
                     <li><strong>最低占有率 %：</strong>比对列要在序列标识图、保守性等残基分析中被保留，所需的最低非空位（gap）字符百分比。默认为 10。</li>
-                    <li><strong>相似性阈值 / 保留高分边 %：</strong>共用同一个 SSN 边过滤栏，通过右侧的切换按钮（<strong>改用高分边 %</strong> / <strong>改用阈值</strong>）在两种模式间切换：修剪低于给定相似性得分的边，或在整个网络中只保留得分最高的前 $X\%$ 的边以消除拓扑噪声。保存或运行时仅应用当前激活的模式；同一次会话中来回切换会保留各自输入的数值。在 BLAST 网络上，阈值使用网络自身的得分，即期望值的 -log10 或 EFI 比对得分；EFI 比对得分没有通用的阈值，请从较低的值开始，逐步提高，直到功能已知的序列彼此分开。</li>
+                    <li><strong>相似性阈值 / 保留高分边 %：</strong>共用同一个 SSN 边过滤栏，通过右侧的切换按钮（<strong>改用高分边 %</strong> / <strong>改用阈值</strong>）在两种模式间切换：修剪低于给定相似性得分的边，或在整个网络中只保留得分最高的前 <i>X</i>% 的边以消除拓扑噪声。保存或运行时仅应用当前激活的模式；同一次会话中来回切换会保留各自输入的数值。在 BLAST 网络上，阈值使用网络自身的得分，即期望值的 -log10 或 EFI 比对得分；EFI 比对得分没有通用的阈值，请从较低的值开始，逐步提高，直到功能已知的序列彼此分开。</li>
                     <li><strong>目标缓存与所选缓存文件：</strong>自动扫描 <code>Cache_Files/Saved_Layouts/</code> 中的预计算布局坐标。如果找到，查看器会立即加载已有布局，无需重新计算。选择 <code>(New Layout Cache)</code> 会启动一次全新的模拟。</li>
                 </ul>
 
@@ -447,22 +447,22 @@
                         </thead>
                         <tbody>
                             <tr>
-                                <td><code>Spring K</code></td>
+                                <td><code>Spring Constant</code></td>
                                 <td>5.0</td>
                                 <td>相连节点之间胡克定律吸引力的劲度。数值越大，同源蛋白质被拉得越紧，聚成更紧凑的簇。</td>
                             </tr>
                             <tr>
-                                <td><code>Coulomb K</code></td>
+                                <td><code>Repulsion Constant</code></td>
                                 <td>10.0</td>
                                 <td>静电斥力常数。把不相关的节点推开，使不同的簇扩展到可见的空白区域。</td>
                             </tr>
                             <tr>
-                                <td><code>Coulomb Cutoff</code></td>
+                                <td><code>Max Repulsion Cutoff</code></td>
                                 <td>30.0</td>
                                 <td>斥力的空间截断半径。相距超过此距离的节点不计算斥力相互作用，因而大幅提高大型图的运行速度。</td>
                             </tr>
                             <tr>
-                                <td><code>Damping</code></td>
+                                <td><code>Damping Coefficient</code></td>
                                 <td>0.9</td>
                                 <td>速度阻尼系数（GUI 中为 0.1 到 2.0）。吸收动能，防止出现持续的轨道式振荡，使模拟稳定收敛。</td>
                             </tr>
@@ -472,7 +472,7 @@
                                 <td>隐藏设置：不显示在选项卡上，但包含在导出的布局设置中，可在其中编辑。当随机初始坐标使节点彼此相距极近时，在最初几轮迭代中钳制失控的爆发性作用力。</td>
                             </tr>
                             <tr>
-                                <td><code>Time Step (DT)</code></td>
+                                <td><code>Step Size</code></td>
                                 <td>0.005</td>
                                 <td>欧拉法速度与位置更新的积分步长。数值较小时数值稳定性更高，较大时收敛更快。若某个阶段的弹簧在此步长下会不稳定，则该阶段改用更小的步长，其步数上限也相应按比例调整，日志会注明。“自动”开启时忽略此项。</td>
                             </tr>
@@ -487,7 +487,7 @@
                                 <td>收敛判据。当滑动窗口内节点坐标的均方根偏差（RMSD）低于此值时，模拟会自动停止。</td>
                             </tr>
                             <tr>
-                                <td><code>Cluster Packing Geometry</code></td>
+                                <td><code>Packing Geometry</code></td>
                                 <td>正方形</td>
                                 <td>排布后的布局所长成的形状（<code>Square</code> 或 <code>Circle</code>）：互不相连的连通分量围绕最大的一个放置，离中心最近的最先放置。3D 布局则长成立方体或球体。</td>
                             </tr>
@@ -503,12 +503,12 @@
                 <h3>4. 视觉效果与目录选项卡</h3>
                 <ul>
                     <li><strong>视觉效果：</strong>设置默认的节点大小、边宽、边的 alpha 透明度、标签字号和默认颜色（初始节点、悬停、已连接的边）。<strong>边不透明度</strong>旁的<strong>自动</strong>开关让每条边的不透明度随其得分而变（得分越高越不透明：阈值处为 15%，最高得分处为 85%），而不是所有边同一个不透明度；它只适用于 SSN 布局方法，默认关闭。节点数达到 16,777,216 个或以上、或边没有得分时，查看器改为按“边不透明度”绘制所有边，并在控制台中提示一次。其下的四个<strong>低资源模式</strong>开关各自为较慢的硬件省去查看器的一类工作：<strong>移动时减少绘制的边</strong>、<strong>无缩放动画</strong>、<strong>松开鼠标后再更新颜色</strong>和<strong>松开鼠标后再更新网页</strong>；<strong>显示帧率（FPS）</strong>在查看器右上角显示每秒绘制的新画面数以及相邻两幅新画面之间最慢的间隔（重绘未变的画面不计）。默认全部关闭。</li>
-                    <li><strong>目录：</strong>配置文件系统的基础路径。支持可移植的目录别名，如 <code>$input_file$</code>、<code>$cache_file$</code>、<code>$analysis_result$</code> 和 <code>$embedding$</code>，使配置可以在不同计算机之间无缝共享。</li>
+                    <li><strong>目录：</strong>配置文件系统的基础路径，包括<strong>数据库元数据目录</strong>（<code>DATABASE_METADATA_DIR</code>，默认为 <code>$cache_file$/Database_Metadata</code>，用于保存缓存的 UniProt/NCBI 注释和可选的本地 BLASTp 索引）。支持可移植的目录别名，如 <code>$input_file$</code>、<code>$cache_file$</code>、<code>$analysis_result$</code> 和 <code>$embedding$</code>，使配置可以在不同计算机之间无缝共享；节点元数据的编辑也会自动同步到同一布局缓存文件夹内共享的 <code>&lt;layout_cache_dir&gt;/metadata.h5</code>，供该文件夹下的各布局快照共用。</li>
                 </ul>
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="9ba989d33aae4b5d4b3e04de4db5e29211ac65fa831e9991b7bfcd1e0b31d9cb">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="a8cd5e83cd705a2b07460f31c238c425699e8287cb21620f4cdd4b0a51cc30dd">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -535,7 +535,7 @@
 
                 <h3>1. OpenGL 画布与相机导航</h3>
                 <p>
-                    主视口是一个可平移、可缩放的 2D 画布。阈值滑块起始处的信息按钮会在画布上打开一张卡片。卡片显示会话信息（节点和边的数量，以及序列集、网络、布局缓存、比对和 embedding 文件，每个路径均以所属文件夹的别名写出），列出这些绑定，并链接到查看器命令参考。比对和 embedding 可通过卡片上各自旁边的按钮更改。其下的<strong>后台任务</strong>部分列出与命令并行运行的耗时任务，并给出各自的用时或其所在队列中的排队位置：即 <code>print</code>、<code>label</code>、<code>logo</code> 和 <code>identity</code> 写入的文件（在<em>文件</em>队列中依次进行），以及 <code>esmfold</code> 折叠的结构（在旁边的<em>折叠</em>队列中依次进行，两个队列同时运行）。运行中的任务排在最前，其后是等待中的任务；没有任务时，以一行灰色文字说明。等待中的任务可以上移、下移或移除；运行中的任务可在确认后停止并移除：它会在下一步停止，在停止之前一直列为“正在停止”，正在写入的未完成文件会被删除。失败的任务会连同原因一直列出，若有日志还带有<em>打开日志</em>按钮，直到被清除。<code>jobs</code> 列出并取消的是同一批任务。<code>cluster</code> 这类耗时命令不是后台任务：这里不会列出它，<code>jobs</code> 也不会列出或取消它；它计算期间，可用 <code>undo</code>、Ctrl+Z（macOS 上为 Cmd+Z）或“撤销”按钮将其撤回。在对网络进行操作期间，卡片保持打开，只能通过其 × 或再次点击信息按钮关闭。画布右上角一行中、始终位于撤销与重做按钮左侧的<strong>图例</strong>按钮会在该行下方打开一张卡片，说明节点颜色的含义，内容来自 Viewer 的颜色键：最新命令的分组在最前，每个类别一行，并给出其可见节点数；渐变（如 <code>spectrum</code>）显示一条带最小值与最大值的色条；颜色键未涵盖的颜色列在<strong>未标注的颜色</strong>之下。点击一行即选中其节点（Ctrl+点击（macOS 上为 Cmd+点击）为添加，点击恰为当前选择的那一行则清除选择），在色条上按下或拖动则选中数值在该范围内的节点；隐藏的节点永远不会被选中。该卡片外观与此卡片相同，底色为白色；在你操作网络时、以及本卡片同时打开时，它都保持打开，只能通过其 × 或再次点击图例按钮关闭。它不会自行打开，在尚未描述任何颜色时以一行文字说明，<code>print</code> 生成的图片中也不会出现它。
+                    主视口是一个可平移、可缩放的 2D 画布。阈值滑块起始处的信息按钮会在画布上打开一张卡片。卡片显示会话信息（节点和边的数量，以及序列集、网络、布局缓存、比对和 embedding 文件，每个路径均以所属文件夹的别名写出），在可滚动的 5 行控件列表中列出这些鼠标和键盘操作，并链接到查看器命令参考。比对和 embedding 可通过卡片上各自旁边的按钮更改。其下的<strong>后台任务</strong>部分在三条并行队列中列出与命令同时运行的耗时任务，并给出各自的用时或排队位置：<code>print</code>、<code>label</code>、<code>logo</code> 和 <code>identity</code> 写入的文件在<em>文件</em>队列中依次进行；<code>esmfold</code> 折叠的结构在<em>折叠</em>队列中依次进行；通过<strong>从数据库获取</strong>或 <code>meta fetch</code> 发起的 UniProt/UniParc/NCBI 注释查询则在<em>数据库元数据</em>队列中依次进行。运行中的任务排在最前，其后是等待中的任务；没有任务时，以一行灰色文字说明。等待中的任务可以上移、下移或移除；运行中的任务可在确认后停止并移除：它会在下一步停止，在停止之前一直列为“正在停止”，正在写入的未完成文件会被删除。失败的任务会连同原因一直列出，若有日志还带有<em>打开日志</em>按钮，直到被清除。<code>jobs</code> 列出并取消的是同一批任务。<code>cluster</code> 这类耗时命令不是后台任务：这里不会列出它，<code>jobs</code> 也不会列出或取消它；它计算期间，可用 <code>undo</code>、Ctrl+Z（macOS 上为 Cmd+Z）或“撤销”按钮将其撤回。在对网络进行操作期间，卡片保持打开，只能通过其 × 或再次点击信息按钮关闭。<strong>图例</strong>按钮位于画布右上角按钮行的最左端（从左到右依次为：<strong>图例</strong>、SSN 模式下的<strong>播放 / 停止</strong>和<strong>重新排布</strong>，以及<strong>撤销</strong>和<strong>重做</strong>），会在该行下方打开一张卡片，说明节点颜色的含义，内容来自 Viewer 的颜色键：最新命令的分组在最前，每个类别一行，并给出其可见节点数；渐变（如 <code>spectrum</code>）显示一条带最小值与最大值的色条；颜色键未涵盖的颜色列在<strong>未标注的颜色</strong>之下。点击一行即选中其节点（Ctrl+点击（macOS 上为 Cmd+点击）为添加，点击恰为当前选择的那一行则清除选择），在色条上按下或拖动则选中数值在该范围内的节点；隐藏的节点永远不会被选中。该卡片外观与此卡片相同，底色为白色；在你操作网络时、以及本卡片同时打开时，它都保持打开，只能通过其 × 或再次点击图例按钮关闭。它不会自行打开，在尚未描述任何颜色时以一行文字说明，<code>print</code> 生成的图片中也不会出现它。
                 </p>
                 <div class="table-responsive">
                     <table>
@@ -614,12 +614,12 @@
                             </tr>
                             <tr>
                                 <td><strong>实时 SSN 模拟</strong></td>
-                                <td>画布右上角的<strong>播放 / 停止</strong>按钮（仅 SSN 模式，位于撤销与重做按钮左侧）</td>
+                                <td>画布右上角的<strong>播放 / 停止</strong>按钮（仅 SSN 模式，位于“图例 &rarr; 播放/停止 &rarr; 重新排布 &rarr; 撤销 &rarr; 重做”行中图例与重新排布之间）</td>
                                 <td>从当前绘制的坐标出发，在缓存加载的全部边上实时运行 SSN 力导向求解器（当底部滑块的闪电阈值开关开启时，则仅在达到或高于当前滑块阈值的边上运行——拖动滑块即可实时更新弹簧与连通分量，过滤至 0 条边时自动静默待机直至调低阈值）。独立连通分量隔离与时间步长稳定性保护保持开启，渐进退火、RMSD 收敛阈值与步数上限被忽略。模拟期间右上角按钮下方显示移动平均 RMSD；点击<strong>停止</strong>后会在控制台打印最终移动平均 RMSD，并将整次运行记录为一步撤销。模拟期间右键拖动选中节点会将其固定在指针处，同时未固定邻居实时响应弹簧与同分量斥力（按 <span class="kbd">Esc</span> 可将拖动节点复位并继续模拟）。模拟期间运行 <code>select</code>、<code>color</code>、<code>hide</code>、<code>save</code> 或 <code>print</code> 等命令会自动暂停模拟并在完成后保持动量无缝恢复；会更改节点位置的命令（如 <code>reset</code>、<code>undo</code> 或 <code>redo</code>）则会直接安全停止模拟。缺少物理参数的旧版 SSN 缓存仍可正常加载，但播放按钮会置灰禁用；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
                             </tr>
                             <tr>
                                 <td><strong>重新排布布局</strong></td>
-                                <td>画布右上角的<strong>重新排布</strong>网格按钮（仅 SSN 模式，位于播放/停止与撤销/重做按钮之间）</td>
+                                <td>画布右上角的<strong>重新排布</strong>网格按钮（仅 SSN 模式，位于“图例 &rarr; 播放/停止 &rarr; 重新排布 &rarr; 撤销 &rarr; 重做”行中播放/停止与撤销之间）</td>
                                 <td>使用布局缓存中保存的 <code>PACKING_GEOMETRY</code>、<code>PACKING_GRID_SIZE</code> 与 <code>PACKING_PADDING</code> 设置，将各个连通分量重新紧密排布到布尔栅格上。按钮会遵循底部滑块的闪电阈值开关（开启时按当前生效滑块阈值拆分后的连通分量排布，关闭时按全部已加载边排布），并同时排布可见与隐藏节点，避免后续取消隐藏时重叠。若实时模拟正在运行，会先安全停止模拟以将两者保留为独立的撤销步骤；排布计算在后台线程完成，并以约 350 ms 的平滑缓动动画同步过渡节点位置与视野（在低资源模式下跳过动画直接单帧定位）。整次排布记录为一步撤销；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
                             </tr>
                             <tr>
@@ -639,7 +639,7 @@
                     <li>拖动滑块可动态调整边过滤：在得分阈值、UMAP 或 PaCMAP 布局中，滑块会增大或减小当前生效的相似性得分阈值（在 BLAST 网络上则为 -log10 期望值或 EFI 比对得分阈值）；在使用 <code>Top Edge %</code> 构建的 SSN 布局中，滑块和输入框按所有可能节点对的百分比线性调节，从最左侧的 <code>Top Edge %</code>（全部已加载的边）降至最右侧的 <code>0%</code>（不显示边）。</li>
                     <li>滑块前面的框显示当前生效的阈值（或带有 <code>%</code> 后缀的高分边百分比）。输入一个值并按 <span class="kbd">Enter</span>，或使用框的箭头、在其上滚动鼠标滚轮，或点击后按 <span class="kbd">Up</span>/<span class="kbd">Down</span>，都可以精确设置，滑块会随之移动。其步长是满足以下条件的最大的 10 的幂（不超过 1）：按此步长跨越当前范围时，仍能得到 1,000 步；显示的小数位数与该步长的小数位数相同。</li>
                     <li>拖动滑块手柄时，输入框正上方会浮现一个紧凑的对应读数——在得分模式下显示当前保留的边占所有可能节点对的百分比，在百分比模式下显示对应的得分阈值（<code>&gt; max</code> 表示 <code>0%</code>）——松开滑块后自动隐藏。</li>
-                    <li>默认情况下（闪电阈值开关关闭），滑块仅控制边的显示，而命令（<code>hide single</code>/<code>free</code>、<code>cluster</code>、<code>subcluster</code>）、相连节点高亮以及实时 SSN 模拟均使用已加载网络的全部边。在 SSN 模式下，点击阈值框旁的闪电按钮即可将当前滑块阈值同时生效于这五项功能——当过滤掉部分边时阈值框边框高亮显示，并且在实时 SSN 模拟期间拖动滑块可即时拆分或合并连通分量。（UMAP 与 PaCMAP 模式下不显示闪电阈值开关。）</li>
+                    <li>默认情况下（闪电阈值开关关闭），滑块仅控制边的显示，而命令（<code>hide single</code>/<code>free</code>、<code>cluster</code>、<code>subcluster</code>）、相连节点高亮、实时 SSN 模拟以及<strong>重新排布</strong>（<code>repack</code> / 重新排布按钮）均使用已加载网络的全部边。在 SSN 模式下，点击阈值框旁的闪电按钮即可将当前滑块阈值同时生效于这六项功能——当过滤掉部分边时阈值框边框高亮显示，并且在实时 SSN 模拟期间拖动滑块可即时拆分或合并连通分量。（UMAP 与 PaCMAP 模式下不显示闪电阈值开关。）</li>
                     <li>低于当前滑块阈值的边会立即从屏幕上消失，无需重新运行布局模拟！</li>
                     <li>随着阈值升高（或保留边的百分比降低），相互连接的超级簇会逐步分裂为不同的专门化子簇（subcluster），揭示精细的进化分歧。</li>
                 </ul>
@@ -668,7 +668,7 @@
                     <div class="grid-card">
                         <h4><svg class="icon" aria-hidden="true"><use href="#i-sheet"/></svg><span>元数据浏览器（Tabulator）</span></h4>
                         <p style="font-size: 0.88rem;">
-                            点击<strong>元数据</strong>会启动一个可交互、可搜索的电子表格，显示所有节点注释、生物体分类、EC 编号和自定义元数据。它具有双向实时选择同步功能：在表格中选择行会立即在网络中选中相应节点，反之亦然！点击工具栏中的<strong>从数据库获取</strong>，可直接从 UniProtKB、UniParc（支持不依赖标题格式的精确序列 MD5 校验和匹配）与 NCBI E-utilities 获取类似 EFI-EST 的物种分类、功能、结构域与结构列，并作为单一步骤支持一键撤销。
+                            点击<strong>元数据</strong>会启动一个可交互、可搜索的电子表格，显示所有节点注释、生物体分类、EC 编号和自定义元数据。它具有双向实时选择同步功能：在表格中选择行会立即在网络中选中相应节点，反之亦然！针对宽注释表，它在横向滚动时冻结左侧的<strong>行号（Row #）</strong>和<strong>序列标题</strong>列，提供<strong>管理元数据列</strong>弹窗（含<strong>选择数据库列</strong>以一键批量删除），并支持按住 Ctrl 点击标识符以直接打开 UniProt、UniParc、NCBI、PDB、AlphaFold、InterPro 或 Pfam 记录。点击工具栏中的<strong>从数据库获取</strong>（或运行 CLI 命令 <code>meta fetch</code>），可直接从 UniProtKB、UniParc（支持不依赖标题格式的精确序列 MD5 校验和匹配）与 NCBI E-utilities 获取类似 EFI-EST 的物种分类、功能、结构域与结构列，并作为单一步骤支持一键撤销；随后可直接用 <code>spectrum</code> 对数值列或分类文本列进行着色。
                         </p>
                     </div>
                     <div class="grid-card">
@@ -702,15 +702,15 @@
                     右下角显示实时状态信息：
                 </p>
                 <ul>
-                    <li><strong>缩放：</strong>与阈值滑块处于同一水平位置的输入框，以百分比显示相机的缩放：100% 是宽 300 个布局单位的视图，数字越大视图越近。输入一个百分比并按 Enter，或使用它的箭头、在其上滚动鼠标滚轮（向上和向前为放大），即可缩放到该值；其取值遵循 <code>zoom</code> 命令的限制。</li>
-                    <li><strong>隐藏节点：</strong>当前被选择过滤器或子网络命令隐藏的节点数。</li>
-                    <li><strong>当前元数据：</strong>显示当前映射到节点渐变色着色的属性。</li>
+                    <li><strong>缩放：</strong>与阈值滑块处于同一水平位置的输入框（<code>Zoom:</code> 左侧带有无边框放大镜图标），以百分比显示相机的缩放：100% 是宽 300 个布局单位的视图，数字越大视图越近。输入一个百分比并按 Enter，或使用它的箭头、在其上滚动鼠标滚轮（向上和向前为放大），即可缩放到该值；其取值遵循 <code>zoom</code> 命令的限制。</li>
+                    <li><strong>隐藏节点：</strong>在 <code>Hidden Nodes:</code> 左侧带有无边框隐藏眼睛图标，显示当前被选择过滤器或子网络命令隐藏的节点数。</li>
+                    <li><strong>当前元数据：</strong>由 <code>meta show &lt;property&gt;</code> 启用的点击式元数据读数，以 <code>&lt;Property&gt;: &lt;Value&gt;</code> 形式显示当前点击或选中节点的属性值（<code>spectrum</code> 会在图例卡片中显示其色条或分类，也可能同时打开该点击节点 HUD）。</li>
                     <li><strong>任务状态：</strong>命令行旁的状态行会说明命令队列和后台任务正在做什么，例如一条命令正在运行而其他命令在等待，或某个文件任务已排队或已完成。有后台任务等待或运行时，右上角的角标会显示其数目，会话卡片则列出这些任务。</li>
                 </ul>
             </div>
 
             <!-- SECTION 6: STEP-BY-STEP TUTORIAL -->
-            <div id="hands-on-tutorial" class="section-divider" data-source-sha256="893e90f9133556b97a6e42017ae810b5f172b8c40ef502dfac60a69663cd7062">
+            <div id="hands-on-tutorial" class="section-divider" data-source-sha256="9dbe0395c8515d768eb23764e6ef5aedde6ea8a62ac30b1c25a1c937ac42f69e">
                 <span>6. 动手实践分步教程</span>
             </div>
 
@@ -776,7 +776,7 @@
                         </p>
                         <ol style="margin-bottom: 12px;">
                             <li>在下拉列表中选择序列集、网络边输入（H5）和 MSA 输入，也可以选择 Embedding 输入。</li>
-                            <li>点击<strong>计算网络统计</strong>按钮。在右侧面板中查看报告，选出合适的 <code>Top Edge %</code>（例如 5.0% 或 10.0%），以免边过多而杂乱。</li>
+                            <li>点击<strong>计算网络统计</strong>按钮。点击<strong>改用高分边 %</strong>将边过滤栏从 <code>Similarity Threshold</code> 切换为 <code>Top Edge %</code>，然后在右侧面板中查看报告，选出合适的百分比（例如 5.0% 或 10.0%），以免边过多而杂乱。</li>
                             <li>将 <code>Alignment Reference ID</code> 设为已知的参考蛋白质（例如已有晶体结构的家族原型）。</li>
                             <li>点击<strong>一致性检查</strong>按钮，以确认序列数量和序列标题 100% 匹配。</li>
                             <li>点击<strong>保存并运行</strong>，以启动力导向物理布局求解器并打开查看器！</li>
@@ -792,7 +792,7 @@
                             打开查看器后，即可探索并剖析蛋白质家族：
                         </p>
                         <ul>
-                            <li><strong>簇划分：</strong>拖动左下角的边可见性滑块，以分离亚家族。按 <span class="kbd">Enter</span> 键并输入：
+                            <li><strong>簇划分：</strong>拖动左下角的边可见性滑块以分离亚家族；若希望聚类遵循当前滑块阈值，请开启阈值框旁的闪电<strong>生效阈值</strong>开关（或运行 <code>cutoff &lt;score|percent%&gt;</code>；关闭时聚类会使用全部已加载边）。按 <span class="kbd">Enter</span> 键并输入：
                                 <pre><code>cluster 1.0 15</code></pre>
                                 这将使用默认的 Leiden 算法（分辨率 1.0）将网络划分为模块化簇；小于 15 个节点的簇将成为噪声（noise）。
                             </li>
@@ -815,7 +815,7 @@
             </div>
 
             <!-- SECTION 7: BEST PRACTICES -->
-            <div id="best-practices" class="section-divider" data-source-sha256="265983fead5f872a9b32485d86b356adc16268432b4bbd0af7aa02d1dbeb35a9">
+            <div id="best-practices" class="section-divider" data-source-sha256="6f14df0e218fe1fa22d4b891a2620712267d5e0f7815a08a6248903e43535178">
                 <span>7. 最佳实践、硬件加速与故障排除</span>
             </div>
 
@@ -839,13 +839,16 @@
                 </ul>
 
                 <div class="callout callout-warn">
-                    <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>Windows 用户：启用长路径支持与开发者模式</div>
+                    <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>Windows 用户：长路径支持、开发者模式与智能应用控制</div>
                     <p>
                         1. <strong>长路径支持：</strong>包含预测结构或长序列标题的深层文件路径可能超出 Windows 传统的 260 个字符限制。在管理员 PowerShell 中运行一次以下命令并重启：
                     </p>
                     <pre><code>New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled" -Value 1 -PropertyType DWORD -Force</code></pre>
-                    <p style="margin-bottom: 0;">
+                    <p>
                         2. <strong>开发者模式：</strong>在 Windows 设置中启用“开发者模式”可让 Hugging Face 模型缓存无需提升管理员权限即可创建符号链接，避免模型权重占用重复的磁盘空间。
+                    </p>
+                    <p style="margin-bottom: 0;">
+                        3. <strong>在 Windows 11 上关闭智能应用控制（Smart App Control）：</strong>Windows 11 的<strong>智能应用控制</strong>会拦截未签名的可执行文件和原生 Python 扩展（包括本地构建的 <code>EMAP-SSN.exe</code> 启动器，以及未签名的 <code>.pyd</code>/<code>.dll</code> 包（位于 <code>.venv</code> 中）），导致 EMAP-SSN 无法打开，且不支持按文件夹添加排除项。请打开 <strong>Windows 安全中心 &rarr; 应用和浏览器控制 &rarr; 智能应用控制设置</strong>，并将其设为<strong>关闭</strong>。<em>（注意：在早于 25H2 的 Windows 11 版本中，关闭智能应用控制后除非重置 Windows，否则无法重新开启；Windows 11 25H2 及更新版本支持无需重置即可重新开启。）</em>
                     </p>
                 </div>
 

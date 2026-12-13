@@ -6,7 +6,7 @@ inventories third-party material that is either bundled in this repository or
 required at runtime, together with the licenses that govern it. Each such
 component remains under its own license.
 
-Last reviewed: 2026-12-12
+Last reviewed: 2026-12-13
 
 ---
 
@@ -301,7 +301,7 @@ redistributes Qt binaries needs a separate LGPL compliance review.
 | transformers 5.17.0 | Apache-2.0 (Hugging Face, upstream) — installed from PyPI, not redistributed |
 | huggingface-hub, tokenizers (installed with Transformers; imported directly) | Apache-2.0 |
 | torch 2.14.0 | BSD-3-Clause — one build selected at installation: CPU, CUDA 12.6, CUDA 13.2, or Intel XPU from `download.pytorch.org`; ROCm 10.1 for Windows or Linux from AMD's whl-next index; or Apple MPS from PyPI |
-| AMD ROCm 10.1 runtime wheels (`rocm`, `rocm-sdk-core`, and the per-GPU `rocm-sdk-device-*` and `amd-torch-device-*` packages) | AMD's packaging code is MIT: every source file of the `rocm` 10.1.0 meta-package carries `SPDX-License-Identifier: MIT` (Copyright Advanced Micro Devices, Inc.), although its package metadata declares no license. The runtime binaries in the other wheels remain under the terms AMD ships inside them and were not reviewed here. Downloaded dynamically from AMD's official index only when a supported AMD GPU is detected on Windows 11 25H2 or newer, or on Ubuntu 22.04, 24.04, 25.10 or 26.04 |
+| AMD ROCm 10.1 runtime wheels (`rocm`, `rocm-sdk-core`, and the per-GPU `rocm-sdk-device-*` and `amd-torch-device-*` packages) | AMD's packaging code is MIT: every source file of the `rocm` 10.1.0 meta-package carries `SPDX-License-Identifier: MIT` (Copyright Advanced Micro Devices, Inc.), although its package metadata declares no license. The runtime binaries in the other wheels remain under the terms AMD ships inside them and were not reviewed here. Downloaded dynamically from AMD's official index only when a supported AMD GPU is detected on Windows 11 25H2 build 26200 or newer, on Ubuntu 22.04, 24.04, 25.10, or 26.04 (or Ubuntu-derived distributions recognized via `ID_LIKE=ubuntu` and `UBUNTU_CODENAME`), or for Instinct `gfx942`/`gfx950` GPUs on RHEL 8.10, 9.4, 9.6, 9.8, 10.0, or 10.2, Oracle Linux 8 (`gfx942` only), 9, or 10, Rocky Linux 9 (`gfx942` only), Debian 12 or 13, or SLES 15.7 or 16.0 |
 | mcp 2.2.0 (official Model Context Protocol Python SDK) | MIT |
 | pydantic (installed with mcp; imported directly by the MCP server) | MIT |
 | sentencepiece 0.2.2 | Apache-2.0 |
