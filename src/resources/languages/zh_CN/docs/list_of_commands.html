@@ -150,17 +150,17 @@
 
     <main>
         <div class="content-wrapper">
-            <header class="page-header" id="docs-intro" data-source-sha256="2f291d79d10240c083cefcec6e983c89ac10558aa8c0db89e43aaef4cc2e10ff">
+            <header class="page-header" id="docs-intro" data-source-sha256="aab27df55a5d3b55d53034dbb504216b125ed4d838e92fed8dbb69b94ab7c592">
                 <h1>EMAP-SSN 查看器</h1>
                 <div class="subtitle">命令行界面（CLI）手册与参考指南</div>
                 <p>
-                    本参考文档介绍所有可用的可视化、物理和社区聚类（community clustering）命令。可通过侧边栏动态搜索或筛选命令。核心命令作用于内存中的可视化状态，而外部脚本运行高级生物信息学算法，并把输出结果导出到磁盘。
+                    本参考文档介绍所有可用的可视化、物理模拟、比对、元数据和社区聚类（community clustering）命令。可通过侧边栏动态搜索或筛选命令。永久内置的核心命令（定义于 <code>src/Core_Commands.py</code>）负责控制模拟、重排布、边阈值、历史记录、缩放、重置、缓存保存、后台任务、脚本执行和帮助；而位于 <code>src/commands/</code> 的插件命令模块则提供样式、选择、聚类、比对、元数据、结构预测与导出等工作流。
                 </p>
                 <p>
-                    <code>COMMAND help</code>、<code>COMMAND -h</code> 或 <code>COMMAND --help</code> 会在控制台窗口中打印命令自带的帮助；<code>export</code>、<code>help</code> 和 <code>label</code> 还接受 <code>-?</code>。<code>label help</code> 不需要比对（alignment）或参考序列（reference sequence）。<code>help COMMAND</code> 会打印同样的帮助，单独输入 <code>help</code> 则列出每个命令及其一行摘要。
+                    <code>COMMAND help</code>、<code>COMMAND -h</code> 或 <code>COMMAND --help</code> 会在控制台窗口中打印命令自带的帮助；全部 11 条内置核心命令（<code>play</code>、<code>repack</code>、<code>cutoff</code>、<code>undo</code>、<code>redo</code>、<code>zoom</code>、<code>help</code>、<code>reset</code>、<code>save</code>、<code>jobs</code> 和 <code>run</code>）以及 <code>export</code> 和 <code>label</code> 还接受 <code>-?</code>。<code>label help</code> 不需要比对（alignment）或参考序列（reference sequence）。<code>help COMMAND</code> 会打印同样的帮助，单独输入 <code>help</code> 则列出每个命令及其一行摘要。
                 </p>
                 <p>
-                    命令可以有别名，即运行该命令的其他名称：<code>help</code> 在命令旁列出别名，如 <code>color (colour)</code>，下方对应的命令卡片也会写明。别名的输入方式与命令相同，不区分大小写，Viewer 将其视为命令本身：<code>colour red</code> 即 <code>color red</code>，<code>help colour</code> 打印 <code>color</code> 的帮助。命令历史保留您输入的原文。命令自身的名称始终优先于别名。别名有：<code>colour</code>（<code>color</code>）、<code>dist</code>（<code>distribution</code>）、<code>spec</code>（<code>spectrum</code>）、<code>align</code>（<code>alignment</code>）、<code>embed</code>（<code>embedding</code>）和 <code>ref</code>（<code>reference</code>）。
+                    命令可以有别名，即运行该命令的其他名称：<code>help</code> 在命令旁列出别名，如 <code>color (colour)</code>，下方对应的命令卡片也会写明。别名的输入方式与命令相同，不区分大小写，Viewer 将其视为命令本身：<code>colour red</code> 即 <code>color red</code>，<code>help colour</code> 打印 <code>color</code> 的帮助。命令历史保留您输入的原文。命令自身的名称始终优先于别名。别名有：<code>colour</code>（<code>color</code>）、<code>threshold</code>（<code>cutoff</code>）、<code>dist</code>（<code>distribution</code>）、<code>spec</code>（<code>spectrum</code>）、<code>align</code>（<code>alignment</code>）、<code>embed</code>（<code>embedding</code>）和 <code>ref</code>（<code>reference</code>）。
                 </p>
                 <p>
                     一个命令可以写成多行。在一行末尾加上一个空格和一个反斜杠（<code>\</code>），下一行就接着写：反斜杠和换行合并为一个空格，下一行还可以以 <code>#label#</code> 开头。下面是论文插图中的那条命令，分两行书写，可以原样输入或粘贴：
@@ -322,7 +322,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-repack" data-source-sha256="df2b406b0dcbeb6e67d000fe7a5564e59acc093ff72dfa11733675ec34214308">
+            <section class="command-card" id="cmd-repack" data-source-sha256="919a25267543d5b0ebc87c684cf3607a066d17613283404aa2f76b8b9795d92d">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">repack</span>
@@ -333,7 +333,7 @@
                     <div class="syntax-content">repack [square|circle]</div>
                     <button class="copy-btn" onclick="copyText('repack', this)">复制</button>
                 </div>
-                <p><strong>功能：</strong>先安全停止任何正在进行的实时模拟，再将连通 SSN 分量重新排布到布尔网格上，自动缩放视图以适配，并在坐标变化时记录一步撤销。仅在 SSN（物理）模式下可用。该操作遵循生效阈值开关（开启时按当前阈值边分组，关闭时按全部已加载边分组），并将可见节点与隐藏节点一起排布。在交互式 GUI 模式下平滑过渡动画（遵循 <code>LOW_RESOURCE_ANIMATIONS</code>），且完成前会阻塞后续排队命令。</p>
+                <p><strong>功能：</strong>先安全停止任何正在进行的实时模拟，再将连通 SSN 分量重新排布到布尔网格上，自动缩放视图以适配，并在坐标变化时记录一步撤销。仅在 SSN（物理）模式下可用。该操作遵循生效阈值（闪电）开关（开启时按当前阈值边分组，关闭时按全部已加载边分组），并将可见节点与隐藏节点一起排布。在交互式 GUI 模式下平滑过渡动画（遵循 <code>LOW_RESOURCE_ANIMATIONS</code>），且完成前会阻塞后续排队命令。</p>
                 <div class="subheading">参数</div>
                 <ul>
                     <li><strong><code>square</code> / <code>circle</code>（可选，不区分大小写）：</strong>分量排布的包络形状。省略时使用布局缓存中保存的 <code>PACKING_GEOMETRY</code>。</li>
@@ -347,7 +347,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-cutoff" data-source-sha256="a13323abc46e652f0bf5906c3b784d95a74f42e08a15206fb1edfbcb5aa91142">
+            <section class="command-card" id="cmd-cutoff" data-source-sha256="b4a2d25ab38456a26bd49db24d9899feefb02375338861b7ba10594bf540bad1">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">cutoff</span>
@@ -359,11 +359,11 @@
                     <button class="copy-btn" onclick="copyText('cutoff', this)">复制</button>
                 </div>
                 <p><strong>别名：</strong><code>threshold</code> 与本命令等效，参数相同。</p>
-                <p><strong>功能：</strong>在 SSN（物理）模式下查询或调整底部相似性/前百分比边阈值滑块及生效阈值开关。在 UMAP 和 PaCMAP 布局中不可用。使用 <code>reset cutoff</code>（或 <code>reset threshold</code>）可<strong>关闭</strong>生效阈值开关并恢复布局的基准阈值。</p>
+                <p><strong>功能：</strong>在 SSN（物理）模式下查询或调整底部相似性/前百分比边阈值滑块及生效阈值（闪电）开关。在 UMAP 和 PaCMAP 布局中不可用。使用 <code>reset cutoff</code>（或 <code>reset threshold</code>）可<strong>关闭</strong>生效阈值（闪电）开关并恢复布局的基准阈值。</p>
                 <div class="subheading">用法形式</div>
                 <ul>
-                    <li><strong><code>cutoff</code>（无参数）：</strong>报告当前相似性阈值分数、对应的所有可能节点对前百分比、生效边数和总已加载边数，以及生效阈值当前是开启还是关闭。</li>
-                    <li><strong><code>cutoff &lt;score|percent%&gt;</code>：</strong>将阈值滑块和显示边更新为原始相似性分数（如 <code>0.85</code>）或以 <code>%</code> 结尾的可能节点对前百分比（如 <code>5%</code>），并自动<strong>开启</strong>生效阈值开关，使后续命令（<code>play</code>、<code>repack</code>、<code>cluster</code>、<code>subcluster</code>、<code>hide single</code>）使用当前阈值边。</li>
+                    <li><strong><code>cutoff</code>（无参数）：</strong>报告当前相似性阈值分数、对应的所有可能节点对前百分比、生效边数和总已加载边数，以及生效阈值（闪电）开关当前是开启还是关闭。</li>
+                    <li><strong><code>cutoff &lt;score|percent%&gt;</code>：</strong>将阈值滑块和显示边更新为原始相似性分数（如 <code>0.85</code>）或以 <code>%</code> 结尾的可能节点对前百分比（如 <code>5%</code>；<code>%</code> 前也允许带空格，如 <code>5 %</code>），并自动<strong>开启</strong>生效阈值（闪电）开关，使后续命令（<code>play</code>、<code>repack</code>、<code>cluster</code>、<code>subcluster</code>、<code>hide single</code>）使用当前阈值边。</li>
                 </ul>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
@@ -374,7 +374,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-save" data-source-sha256="235117ca3cf9a8715122c0aa770eef0708f9f0b331901e450e8b41053a678b31">
+            <section class="command-card" id="cmd-save" data-source-sha256="8d2d9e87a6804da37be75cd4940372dbe8e319cfe0084f8a2b919e5ba6e1a9f0">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">save</span>
@@ -386,7 +386,7 @@
                     <div class="syntax-content">save [filename / filename.h5]</div>
                     <button class="copy-btn" onclick="copyText('save', this)">复制</button>
                 </div>
-                <p><strong>功能：</strong>以原子方式把位置、颜色、大小、形状、可见性、持久的节点渲染顺序、簇、分组、元数据、受支持的可缓存节点属性、最新的聚类参数以及缓存清单标识保存到 HDF5 布局缓存。未提供文件名时，会在当前缓存文件夹中创建下一个可用的简单版本名（例如 <code>version_00.h5</code>，然后是 <code>version_01.h5</code>）。提供的名称缺少 <code>.h5</code> 时会自动加上，且必须是安全的基本文件名。</p>
+                <p><strong>功能：</strong>以原子方式把位置、颜色、大小、形状、可见性、持久的节点渲染顺序、簇、分组、元数据、受支持的可缓存节点属性、最新的聚类参数、生效聚类阈值溯源（<code>last_cluster_cutoff</code>）、当前 SSN 滑块阈值状态（<code>saved_slider_cutoff_active</code>、<code>saved_slider_threshold</code>、<code>saved_slider_percent</code>）以及缓存清单标识保存到 HDF5 布局缓存。保存成功后，还会将当前保存的坐标更新为新的 <code>reset network</code> 基准位置。未提供文件名时，会在当前缓存文件夹中创建下一个可用的简单版本名（例如 <code>version_00.h5</code>，然后是 <code>version_01.h5</code>）。提供的名称缺少 <code>.h5</code> 时会自动加上，且必须是安全的基本文件名。</p>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
                     <li class="example-item"><span>save</span><button class="copy-btn" onclick="copyText('save', this)">复制</button></li>
@@ -395,7 +395,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-reset" data-source-sha256="603caf1f7881ae8f8e84ccb69da07338c26b21b8fcf02f40e82ebddcecb2bded">
+            <section class="command-card" id="cmd-reset" data-source-sha256="5d56cb0aa3a0c61ba499221a8cfc060337b5ef6b5f621bc6e211779e38382178">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">reset</span>
@@ -420,7 +420,7 @@
 <li><code>selection / select</code>：清除当前的节点选择和临时左键点击焦点（不创建撤销步骤）。</li>
 <li><code>network / networks</code>：把所有节点位置还原为最初的布局坐标（或上次保存的 .h5 文件所加载的状态）。</li>
 <li><code>order / orders / layer / layers</code>：把持久的节点渲染顺序恢复为内部的节点索引顺序。当前选中或点击的节点及其邻居会暂时保持在上层，直到清除焦点。</li>
-<li><code>cutoff / threshold</code>：<strong>关闭</strong>生效阈值开关并将 SSN 相似性阈值滑块恢复为布局的基准阈值（仅限 SSN 模式；UMAP/PaCMAP 和 VR 中不可用；不创建撤销步骤）。</li>
+<li><code>cutoff / threshold</code>：<strong>关闭</strong>生效阈值（闪电）开关并将 SSN 相似性阈值滑块恢复为布局的基准阈值（仅限 SSN 模式；UMAP/PaCMAP 和 VR 中不可用；不创建撤销步骤）。</li>
 <li><code>zoom / view</code>：重置相机缩放和平移以适配整个网络（与 <code>network</code> 组合使用时，先恢复位置再适配视图；仅限桌面 2D 查看器；不创建撤销步骤）。</li>
                 </ul>
                 <p><strong>验证与语法：</strong>无法识别或当前不可用的目标会以原子方式中止整条命令：不会重置任何内容，也不会记录撤销步骤。不支持倒置的 <code>&lt;command&gt; reset</code> 快捷方式（如 <code>color reset</code>、<code>cutoff reset</code>、<code>hide reset</code>、<code>group reset</code>、<code>label reset</code>）；请统一使用 <code>reset &lt;target&gt;</code>。</p>
@@ -434,7 +434,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-hide" data-source-sha256="5d93b279fb3bed8cc9df760681ac7ee76c39ab542ec0d2d81d5844f701b89127">
+            <section class="command-card" id="cmd-hide" data-source-sha256="478845ecb2e35debc4daa3273fed7265392761f5d81645a63c031f76dc0970b1">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">hide</span>
@@ -450,7 +450,7 @@
                 <div class="subheading">参数与模式</div>
                 <ul>
                     <li><strong>不带参数：</strong>立即隐藏当前所有选中的节点及其相连的边。</li>
-                    <li><strong>带 <code>single</code> 或 <code>free</code>：</strong>隐藏不再有可见边相连的所有可见节点。默认情况下（滑块闪电阈值开关关闭），该操作使用已加载网络的全部可见边，不受相似性滑块影响；当 SSN 滑块的闪电阈值开关开启时，则仅使用达到或高于当前滑块阈值的可见边。它们不接受其他参数：后面再跟任何词都会被拒绝。</li>
+                    <li><strong>带 <code>single</code> 或 <code>free</code>：</strong>隐藏不再有可见边相连的所有可见节点。默认情况下（生效阈值（闪电）开关关闭），该操作使用已加载网络的全部可见边，不受相似性滑块影响；当生效阈值（闪电）开关开启时，则仅使用达到或高于当前滑块阈值的可见边。它们不接受其他参数：后面再跟任何词都会被拒绝。</li>
                     <li><strong>带 <code>expression</code>：</strong>隐藏匹配该逻辑表达式的所有可见节点（例如 <code>hide #noise#</code>）。表达式必须恰好是一个不含空格的词：多于一个词会被拒绝，因此带空格的带引号序列标题（<code>"node 1"</code>）会被拒绝，而不是什么都匹配不到。</li>
                 </ul>
                 <div class="callout callout-tip">
@@ -551,7 +551,7 @@
                 </ul>
             </section>
 
-            <section class="command-card" id="cmd-jobs" data-source-sha256="0b7bf7839f6140b2eae63024f5fa17066114e139207476d99a40ca35d6ed9b9e">
+            <section class="command-card" id="cmd-jobs" data-source-sha256="c6b899e4d1dd47215ad8cfc32e5c632ea8dd700ee1b5b1bfaaaa79b07a2ad514">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">jobs</span>
@@ -563,11 +563,11 @@
                     <div class="syntax-content">jobs   |   jobs cancel [N ... | all]</div>
                     <button class="copy-btn" onclick="copyText('jobs', this)">复制</button>
                 </div>
-                <p><strong>功能：</strong>列出正在等待或运行的后台任务，以及正在运行的折叠工作进程和 Python 脚本；<code>jobs cancel</code> 用于取消后台任务。后台任务是写入文件（<code>print</code>、<code>label</code>、<code>logo</code>、<code>identity</code>）或折叠结构（<code>esmfold</code>）的耗时工作，各自在文件或折叠队列中运行，期间查看器保持响应。查看器每次启动后，后台任务按给出的顺序编号为 #1、#2，依此类推。</p>
+                <p><strong>功能：</strong>列出正在等待或运行的后台任务，以及正在运行的折叠工作进程和 Python 脚本；<code>jobs cancel</code> 用于取消后台任务。后台任务是写入文件（<code>print</code>、<code>label</code>、<code>logo</code>、<code>identity</code>）、折叠结构（<code>esmfold</code>）或从在线数据库获取节点元数据（<code>meta fetch</code>）的耗时工作，各自在独立通道——文件（<code>files</code>）、折叠（<code>folding</code>）或数据库元数据（<code>database</code>）——中运行，期间查看器保持响应。查看器每次启动后，后台任务按给出的顺序编号为 #1、#2，依此类推。</p>
                 <div class="subheading">任务详情</div>
                 <ul>
                     <li><strong>取消：</strong>单独的 <code>jobs cancel</code> 取消最新的后台任务，<code>jobs cancel 14 15</code>（或 <code>#14</code>）取消这些任务，<code>jobs cancel all</code> 取消全部任务。只要有一个编号不对应正在等待或运行的后台任务，就不会取消任何任务。尚未开始的任务会被直接移除。正在运行的任务会被通知停止：在真正停止之前，它显示为正在停止，停止后报告为已取消，并删除它已写入的内容；之前已存在的同名文件保持不变。没有可停止步骤的任务则会照常完成。</li>
-                    <li><strong>不同于命令队列：</strong>在查看器命令队列中等待或计算的命令（例如 <code>cluster</code> 或 <code>subcluster</code>）不是后台任务：它没有编号，<code>jobs</code> 既不列出也不取消它。要取消最新的此类命令，请在它等待或计算时输入 <code>undo</code>、按 Ctrl+Z（macOS 上为 Cmd+Z）或点击“撤销”按钮。</li>
+                    <li><strong>不同于命令队列：</strong>在查看器命令队列中等待或计算的命令（例如 <code>cluster</code>、<code>subcluster</code>、<code>play until</code> / <code>play &lt;steps&gt;</code>、<code>repack</code> 或 <code>identity summary</code>）不是后台任务：它没有编号，<code>jobs</code> 既不列出也不取消它。要取消最新的此类命令，请在它等待或计算时输入 <code>undo</code>、按 Ctrl+Z（macOS 上为 Cmd+Z）或点击“撤销”按钮（对于实时或收敛中的 <code>play</code> 运行，也可使用 <code>play stop</code> 立即停止）。</li>
                     <li><strong>工作进程与脚本：</strong><code>esmfold stop</code> 结束折叠工作进程，<code>run stop</code> 结束 Python 脚本。</li>
                     <li><strong>会话卡片：</strong>由查看器信息按钮打开的会话卡片会列出同样的任务；在那里还可以上移、下移或移除等待中的任务，并停止正在运行的任务。有任务等待或运行时，画布右上角的角标会显示任务数。</li>
                     <li><strong>立即运行：</strong>即使其他命令正在等待，它也会立即运行。</li>
@@ -853,7 +853,7 @@
 
 <div class="section-divider" id="sec-analysis" data-source-sha256="11d08bd3b5ae42526bc455b04a25f732b753f4911885a431f6328f71cd362068">分析</div>
 
-            <section class="command-card" id="cmd-cluster" data-source-sha256="32acebbef6a1ebbe906f72f7abdc5cfcbfd5bf51eede70b778a9854fec819158">
+            <section class="command-card" id="cmd-cluster" data-source-sha256="facf0c46bec1de1a2089f9faf186ea915c66fe8d21fa548b17d49e7a08b82ab1">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">cluster</span>
@@ -862,7 +862,7 @@
                     
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">cluster [mode] [parameter] [min_size]</div>
+                    <div class="syntax-content">cluster [mode] [parameter] [min_size]  |  cluster list</div>
                     <button class="copy-btn" onclick="copyText('cluster', this)">复制</button>
                 </div>
                 <p><strong>概述：</strong>cluster 命令把当前加载的序列相似性网络划分为由拓扑得出的社区，这些社区可作为候选亚家族。它采用在 CIEDE2000 感知色彩空间中构建的色觉障碍（CVD）友好型分类调色板为各簇分配视觉上易于区分的彩色标签（由 64 种基础颜色组成，超过 64 个簇时在 CIEDE2000 空间中动态扩展，同时与白色、黑色和噪声灰色保持清晰对比度），并记录这些边界，供下游工具（如子比对和分组提取）使用。</p>
@@ -873,7 +873,7 @@
                     <li><strong>PARAMETER：</strong>所选算法的主要调节变量：Leiden 分辨率（resolution）、MCL inflation 或 Jaccard 阈值。</li>
                     <li><strong>MIN_SIZE：</strong>至少为 1 的整数，定义形成有效簇所需的最少节点数。更小的社区会被归为噪声（灰色），并被下游工具忽略。默认为 10。没有边的节点在三种模式下都自成一个社区：MIN_SIZE 为 1 时是单节点簇，更大时则为噪声。</li>
                     <li><strong>多余的参数：</strong>MODE、PARAMETER 和 MIN_SIZE 之后（或 <code>list</code> 之后）的任何内容都会被拒绝，错误信息会指出第一个多余的参数，且不做任何更改。</li>
-                    <li><strong>范围与编号：</strong>默认情况下（滑块闪电阈值开关关闭），聚类使用所有已加载的边和节点，不受相似性阈值滑块或隐藏节点的影响。当 SSN 滑块的闪电阈值开关开启时，聚类仅使用达到或高于当前滑块阈值的边（仍包含所有节点），并将该阈值记录在 <code>label</code> 元数据、<code>export</code> 簇文件夹名称以及 <code>save</code> 快照中。保留下来的簇按大小编号，因此 <code>cluster_1</code> 是最大的簇。</li>
+                    <li><strong>范围与编号：</strong>默认情况下（生效阈值（闪电）开关关闭），聚类使用所有已加载的边和节点，不受相似性阈值滑块或隐藏节点的影响。当生效阈值（闪电）开关开启时，聚类仅使用达到或高于当前滑块阈值的边（仍包含所有节点），并将该阈值记录在 <code>label</code> 元数据、<code>export</code> 簇文件夹名称以及 <code>save</code> 快照中。保留下来的簇按大小编号，因此 <code>cluster_1</code> 是最大的簇。</li>
                 </ul>
 
                 <div class="subheading">算法</div>
@@ -927,7 +927,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-subcluster" data-source-sha256="384261de37c6ca8994328310552972bbfe1f6a93e9400f9611aab2ec16070697">
+            <section class="command-card" id="cmd-subcluster" data-source-sha256="81bc36ba057e37c0c36c00eaccafabffd3c0442598482c33727aaf2d26337d7c">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">subcluster</span>
@@ -971,7 +971,7 @@
 
                 <div class="subheading">重要说明</div>
                 <ul>
-                    <li>默认情况下（滑块闪电阈值开关关闭），子聚类使用目标簇节点之间已加载的全部边，不受相似性滑块或隐藏节点影响；当 SSN 滑块的闪电阈值开关开启时，则仅使用达到或高于当前滑块阈值的内部边。</li>
+                    <li>默认情况下（生效阈值（闪电）开关关闭），子聚类使用目标簇节点之间已加载的全部边，不受相似性滑块或隐藏节点影响；当生效阈值（闪电）开关开启时，则仅使用达到或高于当前滑块阈值的内部边。</li>
                     <li>子聚类会覆盖目标簇内的颜色，但保留其主簇标签。使用 <code>undo</code> 可恢复之前的状态。<code>subcluster clear</code> 只移除生成的标签，其 N 和 M 都是不带前导零的正整数。名称相似的自定义分组（如 <code>subcluster_0_2</code>、<code>subcluster_001_2</code> 和 <code>subcluster_2_002</code>）会保留，再次对 <code>cluster_2</code> 子聚类时只会替换它生成的标签。该操作不会改动颜色。</li>
                     <li>查看器节点与控制台统计报告均采用醒目的高彩度、兼顾色觉障碍（CVD）的 64 色基础子簇调色板：前 5 种为醒目核心色，随后 59 种为通过 CIEDE2000 最远点采样选取的高彩度颜色，其中前 8 种颜色（包含 5 种核心色）与主簇前 8 种颜色之间保持 CIEDE2000 &ge; 12 的色差，使子聚类后的社区在周围主簇中清晰凸显。超过 64 个子簇时，会在 CIEDE2000 感知色彩空间中动态扩展出更多颜色。</li>
                 </ul>
@@ -1136,7 +1136,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-label" data-source-sha256="644dcef5215e3163b75af4add5f69965e9314c8950fa02e835439df5b340b052">
+            <section class="command-card" id="cmd-label" data-source-sha256="c5f7a9787089977bf4515c01e6a2d4c1fc878346c7bc54fcf3443be3ce8a00fc">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">label</span>
@@ -1171,7 +1171,7 @@
                 <div class="subheading">理解 Excel 输出</div>
                 <p>输出写入已配置的分析结果目录之下（默认为 <code>Analysis_Results/Cluster_Label/</code>），包含三个工作表：</p>
                 <ul>
-                    <li><strong>Meta Data：</strong>记录网络、比对、聚类和标签的参数。紧凑的统计值报告 <code>Aligned N of N | Excluded N | Effective N</code>；没有一致性重新加权时，Effective 等于已比对的数量。</li>
+                    <li><strong>Meta Data：</strong>记录网络、比对、聚类和标签的参数。包含拓扑簇且聚类在生效阈值（闪电）开关开启时运行的情况下，还会新增一行 <code>Cluster Edge Cutoff</code> 溯源记录，注明所用的分数阈值与等效前百分比。紧凑的统计值报告 <code>Aligned N of N | Excluded N | Effective N</code>；没有一致性重新加权时，Effective 等于已比对的数量。</li>
                     <li><strong>Subset Stats (SDP Matrix)：</strong>行为簇/分组，列为比对位置。显示按空位占有率着色的保守氨基酸。如果多个氨基酸在同一个子集位置上各自独立通过，则单元格按子集频率从高到低的顺序把它们连接起来，例如 <code>Y120 | F120</code>。</li>
                     <li><strong>Occupancy Stats：</strong>提供每个位置的空位占有率百分比，以绿色突出显示。可用于识别各亚家族之间的插入/缺失差异。</li>
                 </ul>
@@ -1190,7 +1190,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-export" data-source-sha256="733e99c1b1d3317e0773c4bf322d76931aa74b1b13e50b5cd80b0cff8dc4e6de">
+            <section class="command-card" id="cmd-export" data-source-sha256="f6bb24db713a771fdeaf4c372d42c7e454a55400c8c336ac1c637a49f9b73dbe">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">export</span>
@@ -1199,7 +1199,7 @@
                     
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">export [target]</div>
+                    <div class="syntax-content">export [clusters | groups | LABEL ...]</div>
                     <button class="copy-btn" onclick="copyText('export', this)">复制</button>
                 </div>
                 <p><strong>概述：</strong>export 命令是可视化网络与本地文件系统之间的桥梁。它可以把序列社区（无论是由数学方法定义的簇，还是手动定义的分组）实际分离出来，并保存为独立的 .fasta 文件。这对于处理海量数据集、通过可视化找到特定的蛋白质家族，并把这些序列提取出来用于下游比对、HMM 生成或结构建模至关重要。</p>
@@ -1210,7 +1210,7 @@
                     <li><strong>groups / group：</strong>以 <code>export groups</code> 运行。为会话中当前定义的每个自定义分组标签生成一个单独的 <code>.fasta</code> 文件。</li>
                     <li><strong>#LABEL# 或 LABEL：</strong>导出一个特定的自定义分组、拓扑簇或噪声子集。标签可以写成 <code>#LABEL#</code>；如果它是普通名称（字母、数字、下划线、连字符和句点，且不以连字符开头），也可以不加 # 直接写：<code>export cluster_1 noise kinase</code> 等同于 <code>export #cluster_1# #noise# #kinase#</code>。<code>clusters</code>、<code>cluster</code>、<code>group</code>、<code>groups</code> 和 <code>help</code> 这些词永远不是标签（任何分组都不能取这些名称）；要表示其他任何名称，请写成 <code>#LABEL#</code>。可按需重复和混用标签目标（例如 <code>export #kinase# #cluster_1# #noise#</code>）；重复的标签会去重。</li>
                     <li><strong>验证：</strong>所有标签都会在创建任何输出之前解析。“全部目标”模式不能与特定标签混用，有歧义的簇/分组名称会被拒绝，并且不再接受旧的 <code>group:NAME</code> 语法。</li>
-                    <li><strong>输出名称：</strong>分组标签用于命名文件，聚类参数用于命名簇文件夹。如果其中之一会成为路径，或包含 Windows 不允许出现在文件名中的字符（只有手动编辑过的布局缓存才可能带有这类字符），导出会被拒绝，并指出相应的标签或参数，且不会写入任何内容。</li>
+                    <li><strong>输出名称：</strong>分组标签用于命名文件，聚类参数用于命名簇文件夹（当聚类在生效阈值（闪电）开关开启时运行，簇导出文件夹名称还会附带生效阈值后缀）。如果其中之一会成为路径，或包含 Windows 不允许出现在文件名中的字符（只有手动编辑过的布局缓存才可能带有这类字符），导出会被拒绝，并指出相应的标签或参数，且不会写入任何内容。</li>
                 </ul>
 
                 <div class="subheading">保真度与输出方式</div>
@@ -1313,7 +1313,7 @@
 
 <div class="section-divider" id="sec-metadata" data-source-sha256="a5771f22af04af2aed168eb2e2bf305c60e3232a1bdcb969de2746099671aa36">元数据</div>
 
-            <section class="command-card" id="cmd-meta" data-source-sha256="8d50d0d78fd640e477f64e8da57863c746116312f7266649a42592b47044ff1a">
+            <section class="command-card" id="cmd-meta" data-source-sha256="94c2f5f97bff0bcc356b41a72922c3d7a9808bdb309d3746dff5cb03477fdcc4">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">meta</span>
@@ -1322,25 +1322,52 @@
                     
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">meta  |  meta [upload|import] &lt;filename&gt; [filename ...]  |  meta show &lt;property_name&gt;|{property_name}  |  meta download [filename]  |  meta delete|remove|clear &lt;property_name&gt;|{property_name} [property_name ...]</div>
+                    <div class="syntax-content">meta  |  meta [upload|import] &lt;filename&gt; [filename ...]  |  meta fetch [selected] [options]  |  meta show &lt;property_name&gt;|{property_name}  |  meta download [filename]  |  meta delete|remove|clear &lt;property_name&gt;|{property_name} [property_name ...]</div>
                     <button class="copy-btn" onclick="copyText('meta', this)">复制</button>
                 </div>
-                <p><strong>功能：</strong>打开浏览器中的元数据编辑器，把 Excel/CSV 元数据加载到当前会话，控制点击节点时 HUD 显示的属性，删除元数据列，或导出当前会话的完整元数据。</p>
+                <p><strong>功能：</strong>打开浏览器中的元数据编辑器，把 Excel/CSV 元数据加载到当前会话，在后台从 UniProtKB、UniParc 和 NCBI 获取蛋白质注释，控制点击节点时 HUD 显示的属性，删除元数据列，或导出当前会话的完整元数据。</p>
                 
                 <div class="subheading">子命令与用法</div>
                 <ul>
-                    <li><strong><code>meta</code>（不带参数）：</strong>在默认浏览器中打开查看器的 HTML5 元数据电子表格页面，并在控制台的按钮行中添加其“元数据”按钮；再次运行 <code>meta</code> 不会重复添加。</li>
+                    <li><strong><code>meta</code>（不带参数）：</strong>在默认浏览器中打开查看器的 HTML5 元数据电子表格页面，并在控制台的按钮行中添加其“元数据”按钮；再次运行 <code>meta</code> 不会重复添加。该表格在横向滚动宽表时将 <code>Row #</code> 和 <code>Sequence Header</code> 固定为左侧冻结列，提供<strong>列管理</strong>（Columns）批量管理器以在单步撤销内删除多个列，内置<strong>从数据库获取</strong>（Fetch from DB）弹窗用于配置数据库注释获取，并将识别出的数据库编号（UniProtKB、UniParc、UniRef、NCBI Protein、RCSB PDB、AlphaFold DB、Pfam、InterPro 与 NCBI 分类号）转换为按住 Ctrl 点击即可打开的外部链接。</li>
                     <li><strong><code>meta &lt;filename&gt; [filename ...]</code>、<code>meta upload ...</code> 或 <code>meta import ...</code>：</strong>按参数顺序加载并合并一个或多个 <code>.xlsx</code>、<code>.xls</code> 或 <code>.csv</code> 元数据文件。路径可以是绝对路径、相对路径，或已配置的元数据目录中的名称；省略扩展名时会依次尝试受支持的扩展名。输入表格把序列标题放在第一列，属性名称放在第一行，属性类型放在第二行。在文本列中，<code>NA</code>、<code>N/A</code>、<code>None</code>、<code>null</code> 和 <code>NaN</code> 这些词按原样保留，因为它们可能是真实的值（例如 NA 表示北美）；只有空单元格才算空白。在数值列中，它们与任何其他非数字一样被视为缺失。</li>
+                    <li><strong><code>meta fetch [selected] [options]</code>：</strong>在后台 <code>database</code> 任务通道上（可通过 <code>jobs cancel</code> 取消）从 UniProtKB、UniParc（精确序列 MD5 校验和）及可选的 NCBI E-utilities（外加可选本地 BLASTp 补救检索）获取 EFI-EST 风格的蛋白质注释，随后在单步撤销内原子合并新增列。远程查询结果默认缓存在 <code>DATABASE_METADATA_DIR</code>（默认为 <code>Cache_Files/Database_Metadata</code>）下的 30 天本地 SQLite 缓存中。运行 <code>meta fetch help</code>（或 <code>-h</code> / <code>--help</code>）可查看完整用法与示例。</li>
                     <li><strong><code>meta show &lt;property_name&gt;</code> / <code>meta display &lt;property_name&gt;</code>：</strong>在查看器右下角激活一个 HUD 文本框，在点击节点时显示指定属性的值。属性名可以写在大括号中，就像 <code>spectrum</code> 的写法（<code>meta show {Length}</code>）；写在大括号中的名称始终被视为属性，因此 <code>meta show {off}</code> 显示的是名为 <code>off</code> 的属性。</li>
                     <li><strong><code>meta show clear</code> / <code>meta show off</code>：</strong>停用并隐藏元数据属性 HUD。撤销和重做会让它保持隐藏，直到下一次 <code>meta show</code> 或 <code>spectrum</code> 再次打开它。</li>
                     <li><strong><code>meta retrieve|download|export [filename]</code>：</strong>把当前会话的全部元数据导出到已配置的元数据目录。不带文件名时，选择下一个未被占用的 <code>metadata.csv</code>、<code>metadata1.csv</code>，依此类推。显式的文件名必须是纯文件名而不是路径，并以 <code>.csv</code> 或 <code>.xlsx</code> 结尾（不区分大小写）；没有扩展名时默认为 <code>.csv</code>，并会覆盖已有的同名文件。此子命令不接受表达式过滤。</li>
                     <li><strong><code>meta delete|remove|clear &lt;property_name&gt;|{property_name} [property_name ...]</code>：</strong>以原子方式删除一个或多个元数据列，属性名匹配不区分大小写。每个名称都可以像 <code>spectrum {Length}</code> 那样写在花括号中，两种写法指同一列；先按输入的原样查找名称，因此名为 <code>{Length}</code> 的列会先按该名称被找到。重复的名称会被忽略；只要有任何请求的名称不存在、有歧义或受保护，就不会删除任何内容。<code>Node ID</code>/<code>Sequence Header</code> 受保护，而由 FASTA 派生的 <code>Length</code>、<code>kDa</code>、<code>pI</code> 和 <code>GRAVY</code> 列属于可删除的普通元数据。不支持关键字 <code>all</code>。可用 <code>undo</code>/<code>redo</code> 恢复或重新应用删除操作。</li>
                 </ul>
 
+                <div class="subheading">数据库获取选项（<code>meta fetch</code>）</div>
+                <ul>
+                    <li><strong><code>selected</code> / <code>--scope all|selected</code>：</strong>针对全部节点（默认）或仅针对当前选中的节点。</li>
+                    <li><strong><code>--groups &lt;list&gt;|all</code>（别名 <code>--group</code>）：</strong>要添加的逗号分隔字段组（默认 <code>core,provenance</code>）。有效分组为 <code>core</code>、<code>taxonomy</code>、<code>function</code>、<code>domains</code>、<code>structure</code>、<code>uniref</code> 和 <code>provenance</code>，或用 <code>all</code> 获取全部分组。</li>
+                    <li><strong><code>--mode auto|sequence|header|column|custom</code>：</strong>身份解析策略（默认 <code>auto</code>）。别名：<code>sequence_first</code> / <code>seq</code> / <code>md5</code> 等同于 <code>sequence</code>，<code>header_only</code> 等同于 <code>header</code>。</li>
+                    <li><strong><code>--column &lt;name&gt;</code>：</strong>保存数据库登录号的已有元数据列（隐含 <code>--mode column</code>）。</li>
+                    <li><strong><code>--delimiter &lt;str&gt;</code>、<code>--token &lt;int&gt;</code>、<code>--regex &lt;pat&gt;</code>：</strong>自定义 FASTA 标题提取规则（别名 <code>--delim</code>、<code>--token-index</code>；隐含 <code>--mode custom</code>）。</li>
+                    <li><strong><code>--policy fill|overwrite|skip</code>（别名 <code>--conflict</code>）：</strong>与已有列合并时的冲突策略（默认 <code>fill</code> / <code>fill_blanks</code>）。</li>
+                    <li><strong><code>--no-ncbi</code> / <code>--no-ncbi-efetch</code>：</strong>禁用针对未映射 RefSeq/GenBank 编号的 NCBI E-utilities 回退查询，或在保留摘要回退的同时禁用 NCBI GenPept XML efetch 富集（基因名、EC 编号、CDD 结构域）。</li>
+                    <li><strong><code>--lca-taxonomy</code> / <code>--lca</code>：</strong>当映射到多条 UniProt 记录时（例如多物种共享的 RefSeq <code>WP_</code> 登录号），计算最低共同祖先（LCA）分类信息。</li>
+                    <li><strong><code>--local-blast-db &lt;path&gt;</code>、<code>--blast-min-identity &lt;float&gt;</code>、<code>--blast-max-evalue &lt;float&gt;</code>：</strong>可选的本地 BLASTp 蛋白质数据库前缀或 FASTA 文件，通过本地 NCBI BLAST+ 对未能匹配的节点执行补救检索（默认最低一致率 <code>40.0</code>，范围 <code>(0, 100]</code>；默认最大 E-value <code>1e-5</code>，必须 <code>&gt; 0</code>）。</li>
+                    <li><strong><code>--refresh</code>（别名 <code>--bypass-cache</code>）：</strong>跳过本地 30 天 SQLite 缓存并重新查询远程接口。</li>
+                    <li><strong><code>--verify-seq</code>（别名 <code>--verify-sequences</code>）：</strong>下载 UniProt 氨基酸序列，以核验节点序列是否完全匹配或为子序列匹配。</li>
+                    <li><strong><code>--ncbi-api-key &lt;key&gt;</code>：</strong>可选 NCBI API 密钥，将 NCBI 速率上限从每秒 3 次请求提升至 10 次（绝不保存或写入日志；建议通过 <code>NCBI_API_KEY</code> 环境变量提供）。</li>
+                </ul>
+
+                <div class="subheading">文件夹共享元数据同步</div>
+                <p>每当导入元数据、通过 <code>meta fetch</code> 获取注释、在电子表格中编辑或删除列时，查看器都会自动将更新后的表格同步至 <code>&lt;layout_cache_dir&gt;/metadata.h5</code>（按该文件夹的缓存清单与序列标题校验）。由于共享文件夹元数据优先于单个快照内嵌的元数据，同一缓存文件夹中的每个已保存布局快照都会自动加载最新的元数据修改。</p>
+
                 <div class="subheading">示例</div>
                 <ul class="example-list">
                     <li class="example-item"><span>meta</span><button class="copy-btn" onclick="copyText('meta', this)">复制</button></li>
                     <li class="example-item"><span>meta metadata.xlsx</span><button class="copy-btn" onclick="copyText('meta metadata.xlsx', this)">复制</button></li>
+                    <li class="example-item"><span>meta fetch</span><button class="copy-btn" onclick="copyText('meta fetch', this)">复制</button></li>
+                    <li class="example-item"><span>meta fetch selected --groups all</span><button class="copy-btn" onclick="copyText('meta fetch selected --groups all', this)">复制</button></li>
+                    <li class="example-item"><span>meta fetch --groups core,taxonomy,function --policy overwrite</span><button class="copy-btn" onclick="copyText('meta fetch --groups core,taxonomy,function --policy overwrite', this)">复制</button></li>
+                    <li class="example-item"><span>meta fetch --mode sequence --verify-seq</span><button class="copy-btn" onclick="copyText('meta fetch --mode sequence --verify-seq', this)">复制</button></li>
+                    <li class="example-item"><span>meta fetch --mode column --column Accession --no-ncbi --refresh</span><button class="copy-btn" onclick="copyText('meta fetch --mode column --column Accession --no-ncbi --refresh', this)">复制</button></li>
+                    <li class="example-item"><span>meta fetch --local-blast-db refs.faa --blast-min-identity 50 --blast-max-evalue 1e-10</span><button class="copy-btn" onclick="copyText('meta fetch --local-blast-db refs.faa --blast-min-identity 50 --blast-max-evalue 1e-10', this)">复制</button></li>
+                    <li class="example-item"><span>meta fetch help</span><button class="copy-btn" onclick="copyText('meta fetch help', this)">复制</button></li>
                     <li class="example-item"><span>meta show Organism</span><button class="copy-btn" onclick="copyText('meta show Organism', this)">复制</button></li>
                     <li class="example-item"><span>meta show {Length}</span><button class="copy-btn" onclick="copyText('meta show {Length}', this)">复制</button></li>
                     <li class="example-item"><span>meta show clear</span><button class="copy-btn" onclick="copyText('meta show clear', this)">复制</button></li>
@@ -1501,12 +1528,11 @@
 
 
             <div class="section-divider" id="sec-agent" data-source-sha256="1d33c7924073645ec8b1b9203dfd78ca88b6470c8ac2f1ea4b87bf12e20181b7">LLM 智能体</div>
-            <section class="command-card" id="cmd-agent" data-source-sha256="a5bccb14aacba722880f8f3123c3d9d879dede5cfa2b1327ef2d793913383cc2">
+            <section class="command-card" id="cmd-agent" data-source-sha256="9c5c7630ee09d447b467c3aa5159c71cb12b897e9afa29ab39a90327cf151f3e">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">agent</span>
                         <span class="command-card-desc-title">&ndash; LLM 智能体命令行入口</span>
-                        <span class="badge badge-core">核心</span>
                     </div>
                 </div>
                 <div class="syntax-box">
