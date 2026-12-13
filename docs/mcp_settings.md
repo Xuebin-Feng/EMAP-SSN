@@ -63,7 +63,12 @@ For sequence-set pipelines starting from a raw FASTA, both
 file), read its stdout via `emapssn_pipeline(action="read_log")`, and immediately
 report the sanitization result (kept/removed counts, duplicates, and length
 summary) before proceeding, as it can change the go/no-go decision or filter
-settings.
+settings. For single-domain analyses within multi-domain protein sets,
+`Agent_Instructions.md` likewise instructs agents to run `generate_embeddings`
+once on the full-length sequences and then slice target regions with
+`embedding_cropping` (`CROP_MODE="domain_template"` with a reference sequence in
+`DOMAIN_REFERENCE_SEQ`, or `"cropped_fasta"` with a cropped FASTA) so per-residue
+embeddings preserve full-protein context.
 
 Maintain workflow guidance in that file and parameter rules in tool schemas.
 Restart the MCP server after changing the guide or tool descriptions. A missing,
@@ -98,7 +103,9 @@ The public MCP catalog still contains exactly three entry points. All following
 actions belong to `emapssn_viewer_data`, using its `action` and `arguments` shape:
 
 1. `get_summary` captures a fresh snapshot and returns `snapshot_id`, capture time,
-   population counts, metadata preview, loaded edge count, alignment coverage and
+   population counts, metadata preview, loaded edge count, SSN cutoff state
+   (`slider_cutoff_active`, `effective_edge_count`, and `last_cluster_cutoff` when
+   clustering used an active SSN cutoff), alignment coverage and
    effective reference information, and the embedding block (`available`, `file`,
    `model`, `dimension`, `saving_mode`, mapped/unmapped node counts,
    `sequence_mismatches`, `load_failure`; never vectors), with capability
@@ -819,8 +826,8 @@ shutdown also clears the connection and stops its monitor; the independently
 running Viewer is left available for a later connection.
 
 Viewer exports require `schema_version: 2`, `kind: "viewer"`, and these sections
-(`embedding`, and `EMBED_DIR` in `directories`, may be omitted, as in documents
-exported before they existed):
+(`embedding`, and `EMBED_DIR` and `DATABASE_METADATA_DIR` in `directories`, may be omitted,
+as in documents exported before they existed):
 
 | Section | Contents |
 | --- | --- |
@@ -828,7 +835,7 @@ exported before they existed):
 | `alignment` | `MSA_FILE`, `ALIGNMENT_REFERENCE`, `FILTER_MIN_OCCUPANCY`, `ALIGNMENT_OFFSET` |
 | `embedding` | `EMBED_FILE`, the optional protein language model embedding |
 | `visualization` | All visual-profile node, edge, text and color preferences, the Low Resource Mode categories (`FEWER_EDGES_WHILE_MOVING`, `LOW_RESOURCE_ANIMATIONS`, `LOW_RESOURCE_DRAWING`, `LOW_RESOURCE_WEBSERVER`), `SHOW_FPS` and `AUTO_EDGE_ALPHA` (Edge Opacity's Auto switch: each edge's opacity follows its score, for the SSN layout method only; an export without it loads with it `false`); an older export's `LOW_RESOURCE_MODE` still loads, as the last three categories |
-| `directories` | All directory-profile input-resolution and output directories |
+| `directories` | All directory-profile input-resolution and output directories, including `DATABASE_METADATA_DIR` (default `$cache_file$/Database_Metadata`, holding the 30-day SQLite cache and optional local BLASTp indexes for `meta fetch`) |
 
 Export first, then change only intended fields. To select a cache during export,
 pass a version 2 overlay as `settings_path` (a file) or `settings_document` (inline), for example:
@@ -854,7 +861,7 @@ Layout exports require `kind: "layout"`, `schema_version: 2`, and sections:
 Inputs are FASTA/network paths; network holds score interpretation and edge filters;
 layout holds UMAP/PaCMAP mode and parameters, `LAYOUT_DIMENSIONS`, and `LAYOUT_SEED`;
 simulation holds device, timestep (with `AUTO_DT` true, each stage picks its own
-and `DT` is ignored), convergence, and step limits; physics holds forces/damping;
+and `DT` is ignored), convergence (default `RMSD_THRESHOLD = 0.0001`), and step limits; physics holds forces/damping;
 packing holds geometry and box settings; output holds the directory, cache path,
 filename, and naming mode.
 Layout exports exclude visualization and MSA display settings.
@@ -874,6 +881,11 @@ Validation reads only its manifest and refuses an incomplete or malformed file.
 It may cover some nodes: a node is embedded when the file holds its header with
 the same sanitized sequence, and other nodes stay plotted but are left out of
 embedding commands. Neither input affects cache selection or provenance.
+Whenever node metadata is imported, fetched via `meta fetch`, edited in the
+spreadsheet, or deleted, the Viewer syncs the table to `<layout_cache_dir>/metadata.h5`
+(verified against the folder's cache manifest and headers), which takes precedence over
+embedded per-snapshot metadata so every saved layout cache in that folder shares the
+latest edits.
 
 Legacy flat Viewer JSON and script-section layout JSON are rejected: re-export
 through GUI, CLI, or the workflow's export action. Unknown/misplaced fields and
@@ -950,30 +962,34 @@ output at 16 MiB. Truncated output explicitly reports `available_from` and
 `truncated`. `list_command_requests` recovers IDs after MCP reconnection; Viewer
 exit loses this in-memory history. Disconnecting does not cancel work.
 
-A command's `jobs` list has an entry per background job it queued (a file, a fold): `job_id`, `status`, `kind`,
+A command's `jobs` list has an entry per background job it queued (a file, a fold, or a database metadata fetch): `job_id`, `status`, `kind`,
 `lane` and `lane_title`, `description`, `position` and `waiting_for` while it waits, `cancellable`, `stopping`,
 `stop_requested`, `releases_request`, `started_at`, `finished_at`, `message`, `output_path` and `progress`.
 `job_id` is the job's number, the one `jobs` lists and `jobs cancel` takes; only background jobs have one.
 `progress` is null until the job reports one, then one plain line such as `MCL iteration 4`. Lane jobs of the
-background scheduler (files, folds) give theirs while they run.
+background scheduler (files, folds, database metadata) give theirs while they run.
 
-A command that waits or computes in the Viewer's command queue (`cluster`, `subcluster` and `print` always, any
-other command given while one waits) is not a background job: it has no entry in `jobs` and no number, and `jobs` does
-not list it. Its own record has a `queue` object instead: `status` (`queued`, then `running`, `applying` and how it
-ended), `position` in the line (1 for the command at its turn), `progress`, `started_at`, `finished_at` and
-`message`; a command that never waited has none, and no field says whether it can be stopped. A command that
-computes gives the text it reports as `progress` (MCL clustering's iterations and `print full`'s tiles today),
-copied in about twice a second, at most 256 characters, with the last line kept after it ends.
-`wait_command_request`'s progress notifications include it, as `queue` or as a job. `jobs cancel` does not reach a
-command in the queue, and an `undo` sent through `execute_commands` waits its turn behind it, so a client cannot
-stop one; the user can, by typing `undo` in the Viewer, pressing Ctrl+Z or clicking its Undo button.
+A command that waits or computes in the Viewer's command queue (`cluster`, `subcluster`, `play until` / `play <steps>`,
+`repack`, `identity summary` and `print` always, or any other command given while one waits) is not a background job: it
+has no entry in `jobs` and no number, and `jobs` does not list it. Its own record has a `queue` object instead: `status`
+(`queued`, then `running`, `applying` and how it ended), `position` in the line (1 for the command at its turn),
+`progress`, `started_at`, `finished_at` and `message`; a command that never waited has none, and no field says whether it
+can be stopped. A command that computes gives the text it reports as `progress` (MCL clustering's iterations, `print
+full`'s tiles, `play` simulation progress, and `repack` component packing today), copied in about twice a second, at most
+256 characters, with the last line kept after it ends. `wait_command_request`'s progress notifications include it, as
+`queue` or as a job. `jobs cancel` does not reach a command in the queue, and an `undo` sent through `execute_commands`
+waits its turn behind it, so a client cannot stop most queued computations directly—except live or converging `play`
+runs, which `play stop` interrupts immediately via `acts_on_jobs`; for other queued commands, the user can stop them by
+typing `undo` in the Viewer, pressing Ctrl+Z or clicking its Undo button.
 
 Agent batches are sequential and stop after failure/cancellation; completed effects
-are not rolled back. Label/logo/identity/print jobs and ESMFold folds are jobs of the Viewer's
-background job scheduler and are tracked to their final result. The file jobs share one
-line and the folds a line of their own, so a fold never waits for a label and the
-other way round; a fold requested while another runs is queued, not refused, and its
-request stays running until its turn comes and the fold ends. A request whose remaining
+are not rolled back. Label/logo/identity/print file jobs, ESMFold folds, and `meta fetch`
+database metadata enrichment jobs are jobs of the Viewer's background job scheduler and
+are tracked to their final result. The file jobs (`files`), folds (`folding`), and
+database metadata fetches (`database`, titled `Database Metadata`) each have a line of
+their own, so a fold or a `meta fetch` never waits for a label and the other way round; a
+fold or database fetch requested while another runs is queued, not refused, and its
+request stays running until its turn comes and the job ends. A request whose remaining
 work is only such background jobs (its last command queued them) no longer holds the
 head of the Viewer's request line: its status stays `running` until its jobs end, with
 the final status and artifacts then, and the next request runs at once, so a file and a
@@ -987,9 +1003,11 @@ outcome says it was shown in Fold View from the saved file, and `esmfold refold`
 every selected node is saved, no job is queued and the request ends at once; the per-residue data files
 written beside the structures shown are its artifacts. `esmfold stop` ends the running fold with every process it
 started, takes the waiting folds out of the line and reports their jobs cancelled; `run
-stop` ends the Python scripts the same way. A request that holds only stop commands
-runs at once, even while the request it ends is waiting for its job, which would
-otherwise keep it queued behind that request.
+stop` ends the Python scripts the same way; and `play stop` immediately stops a continuous
+live SSN simulation, interrupts an in-flight `play until` / `play <steps>` run, and
+cancels queued `play` targets. A request that holds only stop commands (`acts_on_jobs`)
+runs at once, even while the request it ends is waiting for its job or simulation, which
+would otherwise keep it queued behind that request.
 `run` retains file selection and Python-script support; generated commands are
 tracked children (maximum 1000 single-line commands). Manual interaction remains
 available while background work runs, so subsequent commands use current live state.
@@ -1069,7 +1087,8 @@ Camera, colors and visibility are not modified by capture. Headless Viewers on
 Windows have no OpenGL context, so capture fails there with an error naming
 hidden or normal mode as the remedy.
 
-`get_summary` includes camera rectangle, canvas dimensions, and loaded,
+`get_summary` includes camera rectangle, canvas dimensions, SSN cutoff fields
+(`slider_cutoff_active`, `effective_edge_count`, and `last_cluster_cutoff`), and loaded,
 threshold-qualified, visible-endpoint (after threshold), and rendered edge counts.
 Rendering and inspection share filtering rules, including UMAP, PaCMAP and dragging.
 Pass `include_visual=true` when capturing a snapshot, then request
@@ -1086,9 +1105,11 @@ General `get_command_catalog` entries include `summary`, `arguments` (each with
 `alignment` and `embedding` blocks before submitting.
 Each entry also says what the command may do: `writes_files`, `opens_interface` (a dialog, page or
 window of its own, which needs a visible Viewer) and `background_work`. The first two are declared in the
-command's `CATALOG_ENTRY`; `background_work` is read from the command's source for every command: true when
-it computes on the command queue's worker thread, queues a file job, or starts a tracked worker or script
-(print, cluster, subcluster, label, logo, identity, esmfold and run today). A command module dropped into
+command's `CATALOG_ENTRY`; `background_work` is read from both `CATALOG_ENTRY(..., background_work=True)`
+and the command module's source AST: true when it computes on the command queue's worker thread, queues a
+background scheduler job (file, folding, or database metadata), or starts a tracked worker or script
+(`print`, `cluster`, `subcluster`, `label`, `logo`, `identity`, `esmfold`, `meta`, `play`, `repack`, and
+`run` — 11 commands today). A command module dropped into
 `src/commands` without a `CATALOG_ENTRY` is still listed: its `summary` is the first line of its module
 docstring, else the Description or Usage line of its help; `arguments` and `requires` are empty; `writes_files`
 and `opens_interface` are true because nothing says otherwise; `agent_policy` waits for approval, like any
