@@ -21,9 +21,9 @@ It performs sequence alignment scoring using dynamic programming (Smith-Waterman
 | Local Gap Penalty **`LOCAL_GAP_P`** | The gap penalty score applied for local alignments. More negative values penalize gaps more heavily, resulting in fewer gaps. |
 | Global Gap Penalty **`GLOBAL_GAP_P`** | The gap penalty score applied for global alignments. |
 | Processing Batch Size **`BATCH_SIZE`** | The integer number of sequence pairs processed in a single chunk before writing to disk. Larger batches can improve utilization but increase memory consumption. |
-| Compute Device **`DEVICE_SELECTION`** | Selects `auto` or a specific available CPU, CUDA, XPU, or MPS device for residue alignment. Automatic device selection estimates working memory, tunes safe lanes on up to 256 cost-stratified pairs, and confirms candidate plans on up to 2,048 production-ordered pairs. On CUDA/ROCm, tiled runs fuse Z-score normalization and dynamic-programming scoring on the GPU (set `SSN_ALIGN_GPU_KERNELS=0` to disable); XPU, MPS, scalar, and CPU-only runs fall back to CPU dynamic programming. |
+| Compute Device **`DEVICE_SELECTION`** | Selects `auto` or a specific available CPU, CUDA, XPU, or MPS device for residue alignment. Automatic device selection runs a single-stage benchmark on the first pending production batch: it estimates VRAM feasibility, then times each feasible `(device, variant, lanes)` plan after warm-up under a 5-second soft submission limit (`BENCHMARK_TRIAL_SECONDS = 5.0`, including draining) and selects the fastest plan. On CUDA/ROCm, tiled runs fuse Z-score normalization and dynamic-programming scoring on the GPU (set `SSN_ALIGN_GPU_KERNELS=0` to disable); XPU, MPS, scalar, and CPU-only runs fall back to CPU dynamic programming. |
 | Execution Mode **`EXECUTION_MODE`** | `Auto` compares scalar and tiled plans where supported. `Scalar` processes one pairwise score matrix per accelerator lane and remains available on CPU and supported accelerators. `Tiled` uses memory-bounded embedding tiles and, on CUDA/ROCm, runtime-compiled fused GPU alignment kernels (or padded PyTorch microbatches with CPU DP when `SSN_ALIGN_GPU_KERNELS=0`, or on XPU and supported Apple MPS runtimes); it fails before pair processing when no compatible accelerator is available. |
-| Host Cache **`HOST_CACHE_GB`** | Maximum GiB of host RAM used to hold embeddings across batches. When the full database fits in this budget, it is preloaded once into RAM; when larger, tiled runs automatically use a bounded sliding RAM window with asynchronous slab prefetching. `auto` preserves at least 8 GiB or 25% of total (or quota) RAM (respecting Linux cgroup and SLURM memory quotas) up to 128 GiB; `0` disables persistent RAM caching. |
+| Host Cache **`HOST_CACHE_GB`** | Maximum GiB of host RAM used to hold embeddings across batches. When the full database fits in this budget, it is preloaded once into RAM; when larger, tiled runs on CUDA/ROCm and XPU automatically use a bounded sliding RAM window with asynchronous slab prefetching (Apple MPS is excluded to avoid double-booking unified memory alongside GPU tiles). `auto` preserves at least 8 GiB or 25% of total (or quota) RAM (respecting Linux cgroup and SLURM memory quotas) up to 128 GiB; `0` disables persistent RAM caching. |
 | Accelerator Precision **`ACCELERATOR_PRECISION`** | `automatic_32bit` tests IEEE FP32 and TF32 through every execution mode allowed by `EXECUTION_MODE` on up to 2,048 production-ordered pairs. TF32 is selected only when those plans retain alignment lengths, pass per-residue score tolerances, remain finite, and the fastest TF32 plan is at least 10% faster than the fastest FP32 plan. `bf16` is explicit low-precision execution: normalization and score postprocessing remain FP32, while normalized matmul operands use BF16. It requires a capable accelerator, prints a low-precision warning, and reports FP32-relative alignment-length and raw-score statistics on up to 2,048 representative pairs for each device/execution variant. Finite numerical differences are informational and never reject BF16. The legacy input alias `auto` is accepted as `automatic_32bit`. |
 
 ### Output
@@ -39,7 +39,7 @@ It performs sequence alignment scoring using dynamic programming (Smith-Waterman
     - `/l_len`: Local alignment lengths.
     - `/seq_lens`: Sanitized sequence lengths in header order.
     - `/headers`: Array of sequence headers.
-    - Attributes `model_name`, `embedding_checksum`, and `gap_penalties` for validation and compatible incremental reuse.
+    - Attributes `model_name`, `embedding_checksum`, `gap_penalties`, and `matmul_precision` for validation and compatible incremental reuse.
     - Nothing records the cut: Edge Pre-filtering stores only the pairs it kept. Networks made by builds from commit 89c914b until this change also hold the attributes `prefilter_*`, `calibration_bins` and `calibration_seed`, and the datasets `/calibration_i`, `/calibration_j` and `/calibration_weight`. They are still read, and Embedding MSA treats that sample's pairs as ordinary edges.
 
 <details markdown="1">
@@ -100,7 +100,7 @@ This script runs all-vs-all local sequence alignments using traditional amino ac
 ### Input
 
 #### Sequence FASTA File `INPUT_FASTA`
-*   **Format**: Standard FASTA (`.fasta`).
+*   **Format**: Standard FASTA (`.fasta`, `.fa`, or `.faa`).
 *   **Created By**: `Sanitize_Sequences.py` (Sequence Sanitization utility) or user-provided raw FASTA.
 *   **Description**: Raw sequence database to run BLAST against. Records first undergo the same canonical header, residue, empty-record, and duplicate-sequence sanitization used by `Generate_Embeddings.py`.
 

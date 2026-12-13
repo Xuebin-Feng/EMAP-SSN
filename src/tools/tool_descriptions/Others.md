@@ -18,7 +18,7 @@ This script aligns two sequences using their residue-level language model embedd
 | Manual Reference String **`REF_SEQUENCE`** | Used only while `MANUAL_REF_SEQ` is ON and canonically sanitized before embedding generation; otherwise the reference is loaded by header. |
 | Manual Target Toggle **`MANUAL_TAR_SEQ`** | Enables the optional manual target-sequence field. When ON, the manual sequence is used even if its sanitized header matches a stored database header. It is OFF by default. |
 | Manual Target String **`TAR_SEQUENCE`** | Used only while `MANUAL_TAR_SEQ` is ON and canonically sanitized before embedding generation; otherwise the target is loaded by header. |
-| Highlight Mapping Positions **`HIGHLIGHT_POSITIONS`** | A comma-separated list of 1-indexed residue positions in the reference sequence to map and highlight in the target sequence alignment. |
+| Highlight Mapping Positions **`HIGHLIGHT_POSITIONS`** | A comma-separated list of 1-indexed residue positions and/or inclusive hyphenated ranges (e.g., `1, 4-6`) in the reference sequence to map and highlight in the target sequence alignment. |
 | Embedding Model **`EMBEDDING_MODEL`** | Model used when both sequences are manual. Available choices are discovered from `src/resources/pLM_models`; if either sequence comes from the embedding set, that set's model is used. |
 | Alignment Metric **`ALIGNMENT_MODE`** | The alignment mode to run (either 'global (Needleman-Wunsch)' or 'local (Smith-Waterman)'). |
 | Local Gap Penalty **`LOCAL_GAP_P`** | The gap penalty score for local alignments. |
@@ -87,8 +87,8 @@ This script queries a single sequence against an entire database using residue-l
 | Query Header ID **`QUERY_HEADER`** | A header stored in the embedding database. It is sanitized before lookup. |
 | Manual Query Toggle **`MANUAL_QUERY_SEQ`** | Enables the optional manual query-sequence field. When ON, the query remains distinct from a same-header database record, which can still appear as a search hit. It is OFF by default. |
 | Manual Query String **`QUERY_SEQUENCE`** | Used only while `MANUAL_QUERY_SEQ` is ON, then sanitized in memory and embedded with the database model's pLM plugin. |
-| Output Spreadsheet Prefix **`OUTPUT_NAME`** | The prefix for the exported search results spreadsheet and optional FASTA files. |
-| Max Database Hits **`TOP_K`** | The maximum number of top-scoring database hits to include in the output report. |
+| Output Spreadsheet Prefix **`OUTPUT_NAME`** | The prefix for the exported search results spreadsheet and optional FASTA files. Leave blank to default to the first 20 sanitized characters of the query name (non-alphanumeric characters replaced with `_`). |
+| Max Database Hits **`TOP_K`** | The maximum number of top-scoring entries to include in the output report. When querying by a stored database header (`MANUAL_QUERY_SEQ` OFF), the query itself is excluded from database hits and occupies one output slot, returning up to `TOP_K - 1` database hits; manual queries retain up to `TOP_K` database hits. |
 | Normalized Score Cutoff **`NORM_THRESHOLD`** | A filter to exclude hits scoring below a normalized similarity cutoff. Leave blank (or JSON `null`) to disable. |
 | Alignment Mode **`ALIGNMENT_MODE`** | The search alignment mode (either 'global (Needleman-Wunsch)' or 'local (Smith-Waterman)'). |
 | Local Gap Penalty **`LOCAL_GAP_P`** | The gap penalty score for local alignments. |
