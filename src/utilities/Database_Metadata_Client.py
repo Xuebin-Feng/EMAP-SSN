@@ -47,7 +47,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from typing import Any, Callable, Iterable, Mapping, Sequence
+from typing import Any, Callable, Collection, Iterable, Mapping, Sequence
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -112,6 +112,11 @@ UNIPROT_IDMAP_CHUNK_SIZE = 2_000
 UNIPROT_EXTERNAL_CHUNK_SIZE = 500
 UNIPROT_MIN_ADAPTIVE_CHUNK_SIZE = 100
 UNIPARC_MD5_BATCH_SIZE = 40
+# Cap per-UniParc MD5 accession expansion so highly redundant sequences (which
+# can link to 50-500+ TrEMBL accessions per UniParc entry) do not multiply
+# Stage 2 UniProtKB query volume unnecessarily.
+UNIPARC_MAX_ACCESSIONS_PER_ENTRY = 5
+UNIPARC_LCA_MAX_ACCESSIONS_PER_ENTRY = 15
 NCBI_ESUMMARY_BATCH_SIZE = 200
 NCBI_EFETCH_BATCH_SIZE = 100
 NCBI_TAXONOMY_BATCH_SIZE = 200
@@ -167,6 +172,42 @@ def _is_splittable_uniprot_error(error: BaseException) -> bool:
 def uniprot_chunk_size(from_db: str) -> int:
     """Return a responsive chunk size for UniProt ID mapping from ``from_db``."""
     return UNIPROT_IDMAP_CHUNK_SIZE if from_db == NS_UNIPROT else UNIPROT_EXTERNAL_CHUNK_SIZE
+
+
+def select_uniparc_uniprot_accessions(
+    accessions: Sequence[str],
+    *,
+    limit: int | None = UNIPARC_MAX_ACCESSIONS_PER_ENTRY,
+    cached_accessions: Collection[str] | None = None,
+) -> list[str]:
+    """Select up to ``limit`` prioritized UniProtKB accessions for one UniParc entry.
+
+    Priority order (stable within each tier):
+    1. Classic 6-character accessions (which cover almost all reviewed Swiss-Prot
+       entries) ahead of 10-character ``A0A...`` TrEMBL accessions.
+    2. Accessions already warm in the local cache / current session ahead of
+       uncached ones so repeat fetches reuse cached entries without extra
+       network calls.
+    3. Original UniParc ordering.
+    """
+    unique = list(dict.fromkeys(str(ac).strip() for ac in accessions if str(ac).strip()))
+    if not unique:
+        return []
+    if limit is not None and limit <= 0:
+        return []
+    cached_set = set(cached_accessions) if cached_accessions else set()
+    ranked = [
+        ac
+        for _idx, ac in sorted(
+            enumerate(unique),
+            key=lambda pair: (
+                0 if len(pair[1].split("-", 1)[0]) == 6 else 1,
+                0 if pair[1] in cached_set else 1,
+                pair[0],
+            ),
+        )
+    ]
+    return ranked if limit is None else ranked[:limit]
 
 # Local SQLite cache defaults
 CACHE_SCHEMA_VERSION = 1
@@ -538,6 +579,57 @@ class MetadataCache:
                 print(f"Warning: Database metadata cache read failed ({error}).")
         return found
 
+    def get_cached_ids(
+        self,
+        provider: str,
+        namespace: str,
+        query_ids: Sequence[str],
+        *,
+        non_empty_only: bool = False,
+        now: float | None = None,
+    ) -> set[str]:
+        """Return the subset of ``query_ids`` currently unexpired in cache."""
+        unique = list(dict.fromkeys(str(q) for q in query_ids if q))
+        if not unique:
+            return set()
+        ts = time.time() if now is None else float(now)
+        cutoff = ts - self.ttl_seconds
+
+        key_to_qid = {self._make_key(provider, namespace, qid): qid for qid in unique}
+        all_keys = list(key_to_qid.keys())
+        found: set[str] = set()
+
+        with self._lock:
+            if not self._ensure_sqlite_for_read():
+                for qid in unique:
+                    entry = self._memory.get(self._make_key(provider, namespace, qid))
+                    if entry is not None and entry[0] >= cutoff:
+                        if not non_empty_only or bool(entry[1]):
+                            found.add(qid)
+                return found
+            try:
+                non_empty_clause = (
+                    " AND payload_json != '[]' AND payload_json != 'null'"
+                    if non_empty_only
+                    else ""
+                )
+                with self._session() as conn:
+                    for batch in _chunked(all_keys, 500):
+                        placeholders = ",".join("?" for _ in batch)
+                        rows = conn.execute(
+                            f"SELECT cache_key FROM metadata_cache "
+                            f"WHERE cache_key IN ({placeholders}) "
+                            f"AND schema_version = ? AND fetched_at >= ?{non_empty_clause}",
+                            (*batch, CACHE_SCHEMA_VERSION, cutoff),
+                        ).fetchall()
+                        for (cache_key,) in rows:
+                            qid = key_to_qid.get(cache_key)
+                            if qid is not None:
+                                found.add(qid)
+            except Exception:
+                return set()
+        return found
+
     def count_cached(
         self,
         provider_namespace_ids: Sequence[tuple[str, str, str]],
@@ -906,6 +998,8 @@ class UniProtIdMappingProvider:
         chunk_size: int | None = None,
         min_split_size: int | None = None,
         max_workers: int = DEFAULT_UNIPROT_MAX_WORKERS,
+        display_label: str | None = None,
+        unit_label: str = "IDs",
         job: Any = None,
         on_chunk: Callable[[int, int], None] | None = None,
         on_chunk_result: Callable[[dict[str, list[dict[str, str]]], int, int], None] | None = None,
@@ -917,6 +1011,8 @@ class UniProtIdMappingProvider:
         grouped: dict[str, list[dict[str, str]]] = {q: [] for q in unique}
         if not unique:
             return grouped
+        label = display_label or f"UniProtKB ({from_db})"
+        unit = unit_label or "IDs"
         canon_map = {q.upper(): q for q in unique}
         step = chunk_size if chunk_size is not None else uniprot_chunk_size(from_db)
         effective_min_split = max(
@@ -933,7 +1029,7 @@ class UniProtIdMappingProvider:
         in_flight_frac: dict[int, float] = {}
 
         def _execute_chunk(chunk_idx: int, chunk: list[str], chunk_job: Any) -> None:
-            base_label = f"chunk {chunk_idx}/{total_chunks}" if total_chunks > 1 else f"{len(chunk):,} IDs"
+            base_label = f"chunk {chunk_idx}/{total_chunks}" if total_chunks > 1 else f"{len(chunk):,} {unit}"
 
             def _run_slice(slice_ids: list[str], slice_label: str) -> None:
                 nonlocal done
@@ -955,11 +1051,11 @@ class UniProtIdMappingProvider:
                         cur_done = done
                         est_done = min(float(total), float(done) + sum(in_flight_frac.values()))
                     if phase == "submit":
-                        msg = f"UniProtKB ({from_db}) — submitting {slice_label} ({cur_done:,}/{total:,})..."
+                        msg = f"{label} — submitting {slice_label} ({cur_done:,}/{total:,} {unit})..."
                     elif phase == "poll":
-                        msg = f"Waiting on UniProtKB ({from_db}) — {slice_label} ({int(elapsed)}s elapsed, {cur_done:,}/{total:,})..."
+                        msg = f"Waiting on {label} — {slice_label} ({int(elapsed)}s elapsed, {cur_done:,}/{total:,} {unit})..."
                     else:
-                        msg = f"Downloading UniProtKB ({from_db}) — {slice_label}..."
+                        msg = f"Downloading {label} — {slice_label}..."
                     on_status(est_done, total, msg)
 
                 try:
@@ -984,7 +1080,7 @@ class UniProtIdMappingProvider:
                             on_status(
                                 est_done,
                                 total,
-                                f"UniProtKB ({from_db}) — retrying {slice_label} in smaller batches ({len(left):,} + {len(right):,} IDs)...",
+                                f"{label} — retrying {slice_label} in smaller batches ({len(left):,} + {len(right):,} {unit})...",
                             )
                         _run_slice(left, f"{slice_label} (1/2)")
                         _run_slice(right, f"{slice_label} (2/2)")
@@ -2075,8 +2171,13 @@ def fetch_database_metadata(
         *,
         sub_offset: int = 0,
         sub_total: int | None = None,
+        display_label: str | None = None,
+        unit_label: str = "IDs",
     ) -> None:
         nonlocal cache_hits, network_queries, provider_failures
+        label = display_label or f"UniProtKB ({namespace})"
+        unit = unit_label or "IDs"
+        unit_singular = "accession" if unit == "accessions" else "ID"
         with fetch_lock:
             unique = [q for q in dict.fromkeys(ids) if q and (namespace, q) not in uniprot_hits]
         if not unique:
@@ -2093,7 +2194,7 @@ def fetch_database_metadata(
                 stage_label,
                 sub_offset + len(cached),
                 denom,
-                f"UniProtKB ({namespace}): {len(cached):,} cached, {len(missing):,} to query...",
+                f"{label}: {len(cached):,} cached, {len(missing):,} to query...",
             )
         if not missing:
             return
@@ -2101,7 +2202,7 @@ def fetch_database_metadata(
             stage_label,
             sub_offset + len(cached),
             denom,
-            f"Querying UniProtKB ({namespace}): {len(missing):,} IDs...",
+            f"Querying {label}: {len(missing):,} {unit}...",
         )
 
         saved_missing = 0
@@ -2123,9 +2224,9 @@ def fetch_database_metadata(
                 cur_processed = processed_missing
                 cur_failed = failed_missing
             if cur_failed > 0:
-                msg = f"UniProtKB ({namespace}): {cur_saved:,}/{len(missing):,} IDs saved ({cur_failed:,} failed)..."
+                msg = f"{label}: {cur_saved:,}/{len(missing):,} {unit} saved ({cur_failed:,} failed)..."
             else:
-                msg = f"UniProtKB ({namespace}): {cur_saved:,}/{len(missing):,} IDs saved..."
+                msg = f"{label}: {cur_saved:,}/{len(missing):,} {unit} saved..."
             emit(stage_label, sub_offset + len(cached) + cur_processed, denom, msg)
 
         def _on_chunk_error(failed_ids: list[str], error: Exception) -> None:
@@ -2143,7 +2244,7 @@ def fetch_database_metadata(
                 stage_label,
                 sub_offset + len(cached) + cur_processed,
                 denom,
-                f"UniProtKB ({namespace}): {cur_failed:,} ID(s) failed; continuing ({cur_processed:,}/{len(missing):,})...",
+                f"{label}: {cur_failed:,} {unit_singular}(s) failed; continuing ({cur_processed:,}/{len(missing):,})...",
             )
 
         def _on_status(done_est: float, _tot: int, msg: str) -> None:
@@ -2155,6 +2256,8 @@ def fetch_database_metadata(
                 missing,
                 fields=uniprot_fields,
                 max_workers=max_workers,
+                display_label=label,
+                unit_label=unit,
                 job=job,
                 on_chunk_result=_on_chunk_result,
                 on_chunk_error=_on_chunk_error,
@@ -2174,7 +2277,7 @@ def fetch_database_metadata(
         if failed_missing > 0:
             with fetch_lock:
                 warnings.append(
-                    f"UniProtKB ({namespace}) failed for {failed_missing:,}/{len(missing):,} ID(s): "
+                    f"{label} failed for {failed_missing:,}/{len(missing):,} {unit_singular}(s): "
                     f"{_format_errors(failed_errors)}"
                 )
 
@@ -2500,17 +2603,64 @@ def fetch_database_metadata(
                     f"{_format_errors(md5_errors)}"
                 )
 
-        # Fetch full UniProtKB entries for every active accession linked from UniParc!
+        # Fetch full UniProtKB entries for prioritized active accessions linked from UniParc.
+        # Capping per-entry expansion keeps conserved/redundant sequences from turning a
+        # modest node count into tens of thousands of TrEMBL queries while still
+        # prioritizing 6-character Swiss-Prot accessions and warm cache entries.
+        uniparc_ac_limit = (
+            UNIPARC_LCA_MAX_ACCESSIONS_PER_ENTRY
+            if lca_taxonomy
+            else UNIPARC_MAX_ACCESSIONS_PER_ENTRY
+        )
+        oversized_acs: list[str] = []
+        for entry in uniparc_hits.values():
+            if not entry:
+                continue
+            raw_acs = [
+                str(ac).strip()
+                for ac in (entry.get("uniProtKBAccessions") or ())
+                if str(ac).strip()
+            ]
+            if len(dict.fromkeys(raw_acs)) > uniparc_ac_limit:
+                oversized_acs.extend(raw_acs)
+
+        cached_md5_acs: set[str] = set()
+        if oversized_acs:
+            with fetch_lock:
+                cached_md5_acs.update(
+                    qid for (ns, qid), rows in uniprot_hits.items()
+                    if ns == NS_UNIPROT and rows
+                )
+            if not bypass_cache:
+                cached_md5_acs.update(
+                    cache_obj.get_cached_ids(
+                        uniprot_provider_key,
+                        NS_UNIPROT,
+                        oversized_acs,
+                        non_empty_only=True,
+                    )
+                )
+
         md5_uniprot_acs: list[str] = []
         for entry in uniparc_hits.values():
             if not entry:
                 continue
-            for ac in entry.get("uniProtKBAccessions") or ():
-                if ac:
-                    md5_uniprot_acs.append(ac)
+            md5_uniprot_acs.extend(
+                select_uniparc_uniprot_accessions(
+                    entry.get("uniProtKBAccessions") or (),
+                    limit=uniparc_ac_limit,
+                    cached_accessions=cached_md5_acs,
+                )
+            )
         if md5_uniprot_acs:
             _check_cancelled(job)
-            _fetch_uniprot_batch(NS_UNIPROT, md5_uniprot_acs, "uniprot_from_md5")
+            _fetch_uniprot_batch(
+                NS_UNIPROT,
+                md5_uniprot_acs,
+                "uniprot_from_md5",
+                display_label="UniProtKB via UniParc MD5",
+                unit_label="accessions",
+            )
 
     # --- Stage 3: Header fallback for sequence_first misses ---
     fb_by_ns: dict[str, list[str]] = {}
@@ -2584,8 +2734,13 @@ def fetch_database_metadata(
         if chosen is None and md5_key:
             up_entry = uniparc_hits.get(md5_key)
             if up_entry is not None:
+                linked_acs = list(dict.fromkeys(
+                    str(ac).strip()
+                    for ac in (up_entry.get("uniProtKBAccessions") or ())
+                    if str(ac).strip()
+                ))
                 ac_cands: list[dict[str, Any]] = []
-                for ac in up_entry.get("uniProtKBAccessions") or ():
+                for ac in linked_acs:
                     ac_cands.extend(uniprot_hits.get((NS_UNIPROT, ac)) or [])
                 best = select_best_uniprot_record(ac_cands)
                 if best is not None:
@@ -2595,7 +2750,7 @@ def fetch_database_metadata(
                         "candidates": ac_cands,
                         "ncbi_key": "",
                         "match_method": "uniparc_md5",
-                        "hit_count": len(ac_cands),
+                        "hit_count": max(len(ac_cands), len(linked_acs)),
                         "via_md5": True,
                         "match_status": "",
                     }

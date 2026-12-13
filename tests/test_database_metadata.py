@@ -60,6 +60,8 @@ from utilities.Database_Metadata_Client import (  # noqa: E402
     MetadataCache,
     NcbiProteinProvider,
     PoliteHttpClient,
+    UNIPARC_LCA_MAX_ACCESSIONS_PER_ENTRY,
+    UNIPARC_MAX_ACCESSIONS_PER_ENTRY,
     UNIPROT_ALL_FIELDS,
     UNIPROT_EXTERNAL_CHUNK_SIZE,
     UNIPROT_IDMAP_CHUNK_SIZE,
@@ -69,6 +71,7 @@ from utilities.Database_Metadata_Client import (  # noqa: E402
     fetch_database_metadata,
     parse_gbseq_xml,
     resolve_local_blast_db_input,
+    select_uniparc_uniprot_accessions,
     uniprot_chunk_size,
 )
 from utilities.Database_Metadata_Normalize import (  # noqa: E402
@@ -1868,6 +1871,232 @@ class DatabaseClientAndCacheTests(unittest.TestCase):
             self.assertEqual(res.matched_nodes, 1)
             self.assertEqual(res.columns["DB_Accession"]["values"][0], "P00918")
             self.assertTrue(res.warnings)
+
+    def test_select_uniparc_uniprot_accessions_prioritization_and_caps(self):
+        self.assertEqual(UNIPARC_MAX_ACCESSIONS_PER_ENTRY, 5)
+        self.assertEqual(UNIPARC_LCA_MAX_ACCESSIONS_PER_ENTRY, 15)
+
+        raw = [
+            "A0A0000001",
+            " A0A0000002 ",
+            "A0A0000001",  # duplicate
+            "",
+            "A0A0000003",
+            "Q12345-2",   # 6-char base accession with isoform suffix
+            "A0A0000004",
+            "P99999",     # 6-char Swiss-Prot-format accession
+            "O11111",     # 6-char Swiss-Prot-format accession
+            "A0A0000005",
+        ]
+        # 6-char accessions rank first (cached ahead of uncached within each tier)
+        picked = select_uniparc_uniprot_accessions(
+            raw,
+            limit=5,
+            cached_accessions={"O11111", "A0A0000004"},
+        )
+        self.assertEqual(picked, ["O11111", "Q12345-2", "P99999", "A0A0000004", "A0A0000001"])
+        self.assertEqual(select_uniparc_uniprot_accessions(raw, limit=0), [])
+        self.assertEqual(len(select_uniparc_uniprot_accessions(raw, limit=None)), 8)
+
+        # MetadataCache.get_cached_ids honors non_empty_only and TTL expiration
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = MetadataCache(os.path.join(tmp, "cache.sqlite3"), ttl_seconds=60.0)
+            now = 1_000_000.0
+            cache.put_many("uniprotkb", NS_UNIPROT, {
+                "P99999": [{"Entry": "P99999"}],
+                "A0A0000001": [],
+            }, now=now)
+            cache.put_many("uniprotkb", NS_UNIPROT, {
+                "O11111": [{"Entry": "O11111"}],
+            }, now=now - 120.0)
+            self.assertEqual(
+                cache.get_cached_ids(
+                    "uniprotkb", NS_UNIPROT, ["P99999", "A0A0000001", "O11111", "MISSING"], now=now
+                ),
+                {"P99999", "A0A0000001"},
+            )
+            self.assertEqual(
+                cache.get_cached_ids(
+                    "uniprotkb",
+                    NS_UNIPROT,
+                    ["P99999", "A0A0000001", "O11111", "MISSING"],
+                    non_empty_only=True,
+                    now=now,
+                ),
+                {"P99999"},
+            )
+
+    def test_uniparc_md5_accession_cap_prioritizes_swissprot_preserves_hit_count_and_reuses_cache(self):
+        api = _FakeDatabaseApi()
+        seq_mixed = "MKTLLLTLVVVTIVCLDLGYTCONSERVEDSEQ"
+        md5_mixed = sequence_md5(seq_mixed)
+        trembl_acs = [f"A0A0000{i:03d}" for i in range(1, 26)]  # 25 TrEMBL accessions
+        # Place the reviewed 6-char Swiss-Prot accession late (index 20) among 26 linked accessions
+        mixed_linked = [*trembl_acs[:20], "P99999", *trembl_acs[20:]]
+        self.assertEqual(len(mixed_linked), 26)
+
+        api.uniparc_entries[md5_mixed] = {
+            "uniParcId": "UPI0000999999",
+            "uniProtKBAccessions": mixed_linked,
+            "commonTaxons": [],
+            "sequence": {"length": len(seq_mixed), "md5": md5_mixed},
+        }
+        api.uniprot_rows[(NS_UNIPROT, "P99999")] = [{
+            "Entry": "P99999",
+            "Reviewed": "reviewed",
+            "Protein names": "Conserved bacterial hydrolase",
+            "Gene Names (primary)": "hydB",
+            "Organism": "Escherichia coli (strain K12)",
+            "Organism (ID)": "83333",
+            "Taxonomic lineage": (
+                "Bacteria (domain), Pseudomonadota (phylum), Gammaproteobacteria (class), "
+                "Enterobacterales (order), Enterobacteriaceae (family), Escherichia (genus)"
+            ),
+            "Length": str(len(seq_mixed)),
+            "Annotation": "5.0",
+        }]
+        for ac in trembl_acs:
+            api.uniprot_rows[(NS_UNIPROT, ac)] = [{
+                "Entry": ac,
+                "Reviewed": "unreviewed",
+                "Protein names": "Uncharacterized hydrolase",
+                "Organism": "Salmonella enterica",
+                "Organism (ID)": "28901",
+                "Taxonomic lineage": (
+                    "Bacteria (domain), Pseudomonadota (phylum), Gammaproteobacteria (class), "
+                    "Enterobacterales (order), Enterobacteriaceae (family), Salmonella (genus)"
+                ),
+                "Length": str(len(seq_mixed)),
+                "Annotation": "2.0",
+            }]
+
+        submitted_uniprot_batches: list[list[str]] = []
+
+        def tracking_opener(request, timeout=15.0):
+            if urllib.parse.urlsplit(request.full_url).path == "/idmapping/run":
+                form = urllib.parse.parse_qs(request.data.decode("utf-8"))
+                if form.get("from", [""])[0] == NS_UNIPROT:
+                    submitted_uniprot_batches.append(
+                        [x.strip() for x in form["ids"][0].split(",") if x.strip()]
+                    )
+            return api.opener(request, timeout=timeout)
+
+        headers = ["CustomRedundantSeq_01"]
+        seqs = {"CustomRedundantSeq_01": seq_mixed}
+        identities = resolve_node_identities(headers, sequences_map=seqs, mode="auto")
+        self.assertEqual(identities[0].db_namespace, NS_UNIPARC_MD5)
+        http = PoliteHttpClient(opener=tracking_opener, no_redirect_opener=tracking_opener)
+
+        # 1. Default mode (lca_taxonomy=False): caps at 5, pulls late P99999, keeps DB_Hit_Count=26,
+        #    and emits clear "UniProtKB via UniParc MD5" / "accessions" progress messages.
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "cache.sqlite3")
+            events: list[tuple[str, int, int, str]] = []
+            res = fetch_database_metadata(
+                identities,
+                ["core", "taxonomy", "provenance"],
+                use_ncbi_fallback=False,
+                lca_taxonomy=False,
+                cache_path=cache_path,
+                http_client=http,
+                progress_callback=lambda st, c, t, m: events.append((st, c, t, m)),
+            )
+            self.assertEqual(len(submitted_uniprot_batches), 1)
+            self.assertEqual(len(submitted_uniprot_batches[0]), UNIPARC_MAX_ACCESSIONS_PER_ENTRY)
+            self.assertEqual(submitted_uniprot_batches[0][0], "P99999")
+            self.assertEqual(res.matched_nodes, 1)
+            self.assertEqual(res.columns["DB_Accession"]["values"][0], "P99999")
+            self.assertEqual(res.columns["Reviewed"]["values"][0], "Swiss-Prot")
+            self.assertEqual(res.columns["DB_Match_Method"]["values"][0], "uniparc_md5")
+            self.assertEqual(res.columns["DB_Hit_Count"]["values"][0], 26.0)
+            md5_stage_msgs = [m for st, _c, _t, m in events if st == "uniprot_from_md5"]
+            self.assertTrue(
+                any("UniProtKB via UniParc MD5" in m and "accessions" in m for m in md5_stage_msgs),
+                md5_stage_msgs,
+            )
+
+            # 2. Warm re-run reuses the 5 cached accessions with zero UniProtKB network requests.
+            submitted_uniprot_batches.clear()
+            res_warm = fetch_database_metadata(
+                identities,
+                ["core", "taxonomy", "provenance"],
+                use_ncbi_fallback=False,
+                lca_taxonomy=False,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertEqual(submitted_uniprot_batches, [])
+            self.assertEqual(res_warm.network_queries, 0)
+            self.assertEqual(res_warm.columns["DB_Accession"]["values"][0], "P99999")
+            self.assertEqual(res_warm.columns["DB_Hit_Count"]["values"][0], 26.0)
+
+        # 3. LCA mode (lca_taxonomy=True): raises per-entry cap to 15 (still <26), computes LCA, preserves DB_Hit_Count=26.
+        with tempfile.TemporaryDirectory() as tmp:
+            submitted_uniprot_batches.clear()
+            res_lca = fetch_database_metadata(
+                identities,
+                ["core", "taxonomy", "provenance"],
+                use_ncbi_fallback=False,
+                lca_taxonomy=True,
+                cache_path=os.path.join(tmp, "lca_cache.sqlite3"),
+                http_client=http,
+            )
+            self.assertEqual(len(submitted_uniprot_batches), 1)
+            self.assertEqual(len(submitted_uniprot_batches[0]), UNIPARC_LCA_MAX_ACCESSIONS_PER_ENTRY)
+            self.assertEqual(submitted_uniprot_batches[0][0], "P99999")
+            self.assertEqual(res_lca.columns["DB_Accession"]["values"][0], "P99999")
+            self.assertEqual(res_lca.columns["Organism"]["values"][0], "Enterobacteriaceae (LCA)")
+            self.assertEqual(res_lca.columns["DB_Hit_Count"]["values"][0], 26.0)
+
+        # 4. Pre-cached late TrEMBL accessions are reused without extra network calls when no 6-char
+        #    accession exists, while an uncached 6-char Swiss-Prot accession still wins a slot when present.
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = os.path.join(tmp, "prewarmed.sqlite3")
+            late_five = trembl_acs[20:25]
+            MetadataCache(cache_path).put_many(
+                "uniprotkb",
+                NS_UNIPROT,
+                {ac: api.uniprot_rows[(NS_UNIPROT, ac)] for ac in late_five},
+            )
+            # 4a. Mixed entry: P99999 still queried (only 1 accession!) + 4 cached late TrEMBLs reused
+            submitted_uniprot_batches.clear()
+            res_mixed = fetch_database_metadata(
+                identities,
+                ["core", "provenance"],
+                use_ncbi_fallback=False,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertEqual(submitted_uniprot_batches, [["P99999"]])
+            self.assertEqual(res_mixed.columns["DB_Accession"]["values"][0], "P99999")
+            self.assertEqual(res_mixed.columns["DB_Hit_Count"]["values"][0], 26.0)
+
+            # 4b. All-TrEMBL entry: all 5 slots satisfied from the pre-warmed late TrEMBL cache -> 0 UniProtKB calls!
+            seq_trembl_only = "MKTLLLTLVVVTIVCLDLGYTTREMBLONLYSEQ"
+            md5_trembl = sequence_md5(seq_trembl_only)
+            api.uniparc_entries[md5_trembl] = {
+                "uniParcId": "UPI0000888888",
+                "uniProtKBAccessions": trembl_acs,
+                "commonTaxons": [],
+                "sequence": {"length": len(seq_trembl_only), "md5": md5_trembl},
+            }
+            identities_tr = resolve_node_identities(
+                ["CustomTremblOnly_01"],
+                sequences_map={"CustomTremblOnly_01": seq_trembl_only},
+                mode="auto",
+            )
+            submitted_uniprot_batches.clear()
+            res_tr = fetch_database_metadata(
+                identities_tr,
+                ["core", "provenance"],
+                use_ncbi_fallback=False,
+                cache_path=cache_path,
+                http_client=http,
+            )
+            self.assertEqual(submitted_uniprot_batches, [])
+            self.assertEqual(res_tr.matched_nodes, 1)
+            self.assertIn(res_tr.columns["DB_Accession"]["values"][0], late_five)
+            self.assertEqual(res_tr.columns["DB_Hit_Count"]["values"][0], 25.0)
 
     def test_pure_modules_have_no_qt_vispy_or_direct_kegg_brenda_urls(self):
         pure_files = (
