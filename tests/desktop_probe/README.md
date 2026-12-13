@@ -71,8 +71,8 @@ launch chain uses `-S`.
 
 ## Where it writes
 
-`probe.py on --out DIR` chooses the folder; the default is `<clone>/temp/desktop_probe/out/` (`temp/` is
-git-ignored).
+`probe.py --out DIR on` chooses the folder (`--out` is a top-level option before the subcommand); the default is
+`<clone>/temp/desktop_probe/out/` (`temp/` is git-ignored).
 
 ```
 step.json, steps.jsonl             the step label, and the history of them
@@ -153,8 +153,10 @@ never lands on a guess.
 | `eval` | evaluate a Python expression in the process (`mode=exec` runs statements, set `result`); names: `app windows window widget viewer main QtCore QtGui QtWidgets`. **Test-only**: it runs arbitrary code in the program | `do --kind viewer eval expr="viewer.n_nodes"` |
 
 Actions that act like a user (`click type key set_value close hover resize viewer_command`) run from a timer and
-are answered ~150 ms after they return (`settle_ms` changes it, 400 ms for `viewer_command`); the answer says
-which windows are open afterwards. `{"completed": false}` means the action is still running: see modal dialogs.
+are answered after a settle delay (`settle_ms` changes it; defaults are 150 ms for `click`, `type`, `key`,
+`set_value` and `close`, 250 ms for `resize`, 400 ms for `viewer_command` and 900 ms for `hover`); the answer
+says which windows are open afterwards. `{"completed": false}` means the action is still running: see modal
+dialogs.
 
 **Modal dialogs.** A `QMessageBox.exec()` or any dialog that runs its own event loop does not stop the probe:
 its timer keeps firing inside that loop. The click that opened it is answered with `completed: false` after
@@ -192,8 +194,9 @@ waits for a dialog nobody can see. Every call is recorded (`file_dialog`: captio
   `do --kind viewer viewer_command command="print canvas"` writes `canvas.png` under the analysis results
   folder's `Saved_Images` (the answer's `status_text` and `printed` name it), then
   `$P attach <that file> --caption canvas`.
-* Web views (`QWebEngineView`, the Agent and Fold View pages) are GPU-composited and may come out blank; the
-  same `drawn_elsewhere` note says so.
+* Embedded web views (`QWebEngineView`, used in the desktop app only by the Tools window's help panel; Agent,
+  Metadata, Fold View and Tree View open in the user's external browser via `Browser_Page.py`) are
+  GPU-composited and may come out blank; the same `drawn_elsewhere` note says so.
 * A window that looks like it holds a key or password (its title or objectName says token, key, password...)
   is not auto-captured and is refused unless the request says `"force": true`. Never capture the Agent chat
   settings or the Biohub token dialog with a real key typed in.

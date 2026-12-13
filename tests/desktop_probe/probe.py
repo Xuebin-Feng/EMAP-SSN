@@ -9,7 +9,7 @@ Run it with the checkout's own interpreter (.venv/bin/python on Linux and macOS,
 
     probe.py install [CHECKOUT]       write the .pth (and its stub) into CHECKOUT/.venv's site-packages
     probe.py uninstall [CHECKOUT]     remove them again
-    probe.py on [--out DIR] [--fresh] [--no-auto-capture] [--settle-ms N]
+    probe.py [--out DIR] on [--fresh] [--no-auto-capture] [--settle-ms N]
     probe.py off                      the probe goes quiet in every process within about a second
     probe.py status [--json]          installed? on? which processes? what step?
     probe.py procs                    the processes that have recorded something

@@ -219,17 +219,19 @@ other entry of the list with one warning line in the Console.
   exact path wins, then the longest prefix. `methods` are `GET` and/or `POST`. The
   handler gets an `ApiRequest` and answers `(status, payload)` or
   `(status, payload, headers)`, and the server sends the payload as JSON. A
-  `ValueError` it raises is a 400 with its text in the Viewer's language, and any
-  other error a 500. A plugin that registers its own route again replaces it, as
-  `register_backend` runs again when the plugin's command does.
+  `ValueError` it raises is a 400 with its text in the Viewer's language, a
+  `TimeoutError` is a 503, and any other error a 500. A plugin that registers its
+  own route again replaces it, as `register_backend` runs again when the plugin's
+  command does.
 - A state provider receives `(viewer, state)` and must return a mapping. State
   providers run in deterministic `(plugin_id, provider_name)` order whenever an
   SSE client requests initial Viewer state. The Viewer's own state holds the
   network and the metadata; what only a plugin's page needs (the Agent's model, for
   one) is that plugin's provider's.
 - Registration is atomic per plugin. If import or registration fails, all
-  routes, actions, pages and state providers added by that plugin are rolled back;
-  startup continues with the remaining plugins and prints a diagnostic.
+  static routes, API routes, actions, pages, state providers, snapshot parts and
+  label namespaces added by that plugin are rolled back; startup continues with
+  the remaining plugins and prints a diagnostic.
 - Static routes may point to an output directory that does not yet exist. Create
   output directories only when the corresponding operation runs.
 
@@ -237,8 +239,8 @@ other entry of the list with one warning line in the Console.
 
 A page that draws something beside the network (Tree View is the bundled example)
 needs to hear when the network changes, and to change the Viewer's selection. The
-Viewer offers two generic hooks for the first, and the plugin's own actions and
-routes do the rest. Neither hook names a page or a plugin.
+Viewer offers three generic hooks for the first, and the plugin's own actions and
+routes do the rest. None of them names a page or a plugin.
 
 - **`viewer.node_update_listeners`** is a list of callables that take no argument.
   The Viewer calls each at the end of `update_nodes()`, the redraw that follows a
