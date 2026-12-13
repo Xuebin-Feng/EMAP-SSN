@@ -84,7 +84,7 @@ separate command, for example
 
 ### 🔌 Local STDIO MCP server
 
-`src/EMAPSSN_MCP_Server.py` exposes 16 pipeline programs, layout-cache generation,
+`src/EMAPSSN_MCP_Server.py` (version `0.17.0`) exposes 16 pipeline programs, layout-cache generation,
 Viewer inspection, command execution, and session management to local MCP clients.
 It registers exactly three workflow tools:
 
@@ -168,7 +168,10 @@ jobs may create or overwrite files according to their settings, and cancelling
 a job does not roll back files already written.
 
 Pipeline action `start_benchmark` queues the [benchmark](#benchmark) like any other
-job; its `result` names the report and gives each stage's time.
+job; its `result` names the report and gives each stage's time. Pipeline action
+`predict_structure` runs the `predict_structures` tool (local ESM3 or remote ESMFold 2
+via Biohub) for a single sequence or FASTA in one call and waits for its result without
+opening a Viewer or writing a settings file.
 
 Job responses report captured stdout/stderr, the immutable settings snapshot,
 and the configured result directories. They do not guess the exact scientific
@@ -181,7 +184,8 @@ server is running.
 Viewer-data action `list_sessions` discovers running Viewers through authenticated
 local endpoints. Viewer-control action `connect_session` selects one;
 `disconnect_session` leaves it running, while `close_session` explicitly stops it.
-For a new session, use viewer-control `export_settings` to inherit saved preferences,
+For a new session, use viewer-control `export_settings` (accepting an optional inline
+`settings_document` overlay or `settings_path` file) to inherit saved preferences,
 review the complete JSON, then call `validate_settings` and `start_session`.
 Use `get_settings_schema` to inspect the accepted fields. Exporting writes a settings
 file; validation and launch consume that explicit document without merging personal
@@ -193,7 +197,9 @@ on screen (`hide_session` takes it away again).
 See [Viewer session settings](docs/mcp_settings.md#viewer-sessions), including the
 Windows host restriction on independent subprocesses.
 
-For analysis, capture a snapshot with viewer-data `get_summary`, then reuse its
+For analysis, capture a snapshot with viewer-data `get_summary` (pass `include_tree=true`
+to attach the guide, threshold, or uploaded tree for `query_clades`, `query_tree_names`,
+and `#clade:N#` subset predicates), then reuse its
 `snapshot_id` with `describe_fields`, `create_subset`, `summarize_subset`, and
 `query_nodes`. Alignment and visual data are opt-in through `include_alignment`
 and `include_visual`. Use `get_residue_distribution` for residue counts and
@@ -212,7 +218,7 @@ during MCP initialization.
 
 ### ⚙️ EMAP-SSN Configuration GUI
 
-The configuration GUI in `EMAPSSN_Config.py` simplifies input file selection and parameter tuning for SSN generation. The **Simulation & Physics** tab configures the SSN force-directed physics layout solver; UMAP and PaCMAP remain available as optional non-physics layout methods on the Inputs & Outputs tab. Each tab has a **Saved Config** selector: `(custom)` values are kept together in the project-root `viewer_settings.json`, while named per-tab JSON profiles are stored below the directory selected on the Directories tab. Its default expression is `$cache_file$/Saved_Config`, which resolves to `Cache_Files/Saved_Config/` with the default Cache File Directory. Selecting `(default)`, offered on every tab except Inputs & Outputs, loads read-only built-in values, and `(new)` creates a named profile from the settings currently shown. Directory values may begin with `$input_file$`, `$cache_file$`, `$analysis_result$`, or `$embedding$` to resolve beneath the corresponding configurable base directory; ordinary relative and absolute paths retain their existing behavior.
+The configuration GUI in `EMAPSSN_Config.py` simplifies input file selection and parameter tuning for SSN generation. On the **Inputs & Outputs** tab, a unified SSN edge-filter switch (**Use Top %** / **Use Score**) toggles between score thresholds and top-percentage edge pruning alongside **Min Occupancy %** and the Layout Method selector. The **Simulation & Physics** tab configures the SSN force-directed physics layout solver (default `RMSD_THRESHOLD` is `0.0001`); UMAP and PaCMAP remain available as optional non-physics layout methods on the Inputs & Outputs tab. The **Directories** tab also configures **Database Metadata Directory** (`DATABASE_METADATA_DIR`, default `$cache_file$/Database_Metadata`) for cached UniProt/NCBI annotations and optional local BLASTp indexes. Each tab has a **Saved Config** selector: `(custom)` values are kept together in the project-root `viewer_settings.json`, while named per-tab JSON profiles are stored below the directory selected on the Directories tab. Its default expression is `$cache_file$/Saved_Config`, which resolves to `Cache_Files/Saved_Config/` with the default Cache File Directory. Selecting `(default)`, offered on every tab except Inputs & Outputs, loads read-only built-in values, and `(new)` creates a named profile from the settings currently shown. Directory values may begin with `$input_file$`, `$cache_file$`, `$analysis_result$`, or `$embedding$` to resolve beneath the corresponding configurable base directory; ordinary relative and absolute paths retain their existing behavior.
 
 The GUI also features a **Compute Network Statistics** utility that analyzes network density and outputs a report in the right panel to guide selection of an optimal similarity cutoff. The **Consistency Check** utility compares the similarity network against the Multiple Sequence Alignment (MSA) to ensure sequence headers and indexes match across all files.
 
@@ -222,14 +228,24 @@ The GUI also features a **Compute Network Statistics** utility that analyzes net
 
 The main visualization window, `EMAPSSN_Viewer.py`, provides a 2D network canvas
 with mouse and keyboard controls for panning, zooming, selection, and formatting,
-plus a top-right **Play / Stop** button in SSN mode for real-time force-directed
-simulation with live moving-average RMSD and interactive pin-and-drag.
-Its in-line command console (HUD) runs analytical operations, highlights residues,
-selects clusters, and exports figures. The `meta`, `esmfold`, `agent`, and `tree` commands
-open session-specific utilities in the system browser: a metadata table, a Mol*
-structure viewer, a conversational agent, and trees beside the network (the guide tree of the loaded
-alignment, a threshold tree built from the network's edges, or a tree file of your own). The Tools
-documentation panel uses
+plus top-right **Play / Stop** and **Repack** buttons in SSN mode for real-time
+force-directed simulation (with live moving-average RMSD and interactive pin-and-drag)
+and one-click animated component repacking. At the bottom left, the edge-visibility
+slider operates linearly in **Top-%** mode (or score mode) with a live counterpart
+drag readout, paired with an **Effective Cutoff** lightning switch (`cutoff`/`threshold`)
+that lets the active slider cutoff drive clustering, hiding, highlighting, live
+simulation, and repacking. Its in-line command console (HUD) exposes 33 commands
+across 11 permanent built-in core commands in `src/Core_Commands.py` and 22 plugins
+in `src/commands/`—including a unified `reset <target>` command, categorical text
+coloring in `spectrum`, and `meta fetch` (the old `console` CLI command is removed,
+while the Viewer's bottom-left **Console** button remains). The `meta`, `esmfold`,
+`agent`, and `tree` commands open session-specific utilities in the system browser:
+a Meta Data wide-table spreadsheet (with **Fetch from DB**, frozen left columns,
+bulk column manager, clickable UniProt/UniParc/NCBI/PDB/AlphaFold/InterPro/Pfam
+links, and automatic folder-shared `<layout_cache_dir>/metadata.h5` sync across
+snapshots), a Mol* structure viewer, a conversational agent, and trees beside the
+network (the guide tree of the loaded alignment, a threshold tree built from the
+network's edges, or a tree file of your own). The Tools documentation panel uses
 embedded QtWebEngine.
 
 Dimensionality follows from the viewer: the desktop Configuration and Viewer
@@ -359,10 +375,10 @@ and the [Viewer Command Reference](docs/list_of_commands.html) for command synta
 ## 🚀 Key Features
 
 *   **Embedding-Based Dynamic Programming Alignment**: Score residue pairs using protein-language-model embeddings for pairwise alignment, network construction, and guide-tree multiple alignment.
-*   **Interactive Visualization**: PySide6 and VisPy provide a 2D canvas for panning, zooming, selecting, and formatting nodes and edges. Performance depends on the dataset and rendering hardware.
-*   **Integrated Command Console (HUD)**: Execute analytical commands (such as `zoom`, `select`, `color`, `cluster`, `subcluster`, and `logo`) directly inside the viewer viewport for instant formatting and analysis.
+*   **Interactive Visualization**: PySide6 and VisPy provide a 2D canvas for panning, zooming, selecting, and formatting nodes and edges, plus live SSN physics simulation (**Play / Stop**), animated **Repack**, a **Top-%** / score slider with live drag readout, and an **Effective Cutoff** lightning switch. Performance depends on the dataset and rendering hardware.
+*   **Integrated Command Console (HUD)**: Execute 33 analytical commands (11 built-in core commands in `src/Core_Commands.py` plus 22 plugins in `src/commands/`, including unified `reset`, `cutoff`/`threshold`, `repack`, `cluster`, `subcluster`, numeric and categorical text `spectrum`, `meta fetch`, and `logo`) directly inside the viewer viewport, paired with browser Meta Data (**Fetch from DB**, wide-table frozen columns, column manager, clickable DB links, folder-shared `metadata.h5`), Fold View, Tree View, and AI Agent utilities.
 *   **Integrated Multiple Sequence Alignments (MSA)**: Bridge macroscopic network topology with residue-level conservation. Map conservation scores directly onto nodes and extract consensus sequence details interactively.
-*   **Comprehensive Utilities Suite**: Centralized GUI in `EMAPSSN_Tools.py` supporting sequence sanitization, embedding generation (ESM, ProtBERT, ProtT5, ProstT5, Ankh, Ankh3), network edge filtering, guide-tree MSA generation, and sequence extraction/injection.
+*   **Comprehensive Utilities Suite**: Centralized GUI in `EMAPSSN_Tools.py` supporting sequence sanitization, embedding generation (ESM, ProtBERT, ProtT5, ProstT5, Ankh, Ankh3), external embedding import (`Embedding_Import.py`), domain-template cropping (`Embedding_Cropping.py` `domain_template` mode), pairwise embedding alignment with optional edge pre-filtering (`Align_Similarity_Matrix.py`), guide-tree MSA generation, standalone 3D structure prediction (`Predict_Structures.py`), and sequence/network extraction and injection.
 *   **Cross-Platform Hardware Acceleration**: Automatic eligibility checks and runtime validation for supported NVIDIA CUDA, AMD ROCm, Intel XPU, and Apple MPS configurations, with safe fallback to CPU.
 *   **Scriptable Workflows**: Export tool and layout JSON for batch execution, or use the local MCP server for pipeline jobs, Viewer commands, and bounded scientific data inspection.
 
@@ -370,7 +386,7 @@ and the [Viewer Command Reference](docs/list_of_commands.html) for command synta
 
 ## ✅ Compatibility
 
-*Compatibility snapshot: November 2026.* Compatibility is the intersection of
+*Compatibility snapshot: December 2026.* Compatibility is the intersection of
 the application detector, the pinned Python packages, the operating system,
 and the installed GPU driver. A device can be eligible for an installation
 attempt without being guaranteed to work; the installer records it as
@@ -504,7 +520,8 @@ they fail to compile or disagree, layouts automatically use the slower PyTorch
 implementation and the layout log says why. Setting `SSN_LAYOUT_GPU_KERNELS=0` forces
 that fallback on any GPU.
 
-Pairwise embedding alignment and Embedding SSEARCH on a GPU similarly use four
+Pairwise embedding alignment, Embedding SSEARCH, and `Embedding_Cropping.py`
+(`domain_template` mode, `crop_dp_k4`) on a GPU similarly use five
 runtime-compiled NVRTC/hiprtc kernels (`src/utilities/Align_GPU_Kernels.py`), sharing
 the same per-user `gpu_kernels` binary cache and startup CPU reference self-check (the
 ROCm build is likewise untested on AMD hardware). Setting `SSN_ALIGN_GPU_KERNELS=0`
