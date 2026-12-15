@@ -116,7 +116,7 @@ from sklearn.isotonic import IsotonicRegression
 from scipy.stats import spearmanr
 from sklearn.metrics import r2_score
 
-from Cache_Manifest import validate_network_schema
+from Cache_Manifest import SCORE_KIND_EFI, validate_network_schema
 from utilities.Localization import Message, set_translator
 from utilities.Sequence_Utils import load_sanitized_fasta
 from utilities.HDF5_Storage import open_embeddings_shared, read_embedding_manifest
@@ -1368,9 +1368,12 @@ def program_version():
     return None
 
 
-def guide_tree_notes(network_type, imputed, imputation=None, calibration=None):
+def guide_tree_notes(network, imputed, imputation=None, calibration=None):
     """The settings a saved guide tree records, as (name, value) pairs.
 
+    network, the input network's NetworkMetadata, says which scores the tree
+    was built from: a BLAST network holds E-values or EFI alignment scores
+    (score_kind), an alignment network its ALIGNMENT_SCORE.
     imputation, an ImputationSummary, adds to MISSING_PAIRS how well the
     imputed scores were checked and how many fell outside the fit's range.
     calibration, a CalibrationOutcome, adds what the run did about the calibration sample.
@@ -1387,8 +1390,9 @@ def guide_tree_notes(network_type, imputed, imputation=None, calibration=None):
     ]
     if USE_SEQUENCE_FILTER:
         notes.append(("INPUT_FASTA", os.path.basename(FULL_INPUT_FASTA)))
-    if network_type == "blast":
-        notes.append(("NETWORK_SCORES", "BLAST E-values"))
+    if network.network_type == "blast":
+        scores = "EFI alignment scores" if network.score_kind == SCORE_KIND_EFI else "E-values"
+        notes.append(("NETWORK_SCORES", f"BLAST {scores}"))
     else:
         notes += [("ALIGNMENT_SCORE", ALIGNMENT_SCORE), ("NORMALIZATION_MODE", NORMALIZATION_MODE)]
     notes.append(("MISSING_PAIRS", missing_pairs_note(imputed, imputation)))
@@ -3182,7 +3186,7 @@ def run_msa_builder():
         leaf_keys,
         replicate_keys,
         NUM_TREES if BOOTSTRAP_TREE else 0,
-        guide_tree_notes(network_metadata.network_type, is_sparse, imputation_summary, calibration),
+        guide_tree_notes(network_metadata, is_sparse, imputation_summary, calibration),
     )
     del leaf_keys, replicate_keys
 

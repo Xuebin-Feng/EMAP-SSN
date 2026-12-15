@@ -33,6 +33,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import Embedding_MSA
+from Cache_Manifest import SCORE_KIND_EFI, SCORE_KIND_EVALUE, NetworkMetadata
 from tests.msa_fixtures import (
     MODEL,
     UPGMA,
@@ -571,6 +572,27 @@ class NexusFileTests(unittest.TestCase):
         # Copied out, the TREE line is Newick with every header as it was.
         newick = Phylo.read(io.StringIO(nexus_tree(text)[1]), "newick")
         self.assertEqual(sorted(leaf.name for leaf in newick.get_terminals()), sorted(self.HEADERS))
+
+
+class GuideTreeNotesTests(unittest.TestCase):
+    """NETWORK_SCORES says what a BLAST network's scores are; an alignment network records its score settings."""
+
+    def notes(self, model_name, score_kind=SCORE_KIND_EVALUE):
+        network_type = "blast" if model_name == "BLAST" else "alignment"
+        network = NetworkMetadata(model_name=model_name, network_type=network_type, score_kind=score_kind)
+        return dict(Embedding_MSA.guide_tree_notes(network, imputed=False))
+
+    def test_a_blast_network_of_e_values(self):
+        self.assertEqual(self.notes("BLAST")["NETWORK_SCORES"], "BLAST E-values")
+
+    def test_a_blast_network_of_efi_alignment_scores_is_not_called_e_values(self):
+        self.assertEqual(self.notes("BLAST", SCORE_KIND_EFI)["NETWORK_SCORES"], "BLAST EFI alignment scores")
+
+    def test_an_alignment_network_records_its_score_settings(self):
+        notes = self.notes(MODEL)
+        self.assertNotIn("NETWORK_SCORES", notes)
+        self.assertEqual(notes["ALIGNMENT_SCORE"], Embedding_MSA.ALIGNMENT_SCORE)
+        self.assertEqual(notes["NORMALIZATION_MODE"], Embedding_MSA.NORMALIZATION_MODE)
 
 
 class BuilderGuideTreeTests(unittest.TestCase):
