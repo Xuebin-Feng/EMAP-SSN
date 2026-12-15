@@ -685,11 +685,20 @@ def missing_pairs(similarity, present):
     total = int(counts.sum())
     values = np.empty(total, dtype=np.float64)
     filled = 0
-    for row in range(n - 1):
-        columns = np.flatnonzero(~present[row, row + 1:]) + row + 1
-        stop = filled + columns.size
-        values[filled:stop] = similarity[row, columns]
-        filled = stop
+    if isinstance(similarity, StreamedPairSimilarity):
+        for start, stop, strip in similarity.iter_upper_blocks():
+            for rel, row in enumerate(range(start, stop)):
+                columns = np.flatnonzero(~present[row, row + 1:]) + row + 1
+                stop_fill = filled + columns.size
+                if columns.size:
+                    values[filled:stop_fill] = strip[rel, columns - start]
+                filled = stop_fill
+    else:
+        for row in range(n - 1):
+            columns = np.flatnonzero(~present[row, row + 1:]) + row + 1
+            stop = filled + columns.size
+            values[filled:stop] = similarity[row, columns]
+            filled = stop
     packed = np.packbits(present, axis=1)
     ends = np.cumsum(counts)
 

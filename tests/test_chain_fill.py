@@ -539,7 +539,7 @@ class RunPathTests(unittest.TestCase):
         real_pair_similarity = Prefilter_Calibration.pair_similarity
         real_kernel = Embedding_MSA.calculate_normalized_scores_kernel
         real_fit = Embedding_MSA.fit_imputation
-        real_linkage = Embedding_MSA.sch.linkage
+        real_linkage = Embedding_MSA.upgma_condensed
 
         def similarity(*args, **kwargs):
             seen["similarity"] = real_pair_similarity(*args, **kwargs)
@@ -569,7 +569,7 @@ class RunPathTests(unittest.TestCase):
                 fit_imputation=fit,
                 **builder_settings(fixture, **settings),
             ))
-            stack.enter_context(mock.patch.object(Embedding_MSA.sch, "linkage", linkage))
+            stack.enter_context(mock.patch.object(Embedding_MSA, "upgma_condensed", linkage))
             stack.enter_context(mock.patch.object(Prefilter_Calibration, "pair_similarity", similarity))
             stack.enter_context(patches)
             stack.enter_context(mock.patch.object(Embedding_MSA.mp, "set_start_method"))

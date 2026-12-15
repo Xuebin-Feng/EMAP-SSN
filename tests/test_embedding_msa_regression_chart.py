@@ -373,14 +373,14 @@ class RegressionPlotRunTests(unittest.TestCase):
     def run_for_baseline(self, fixture, **settings):
         """Run to the guide tree with perturbed trees off; return the output and the matrix SciPy got."""
         seen = {}
-        real_linkage = Embedding_MSA.sch.linkage
+        real_linkage = Embedding_MSA.upgma_condensed
 
         def record(matrix, *args, **kwargs):
             seen["matrix"] = np.array(matrix)
             return real_linkage(matrix, *args, **kwargs)
 
         plot = mock.Mock()
-        with mock.patch.object(Embedding_MSA.sch, "linkage", record):
+        with mock.patch.object(Embedding_MSA, "upgma_condensed", record):
             output = self.run_builder(fixture, plot, SHOW_REGRESSION_PLOT=True, **settings)
         return output, seen["matrix"], plot
 

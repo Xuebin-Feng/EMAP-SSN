@@ -92,8 +92,6 @@ import gc
 import h5py
 import numpy as np
 import torch
-import scipy.cluster.hierarchy as sch
-from scipy.spatial.distance import squareform
 import multiprocessing as mp
 from functools import partial
 from tqdm import tqdm
@@ -107,10 +105,13 @@ from utilities.MSA_Kernels import (
     _prep_tree_euler,
     _prep_tree_euler_nj,
     calculate_normalized_scores_kernel,
+    condensed_to_square_f64_kernel,
     linkage_split_keys,
     neighbor_joining_compact_kernel,
     populate_condensed_matrix,
     run_global_traceback,
+    scatter_condensed_slice_to_square_f64_kernel,
+    upgma_condensed_inplace,
 )
 from sklearn.isotonic import IsotonicRegression
 from scipy.stats import spearmanr
@@ -419,38 +420,95 @@ def fit_leaf_to_embedding(aligned, length):
 # HELPER: GUIDE-TREE WORKERS AND THE MEMORY THEY NEED
 # ==========================================
 # Every bootstrap worker holds a full replicate of all pairwise distances.
-UPGMA_BYTES_PER_PAIR = 16  # float64 condensed array plus SciPy's own copy of it
-NEIGHBOR_JOINING_BYTES_PER_PAIR = 28  # peak: float32 condensed 4 + float32 square 8 + float64 square 16
-WORKER_START_BYTES = 768 * 1024 ** 2  # a freshly started worker: 654 MiB resident measured with this tool's imports
+UPGMA_BYTES_PER_PAIR = 8  # in-place float64 Numba nn_chain (exact match to SciPy)
+UPGMA_FLOAT32_BYTES_PER_PAIR = 4  # low-RAM in-place float32 Numba nn_chain fallback
+NEIGHBOR_JOINING_BYTES_PER_PAIR = 16  # direct float64 square matrix (no condensed/squareform copies)
+WORKER_START_BYTES = 768 * 1024 ** 2  # a freshly started spawned worker: ~654 MiB resident with imports
 GUIDE_TREE_MIN_HEADROOM_BYTES = 2 * 1024 ** 3  # memory left to the system and other programs, at least
 GUIDE_TREE_HEADROOM_FRACTION = 0.10  # ... or a tenth of the machine's memory, whichever is more
 
 
 @dataclass(frozen=True)
 class GuideTreeWorkerPlan:
-    workers: int  # how many guide-tree workers to start
-    need_bytes: int  # what one worker needs
+    workers: int  # how many guide-tree workers to start (1 runs in-process without spawning a child)
+    need_bytes: int  # what one worker needs (includes WORKER_START_BYTES only when workers > 1)
     room_bytes: Optional[int]  # memory the workers may use; None when the memory is unknown
     fits_one: bool  # whether a single worker fits (True when the memory is unknown)
+    upgma_dtype: str = "float64"  # "float64" (8 B/pair, exact) or "float32" (4 B/pair, low-RAM fallback)
 
 
 def guide_tree_worker_plan(num_seqs, tree_method, requested_workers, total_bytes, available_bytes):
     """Cap the guide-tree workers by the memory that is free. Pure: no I/O.
 
     A method other than Neighbor-joining uses the UPGMA figure, as compute_single_tree_worker does.
+    When ``workers == 1`` replicates execute in-process without spawning a child process (avoiding
+    ``WORKER_START_BYTES``). For UPGMA, if even one in-process ``float64`` worker (8 B/pair) does
+    not fit in the available room, the plan automatically switches to ``float32`` (4 B/pair).
     """
     requested = max(1, int(requested_workers))
     pairs = int(num_seqs) * (int(num_seqs) - 1) // 2
-    per_pair = NEIGHBOR_JOINING_BYTES_PER_PAIR if tree_method == "Neighbor-joining (Slow)" else UPGMA_BYTES_PER_PAIR
-    need = pairs * per_pair + WORKER_START_BYTES
+    is_nj = tree_method == "Neighbor-joining (Slow)"
+    per_pair = NEIGHBOR_JOINING_BYTES_PER_PAIR if is_nj else UPGMA_BYTES_PER_PAIR
+    spawned_need = pairs * per_pair + WORKER_START_BYTES
+    inproc_need = pairs * per_pair
+
     if int(total_bytes) <= 0 or int(available_bytes) <= 0:
-        return GuideTreeWorkerPlan(workers=requested, need_bytes=need, room_bytes=None, fits_one=True)
+        need = inproc_need if requested == 1 else spawned_need
+        return GuideTreeWorkerPlan(
+            workers=requested, need_bytes=need, room_bytes=None, fits_one=True, upgma_dtype="float64"
+        )
+
     headroom = max(GUIDE_TREE_MIN_HEADROOM_BYTES, int(int(total_bytes) * GUIDE_TREE_HEADROOM_FRACTION))
     room = max(0, int(available_bytes) - headroom)
-    fit = room // need
+
+    if requested > 1:
+        spawned_fit = room // spawned_need
+        if spawned_fit >= 2:
+            return GuideTreeWorkerPlan(
+                workers=min(requested, spawned_fit),
+                need_bytes=spawned_need,
+                room_bytes=room,
+                fits_one=True,
+                upgma_dtype="float64",
+            )
+
+    # Single-worker execution runs in-process (zero child-process startup RAM).
+    if room > 0 and room >= inproc_need:
+        return GuideTreeWorkerPlan(
+            workers=1, need_bytes=inproc_need, room_bytes=room, fits_one=True, upgma_dtype="float64"
+        )
+
+    if not is_nj:
+        f32_need = pairs * UPGMA_FLOAT32_BYTES_PER_PAIR
+        return GuideTreeWorkerPlan(
+            workers=1,
+            need_bytes=f32_need,
+            room_bytes=room,
+            fits_one=(room > 0 and room >= f32_need),
+            upgma_dtype="float32",
+        )
+
     return GuideTreeWorkerPlan(
-        workers=max(1, min(requested, fit)), need_bytes=need, room_bytes=room, fits_one=room >= need
+        workers=1, need_bytes=inproc_need, room_bytes=room, fits_one=False, upgma_dtype="float64"
     )
+
+
+def choose_final_upgma_dtype(num_seqs, total_bytes, available_bytes, preferred_dtype="float64"):
+    """Choose ``'float64'`` or ``'float32'`` for the final master UPGMA tree.
+
+    When ``D_final_cond`` (float32, 4 B/pair) is already resident in RAM, widening to
+    float64 requires ``8 * pairs`` additional free bytes. If that exceeds the free memory
+    headroom (or bootstrap replicates already switched to float32), keep ``'float32'`` and
+    cluster ``D_final_cond`` in place with zero extra allocation.
+    """
+    if preferred_dtype == "float32":
+        return "float32"
+    if int(total_bytes) <= 0 or int(available_bytes) <= 0:
+        return "float64"
+    pairs = int(num_seqs) * (int(num_seqs) - 1) // 2
+    headroom = max(GUIDE_TREE_MIN_HEADROOM_BYTES, int(int(total_bytes) * GUIDE_TREE_HEADROOM_FRACTION))
+    room = max(0, int(available_bytes) - headroom)
+    return "float64" if room >= pairs * UPGMA_BYTES_PER_PAIR else "float32"
 
 
 def read_guide_tree_memory():
@@ -469,8 +527,14 @@ def read_guide_tree_memory():
 
 
 def announce_guide_tree_worker_plan(plan, requested, num_seqs, tree_method, available_bytes):
-    """Say on the console when the memory lowers the workers, or does not hold even one."""
+    """Say on the console when memory lowers workers, switches UPGMA to float32, or does not hold even one."""
     gib = 1024 ** 3
+    if plan.upgma_dtype == "float32":
+        print(
+            f"[Hardware] Switching UPGMA guide tree to float32 (4 B/pair, about {plan.need_bytes / gib:.1f} GB) "
+            f"for {num_seqs:,} sequences because float64 (8 B/pair) exceeds free memory "
+            f"({available_bytes / gib:.1f} GB)."
+        )
     if plan.workers < requested:
         print(
             f"[Hardware] Guide-tree workers lowered from {requested} to {plan.workers}: each needs about "
@@ -487,7 +551,28 @@ def announce_guide_tree_worker_plan(plan, requested, num_seqs, tree_method, avai
 # ==========================================
 # HELPER: FASTA LOADER & WORKER
 # ==========================================
-def compute_single_tree_worker(seed, num_seqs, baseline_dist_path, max_dist, noise_scale, tree_method, kernel_threads=None):
+def upgma_condensed(D_condensed, num_seqs, *, consume=False):
+    """Run exact UPGMA (average linkage) on a 1D condensed array via in-place Numba nn_chain.
+
+    When ``consume=True`` the input array is mutated in place (8 B/pair for float64,
+    4 B/pair for float32); otherwise a copy is made so caller's array is preserved.
+    """
+    arr = np.ascontiguousarray(D_condensed)
+    if not consume:
+        arr = arr.copy()
+    return upgma_condensed_inplace(arr, int(num_seqs))
+
+
+def compute_single_tree_worker(
+    seed,
+    num_seqs,
+    baseline_dist_path,
+    max_dist,
+    noise_scale,
+    tree_method,
+    kernel_threads=None,
+    upgma_dtype="float64",
+):
     """Build one replicate tree from the complete shared distance baseline.
 
     Returns the linkage matrix and, for neighbor-joining, each join's raw
@@ -503,48 +588,47 @@ def compute_single_tree_worker(seed, num_seqs, baseline_dist_path, max_dist, noi
         shape=(condensed_size,),
     )
 
-    # Allocate only the replicate matrix in worker RAM. Generate additive
-    # noise in chunks so a dense imputed baseline does not require another
-    # full-size temporary noise array.
-    # SciPy's linkage converts its input to float64 and then works on its own
-    # copy, so a float32 replicate would only sit beside that conversion. For
-    # UPGMA the replicate is therefore stored as float64 from the start. Noise
-    # and clipping stay in float32 chunks, and widening float32 to float64 is
-    # exact, so the tree is unchanged. Neighbor-joining keeps float32, which
-    # halves the square matrix it builds.
     neighbor_joining = tree_method == "Neighbor-joining (Slow)"
-    D_perturbed_cond = np.empty(
-        condensed_size,
-        dtype=np.float32 if neighbor_joining else np.float64,
-    )
     rng = np.random.default_rng(seed)
     sigma = float(noise_scale) * float(max_dist)
     noise_chunk_size = 1_000_000
 
-    for start in range(0, condensed_size, noise_chunk_size):
-        end = min(start + noise_chunk_size, condensed_size)
-        if sigma == 0.0:
-            chunk = np.array(baseline_dist[start:end])
-        else:
-            noise = rng.normal(0.0, sigma, size=end - start).astype(np.float32)
-            chunk = baseline_dist[start:end] + noise
-        np.clip(chunk, 0.0, max_dist, out=chunk)
-        D_perturbed_cond[start:end] = chunk
-
-    # Run Linkage or Neighbor-joining
     branch_lengths = None
     if neighbor_joining:
+        # Build the float64 square matrix directly from the memmap + noise chunks
+        # (16 B/pair peak; eliminates both D_perturbed_cond and squareform float32 copy).
+        D_square = np.zeros((num_seqs, num_seqs), dtype=np.float64)
+        for start in range(0, condensed_size, noise_chunk_size):
+            end = min(start + noise_chunk_size, condensed_size)
+            if sigma == 0.0:
+                chunk = np.array(baseline_dist[start:end])
+            else:
+                noise = rng.normal(0.0, sigma, size=end - start).astype(np.float32)
+                chunk = baseline_dist[start:end] + noise
+            np.clip(chunk, 0.0, max_dist, out=chunk)
+            scatter_condensed_slice_to_square_f64_kernel(D_square, num_seqs, start, chunk)
+        del baseline_dist
         Z, branch_lengths = neighbor_joining_condensed(
-            D_perturbed_cond,
+            D_square,
             num_seqs,
             threads=kernel_threads,
             return_branch_lengths=True,
+            consume_square=True,
         )
     else:
-        Z = sch.linkage(D_perturbed_cond, method='average')
-
-    # Windows requires explicitly closing the memmap before cleanup.
-    del baseline_dist
+        target_dtype = np.float32 if upgma_dtype == "float32" else np.float64
+        D_perturbed_cond = np.empty(condensed_size, dtype=target_dtype)
+        for start in range(0, condensed_size, noise_chunk_size):
+            end = min(start + noise_chunk_size, condensed_size)
+            if sigma == 0.0:
+                chunk = np.array(baseline_dist[start:end])
+            else:
+                noise = rng.normal(0.0, sigma, size=end - start).astype(np.float32)
+                chunk = baseline_dist[start:end] + noise
+            np.clip(chunk, 0.0, max_dist, out=chunk)
+            D_perturbed_cond[start:end] = chunk
+        del baseline_dist
+        Z = upgma_condensed(D_perturbed_cond, num_seqs, consume=True)
 
     return Z, branch_lengths
 
@@ -1068,12 +1152,151 @@ def finalize_cophenetic_consensus(distance_matrix, num_trees):
     return distance_matrix
 
 
+def _iter_filtered_edge_chunks(
+    ds_i,
+    ds_j,
+    ds_score,
+    ds_len,
+    net_old_to_new,
+    chunk_size=NETWORK_EDGE_CHUNK_SIZE,
+):
+    """Yield ``(chunk_i, chunk_j, chunk_scores, chunk_lens)`` for valid kept edges."""
+    total_edges = len(ds_i)
+    step = max(1, int(chunk_size))
+    for start in range(0, total_edges, step):
+        stop = min(start + step, total_edges)
+        raw_i = np.asarray(ds_i[start:stop])
+        chunk_i = map_network_indices(raw_i, net_old_to_new)
+        del raw_i
+        if chunk_i.size == 0 or chunk_i.max() < 0:
+            continue
+
+        raw_j = np.asarray(ds_j[start:stop])
+        chunk_j = map_network_indices(raw_j, net_old_to_new)
+        del raw_j
+        if chunk_j.max() < 0:
+            continue
+
+        if (
+            chunk_i.min() >= 0
+            and chunk_j.min() >= 0
+            and not np.any(chunk_i == chunk_j)
+        ):
+            scores = np.asarray(ds_score[start:stop], dtype=np.float32)
+            if ds_len is None:
+                lens = np.ones(len(chunk_i), dtype=np.float32)
+            else:
+                lens = np.asarray(ds_len[start:stop], dtype=np.float32)
+            yield chunk_i, chunk_j, scores, lens
+            continue
+
+        keep = (chunk_i >= 0) & (chunk_j >= 0) & (chunk_i != chunk_j)
+        if not np.any(keep):
+            continue
+        ci = chunk_i[keep]
+        cj = chunk_j[keep]
+        raw_score = np.asarray(ds_score[start:stop])
+        scores = raw_score[keep].astype(np.float32, copy=False)
+        del raw_score
+        if ds_len is None:
+            lens = np.ones(len(ci), dtype=np.float32)
+        else:
+            raw_len = np.asarray(ds_len[start:stop])
+            lens = raw_len[keep].astype(np.float32, copy=False)
+            del raw_len
+        yield ci, cj, scores, lens
+
+
+def stream_dense_network_to_condensed(
+    ds_i,
+    ds_j,
+    ds_score,
+    ds_len,
+    net_old_to_new,
+    seq_lens_array,
+    is_evalue,
+    mode_int,
+    num_seqs,
+    chunk_size=NETWORK_EDGE_CHUNK_SIZE,
+):
+    """Two-pass chunked streaming of a complete network directly into a float32 condensed matrix.
+
+    Returns ``(D_final_cond, num_edges, max_distance)`` when the kept edge count
+    is at least ``num_seqs * (num_seqs - 1) // 2`` (dense/complete network), or
+    ``(None, num_edges, 0.0)`` when the filtered network is sparse and needs
+    imputation. Uses 4 B/pair peak RAM (instead of 20 B/pair for edge arrays).
+    """
+    total_pairs = int(num_seqs * (num_seqs - 1) // 2)
+    if total_pairs <= 0 or len(ds_i) < total_pairs:
+        return None, 0, 0.0
+
+    # Pass 1: count valid edges and determine exact global max_norm_score.
+    kept_edges = 0
+    max_norm_score = 0.0
+    for ci, cj, scores, lens in _iter_filtered_edge_chunks(
+        ds_i, ds_j, ds_score, ds_len, net_old_to_new, chunk_size=chunk_size
+    ):
+        kept_edges += len(ci)
+        chunk_norm, chunk_max = calculate_normalized_scores_kernel(
+            edge_i=ci,
+            edge_j=cj,
+            raw_scores=scores,
+            align_lens=lens,
+            seq_lens=seq_lens_array,
+            is_evalue=is_evalue,
+            mode_int=mode_int,
+        )
+        if chunk_max > max_norm_score:
+            max_norm_score = float(chunk_max)
+        del ci, cj, scores, lens, chunk_norm
+
+    if kept_edges < total_pairs:
+        return None, kept_edges, 0.0
+
+    max_distance = float(max_norm_score) + 0.1
+    D_final_cond = np.full(total_pairs, max_distance, dtype=np.float32)
+
+    # Pass 2: normalize and invert each chunk directly into D_final_cond.
+    for ci, cj, scores, lens in _iter_filtered_edge_chunks(
+        ds_i, ds_j, ds_score, ds_len, net_old_to_new, chunk_size=chunk_size
+    ):
+        chunk_dists, _ = calculate_normalized_scores_kernel(
+            edge_i=ci,
+            edge_j=cj,
+            raw_scores=scores,
+            align_lens=lens,
+            seq_lens=seq_lens_array,
+            is_evalue=is_evalue,
+            mode_int=mode_int,
+        )
+        del scores, lens
+        np.subtract(max_norm_score, chunk_dists, out=chunk_dists)
+        np.maximum(0.0, chunk_dists, out=chunk_dists)
+        populate_condensed_matrix(D_final_cond, num_seqs, ci, cj, chunk_dists)
+        del ci, cj, chunk_dists
+
+    np.clip(D_final_cond, 0.0, max_distance, out=D_final_cond)
+    return D_final_cond, kept_edges, max_distance
+
+
 def neighbor_joining_condensed(
-    D_condensed, num_seqs, threads=None, return_branch_lengths=False
+    D_condensed, num_seqs, threads=None, return_branch_lengths=False, consume_square=False
 ):
     """Return the neighbor-joining linkage matrix, and its branch lengths
-    when ``return_branch_lengths`` is set."""
-    D_square = np.ascontiguousarray(squareform(D_condensed), dtype=np.float64)
+    when ``return_branch_lengths`` is set.
+
+    Accepts either a 1D condensed vector (expanded directly to float64 square
+    without SciPy ``squareform``'s intermediate float32 copy) or a pre-built
+    2D ``(num_seqs, num_seqs)`` float64 square matrix.
+    """
+    arr = np.asarray(D_condensed)
+    if arr.ndim == 2:
+        if consume_square and arr.dtype == np.float64 and arr.flags.c_contiguous:
+            D_square = arr
+        else:
+            D_square = np.array(arr, dtype=np.float64, order="C", copy=True)
+    else:
+        D_square = condensed_to_square_f64_kernel(np.ascontiguousarray(arr), int(num_seqs))
     if threads is None:
         threads = Numba_Threads.default_thread_count()
     with Numba_Threads.limited_threads(threads):
@@ -1734,10 +1957,15 @@ def outside_fit_fraction(similarity, iso, observed_x, missing):
         return 0.0
     low, high = float(iso.X_min_), float(iso.X_max_)
     outside = 0
-    for start in range(0, similarity.shape[0], 1024):
-        block = similarity[start:start + 1024]
-        # The upper triangle: column > row, where row = start + local row.
-        outside += int(np.count_nonzero(np.triu((block < low) | (block > high), k=start + 1)))
+    if isinstance(similarity, Prefilter_Calibration.StreamedPairSimilarity):
+        for start, stop, strip in similarity.iter_upper_blocks():
+            mask = similarity._upper_mask(start, stop, strip.shape[1])
+            outside += int(np.count_nonzero(((strip < low) | (strip > high)) & mask))
+    else:
+        for start in range(0, similarity.shape[0], 1024):
+            block = similarity[start:start + 1024]
+            # The upper triangle: column > row, where row = start + local row.
+            outside += int(np.count_nonzero(np.triu((block < low) | (block > high), k=start + 1)))
     observed_x = np.asarray(observed_x)
     observed_outside = int(np.count_nonzero((observed_x < low) | (observed_x > high)))
     return max(outside - observed_outside, 0) / missing
@@ -2806,275 +3034,307 @@ def run_msa_builder():
         if new_index is not None:
             net_old_to_new[i] = new_index
 
-    # A few of the network's own edges, to be reproduced by the calibration alignment.
-    # Indexed directly against the HDF5 datasets so the full columns are never loaded.
-    check_edges = None
-    if CALIBRATED_IMPUTATION and network_metadata.network_type != "blast":
-        check_edges = choose_check_edges(
-            f_net, ds_i, ds_j, net_old_to_new, "g_score" if ALIGNMENT_SCORE == "global" else "l_score",
-        )
-
-    # Stream and filter edges in bounded chunks so a small sequence subset can
-    # be aligned against a network file larger than RAM. Edge order is kept, so
-    # duplicate pairs resolve as before.
-    edge_i, edge_j, raw_scores, align_lens = filter_network_edges(
-        ds_i, ds_j, ds_score, ds_len, net_old_to_new
-    )
-    del ds_i, ds_j, ds_score, ds_len
-    f_net.close()
-    num_edges = len(edge_i)
-
-    print(f"Retained {num_edges} edges valid for the intersection.")
-    if num_edges == 0 and num_seqs >= 2:
-        sys.exit(
-            f"❌ Error: The {num_seqs} sequences kept share no edge in the network, so there "
-            "are no scores to build a guide tree from. Use sequences that have alignments "
-            "against each other in the network, or a network that stores them."
-        )
-
-    import scipy.sparse as sp
-
-    # 7. PREPARE SPARSE DATA ARRAYS
-    print(f"Preparing sparse distance metrics...")
-
-    # 7a. Pre-compute Sequence Lengths into a C-compatible array
+    # Pre-compute sequence lengths and normalization mode before edge streaming.
     num_seqs = len(valid_headers)
     seq_lens_array = np.zeros(num_seqs, dtype=np.int32)
     for idx, h in enumerate(valid_headers):
         seq_lens_array[idx] = len(seq_dict[h])
 
-    # 7b. Map the string mode to an integer for the Numba kernel
     mode_map = {
         "alignment_length": 0,
         "shorter_sequence": 1,
         "longer_sequence": 2,
-        "average_sequence": 3
+        "average_sequence": 3,
     }
-    
     if NORMALIZATION_MODE not in mode_map and not is_evalue:
-        raise ValueError(f"❌ Critical Error: Unhandled NORMALIZATION_MODE '{NORMALIZATION_MODE}'. Cannot calculate distance.")
-    
+        raise ValueError(
+            f"❌ Critical Error: Unhandled NORMALIZATION_MODE '{NORMALIZATION_MODE}'. Cannot calculate distance."
+        )
     mode_int = mode_map.get(NORMALIZATION_MODE, 0)
-
     total_pairs = int(num_seqs * (num_seqs - 1) / 2)
-    is_sparse = num_edges < total_pairs
+
+    # Try two-pass chunked streaming directly into D_final_cond for complete networks
+    # (4 B/pair peak instead of 20 B/pair for edge_i/edge_j/raw_scores/align_lens/norm_scores).
+    D_final_cond = None
+    MAX_DISTANCE = 0.0
+    edge_i = edge_j = raw_scores = align_lens = edge_dists = None
+    check_edges = None
+
+    D_streamed, streamed_edges, streamed_max_dist = stream_dense_network_to_condensed(
+        ds_i,
+        ds_j,
+        ds_score,
+        ds_len,
+        net_old_to_new,
+        seq_lens_array,
+        is_evalue,
+        mode_int,
+        num_seqs,
+        chunk_size=NETWORK_EDGE_CHUNK_SIZE,
+    )
+    if D_streamed is not None:
+        D_final_cond = D_streamed
+        del D_streamed
+        num_edges = streamed_edges
+        MAX_DISTANCE = streamed_max_dist
+        is_sparse = False
+        del ds_i, ds_j, ds_score, ds_len
+        f_net.close()
+        print(f"Retained {num_edges} edges valid for the intersection.")
+        if given_network_embed:
+            print(
+                f"INPUT_NETWORK_EMBED ({os.path.basename(given_network_embed)}) is ignored: "
+                "the network is complete, so nothing is imputed or calibrated."
+            )
+    else:
+        # Sparse network (or empty intersection): load only kept sparse edges and optional check edges.
+        if CALIBRATED_IMPUTATION and network_metadata.network_type != "blast":
+            check_edges = choose_check_edges(
+                f_net, ds_i, ds_j, net_old_to_new, "g_score" if ALIGNMENT_SCORE == "global" else "l_score",
+            )
+        edge_i, edge_j, raw_scores, align_lens = filter_network_edges(
+            ds_i, ds_j, ds_score, ds_len, net_old_to_new, chunk_size=NETWORK_EDGE_CHUNK_SIZE
+        )
+        del ds_i, ds_j, ds_score, ds_len
+        f_net.close()
+        num_edges = len(edge_i)
+        print(f"Retained {num_edges} edges valid for the intersection.")
+        if num_edges == 0 and num_seqs >= 2:
+            sys.exit(
+                f"❌ Error: The {num_seqs} sequences kept share no edge in the network, so there "
+                "are no scores to build a guide tree from. Use sequences that have alignments "
+                "against each other in the network, or a network that stores them."
+            )
+        is_sparse = num_edges < total_pairs
+
+    import scipy.sparse as sp
+
     cos_sim_mat = None
     calibration = None
     sample = None
-    if is_sparse:
-        print(f"Network is sparse ({num_edges} / {total_pairs} edges). Activating hybrid cosine-alignment transformation...")
-
-        # The all-vs-all similarity of the run's sequences, by the rule every tool shares.
-        safe_names = [h.replace("/", "_").replace("\\", "_") for h in valid_headers]
-        # Which embeddings describe the network: INPUT_NETWORK_EMBED when it is given and accepted, else the run's own.
-        network_embed = None
-        if given_network_embed:
-            if network_metadata.network_type == "blast":
-                print(f"INPUT_NETWORK_EMBED ({os.path.basename(given_network_embed)}) is ignored: a BLAST network was not made from embeddings.")
-            elif not CALIBRATED_IMPUTATION:
-                print(f"INPUT_NETWORK_EMBED ({os.path.basename(given_network_embed)}) is ignored: calibrated imputation is switched off.")
-        if CALIBRATED_IMPUTATION and network_metadata.network_type != "blast":
-            network_embed = choose_network_embeddings(
-                given_network_embed, FULL_INPUT_EMBED, _model_name, network_metadata.model_name, safe_names,
-            )
-        similarity_source = f_emb["embeddings"] if network_embed is None or network_embed.group is None else network_embed.group
-        print(f"Computing pooled embeddings ({Prefilter_Calibration.POOLING} pooling) for all sequences "
-              + (f"from {network_embed.label} " if network_embed is not None and network_embed.given else "")
-              + "and their all-vs-all length-adjusted similarities (length ratio * cosine similarity)...")
-        cos_sim_mat = Prefilter_Calibration.pair_similarity(
-            similarity_source,
-            safe_names,
-            seq_lens_array,
-            progress=lambda names: tqdm(names, desc="Computing Pooled Embeddings"),
-        )
-        del similarity_source
-
-        # The calibration sample: aligned now, so its pairs are observed pairs of the run from here on.
-        result = calibrate_sparse_run(
-            cos_sim_mat, edge_i, edge_j, safe_names, network_gap_penalties, network_precision,
-            check_edges, network_embeddings, is_blast=network_metadata.network_type == "blast",
-            lengths=seq_lens_array, embeddings=network_embed,
-        )
-        if network_embed is not None and network_embed.handle is not None:
-            network_embed.handle.close()
-        del network_embed
-        calibration = result.outcome
-        print(calibration_text(calibration))
-        if result.sample is not None:
-            sample = result.sample
-            edge_i = np.concatenate([edge_i, sample.rows.astype(edge_i.dtype)])
-            edge_j = np.concatenate([edge_j, sample.cols.astype(edge_j.dtype)])
-            if ALIGNMENT_SCORE == "global":
-                sample_scores, sample_lens = result.scores["g_score"], result.scores["g_len"]
-            else:
-                sample_scores, sample_lens = result.scores["l_score"], result.scores["l_len"]
-            raw_scores = np.concatenate([raw_scores, sample_scores.astype(np.float32)])
-            align_lens = np.concatenate([align_lens, sample_lens.astype(np.float32)])
-            sample_start = num_edges
-            num_edges = len(edge_i)
-            del sample_scores, sample_lens
-            if calibration.status == "all_aligned":
-                is_sparse = False
-                cos_sim_mat = None  # nothing is imputed, so nothing reads it again
-        del result, check_edges
-    elif given_network_embed:
-        print(f"INPUT_NETWORK_EMBED ({os.path.basename(given_network_embed)}) is ignored: the network is complete, so nothing is imputed or calibrated.")
-
-    # 7c. Execute C-Speed Kernel
-    print("Executing Numba Math Kernel...")
-    norm_scores, max_norm_score = calculate_normalized_scores_kernel(
-        edge_i=edge_i,
-        edge_j=edge_j,
-        raw_scores=raw_scores,
-        align_lens=align_lens,
-        seq_lens=seq_lens_array,
-        is_evalue=is_evalue,
-        mode_int=mode_int
-    )
-    del raw_scores, align_lens
-
-    MAX_DISTANCE = max_norm_score + 0.1
-
     iso_reg = None
     imputation_summary = None
     chain_plan = None
 
-    # Invert scores to distances
-    if is_sparse:
-        # The regression below still reads the normalized scores.
-        edge_dists = np.maximum(0.0, max_norm_score - norm_scores).astype(np.float32)
-    else:
-        # Nothing reads the normalized scores again, so invert them in place.
-        # Deleting edge_dists before bootstrapping then frees them as well.
-        # max_norm_score is a Python float, so NumPy still computes in float32.
-        edge_dists = norm_scores
-        del norm_scores
-        np.subtract(max_norm_score, edge_dists, out=edge_dists)
-        np.maximum(0.0, edge_dists, out=edge_dists)
+    if D_final_cond is None:
+        # 7. PREPARE SPARSE DATA ARRAYS
+        print("Preparing sparse distance metrics...")
 
-    if is_sparse:
-        # Extract overlapping pairs
-        X_cos = cos_sim_mat[edge_i, edge_j]
-        Y_align = norm_scores
+        if is_sparse:
+            print(f"Network is sparse ({num_edges} / {total_pairs} edges). Activating hybrid cosine-alignment transformation...")
 
-        # The calibration sample's pairs are the last of the observed pairs, in the sample's order.
-        calibration_positions = calibration_weights = None
-        if sample is not None:
-            calibration_positions = np.arange(sample_start, num_edges)
-            calibration_weights = sample.weights
-
-        print("Fitting Isotonic Regression (Adjusted Similarity -> Alignment Score)...")
-        # The pick of observed pairs is made in an order that does not depend on the network file's edge order.
-        pair_keys = canonical_pair_keys(edge_i, edge_j, valid_headers)
-        imputation = fit_imputation(X_cos, Y_align, calibration_positions, calibration_weights, pair_keys=pair_keys)
-        del pair_keys
-        iso_reg = imputation.iso
-
-        # Evaluate fitness on the observed pairs, the calibration sample's among them.
-        fitted_x, fitted_y = X_cos, Y_align
-        Y_pred = iso_reg.predict(fitted_x)
-        rho, _ = spearmanr(fitted_x, fitted_y)
-        r2 = r2_score(fitted_y, Y_pred)
-
-        print(f"Isotonic Regression Fit Diagnostics:")
-        print(f"  > Spearman Rank Correlation (rho): {rho:.4f}")
-        print(f"  > Coefficient of Determination (R^2): {r2:.4f}")
-        missing_pairs = total_pairs - num_edges
-        imputation_summary = ImputationSummary(
-            missing=missing_pairs,
-            outside=outside_fit_fraction(cos_sim_mat, iso_reg, X_cos, missing_pairs),
-            check=imputation.check,
-            calibration_pairs=0 if imputation.calibration_x is None else imputation.calibration_x.size,
-            uniform_value=uniform_fill_value(iso_reg),
-            calibration="" if sample is not None or calibration is None else calibration.reason,
-        )
-        if not imputation.uniform:
-            # A fit made with a calibration sample: the chain fill replaces the plain isotonic fill.
-            chain_plan = prepare_chain_fill(
-                num_seqs, edge_i, edge_j, Y_align, calibration_positions, imputation, imputation_summary,
-            )
-        report_imputation(imputation, imputation_summary)
-
-        held_out = None
-        if SHOW_REGRESSION_PLOT:
-            try:
-                print("Displaying Isotonic Regression plot. Close the plot window to continue...")
-                # The odd calibration half every check scores: computed scores, the isotonic fit's
-                # estimates and the chain + calibration fill's (None when it was not made).
-                if not imputation.uniform:
-                    held_out = (
-                        imputation.calibration_y[1::2], imputation.out_of_fold[1::2],
-                        None if chain_plan is None else chain_plan.held_out,
-                    )
-                plot_regression_fit(
-                    iso_reg, imputation.fit_x, imputation.fit_y, rho, r2, len(fitted_x),
-                    calibration=imputation, held_out=held_out, summary=imputation_summary,
+            # The all-vs-all similarity of the run's sequences, by the rule every tool shares.
+            safe_names = [h.replace("/", "_").replace("\\", "_") for h in valid_headers]
+            # Which embeddings describe the network: INPUT_NETWORK_EMBED when it is given and accepted, else the run's own.
+            network_embed = None
+            if given_network_embed:
+                if network_metadata.network_type == "blast":
+                    print(f"INPUT_NETWORK_EMBED ({os.path.basename(given_network_embed)}) is ignored: a BLAST network was not made from embeddings.")
+                elif not CALIBRATED_IMPUTATION:
+                    print(f"INPUT_NETWORK_EMBED ({os.path.basename(given_network_embed)}) is ignored: calibrated imputation is switched off.")
+            if CALIBRATED_IMPUTATION and network_metadata.network_type != "blast":
+                network_embed = choose_network_embeddings(
+                    given_network_embed, FULL_INPUT_EMBED, _model_name, network_metadata.model_name, safe_names,
                 )
-            except Exception as plot_err:
-                print(f"Could not open plot window: {plot_err}")
-        # The fit and its report are done, so release the per-edge arrays that only
-        # they read. The n x n arrays below are released the same way, each right
-        # after its last use. Otherwise they all stay alive through the replicate
-        # trees and the whole merge.
-        del fitted_x, fitted_y, Y_pred, X_cos, Y_align, norm_scores, calibration_positions, calibration_weights
-        del imputation, sample, held_out
+            similarity_source = f_emb["embeddings"] if network_embed is None or network_embed.group is None else network_embed.group
+            print(f"Computing pooled embeddings ({Prefilter_Calibration.POOLING} pooling) for all sequences "
+                  + (f"from {network_embed.label} " if network_embed is not None and network_embed.given else "")
+                  + "and their all-vs-all length-adjusted similarities (length ratio * cosine similarity)...")
+            dense_sim_bytes = 12 * int(num_seqs) * int(num_seqs)
+            if dense_sim_bytes > Prefilter_Calibration.STREAMED_SIMILARITY_BYTES:
+                print(
+                    f"[Memory] Streaming pooled similarities (avoids "
+                    f"{dense_sim_bytes / (1024 ** 3):.1f} GB dense similarity matrix)..."
+                )
+                cos_sim_mat = Prefilter_Calibration.streamed_pair_similarity(
+                    similarity_source,
+                    safe_names,
+                    seq_lens_array,
+                    progress=lambda names: tqdm(names, desc="Computing Pooled Embeddings"),
+                )
+            else:
+                cos_sim_mat = Prefilter_Calibration.pair_similarity(
+                    similarity_source,
+                    safe_names,
+                    seq_lens_array,
+                    progress=lambda names: tqdm(names, desc="Computing Pooled Embeddings"),
+                )
+            del similarity_source
+
+            # The calibration sample: aligned now, so its pairs are observed pairs of the run from here on.
+            result = calibrate_sparse_run(
+                cos_sim_mat, edge_i, edge_j, safe_names, network_gap_penalties, network_precision,
+                check_edges, network_embeddings, is_blast=network_metadata.network_type == "blast",
+                lengths=seq_lens_array, embeddings=network_embed,
+            )
+            if network_embed is not None and network_embed.handle is not None:
+                network_embed.handle.close()
+            del network_embed
+            calibration = result.outcome
+            print(calibration_text(calibration))
+            if result.sample is not None:
+                sample = result.sample
+                edge_i = np.concatenate([edge_i, sample.rows.astype(edge_i.dtype)])
+                edge_j = np.concatenate([edge_j, sample.cols.astype(edge_j.dtype)])
+                if ALIGNMENT_SCORE == "global":
+                    sample_scores, sample_lens = result.scores["g_score"], result.scores["g_len"]
+                else:
+                    sample_scores, sample_lens = result.scores["l_score"], result.scores["l_len"]
+                raw_scores = np.concatenate([raw_scores, sample_scores.astype(np.float32)])
+                align_lens = np.concatenate([align_lens, sample_lens.astype(np.float32)])
+                sample_start = num_edges
+                num_edges = len(edge_i)
+                del sample_scores, sample_lens
+                if calibration.status == "all_aligned":
+                    is_sparse = False
+                    cos_sim_mat = None  # nothing is imputed, so nothing reads it again
+            del result, check_edges
+        elif given_network_embed:
+            print(f"INPUT_NETWORK_EMBED ({os.path.basename(given_network_embed)}) is ignored: the network is complete, so nothing is imputed or calibrated.")
+
+        # 7c. Execute C-Speed Kernel
+        print("Executing Numba Math Kernel...")
+        norm_scores, max_norm_score = calculate_normalized_scores_kernel(
+            edge_i=edge_i,
+            edge_j=edge_j,
+            raw_scores=raw_scores,
+            align_lens=align_lens,
+            seq_lens=seq_lens_array,
+            is_evalue=is_evalue,
+            mode_int=mode_int
+        )
+        del raw_scores, align_lens
+
+        MAX_DISTANCE = max_norm_score + 0.1
+
+        # Invert scores to distances
+        if is_sparse:
+            # The regression below still reads the normalized scores.
+            edge_dists = np.maximum(0.0, max_norm_score - norm_scores).astype(np.float32)
+        else:
+            # Nothing reads the normalized scores again, so invert them in place.
+            # Deleting edge_dists before bootstrapping then frees them as well.
+            # max_norm_score is a Python float, so NumPy still computes in float32.
+            edge_dists = norm_scores
+            del norm_scores
+            np.subtract(max_norm_score, edge_dists, out=edge_dists)
+            np.maximum(0.0, edge_dists, out=edge_dists)
+
+        if is_sparse:
+            # Extract overlapping pairs
+            if isinstance(cos_sim_mat, Prefilter_Calibration.StreamedPairSimilarity):
+                X_cos = cos_sim_mat.at(edge_i, edge_j)
+            else:
+                X_cos = cos_sim_mat[edge_i, edge_j]
+            Y_align = norm_scores
+
+            # The calibration sample's pairs are the last of the observed pairs, in the sample's order.
+            calibration_positions = calibration_weights = None
+            if sample is not None:
+                calibration_positions = np.arange(sample_start, num_edges)
+                calibration_weights = sample.weights
+
+            print("Fitting Isotonic Regression (Adjusted Similarity -> Alignment Score)...")
+            # The pick of observed pairs is made in an order that does not depend on the network file's edge order.
+            pair_keys = canonical_pair_keys(edge_i, edge_j, valid_headers)
+            imputation = fit_imputation(X_cos, Y_align, calibration_positions, calibration_weights, pair_keys=pair_keys)
+            del pair_keys
+            iso_reg = imputation.iso
+
+            # Evaluate fitness on the observed pairs, the calibration sample's among them.
+            fitted_x, fitted_y = X_cos, Y_align
+            Y_pred = iso_reg.predict(fitted_x)
+            rho, _ = spearmanr(fitted_x, fitted_y)
+            r2 = r2_score(fitted_y, Y_pred)
+
+            print("Isotonic Regression Fit Diagnostics:")
+            print(f"  > Spearman Rank Correlation (rho): {rho:.4f}")
+            print(f"  > Coefficient of Determination (R^2): {r2:.4f}")
+            missing_pairs = total_pairs - num_edges
+            imputation_summary = ImputationSummary(
+                missing=missing_pairs,
+                outside=outside_fit_fraction(cos_sim_mat, iso_reg, X_cos, missing_pairs),
+                check=imputation.check,
+                calibration_pairs=0 if imputation.calibration_x is None else imputation.calibration_x.size,
+                uniform_value=uniform_fill_value(iso_reg),
+                calibration="" if sample is not None or calibration is None else calibration.reason,
+            )
+            if not imputation.uniform:
+                # A fit made with a calibration sample: the chain fill replaces the plain isotonic fill.
+                chain_plan = prepare_chain_fill(
+                    num_seqs, edge_i, edge_j, Y_align, calibration_positions, imputation, imputation_summary,
+                )
+            report_imputation(imputation, imputation_summary)
+
+            held_out = None
+            if SHOW_REGRESSION_PLOT:
+                try:
+                    print("Displaying Isotonic Regression plot. Close the plot window to continue...")
+                    if not imputation.uniform:
+                        held_out = (
+                            imputation.calibration_y[1::2], imputation.out_of_fold[1::2],
+                            None if chain_plan is None else chain_plan.held_out,
+                        )
+                    plot_regression_fit(
+                        iso_reg, imputation.fit_x, imputation.fit_y, rho, r2, len(fitted_x),
+                        calibration=imputation, held_out=held_out, summary=imputation_summary,
+                    )
+                except Exception as plot_err:
+                    print(f"Could not open plot window: {plot_err}")
+            del fitted_x, fitted_y, Y_pred, X_cos, Y_align, norm_scores, calibration_positions, calibration_weights
+            del imputation, sample, held_out
 
     # 8. BUILD CONSENSUS TREE
     tree_building_started = time.perf_counter()
     condensed_size = int(num_seqs * (num_seqs - 1) / 2)
-    
-    if chain_plan is not None and cos_sim_mat is not None:
-        print("Applying chain + calibration imputation for final master tree...")
-        D_final_cond = np.empty(condensed_size, dtype=np.float32)
-        covered, missing = Chain_Fill.fill_distances(chain_plan, D_final_cond, cos_sim_mat, iso_reg, max_norm_score)
-        # The score matrix, lists and bit rows are not read again: free them before the replicates start.
-        chain_plan.release()
-        del chain_plan, cos_sim_mat
-        share = covered / missing if missing else 0.0
-        imputation_summary.chain.covered = share
-        print(f"  > Missing pairs with a chain: {100.0 * share:.1f}% of {missing:,}")
-    elif is_sparse and iso_reg is not None and cos_sim_mat is not None:
-        print("Applying hybrid adjusted similarity-alignment imputation for final master tree...")
-        # The isotonic-only mode of the row-block writer (the chain fill's other mode): the same bits as the
-        # dense matrix this replaced, in one block's buffers.
-        D_final_cond = np.empty(condensed_size, dtype=np.float32)
-        Chain_Fill.fill_isotonic(D_final_cond, cos_sim_mat, iso_reg, max_norm_score)
-        del cos_sim_mat
-    else:
-        D_final_cond = np.full(condensed_size, MAX_DISTANCE, dtype=np.float32)
 
-    # The regression supplies missing distances, while observed network edges
-    # remain authoritative. This complete baseline is used by every replicate
-    # so imputed relationships can influence each tree topology.
-    populate_condensed_matrix(D_final_cond, num_seqs, edge_i, edge_j, edge_dists)
-    np.clip(D_final_cond, 0.0, MAX_DISTANCE, out=D_final_cond)
+    if D_final_cond is None:
+        if chain_plan is not None and cos_sim_mat is not None:
+            print("Applying chain + calibration imputation for final master tree...")
+            D_final_cond = np.empty(condensed_size, dtype=np.float32)
+            covered, missing = Chain_Fill.fill_distances(chain_plan, D_final_cond, cos_sim_mat, iso_reg, max_norm_score)
+            chain_plan.release()
+            del chain_plan, cos_sim_mat
+            share = covered / missing if missing else 0.0
+            imputation_summary.chain.covered = share
+            print(f"  > Missing pairs with a chain: {100.0 * share:.1f}% of {missing:,}")
+        elif is_sparse and iso_reg is not None and cos_sim_mat is not None:
+            print("Applying hybrid adjusted similarity-alignment imputation for final master tree...")
+            D_final_cond = np.empty(condensed_size, dtype=np.float32)
+            Chain_Fill.fill_isotonic(D_final_cond, cos_sim_mat, iso_reg, max_norm_score)
+            del cos_sim_mat
+        else:
+            D_final_cond = np.full(condensed_size, MAX_DISTANCE, dtype=np.float32)
+
+        # The regression supplies missing distances, while observed network edges
+        # remain authoritative.
+        populate_condensed_matrix(D_final_cond, num_seqs, edge_i, edge_j, edge_dists)
+        np.clip(D_final_cond, 0.0, MAX_DISTANCE, out=D_final_cond)
+
+    # Free edge references immediately before tree construction.
+    del edge_i, edge_j, edge_dists
 
     # Replicate splits label the saved guide tree with how often each recurs.
     leaf_keys = guide_tree_leaf_keys(num_seqs, RANDOM_SEED)
     replicate_keys = None
+    preferred_upgma_dtype = "float64"
 
     if BOOTSTRAP_TREE:
         print(f"\nBuilding Consensus Tree from {NUM_TREES} bootstrap replicates using {WORKERS} cores...")
         print("Final tree-distance consensus mode: full all-pairs.")
-        
-        # --- MEMORY MAPPING FIX FOR WINDOWS IPC LIMITS ---
         print("Writing the complete distance baseline to a temporary Memory-Mapped file for workers...")
-        
-        # 1. Define a strictly named, predictable folder in this run's MSA_DIR
-        #    (or the explicitly set temporary directory)
+
         temp_dir = build_memmap_cache_dir(SAFE_TEMP_DIR, MSA_DIR, _seq_set, _model_name)
-        
-        # 2. Auto-Cleanup Failsafe: Wipe the folder if it was left behind by a previous crash
         if os.path.exists(temp_dir):
             try:
                 shutil.rmtree(temp_dir)
                 print("Cleared residual cache from a previous interrupted run.")
             except Exception as e:
                 print(f"Warning: Could not clear old temp directory. It might be locked by another process: {e}")
-                
+
         os.makedirs(temp_dir, exist_ok=True)
         print(f"Temporary memmap cache active at: {temp_dir}")
-        
+
         baseline_dist_path = os.path.join(temp_dir, "baseline_dist.dat")
         mm_baseline = np.memmap(
             baseline_dist_path,
@@ -3084,18 +3344,18 @@ def run_msa_builder():
         )
         mm_baseline[:] = D_final_cond[:]
         mm_baseline.flush()
+        del mm_baseline
 
-        # Workers now own the immutable baseline through the memory map.
-        # Reuse the main condensed array as the all-pairs accumulator.
-        del edge_i
-        del edge_j
-        del edge_dists
-        D_final_cond.fill(0.0)
+        # Free D_final_cond (4 B/pair) BEFORE bootstrapping so the parent accumulator
+        # and worker replicate matrix never coexist in RAM. The compact O(N) replicate
+        # trees are collected first and accumulated right after workers exit.
+        del D_final_cond
+        gc.collect()
 
         seeds = generate_bootstrap_seeds(NUM_TREES)
-        # Every worker holds a full replicate of the distances: no more workers than the free memory holds.
         total_memory, available_memory = read_guide_tree_memory()
         worker_plan = guide_tree_worker_plan(num_seqs, TREE_METHOD, WORKERS, total_memory, available_memory)
+        preferred_upgma_dtype = worker_plan.upgma_dtype
         announce_guide_tree_worker_plan(
             worker_plan, max(1, int(WORKERS)), num_seqs, TREE_METHOD, available_memory
         )
@@ -3106,55 +3366,58 @@ def run_msa_builder():
         if TREE_METHOD == "Neighbor-joining (Slow)":
             print(f"Neighbor-joining uses {worker_threads} threads per worker.")
 
-        worker_func = partial(compute_single_tree_worker,
-                              num_seqs=num_seqs,
-                              baseline_dist_path=baseline_dist_path,
-                              max_dist=MAX_DISTANCE,
-                              noise_scale=NOISE_SCALE,
-                              tree_method=TREE_METHOD,
-                              kernel_threads=worker_threads)
-        
+        worker_func = partial(
+            compute_single_tree_worker,
+            num_seqs=num_seqs,
+            baseline_dist_path=baseline_dist_path,
+            max_dist=MAX_DISTANCE,
+            noise_scale=NOISE_SCALE,
+            tree_method=TREE_METHOD,
+            kernel_threads=worker_threads,
+            upgma_dtype=worker_plan.upgma_dtype,
+        )
+
         split_keys = []
-        # Batch replicate trees (in exact seed order) so L1-resident row accumulation
-        # cuts DRAM traffic by ~25x while keeping bit-identical float32 consensus sums.
-        consensus_batch = []
-        consensus_batch_size = 25
-        with mp.Pool(processes=worker_plan.workers) as pool:
-            # In seed order, so the float32 sums of the consensus do not depend on which
-            # worker finishes first and the guide tree is the same for any WORKERS.
-            iterator = pool.imap(worker_func, seeds)
-            for Z, replicate_lengths in tqdm(
-                iterator, total=NUM_TREES, desc="Bootstrapping Trees"
-            ):
+        replicates = []
+        if worker_plan.workers <= 1:
+            # Execute in-process to avoid spawning a ~700 MiB child interpreter.
+            for seed in tqdm(seeds, total=NUM_TREES, desc="Bootstrapping Trees"):
+                Z, replicate_lengths = worker_func(seed)
                 split_keys.append(replicate_split_keys(Z, num_seqs, leaf_keys))
-                consensus_batch.append((Z, replicate_lengths))
-                if len(consensus_batch) >= consensus_batch_size:
-                    add_replicates_batch_to_consensus(
-                        consensus_batch, num_seqs, D_final_cond, threads=worker_threads
-                    )
-                    consensus_batch.clear()
-        if consensus_batch:
-            add_replicates_batch_to_consensus(consensus_batch, num_seqs, D_final_cond)
-            consensus_batch.clear()
+                replicates.append((Z, replicate_lengths))
+        else:
+            with mp.Pool(processes=worker_plan.workers) as pool:
+                # In seed order, so float32 consensus sums do not depend on worker completion order.
+                iterator = pool.imap(worker_func, seeds)
+                for Z, replicate_lengths in tqdm(
+                    iterator, total=NUM_TREES, desc="Bootstrapping Trees"
+                ):
+                    split_keys.append(replicate_split_keys(Z, num_seqs, leaf_keys))
+                    replicates.append((Z, replicate_lengths))
+            gc.collect()
+
+        # Replicate workers have exited; accumulate all replicate trees in exact seed order
+        # in 25-tree L1-resident batches across all CPU cores into a single float32 consensus matrix (4 B/pair).
+        D_final_cond = np.zeros(condensed_size, dtype=np.float32)
+        consensus_batch_size = 25
+        for b_start in range(0, len(replicates), consensus_batch_size):
+            batch = replicates[b_start:b_start + consensus_batch_size]
+            add_replicates_batch_to_consensus(batch, num_seqs, D_final_cond)
+        replicates.clear()
+        del replicates
         replicate_keys = np.sort(np.concatenate(split_keys))
         del split_keys
 
         print("Building final master tree...")
         finalize_cophenetic_consensus(D_final_cond, NUM_TREES)
 
-        # --- CLEANUP ---
-        del mm_baseline
-        
-        gc.collect() # Force Windows to release file handles
+        gc.collect()  # Release file handles on Windows before removing temp_dir
         try:
             shutil.rmtree(temp_dir)
         except Exception as e:
             print(f"Note: Could not clean up temporary directory {temp_dir}: {e}")
     else:
         print("\nBuilding Deterministic Tree (Bootstrapping bypassed)...")
-        del edge_i
-        del edge_j
-        del edge_dists
         gc.collect()
 
     nj_branch_lengths = None
@@ -3163,11 +3426,20 @@ def run_msa_builder():
             D_final_cond, num_seqs, return_branch_lengths=True
         )
     else:
-        # SciPy converts to float64 and then copies its input. Converting
-        # first lets the float32 matrix go before that copy is made; the
-        # widening is exact, so the tree is unchanged.
-        D_final_cond = D_final_cond.astype(np.float64)
-        linkage_matrix = sch.linkage(D_final_cond, method='average')
+        final_total, final_avail = read_guide_tree_memory()
+        final_upgma_dtype = choose_final_upgma_dtype(
+            num_seqs, final_total, final_avail, preferred_dtype=preferred_upgma_dtype
+        )
+        if final_upgma_dtype == "float32":
+            if preferred_upgma_dtype != "float32":
+                print(
+                    f"[Hardware] Building final UPGMA guide tree in float32 in-place (4 B/pair) "
+                    f"for {num_seqs:,} sequences to stay within free memory ({final_avail / (1024 ** 3):.1f} GB)."
+                )
+            linkage_matrix = upgma_condensed(D_final_cond, num_seqs, consume=True)
+        else:
+            D_final_cond = D_final_cond.astype(np.float64)
+            linkage_matrix = upgma_condensed(D_final_cond, num_seqs, consume=True)
     
     # --- CLEANUP ---
     del D_final_cond

@@ -168,10 +168,11 @@ def run_until_guide_tree(fixture, *, record_edges=True, pool=InProcessPool, **se
     values = builder_settings(fixture, **settings)
     seen = {"populate": [], "linkage_dtypes": []}
     real_populate = Embedding_MSA.populate_condensed_matrix
-    real_linkage = sch.linkage
+    real_upgma = Embedding_MSA.upgma_condensed
+    populate_chunks = []
 
     def record_populate(D_condensed, num_seqs, edge_i, edge_j, edge_dists):
-        seen["populate"].append(
+        populate_chunks.append(
             (np.array(edge_i), np.array(edge_j), np.array(edge_dists))
         )
         result = real_populate(D_condensed, num_seqs, edge_i, edge_j, edge_dists)
@@ -179,14 +180,14 @@ def run_until_guide_tree(fixture, *, record_edges=True, pool=InProcessPool, **se
         seen["baseline"] = np.array(D_condensed)
         return result
 
-    def record_linkage(y, *args, **kwargs):
+    def record_linkage(y, num_seqs, *args, **kwargs):
         seen["linkage_dtypes"].append(np.asarray(y).dtype)
         # The single tree of a run without perturbed trees is built here, from run_msa_builder.
         seen.setdefault("linkage_arrays", array_locals(sys._getframe(1)))
         if record_edges:
             # Every tree's input; the last is the consensus the master tree is built from.
             seen.setdefault("linkage_inputs", []).append(np.array(y))
-        return real_linkage(y, *args, **kwargs)
+        return real_upgma(y, num_seqs, *args, **kwargs)
 
     def stop_at_guide_tree(linkage_matrix, *args, **kwargs):
         seen["guide_tree"] = np.array(linkage_matrix)
@@ -200,16 +201,21 @@ def run_until_guide_tree(fixture, *, record_edges=True, pool=InProcessPool, **se
     with mock.patch.multiple(
         Embedding_MSA,
         benchmark_msa_devices=stop_at_guide_tree,
+        upgma_condensed=record_linkage,
         **values,
     ), mock.patch.object(Embedding_MSA.mp, "set_start_method"), mock.patch.object(
         Embedding_MSA.mp, "Pool", pool
-    ), mock.patch.object(
-        Embedding_MSA.sch, "linkage", record_linkage
     ), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
         try:
             Embedding_MSA.run_msa_builder()
         except GuideTreeBuilt:
             pass
+    if populate_chunks:
+        seen["populate"] = [(
+            np.concatenate([c[0] for c in populate_chunks]),
+            np.concatenate([c[1] for c in populate_chunks]),
+            np.concatenate([c[2] for c in populate_chunks]),
+        )]
     # Release the builder's HDF5 handles before the folder is removed.
     gc.collect()
     return seen
@@ -591,17 +597,17 @@ class BootstrapWorkerTests(ArrayAssertions, unittest.TestCase):
         baseline.tofile(path)
         return baseline, max_dist, path
 
-    def run_worker(self, seed, num_seqs, path, max_dist, noise_scale, tree_method):
+    def run_worker(self, seed, num_seqs, path, max_dist, noise_scale, tree_method, upgma_dtype="float64"):
         dtypes = []
-        real_linkage = sch.linkage
+        real_upgma = Embedding_MSA.upgma_condensed
 
-        def record_linkage(y, *args, **kwargs):
+        def record_linkage(y, n, *args, **kwargs):
             dtypes.append(np.asarray(y).dtype)
-            return real_linkage(y, *args, **kwargs)
+            return real_upgma(y, n, *args, **kwargs)
 
-        with mock.patch.object(Embedding_MSA.sch, "linkage", record_linkage):
+        with mock.patch.object(Embedding_MSA, "upgma_condensed", record_linkage):
             tree, branch_lengths = Embedding_MSA.compute_single_tree_worker(
-                seed, num_seqs, path, max_dist, noise_scale, tree_method
+                seed, num_seqs, path, max_dist, noise_scale, tree_method, upgma_dtype=upgma_dtype
             )
         gc.collect()
         return tree, branch_lengths, dtypes
@@ -728,7 +734,8 @@ class GuideTreeEquivalenceTests(ArrayAssertions, unittest.TestCase):
         fixture = NetworkFixture(self.directory, seed=7)
 
         def consensus(pool):
-            seen = run_until_guide_tree(fixture, BOOTSTRAP_TREE=True, NUM_TREES=8, pool=pool)
+            with mock.patch.object(Embedding_MSA, "read_guide_tree_memory", return_value=(64 * GIB, 60 * GIB)):
+                seen = run_until_guide_tree(fixture, BOOTSTRAP_TREE=True, NUM_TREES=8, WORKERS=2, pool=pool)
             return seen["linkage_inputs"][-1]
 
         reference = consensus(OrderedPool)
@@ -763,17 +770,14 @@ class GuideTreeEquivalenceTests(ArrayAssertions, unittest.TestCase):
 
 class MemoryBudgetTests(unittest.TestCase):
     # Bytes per edge for a complete network with uint16 indices, a float32
-    # score and a uint16 length, every sequence kept. Per-sequence headers,
-    # sets and dicts add about 1 byte per edge at this size.
-    #
-    # The peak is the score normalization: int32 indices (4 + 4), the float32
-    # scores and lengths (4 + 4) and the normalized scores (4) make 20 bytes.
-    # One Python tuple per edge took about 190.
-    PEAK_BUDGET = 22.0
-    # When bootstrapping starts, the main process holds only the float32
-    # consensus accumulator (4 bytes per pair). Keeping the normalized scores
-    # would add 4, and keeping the raw scores and lengths 8 more.
-    HELD_BUDGET = 6.0
+    # score and a uint16 length, every sequence kept. Streamed dense loading
+    # holds 4 B/pair for D_final_cond plus fixed chunk scratch (~8-10 MB) and
+    # the in-place float64 UPGMA widens to 8 B/pair (12 B/pair during widening).
+    PEAK_BUDGET = 20.0
+    # When bootstrapping starts, D_final_cond (4 B/pair) has already been
+    # flushed to baseline_dist.dat and freed (deferred consensus), so the parent
+    # process holds almost zero per-pair memory while workers run.
+    HELD_BUDGET = 2.0
 
     @classmethod
     def setUpClass(cls):
@@ -806,12 +810,14 @@ class MemoryBudgetTests(unittest.TestCase):
         HeldMemoryPool.held_bytes = None
         tracemalloc.start()
         try:
-            run_until_guide_tree(
-                self.fixture,
-                record_edges=False,
-                pool=HeldMemoryPool,
-                BOOTSTRAP_TREE=True,
-            )
+            with mock.patch.object(Embedding_MSA, "read_guide_tree_memory", return_value=(64 * GIB, 60 * GIB)):
+                run_until_guide_tree(
+                    self.fixture,
+                    record_edges=False,
+                    pool=HeldMemoryPool,
+                    BOOTSTRAP_TREE=True,
+                    WORKERS=2,
+                )
         finally:
             tracemalloc.stop()
         self.assertIsNotNone(HeldMemoryPool.held_bytes)
@@ -824,15 +830,14 @@ class SparseImputationReleaseTests(unittest.TestCase):
     The n x n similarity and dense matrices and the per-edge similarity and score
     arrays are read only by the imputation, so none may be alive, or named by
     run_msa_builder, when the replicate trees start (or, without perturbed trees,
-    when the one tree is built). The network has far more than the 100,000 pairs
-    a fit takes: below that, a fit without the calibration sample keeps the
-    similarity and score arrays themselves as its own, and they would stay.
+    when the one tree is built). With deferred consensus, even D_final_cond and
+    mm_baseline are freed before replicate workers start.
     """
 
     RELEASED = ("cos_sim_mat", "dense_scores", "dense_dists", "X_cos", "Y_align", "norm_scores")
-    # Held when the replicates start, in bytes per n x n pair: the float32 accumulator
-    # (2) and a few small arrays: 3.3 on this network. Before the arrays were freed it was 26.9.
-    HELD_BUDGET = 6.0
+    # Held when the replicates start, in bytes per n x n pair: D_final_cond is
+    # freed before bootstrapping, leaving only small O(N) headers and metadata.
+    HELD_BUDGET = 2.0
 
     @classmethod
     def setUpClass(cls):
@@ -851,12 +856,12 @@ class SparseImputationReleaseTests(unittest.TestCase):
         for fixture in cls.fixtures.values():
             run_until_guide_tree(fixture, record_edges=False)
 
-    def assert_released(self, arrays, fixture):
+    def assert_released(self, arrays, fixture, *, allow_final_cond=False):
         count, edges = len(fixture.net_headers), fixture.arr_i.size
         self.assertEqual(sorted(set(arrays) & set(self.RELEASED)), [])
+        allowed = ("D_final_cond",) if allow_final_cond else ()
         for name, shape in arrays.items():
-            # (A complete network has as many edges as the condensed matrix and its memory map have pairs.)
-            if name not in ("D_final_cond", "mm_baseline"):
+            if name not in allowed:
                 self.assertNotIn(shape, ((count, count), (edges,)), name)
 
     def cases(self):
@@ -873,12 +878,14 @@ class SparseImputationReleaseTests(unittest.TestCase):
                 fixture = self.fixtures[name]
                 self.assertGreater(fixture.arr_i.size, 100_000 if name != "complete" else 1_000)
                 HeldMemoryPool.arrays = None
-                run_until_guide_tree(
-                    fixture, record_edges=False, pool=HeldMemoryPool, BOOTSTRAP_TREE=True,
-                    CALIBRATED_IMPUTATION=switch,
-                )
-                self.assertIn("D_final_cond", HeldMemoryPool.arrays)
-                self.assert_released(HeldMemoryPool.arrays, fixture)
+                with mock.patch.object(Embedding_MSA, "read_guide_tree_memory", return_value=(64 * GIB, 60 * GIB)):
+                    run_until_guide_tree(
+                        fixture, record_edges=False, pool=HeldMemoryPool, BOOTSTRAP_TREE=True,
+                        WORKERS=2, CALIBRATED_IMPUTATION=switch,
+                    )
+                self.assertNotIn("D_final_cond", HeldMemoryPool.arrays)
+                self.assertNotIn("mm_baseline", HeldMemoryPool.arrays)
+                self.assert_released(HeldMemoryPool.arrays, fixture, allow_final_cond=False)
 
     def test_the_arrays_are_gone_when_the_one_tree_is_built(self):
         for name, switch in self.cases():
@@ -888,7 +895,7 @@ class SparseImputationReleaseTests(unittest.TestCase):
                     fixture, record_edges=False, BOOTSTRAP_TREE=False, CALIBRATED_IMPUTATION=switch
                 )
                 self.assertIn("D_final_cond", seen["linkage_arrays"])
-                self.assert_released(seen["linkage_arrays"], fixture)
+                self.assert_released(seen["linkage_arrays"], fixture, allow_final_cond=True)
 
     def test_a_sparse_run_starts_its_replicates_holding_little(self):
         for name in ("no sample", "sample"):
@@ -898,9 +905,10 @@ class SparseImputationReleaseTests(unittest.TestCase):
                 HeldMemoryPool.held_bytes = None
                 tracemalloc.start()
                 try:
-                    run_until_guide_tree(
-                        fixture, record_edges=False, pool=HeldMemoryPool, BOOTSTRAP_TREE=True
-                    )
+                    with mock.patch.object(Embedding_MSA, "read_guide_tree_memory", return_value=(64 * GIB, 60 * GIB)):
+                        run_until_guide_tree(
+                            fixture, record_edges=False, pool=HeldMemoryPool, BOOTSTRAP_TREE=True, WORKERS=2
+                        )
                 finally:
                     tracemalloc.stop()
                 self.assertIsNotNone(HeldMemoryPool.held_bytes)
@@ -923,49 +931,81 @@ class GuideTreeWorkerPlanTests(unittest.TestCase):
         )
 
     def test_the_constants_are_the_measured_figures(self):
-        self.assertEqual(Embedding_MSA.UPGMA_BYTES_PER_PAIR, 16)
-        self.assertEqual(Embedding_MSA.NEIGHBOR_JOINING_BYTES_PER_PAIR, 28)
+        self.assertEqual(Embedding_MSA.UPGMA_BYTES_PER_PAIR, 8)
+        self.assertEqual(Embedding_MSA.UPGMA_FLOAT32_BYTES_PER_PAIR, 4)
+        self.assertEqual(Embedding_MSA.NEIGHBOR_JOINING_BYTES_PER_PAIR, 16)
         self.assertEqual(Embedding_MSA.WORKER_START_BYTES, 768 * MIB)
         self.assertEqual(Embedding_MSA.GUIDE_TREE_MIN_HEADROOM_BYTES, 2 * GIB)
         self.assertEqual(Embedding_MSA.GUIDE_TREE_HEADROOM_FRACTION, 0.10)
 
     def test_large_set_with_upgma_is_capped_by_the_free_memory(self):
-        # need = 973,574,001 * 16 + 768 MiB = 16,382,490,384 bytes (15.3 GiB)
-        # room = 80 GiB - int(96 GiB * 0.10) = 85,899,345,920 - 10,307,921,510 = 75,591,424,410
-        # fit  = 75,591,424,410 // 16,382,490,384 = 4
-        need = self.LARGE_PAIRS * 16 + 768 * MIB
+        # need = 973,574,001 * 8 + 768 MiB = 8,593,898,376 bytes (~8.0 GiB)
+        # room = 80 GiB - int(96 GiB * 0.10) = 75,591,424,410 bytes -> fit = 8
+        need = self.LARGE_PAIRS * 8 + 768 * MIB
         room = 80 * GIB - max(2 * GIB, int(96 * GIB * 0.10))
-        self.assertEqual(need, 16382490384)
+        self.assertEqual(need, 8593898376)
         self.assertEqual(room, 75591424410)
-        plan = self.plan(self.LARGE_SET, "UPGMA (Fast)", 8, 96, 80)
-        self.assertEqual((plan.workers, plan.need_bytes, plan.room_bytes, plan.fits_one), (4, need, room, True))
+        plan = self.plan(self.LARGE_SET, "UPGMA (Fast)", 12, 96, 80)
+        self.assertEqual(
+            (plan.workers, plan.need_bytes, plan.room_bytes, plan.fits_one, plan.upgma_dtype),
+            (8, need, room, True, "float64"),
+        )
         # A request the memory holds is left as it is.
         self.assertEqual(self.plan(self.LARGE_SET, "UPGMA (Fast)", 3, 96, 80).workers, 3)
 
     def test_large_set_with_neighbor_joining_needs_more_per_worker(self):
-        # need = 973,574,001 * 28 + 768 MiB = 28,065,378,396 bytes; fit = 75,591,424,410 // 28,065,378,396 = 2
-        need = self.LARGE_PAIRS * 28 + 768 * MIB
-        self.assertEqual(need, 28065378396)
+        # need = 973,574,001 * 16 + 768 MiB = 16,382,490,384 bytes; fit = 75,591,424,410 // 16,382,490,384 = 4
+        need = self.LARGE_PAIRS * 16 + 768 * MIB
+        self.assertEqual(need, 16382490384)
         plan = self.plan(self.LARGE_SET, "Neighbor-joining (Slow)", 8, 96, 80)
-        self.assertEqual((plan.workers, plan.need_bytes, plan.fits_one), (2, need, True))
+        self.assertEqual((plan.workers, plan.need_bytes, plan.fits_one, plan.upgma_dtype), (4, need, True, "float64"))
 
     def test_a_small_set_is_decided_by_the_start_cost(self):
-        # 1,000 sequences: 499,500 pairs, need = 499,500 * 16 + 768 MiB = 813,298,368 bytes.
-        # room = 8 GiB - max(2 GiB, int(16 GiB * 0.10)) = 6 GiB = 6,442,450,944; fit = 7 (8 * need is 6,506,386,944).
+        # 1,000 sequences: 499,500 pairs, spawned_need = 499,500 * 8 + 768 MiB = 809,302,368 bytes.
+        # room = 8 GiB - max(2 GiB, int(16 GiB * 0.10)) = 6 GiB = 6,442,450,944; fit = 7.
         pairs = 1000 * 999 // 2
-        need = pairs * 16 + 768 * MIB
-        self.assertEqual(need, 813298368)
+        need = pairs * 8 + 768 * MIB
+        self.assertEqual(need, 809302368)
         self.assertGreater(8 * need, 6 * GIB)
         plan = self.plan(1000, "UPGMA (Fast)", 16, 16, 8)
-        self.assertEqual((plan.workers, plan.room_bytes), (7, 6 * GIB))
+        self.assertEqual((plan.workers, plan.room_bytes, plan.upgma_dtype), (7, 6 * GIB, "float64"))
+
+    def test_upgma_auto_switches_to_float32_when_float64_exceeds_free_memory(self):
+        # 120,000 sequences: 7,199,940,000 pairs.
+        # float64 in-process = 53.6 GiB > 38.2 GiB room; float32 in-process = 26.8 GiB <= 38.2 GiB room!
+        n = 120_000
+        pairs = n * (n - 1) // 2
+        plan = self.plan(n, "UPGMA (Fast)", 8, 48, 43)
+        self.assertEqual(plan.workers, 1)
+        self.assertEqual(plan.upgma_dtype, "float32")
+        self.assertEqual(plan.need_bytes, pairs * 4)
+        self.assertTrue(plan.fits_one)
+
+        # Final master tree dtype helper matches the same threshold.
+        self.assertEqual(
+            Embedding_MSA.choose_final_upgma_dtype(n, 48 * GIB, 43 * GIB),
+            "float32",
+        )
+        self.assertEqual(
+            Embedding_MSA.choose_final_upgma_dtype(self.LARGE_SET, 48 * GIB, 43 * GIB),
+            "float64",
+        )
+        self.assertEqual(
+            Embedding_MSA.choose_final_upgma_dtype(self.LARGE_SET, 48 * GIB, 43 * GIB, preferred_dtype="float32"),
+            "float32",
+        )
+        self.assertEqual(Embedding_MSA.choose_final_upgma_dtype(n, 0, 0), "float64")
 
     def test_no_room_for_one_worker_gives_one_worker_and_says_it_does_not_fit(self):
-        # Available below the headroom: room is 0.
+        # Available below the headroom: room is 0 -> UPGMA falls back to float32 and still cannot fit.
         below = self.plan(1000, "UPGMA (Fast)", 8, 16, 1)
-        self.assertEqual((below.workers, below.room_bytes, below.fits_one), (1, 0, False))
-        # 2.5 GiB available: room 0.5 GiB = 536,870,912 is below one worker's need of 813,298,368.
-        short = self.plan(1000, "UPGMA (Fast)", 8, 16, 2.5)
-        self.assertEqual((short.workers, short.room_bytes, short.fits_one), (1, 512 * MIB, False))
+        self.assertEqual((below.workers, below.room_bytes, below.fits_one, below.upgma_dtype), (1, 0, False, "float32"))
+        # 44,127 seqs on 4 GiB total / 3 GiB free (room = 1 GiB): even float32 (3.6 GiB) does not fit.
+        short = self.plan(self.LARGE_SET, "UPGMA (Fast)", 8, 4, 3)
+        self.assertEqual((short.workers, short.room_bytes, short.fits_one, short.upgma_dtype), (1, 1 * GIB, False, "float32"))
+        # Neighbor-joining stays float64 and reports fits_one=False when 16 B/pair doesn't fit.
+        nj_short = self.plan(self.LARGE_SET, "Neighbor-joining (Slow)", 8, 16, 10)
+        self.assertEqual((nj_short.workers, nj_short.fits_one, nj_short.upgma_dtype), (1, False, "float64"))
 
     def test_unknown_memory_leaves_the_request_alone(self):
         for total, available in ((0, 0), (16 * GIB, 0), (0, 8 * GIB), (-1, -1)):
@@ -976,9 +1016,11 @@ class GuideTreeWorkerPlanTests(unittest.TestCase):
                 self.assertEqual(plan.workers, 16)
                 self.assertTrue(plan.fits_one)
                 self.assertIsNone(plan.room_bytes)
+                self.assertEqual(plan.upgma_dtype, "float64")
 
     def test_one_worker_is_never_raised_and_never_lowered_below_one(self):
-        self.assertEqual(self.plan(1000, "UPGMA (Fast)", 1, 256, 200).workers, 1)
+        p1 = self.plan(1000, "UPGMA (Fast)", 1, 256, 200)
+        self.assertEqual((p1.workers, p1.need_bytes, p1.upgma_dtype), (1, (1000 * 999 // 2) * 8, "float64"))
         self.assertEqual(self.plan(self.LARGE_SET, "UPGMA (Fast)", 1, 16, 1).workers, 1)
         self.assertEqual(self.plan(1000, "UPGMA (Fast)", 0, 256, 200).workers, 1)
 
@@ -1010,7 +1052,7 @@ class RecordingPool(InProcessPool):
 
 
 class GuideTreeWorkerStageTests(unittest.TestCase):
-    """Step 8 of run_msa_builder starts its pool with the capped number of workers (no real processes)."""
+    """Step 8 of run_msa_builder starts its pool with the capped number of workers (or runs in-process at 1)."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -1026,36 +1068,123 @@ class GuideTreeWorkerStageTests(unittest.TestCase):
                     Embedding_MSA, "print", side_effect=lambda *args, **kw: lines.append(" ".join(map(str, args))),
                     create=True,
                 ):
-            run_until_guide_tree(
+            seen = run_until_guide_tree(
                 fixture, record_edges=False, pool=RecordingPool,
                 BOOTSTRAP_TREE=True, NUM_TREES=3, WORKERS=workers,
             )
-        return RecordingPool.created, [line for line in lines if line.startswith("[Hardware] ") and "uide-tree" in line]
+        return RecordingPool.created, [line for line in lines if line.startswith("[Hardware] ")], seen
 
-    def test_a_small_machine_lowers_the_workers_and_says_so_once(self):
-        # 4 GiB machine with 3 GiB free: room 3 - 2 = 1 GiB, one worker needs about 768 MiB, so fit is 1.
-        created, lines = self.run_stage((4 * GIB, 3 * GIB), workers=3)
-        self.assertEqual(created, [1])
+    def test_a_small_machine_lowers_the_workers_to_in_process_and_says_so_once(self):
+        # 4 GiB machine with 3 GiB free: room = 1 GiB (< 2 spawned workers at 768 MiB each),
+        # so workers drops from 3 to 1 and runs in-process without spawning mp.Pool.
+        created, lines, seen = self.run_stage((4 * GIB, 3 * GIB), workers=3)
+        self.assertEqual(created, [])
         self.assertEqual(len(lines), 1)
-        self.assertTrue(lines[0].startswith("[Hardware] Guide-tree workers lowered from 3 to 1: each needs about 0.8 GB for "))
+        self.assertTrue(lines[0].startswith("[Hardware] Guide-tree workers lowered from 3 to 1:"))
         self.assertTrue(lines[0].endswith("sequences with UPGMA (Fast), and 3.0 GB of memory is free."))
+        self.assertEqual(seen["linkage_dtypes"], [np.dtype(np.float64)] * 4)
+
+    def test_multi_worker_lowering_spawns_exact_capped_pool(self):
+        # 8 GiB machine with 4 GiB free: room = 2 GiB -> fits 2 spawned workers (2 * 768 MiB = 1.5 GiB).
+        created, lines, _ = self.run_stage((8 * GIB, 4 * GIB), workers=5)
+        self.assertEqual(created, [2])
+        self.assertEqual(len(lines), 1)
+        self.assertIn("lowered from 5 to 2", lines[0])
 
     def test_plenty_of_memory_gives_the_requested_workers_and_prints_nothing(self):
-        created, lines = self.run_stage((64 * GIB, 60 * GIB), workers=3)
+        created, lines, _ = self.run_stage((64 * GIB, 60 * GIB), workers=3)
         self.assertEqual(created, [3])
         self.assertEqual(lines, [])
 
     def test_unknown_memory_gives_the_requested_workers_and_prints_nothing(self):
-        created, lines = self.run_stage((0, 0), workers=3)
+        created, lines, _ = self.run_stage((0, 0), workers=3)
         self.assertEqual(created, [3])
         self.assertEqual(lines, [])
 
-    def test_memory_that_does_not_hold_one_worker_says_so(self):
-        created, lines = self.run_stage((4 * GIB, 2 * GIB + 100 * MIB), workers=1)
-        self.assertEqual(created, [1])
-        self.assertEqual(len(lines), 1)
-        self.assertTrue(lines[0].startswith("[Hardware] One guide-tree worker needs about 0.8 GB and 2.1 GB of memory is free; "))
-        self.assertTrue(lines[0].endswith("the run may run out of memory."))
+    def test_memory_that_does_not_hold_one_worker_switches_to_float32_and_warns(self):
+        # 4 GiB machine with 1.5 GiB free: room = 0 (< 2 GiB headroom) -> switches to float32, runs in-process, warns.
+        created, lines, seen = self.run_stage((4 * GIB, int(1.5 * GIB)), workers=1)
+        self.assertEqual(created, [])
+        self.assertTrue(any("Switching UPGMA guide tree to float32" in line for line in lines), lines)
+        self.assertTrue(any("the run may run out of memory." in line for line in lines), lines)
+        self.assertEqual(seen["linkage_dtypes"], [np.dtype(np.float32)] * 4)
+
+
+class Tier1MemoryOptimizationTests(ArrayAssertions, unittest.TestCase):
+    """Tests for Tier 1 exact & low-RAM guide-tree kernels, dense streaming, and streamed sparse similarity."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = pathlib.Path(temporary.name)
+
+    def test_upgma_condensed_float64_matches_scipy_bit_for_bit_and_float32_stays_close(self):
+        rng = np.random.default_rng(20261215)
+        cases = (
+            ("empty", 0, np.zeros(0, dtype=np.float32)),
+            ("single", 1, np.zeros(0, dtype=np.float32)),
+            ("pair", 2, np.array([3.25], dtype=np.float32)),
+            ("continuous", 80, rng.uniform(0.0, 10.0, 80 * 79 // 2).astype(np.float32)),
+            ("many_ties", 60, rng.integers(0, 5, 60 * 59 // 2).astype(np.float32)),
+            ("all_equal", 30, np.full(30 * 29 // 2, 1.5, dtype=np.float32)),
+        )
+        for name, n, d32 in cases:
+            with self.subTest(case=name):
+                if n <= 1:
+                    self.assertEqual(Embedding_MSA.upgma_condensed(d32.astype(np.float64), n).shape, (0, 4))
+                    self.assertEqual(Embedding_MSA.upgma_condensed(d32, n).shape, (0, 4))
+                    continue
+                d64 = d32.astype(np.float64)
+                d64_orig = d64.copy()
+                ref = sch.linkage(d64, method="average")
+                got64 = Embedding_MSA.upgma_condensed(d64, n, consume=False)
+                # Caller's array must not be mutated when consume=False.
+                self.assertSameArray(d64, d64_orig)
+                self.assertSameArray(got64, ref)
+
+                d32_orig = d32.copy()
+                got32 = Embedding_MSA.upgma_condensed(d32, n, consume=False)
+                self.assertSameArray(d32, d32_orig)
+                self.assertEqual(got32.shape, ref.shape)
+                np.testing.assert_allclose(got32[:, 2], ref[:, 2], rtol=1e-5, atol=1e-5)
+
+        # NaN/Inf degenerate fallback must still emit a valid (n - 1, 4) linkage without crashing.
+        d_nan = np.full(10, np.nan, dtype=np.float64)
+        z_nan = Embedding_MSA.upgma_condensed(d_nan, 5, consume=True)
+        self.assertEqual(z_nan.shape, (4, 4))
+
+    def test_streamed_pair_similarity_sparse_imputation_and_chain_fill_match_dense(self):
+        from utilities import Prefilter_Calibration
+        from tests.msa_fixtures import fake_calibration_alignment
+
+        for calibrated in (False, True):
+            with self.subTest(calibrated=calibrated):
+                sub = self.directory / f"streamed_{calibrated}"
+                fixture = NetworkFixture(sub, complete=False, seed=9)
+                fixture.record_scoring()
+                patches, _ = fake_calibration_alignment()
+                with patches, \
+                        mock.patch.object(Prefilter_Calibration, "DRAW_MIN_PAIRS", 12), \
+                        mock.patch.object(Prefilter_Calibration, "DRAW_MAX_PAIRS", 12):
+                    dense = run_until_guide_tree(
+                        fixture, BOOTSTRAP_TREE=False, CALIBRATED_IMPUTATION=calibrated
+                    )
+                    with mock.patch.object(Prefilter_Calibration, "STREAMED_SIMILARITY_BYTES", 1):
+                        streamed = run_until_guide_tree(
+                            fixture, BOOTSTRAP_TREE=False, CALIBRATED_IMPUTATION=calibrated
+                        )
+                np.testing.assert_allclose(streamed["baseline"], dense["baseline"], rtol=1e-5, atol=1e-5)
+                np.testing.assert_allclose(streamed["guide_tree"][:, 2], dense["guide_tree"][:, 2], rtol=1e-5, atol=1e-5)
+
+    def test_deterministic_final_tree_falls_back_to_float32_under_low_memory(self):
+        fixture = NetworkFixture(self.directory / "det_f32", seed=15)
+        with mock.patch.object(Embedding_MSA, "read_guide_tree_memory", return_value=(4 * GIB, 1 * GIB)):
+            seen = run_until_guide_tree(fixture, BOOTSTRAP_TREE=False)
+        self.assertEqual(seen["linkage_dtypes"], [np.dtype(np.float32)])
+        expected_edges = reference_edges(fixture)
+        baseline = reference_baseline(*expected_edges)
+        ref = sch.linkage(baseline, method="average")
+        np.testing.assert_allclose(seen["guide_tree"][:, 2], ref[:, 2], rtol=1e-5, atol=1e-5)
 
 
 if __name__ == "__main__":

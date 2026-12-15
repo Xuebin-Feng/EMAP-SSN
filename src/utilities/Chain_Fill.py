@@ -507,7 +507,8 @@ class _Block:
 
 
 def _blocks(similarity, iso, n, block_pairs):
-    symmetric = is_symmetric(similarity)
+    streamed = hasattr(similarity, "upper_strip") and not isinstance(similarity, np.ndarray)
+    symmetric = True if streamed else is_symmetric(similarity)
     for r0, r1 in _row_blocks(n, block_pairs):
         rows = np.arange(r0, r1, dtype=np.int64)
         sizes = n - 1 - rows
@@ -515,14 +516,26 @@ def _blocks(similarity, iso, n, block_pairs):
         np.cumsum(sizes[:-1], out=offsets[1:])
         pairs = int(sizes.sum())
         similarities = np.empty(pairs, dtype=np.float64)
-        with _threads():
-            _gather_upper(similarity, r0, r1, offsets, similarities)
+        if streamed:
+            strip = similarity.upper_strip(r0, r1)
+            pos = 0
+            for rel, a in enumerate(range(r0, r1)):
+                width = n - 1 - a
+                if width:
+                    similarities[pos:pos + width] = strip[rel, (rel + 1):]
+                    pos += width
+            del strip
             base = np.asarray(iso.predict(similarities), dtype=np.float64)
-            if symmetric:
-                base_mirror = base
-            else:
-                _gather_lower(similarity, r0, r1, offsets, similarities)
-                base_mirror = np.asarray(iso.predict(similarities), dtype=np.float64)
+            base_mirror = base
+        else:
+            with _threads():
+                _gather_upper(similarity, r0, r1, offsets, similarities)
+                base = np.asarray(iso.predict(similarities), dtype=np.float64)
+                if symmetric:
+                    base_mirror = base
+                else:
+                    _gather_lower(similarity, r0, r1, offsets, similarities)
+                    base_mirror = np.asarray(iso.predict(similarities), dtype=np.float64)
         del similarities
         yield _Block(r0, r1, offsets, n * r0 - r0 * (r0 + 1) // 2, pairs, base, base_mirror)
 

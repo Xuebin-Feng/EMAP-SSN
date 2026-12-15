@@ -461,6 +461,338 @@ def neighbor_joining_compact_kernel(D_compact):
 
 
 @_compile_cached(fastmath=False)
+def condensed_to_square_f64_kernel(D_cond, num_seqs):
+    """Expand a 1D condensed distance vector directly to a symmetric float64 square matrix.
+
+    Avoids SciPy ``squareform``'s intermediate float32 square allocation (saving
+    8 B/pair peak RAM) while leaving ``D_cond`` untouched.
+    """
+    n = np.int64(num_seqs)
+    D_square = np.zeros((n, n), dtype=np.float64)
+    p = np.int64(0)
+    for i in range(n - 1):
+        for j in range(i + 1, n):
+            v = np.float64(D_cond[p])
+            D_square[i, j] = v
+            D_square[j, i] = v
+            p += 1
+    return D_square
+
+
+@_compile_cached(fastmath=False)
+def scatter_condensed_slice_to_square_f64_kernel(D_square, num_seqs, start_idx, chunk):
+    """Scatter a contiguous condensed slice starting at ``start_idx`` into ``D_square``."""
+    m = chunk.size
+    if m == 0 or num_seqs <= 1:
+        return
+    n = np.int64(num_seqs)
+    s0 = np.int64(start_idx)
+    # Exact int64 binary search for the starting row of condensed index s0.
+    lo = np.int64(0)
+    hi = n - 2
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        row_off = n * mid - (mid * (mid + 1)) // 2
+        if row_off <= s0:
+            lo = mid
+        else:
+            hi = mid - 1
+    row = lo
+    row_off = n * row - (row * (row + 1)) // 2
+    col = row + 1 + (s0 - row_off)
+    for t in range(m):
+        v = np.float64(chunk[t])
+        D_square[row, col] = v
+        D_square[col, row] = v
+        col += 1
+        if col >= n:
+            row += 1
+            col = row + 1
+
+
+@_compile_cached(fastmath=False)
+def _upgma_label_merges(Z_sorted, n):
+    """Relabel raw slot merges in sorted distance order to standard SciPy linkage IDs."""
+    uf_parent = np.arange(n, dtype=np.int64)
+    uf_label = np.arange(n, dtype=np.int64)
+    for s in range(n - 1):
+        a = int(Z_sorted[s, 0])
+        b = int(Z_sorted[s, 1])
+        ra = a
+        while uf_parent[ra] != ra:
+            ra = uf_parent[ra]
+        while a != ra:
+            nxt = uf_parent[a]
+            uf_parent[a] = ra
+            a = nxt
+        rb = b
+        while uf_parent[rb] != rb:
+            rb = uf_parent[rb]
+        while b != rb:
+            nxt = uf_parent[b]
+            uf_parent[b] = rb
+            b = nxt
+        la = uf_label[ra]
+        lb = uf_label[rb]
+        if la < lb:
+            Z_sorted[s, 0] = float(la)
+            Z_sorted[s, 1] = float(lb)
+        else:
+            Z_sorted[s, 0] = float(lb)
+            Z_sorted[s, 1] = float(la)
+        uf_parent[ra] = rb
+        uf_label[rb] = n + s
+    return Z_sorted
+
+
+@_compile_cached(fastmath=False)
+def _upgma_nn_chain_f64_kernel(D, num_seqs):
+    """Exact UPGMA (average linkage) in-place on float64 condensed ``D`` (8 B/pair).
+
+    Bit-for-bit equivalent to ``scipy.cluster.hierarchy.linkage(D, method='average')``
+    while avoiding SciPy's internal copy (2x less RAM) and scanning only active clusters.
+    Mutates ``D`` in place.
+    """
+    n = np.int64(num_seqs)
+    if n <= 1:
+        return np.zeros((0, 4), dtype=np.float64)
+    Z = np.empty((n - 1, 4), dtype=np.float64)
+    size = np.ones(n, dtype=np.int64)
+    active = np.arange(n, dtype=np.int64)
+    pos_in_active = np.arange(n, dtype=np.int64)
+    k = n
+    chain = np.empty(n, dtype=np.int64)
+    chain_len = np.int64(0)
+
+    for step in range(n - 1):
+        if chain_len == 0:
+            m_idx = active[0]
+            for t in range(1, k):
+                if active[t] < m_idx:
+                    m_idx = active[t]
+            chain[0] = m_idx
+            chain_len = 1
+
+        while True:
+            x = chain[chain_len - 1]
+            if chain_len > 1:
+                y = chain[chain_len - 2]
+                if x < y:
+                    best_d = D[n * x - (x * (x + 1)) // 2 + y - x - 1]
+                else:
+                    best_d = D[n * y - (y * (y + 1)) // 2 + x - y - 1]
+                y_is_prev = True
+            else:
+                y = np.int64(-1)
+                best_d = np.inf
+                y_is_prev = False
+
+            row_x_off = n * x - (x * (x + 1)) // 2 - x - 1
+            for t in range(k):
+                i = active[t]
+                if i == x:
+                    continue
+                if x < i:
+                    d = D[row_x_off + i]
+                else:
+                    d = D[n * i - (i * (i + 1)) // 2 + x - i - 1]
+                if d < best_d:
+                    best_d = d
+                    y = i
+                    y_is_prev = False
+                elif d == best_d and not y_is_prev and (y < 0 or i < y):
+                    best_d = d
+                    y = i
+
+            if y < 0:
+                # Fallback for all-NaN / all-+Inf remaining rows: pick lowest active i != x.
+                for t in range(k):
+                    i = active[t]
+                    if i != x and (y < 0 or i < y):
+                        y = i
+                if x < y:
+                    best_d = D[row_x_off + y]
+                else:
+                    best_d = D[n * y - (y * (y + 1)) // 2 + x - y - 1]
+
+            if chain_len > 1 and y == chain[chain_len - 2]:
+                break
+            chain[chain_len] = y
+            chain_len += 1
+
+        chain_len -= 2
+        if x > y:
+            tmp = x
+            x = y
+            y = tmp
+        sx = size[x]
+        sy = size[y]
+        new_s = sx + sy
+        Z[step, 0] = float(x)
+        Z[step, 1] = float(y)
+        Z[step, 2] = best_d
+        Z[step, 3] = float(new_s)
+
+        px = pos_in_active[x]
+        last_node = active[k - 1]
+        active[px] = last_node
+        pos_in_active[last_node] = px
+        k -= 1
+        size[x] = 0
+        size[y] = new_s
+
+        row_x_off = n * x - (x * (x + 1)) // 2 - x - 1
+        row_y_off = n * y - (y * (y + 1)) // 2 - y - 1
+        fsx = float(sx)
+        fsy = float(sy)
+        fns = float(new_s)
+        for t in range(k):
+            i = active[t]
+            if i == y:
+                continue
+            ix = (row_x_off + i) if x < i else (n * i - (i * (i + 1)) // 2 + x - i - 1)
+            iy = (row_y_off + i) if y < i else (n * i - (i * (i + 1)) // 2 + y - i - 1)
+            D[iy] = (fsx * D[ix] + fsy * D[iy]) / fns
+
+    order = np.argsort(Z[:, 2], kind="mergesort")
+    Z_sorted = np.empty((n - 1, 4), dtype=np.float64)
+    for s in range(n - 1):
+        idx = order[s]
+        Z_sorted[s, 0] = Z[idx, 0]
+        Z_sorted[s, 1] = Z[idx, 1]
+        Z_sorted[s, 2] = Z[idx, 2]
+        Z_sorted[s, 3] = Z[idx, 3]
+    return _upgma_label_merges(Z_sorted, n)
+
+
+@_compile_cached(fastmath=False)
+def _upgma_nn_chain_f32_kernel(D, num_seqs):
+    """Low-RAM UPGMA (average linkage) in-place on float32 condensed ``D`` (4 B/pair).
+
+    Uses native float32 distance storage (4x less RAM than SciPy's float64 copy)
+    while accumulating weighted cluster averages in float64 registers. Mutates ``D``.
+    """
+    n = np.int64(num_seqs)
+    if n <= 1:
+        return np.zeros((0, 4), dtype=np.float64)
+    Z = np.empty((n - 1, 4), dtype=np.float64)
+    size = np.ones(n, dtype=np.int64)
+    active = np.arange(n, dtype=np.int64)
+    pos_in_active = np.arange(n, dtype=np.int64)
+    k = n
+    chain = np.empty(n, dtype=np.int64)
+    chain_len = np.int64(0)
+
+    for step in range(n - 1):
+        if chain_len == 0:
+            m_idx = active[0]
+            for t in range(1, k):
+                if active[t] < m_idx:
+                    m_idx = active[t]
+            chain[0] = m_idx
+            chain_len = 1
+
+        while True:
+            x = chain[chain_len - 1]
+            if chain_len > 1:
+                y = chain[chain_len - 2]
+                if x < y:
+                    best_d = D[n * x - (x * (x + 1)) // 2 + y - x - 1]
+                else:
+                    best_d = D[n * y - (y * (y + 1)) // 2 + x - y - 1]
+                y_is_prev = True
+            else:
+                y = np.int64(-1)
+                best_d = np.float32(np.inf)
+                y_is_prev = False
+
+            row_x_off = n * x - (x * (x + 1)) // 2 - x - 1
+            for t in range(k):
+                i = active[t]
+                if i == x:
+                    continue
+                if x < i:
+                    d = D[row_x_off + i]
+                else:
+                    d = D[n * i - (i * (i + 1)) // 2 + x - i - 1]
+                if d < best_d:
+                    best_d = d
+                    y = i
+                    y_is_prev = False
+                elif d == best_d and not y_is_prev and (y < 0 or i < y):
+                    best_d = d
+                    y = i
+
+            if y < 0:
+                for t in range(k):
+                    i = active[t]
+                    if i != x and (y < 0 or i < y):
+                        y = i
+                if x < y:
+                    best_d = D[row_x_off + y]
+                else:
+                    best_d = D[n * y - (y * (y + 1)) // 2 + x - y - 1]
+
+            if chain_len > 1 and y == chain[chain_len - 2]:
+                break
+            chain[chain_len] = y
+            chain_len += 1
+
+        chain_len -= 2
+        if x > y:
+            tmp = x
+            x = y
+            y = tmp
+        sx = size[x]
+        sy = size[y]
+        new_s = sx + sy
+        Z[step, 0] = float(x)
+        Z[step, 1] = float(y)
+        Z[step, 2] = float(best_d)
+        Z[step, 3] = float(new_s)
+
+        px = pos_in_active[x]
+        last_node = active[k - 1]
+        active[px] = last_node
+        pos_in_active[last_node] = px
+        k -= 1
+        size[x] = 0
+        size[y] = new_s
+
+        row_x_off = n * x - (x * (x + 1)) // 2 - x - 1
+        row_y_off = n * y - (y * (y + 1)) // 2 - y - 1
+        fsx = float(sx)
+        fsy = float(sy)
+        fns = float(new_s)
+        for t in range(k):
+            i = active[t]
+            if i == y:
+                continue
+            ix = (row_x_off + i) if x < i else (n * i - (i * (i + 1)) // 2 + x - i - 1)
+            iy = (row_y_off + i) if y < i else (n * i - (i * (i + 1)) // 2 + y - i - 1)
+            D[iy] = np.float32((fsx * float(D[ix]) + fsy * float(D[iy])) / fns)
+
+    order = np.argsort(Z[:, 2], kind="mergesort")
+    Z_sorted = np.empty((n - 1, 4), dtype=np.float64)
+    for s in range(n - 1):
+        idx = order[s]
+        Z_sorted[s, 0] = Z[idx, 0]
+        Z_sorted[s, 1] = Z[idx, 1]
+        Z_sorted[s, 2] = Z[idx, 2]
+        Z_sorted[s, 3] = Z[idx, 3]
+    return _upgma_label_merges(Z_sorted, n)
+
+
+def upgma_condensed_inplace(D_cond, num_seqs):
+    """Run exact UPGMA in-place on a 1D condensed float64 (8 B/pair) or float32 (4 B/pair) array."""
+    if D_cond.dtype == np.float32:
+        return _upgma_nn_chain_f32_kernel(D_cond, int(num_seqs))
+    if D_cond.dtype != np.float64:
+        D_cond = np.ascontiguousarray(D_cond, dtype=np.float64)
+    return _upgma_nn_chain_f64_kernel(D_cond, int(num_seqs))
+
+
+@_compile_cached(fastmath=False)
 def linkage_split_keys(Z, num_seqs, leaf_keys):
     """Return a 64-bit key for each non-trivial split of a linkage tree.
 
