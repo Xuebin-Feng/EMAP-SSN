@@ -44,9 +44,12 @@ still change before version 1.0.0.
   SSEARCH on-device; a 2-level partial-RAM sliding window with Linux cgroup/SLURM memory
   clamping and block-streamed prefiltering keeps large alignment and Network Injection runs
   bounded in RAM; local pLM plugins run with length-sorted dynamic FP32 batching; Embedding
-  MSA uses disk-cached Numba kernels, compact Neighbor-Joining, 2-row affine DP, and lazy
-  tree-replay FASTA writing; and SSN GPU/CPU physics, Gustavson MCL, UMAP k-NN, and parallel
-  AMG run substantially faster with disk-cached kernels.
+  MSA uses disk-cached Numba kernels — including in-place `nn_chain` UPGMA (`8 B/pair`
+  bit-exact `float64` with automatic `4 B/pair` `float32` fallback), direct `16 B/pair`
+  compact Neighbor-Joining, deferred consensus / in-process single-worker bootstrapping,
+  streamed dense/sparse inputs, 2-row affine DP, and lazy tree-replay FASTA writing — and
+  SSN GPU/CPU physics, Gustavson MCL, UMAP k-NN, and parallel AMG run substantially faster
+  with disk-cached kernels.
 - **Calibrated chain-assisted imputation and smarter Network Injection.** Embedding MSA
   aligns a calibration sample of a sparse network's missing pairs, estimates skipped pairs
   from both embedding similarity and chains of computed pairs, and gives every sparse
@@ -297,7 +300,12 @@ still change before version 1.0.0.
     UniProt polling elapsed-time updates and percentage readout), incremental per-chunk persistence
     to a bounded 30-day SQLite TTL cache (`Cache_Files/Database_Metadata/cache.sqlite3`) so partial
     fetches survive cancellation or errors, configurable column merge policy (`Fill blanks`,
-    `Overwrite`, `Skip`), and atomic single-step Undo (`Ctrl+Z`).
+    `Overwrite`, `Skip`), and atomic single-step Undo (`Ctrl+Z`). Hardened against transient
+    UniProtKB/NCBI timeouts with a dedicated 120 s stream download timeout, recursive adaptive
+    chunk halving on timeouts/5xx (down to 100 IDs), per-chunk/batch fault isolation preserving
+    partial results without caching failed IDs as empty misses, and prioritized per-UniParc MD5
+    accession capping (`5` default / `15` with LCA taxonomy, prioritizing 6-character Swiss-Prot
+    and already-cached accessions while preserving full `DB_Hit_Count`).
   - **CLI/Agent `meta fetch`, local cache management, optional NCBI API key, and opt-in sequence
     verification:** Added `meta fetch` CLI/Agent support (requiring user approval; supports
     `selected` / `--scope`, `--groups`, `--mode`, `--column`, `--delimiter`/`--token`/`--regex`,
@@ -971,10 +979,10 @@ still change before version 1.0.0.
     file records nothing of the cut. The similarity it cuts on (max-pooled embeddings,
     cosine × (shorter/longer)²) is now one shared function for Align Similarity Matrix,
     Embedding MSA and Network Injection, computed the same way in each, so the three get
-    identical values. Embedding MSA still holds the dense matrix (12 bytes per pair of
-    sequences, 2.0 GB for 12,927 sequences), while Align Similarity Matrix and Network
-    Injection automatically switch to block-streamed upper-triangle calculation above
-    256 MiB (~4,700 sequences; see Changed below).
+    identical values. All three tools (Align Similarity Matrix, Network Injection, and
+    Embedding MSA) automatically switch to block-streamed upper-triangle calculation above
+    256 MiB (~4,700 sequences; see Changed below) instead of holding a dense 12 B/pair
+    matrix.
   - Tested offline on 15 dense networks with 20–75% of their pairs hidden as the prefilter
     would hide them: the 12,927-sequence fold-type IV PLP-dependent enzyme set with E1,
     Ankh base and ESM C 600M, and four HomFam families with Ankh base, ESM C 600M and
@@ -1476,6 +1484,17 @@ still change before version 1.0.0.
 - **Embedding MSA accelerates guide trees, consensus accumulation, profile DP and FASTA
   export.** Its Numba kernels are consolidated in `src/utilities/MSA_Kernels.py` with disk
   caching (`cache=True` in `__pycache__`, falling back without caching if unwritable).
+  - **In-place Numba `nn_chain` UPGMA, direct `16 B/pair` Neighbor-Joining, deferred
+    consensus, and streamed dense/sparse inputs:** replaces SciPy `sch.linkage` (`16 B/pair`,
+    two `float64` copies) with a disk-cached in-place Numba `nn_chain` kernel (`8 B/pair`
+    `float64` bit-for-bit identical to SciPy and ~1.5–1.65× faster per worker, with automatic
+    `4 B/pair` `float32` fallback when `8 B/pair` exceeds free memory); expands Neighbor-Joining
+    memmap noise chunks directly into the `(N, N)` `float64` square matrix (`16 B/pair` instead
+    of `28 B/pair`, skipping intermediate condensed and `squareform` arrays); flushes and frees
+    `D_final_cond` (`4 B/pair`) before bootstrapping and executes single-worker runs in-process
+    (saving ~700 MiB duplicate child-process RSS); streams complete networks directly into
+    `D_final_cond` in two 500k-edge passes (`4 B/pair` instead of `20 B/pair`); and switches
+    sparse networks above 256 MiB (~4,700 sequences) to `Prefilter_Calibration.StreamedPairSimilarity`.
   - **Batched row-parallel consensus and compact Neighbor-Joining:** replicate consensus
     accumulation batches trees in a thread-capped, L1-resident row-parallel kernel that
     remains bit-identical to serial seed order. Neighbor-Joining uses a compact shrinking
@@ -1677,17 +1696,18 @@ still change before version 1.0.0.
   between them ended in scikit-learn's "Found array with 0 sample(s)" error. The tool now
   stops before the fit and says that the sequences share no edge.
 - **Embedding MSA could run out of memory when several guide-tree workers ran at once.**
-  Each worker holds all pairwise distances of one bootstrap replicate: 16 bytes per
-  sequence pair with UPGMA and up to 28 with Neighbor-joining, plus about 0.75 GB for
-  the worker itself. That is about 15.3 GB a worker at 44,127 sequences with UPGMA. The
-  Workers setting started that many whatever memory was free. The tool now works out
-  how many fit into the free memory, less 2 GiB or a tenth of the computer's memory
-  (whichever is more), lowers the number when needed and says so: "Guide-tree workers
-  lowered from 8 to 3: each needs about 15.3 GB for 44,127 sequences with UPGMA (Fast),
-  and 60.0 GB of memory is free." When not even one worker fits, it runs one and warns
-  that the run may run out of memory. A memory limit set for a container or a cluster
-  job is respected. The guide tree does not change, and there is no switch. The
-  arithmetic is tested; a set of that size has not been run with it yet.
+  With the in-place Numba `nn_chain` UPGMA and direct Neighbor-Joining builders, each spawned
+  bootstrap worker holds 8 bytes per sequence pair with `float64` UPGMA (4 bytes per pair in
+  automatic `float32` fallback) and 16 bytes per pair with `float64` Neighbor-Joining, plus
+  about 0.75 GB for a spawned child interpreter (~8.0 GB per spawned worker at 44,127 sequences
+  with exact `float64` UPGMA). The tool works out how many workers fit into free memory less
+  2 GiB or a tenth of total memory (whichever is more), lowers the worker count when needed,
+  runs single-worker jobs directly in-process (eliminating child-process startup RAM), and
+  automatically switches UPGMA to `float32` (`4 B/pair`) if `float64` exceeds free memory:
+  e.g. `"Guide-tree workers lowered from 12 to 8: each needs about 8.0 GB for 44,127 sequences
+  with UPGMA (Fast), and 80.0 GB of memory is free."` When not even one worker fits, it runs
+  one in-process and warns that the run may run out of memory. Container and SLURM memory
+  limits are respected, and `float64` guide trees remain bit-for-bit identical.
 - **Embedding SSEARCH could write its reports outside the report folder.** An Output Name
   such as `x/../../name` went into the file paths as given. A name that is not a plain
   file name is now refused before any work starts, and MCP's `validate_settings` reports
