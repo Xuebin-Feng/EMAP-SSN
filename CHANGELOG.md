@@ -4,7 +4,7 @@ All notable changes to EMAP-SSN are documented in this file. The project uses
 [Semantic Versioning](https://semver.org/); interfaces and persisted formats may
 still change before version 1.0.0.
 
-## [0.6.0] - 2026-12-15
+## [0.6.0] - 2026-12-16
 
 ### Highlights
 
@@ -1891,6 +1891,15 @@ still change before version 1.0.0.
   frame.
 - **The benchmark's report said "0 GPU kernel files" on Linux and macOS.** It looked in a
   folder the kernels are not kept in. It now asks the code that keeps them.
+- **Final pre-release UI and metadata polish.** `reset alpha` now also resets opacity in
+  the stored color-legend key entries without mutating undo snapshots; browser page labels
+  in already-open dialogs and status messages match the page titles (`Metadata`,
+  `Tree View`, `Fold View`, `Agent`); `meta upload` warns explicitly when row 2 is read as
+  the column-type row (including when its first cell matches a network sequence); Meta Data
+  rounds floating-point display to at most 4 decimal places while preserving full precision
+  in storage, tooltips, editing, and copy, removes unknown Tabulator column options, and
+  reports `100/100` progress on fetch completion; and the Tools window opens wide enough
+  that no tab shows a horizontal scrollbar at launch.
 - **The benchmark stopped before its first stage where the system refuses to list
   processes.** Its checks for other running programs, the battery and the kernel caches
   now report what they could read.
