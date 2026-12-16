@@ -35,6 +35,7 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 from resources import Biohub_API
+from utilities import Torch_Environment
 from utilities.Job_Cancellation import remove_partial, replace_file
 
 
@@ -755,6 +756,7 @@ def run_predictions(
     """
     # Before the first import that can load torch: esm.sdk.api does.
     _allow_mps_fallback()
+    Torch_Environment.keep_builtin_kernels()
     from esm.sdk.api import ESMProtein, ESMProteinError, GenerationConfig
 
     os.makedirs(structures_dir, exist_ok=True)

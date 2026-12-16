@@ -241,14 +241,16 @@ class ESMFoldWorkerTests(unittest.TestCase):
             self.assertEqual(client.calls, ["ACDE"])
 
     def test_mps_fallback_is_set_before_the_first_import_that_can_load_torch(self):
-        # esm.sdk.api imports torch, so the variable must exist before it.
-        seen = []
+        # esm.sdk.api imports torch, so the variable must exist before it, and so must the one that keeps
+        # PyTorch on its own kernels (utilities/Torch_Environment.py), which is the same on every system.
+        seen, switches = [], []
 
         class Finder:
             def find_spec(self, name, path=None, target=None):
                 if name != "esm.sdk.api":
                     return None
                 seen.append(os.environ.get("PYTORCH_ENABLE_MPS_FALLBACK"))
+                switches.append(os.environ.get("TORCH_DISABLE_NATIVE_JIT"))
                 import importlib.util
 
                 return importlib.util.spec_from_loader(name, Loader())
@@ -276,6 +278,7 @@ class ESMFoldWorkerTests(unittest.TestCase):
                 tempfile.TemporaryDirectory() as structures_dir,
             ):
                 os.environ.pop("PYTORCH_ENABLE_MPS_FALLBACK", None)
+                os.environ.pop("TORCH_DISABLE_NATIVE_JIT", None)
                 sys.modules.pop("esm.sdk.api", None)
                 with self.assertRaises(KeyError):
                     esmfold_worker.run_predictions([], structures_dir, mode="large")
@@ -283,6 +286,7 @@ class ESMFoldWorkerTests(unittest.TestCase):
 
         self.assertEqual(run("darwin"), ["1"])
         self.assertEqual(run("win32"), [None])
+        self.assertEqual(switches, ["1", "1"])
 
     def test_mps_fallback_keeps_a_value_the_user_set(self):
         with mock.patch.dict(os.environ, {"PYTORCH_ENABLE_MPS_FALLBACK": "0"}):

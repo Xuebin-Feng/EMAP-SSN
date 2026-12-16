@@ -1162,6 +1162,12 @@ still change before version 1.0.0.
     NVIDIA GPU. ESM-2 8M was bit-identical on the CPU and differed by at most 1e-5 on the
     GPU, less than CPU and GPU differ from each other. ROCm 10.1 has not been tested on
     AMD hardware.
+  - On Linux with CUDA, 2.14 hands one matrix product to a Triton kernel that needs gcc or
+    clang when it is first used. Without a compiler, which is how a default Ubuntu desktop
+    comes, ESM-2 embeddings failed on the GPU with "Failed to find C compiler", and
+    Embedding Injection failed altogether. The tools and the folding worker now set
+    `TORCH_DISABLE_NATIVE_JIT=1` before PyTorch loads, which keeps it on its own kernels. A
+    value you set yourself is kept.
 - **A blank BLASTP Directory means "find BLAST+ automatically", and the field shows what
   that finds.**
   - The Tools window no longer fills in, and saves, a BLAST+ it found by itself. A value
@@ -1879,6 +1885,12 @@ still change before version 1.0.0.
 - **The Execution Mode tooltip in Tools listed "Tiled" on a computer with no
   accelerator,** where the dropdown does not offer it. The tooltip, which a screen
   reader reads, now lists what the dropdown holds.
+- **Stopping the live simulation could put the nodes back.** A Stop that came right after
+  the window had drawn the newest frame kept an older one. If only one frame had been
+  drawn, all the movement was lost, and with it the undo step. Stop now keeps the newest
+  frame.
+- **The benchmark's report said "0 GPU kernel files" on Linux and macOS.** It looked in a
+  folder the kernels are not kept in. It now asks the code that keeps them.
 - **The benchmark stopped before its first stage where the system refuses to list
   processes.** Its checks for other running programs, the battery and the kernel caches
   now report what they could read.

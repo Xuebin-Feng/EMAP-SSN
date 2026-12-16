@@ -43,10 +43,10 @@ import threading
 import numpy as np
 import torch
 
+from utilities.GPU_Kernel_Cache import CACHE_ENVIRONMENT_VARIABLE, OFF_VALUES, kernel_cache_folder
+
 
 DISABLE_ENVIRONMENT_VARIABLE = "SSN_LAYOUT_GPU_KERNELS"
-CACHE_ENVIRONMENT_VARIABLE = "SSN_LAYOUT_GPU_KERNEL_CACHE"
-_OFF_VALUES = {"0", "off", "false", "no"}
 TILE = 128
 # Pairs evaluated at once by the PyTorch fallback (about 0.75 GiB of temporaries).
 CHUNK_PAIRS = 1 << 24
@@ -961,23 +961,7 @@ def _device_index(device):
 
 def kernels_disabled():
     value = os.environ.get(DISABLE_ENVIRONMENT_VARIABLE, "").strip().lower()
-    return value in _OFF_VALUES
-
-
-def kernel_cache_folder(platform=None):
-    """The per-user folder for compiled kernels, or None when caching is off."""
-    configured = os.environ.get(CACHE_ENVIRONMENT_VARIABLE)
-    if configured is not None and configured.strip():
-        return None if configured.strip().lower() in _OFF_VALUES else configured
-    platform = sys.platform if platform is None else platform
-    home = os.path.expanduser("~")
-    if platform == "win32":
-        base = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
-        return os.path.join(base, "EMAP-SSN", "gpu_kernels")
-    if platform == "darwin":
-        return os.path.join(home, "Library", "Caches", "EMAP-SSN", "gpu_kernels")
-    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(home, ".cache")
-    return os.path.join(base, "emap-ssn", "gpu_kernels")
+    return value in OFF_VALUES
 
 
 def _cache_path(compiler, arch, dims):

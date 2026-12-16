@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Make the sibling ``utilities`` package importable for direct tool runs."""
+"""Make the sibling ``utilities`` package importable for direct tool runs, and prepare torch's environment."""
 
 from __future__ import annotations
 
@@ -35,3 +35,8 @@ if sys.stderr is not None and hasattr(sys.stderr, "reconfigure"):
 SRC_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
+
+from utilities import Torch_Environment
+
+# Every tool imports this module before torch, which reads the setting as it loads.
+Torch_Environment.keep_builtin_kernels()

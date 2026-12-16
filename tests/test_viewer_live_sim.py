@@ -431,6 +431,28 @@ class PhysicsRulesAndPinningTests(unittest.TestCase):
         # _stage_params capped the unstable DT and logged to Console.
         self.assertIn("DT", stdout_buf.getvalue())
 
+    def test_final_state_gives_the_newest_frame_taken_or_waiting(self):
+        pos = np.array([[0.0, 0.0], [4.0, 0.0], [2.0, 3.0]], dtype=np.float32)
+        edges = np.array([[0, 1], [1, 2], [2, 0]], dtype=np.int32)
+        for taken in (True, False):
+            with self.subTest(newest_frame_taken=taken):
+                worker = LiveSimWorker(pos, edges, _sample_physics_params(), force_cpu=True)
+                self.assertIsNone(worker.final_state()["positions"])
+                worker.start()
+                deadline = time.monotonic() + 10.0
+                while worker._ready_seq < 2 and time.monotonic() < deadline:
+                    time.sleep(0.001)
+                worker.join(timeout=5.0)
+                waiting = worker._ready_buf.copy()
+                self.assertFalse(np.array_equal(waiting, pos))
+                if taken:
+                    # The window took the newest frame and Stop came before the next one: the buffer handed
+                    # back in exchange still holds the starting positions.
+                    shown, info = worker.take_frame(pos.copy())
+                    self.assertTrue(info["has_new"])
+                    np.testing.assert_array_equal(shown, waiting)
+                np.testing.assert_array_equal(worker.final_state()["positions"], waiting)
+
     def test_worker_dynamically_expands_box_when_pinned_node_dragged_far(self):
         pos = np.array([[0.0, 0.0], [1.0, 0.0]], dtype=np.float32)
         edges = np.array([[0, 1]], dtype=np.int32)
@@ -782,6 +804,22 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
 
         quietly(viewer._do_redo)
         np.testing.assert_allclose(viewer.pos, post_pos, atol=1e-6)
+
+    def test_stop_while_paused_keeps_the_positions_on_screen(self):
+        # Pausing takes the newest frame, so a Stop that follows (repack, play <steps>) finds none waiting.
+        viewer = self._build_viewer()
+        pre_pos = viewer.pos.copy()
+        sim = viewer.live_sim
+        self.assertTrue(sim.start())
+        self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count >= 3, timeout=5.0))
+        self.assertTrue(sim.pause())
+        shown = viewer.pos.copy()
+        self.assertFalse(np.array_equal(shown, pre_pos))
+        with redirect_stdout(io.StringIO()):
+            sim.stop()
+        np.testing.assert_array_equal(viewer.pos, shown)
+        quietly(viewer._do_undo)
+        np.testing.assert_allclose(viewer.pos, pre_pos, atol=1e-6)
 
     def test_undoing_live_sim_preserves_concurrent_metadata_edits(self):
         viewer = self._build_viewer()

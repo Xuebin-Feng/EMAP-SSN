@@ -374,6 +374,8 @@ class LiveSimWorker:
 
         self._ready_seq = 0
         self._consumed_seq = 0
+        # The last frame taken by take_frame: the caller's display buffer, not a copy.
+        self._taken_buf = None
         self._ready_pin_gen = 0
         self._ready_cutoff_gen = 0
         self._latest_avg_rmsd = None
@@ -489,6 +491,7 @@ class LiveSimWorker:
             has_new = self._ready_seq > self._consumed_seq
             if has_new:
                 self._ready_buf, display_buf = display_buf, self._ready_buf
+                self._taken_buf = display_buf
                 self._consumed_seq = self._ready_seq
                 self._frame_consumed.set()
             info = {
@@ -506,10 +509,15 @@ class LiveSimWorker:
         return display_buf, info
 
     def final_state(self):
-        """Return the last valid coordinates and summary metrics after join()."""
+        """Return the last valid coordinates and summary metrics after join().
+
+        Once take_frame has taken the newest frame, ``_ready_buf`` holds the older
+        buffer it was swapped for, so the newest one is then the taken buffer.
+        """
         with self._lock:
+            newest = self._ready_buf if self._ready_seq > self._consumed_seq else self._taken_buf
             return {
-                "positions": self._ready_buf.copy() if self._ready_seq > 0 else None,
+                "positions": None if newest is None else newest.copy(),
                 "avg_rmsd": self._latest_avg_rmsd,
                 "step_rmsd": self._latest_step_rmsd,
                 "step_count": self._step_count,

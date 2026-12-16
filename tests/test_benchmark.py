@@ -25,6 +25,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from tests.git_availability import git_executable_for
+from utilities import GPU_Kernel_Cache
 from utilities import Localization
 from utilities.Sequence_Utils import VALID_RESIDUE_CODES, read_fasta, sanitize_fasta_records
 
@@ -408,6 +409,26 @@ class BenchmarkConditionProbeTests(unittest.TestCase):
             raise PermissionError(13, "Permission denied")
 
         self.assertEqual(benchmark._count_files(listing()), 1)
+
+    def test_compiled_gpu_kernels_are_counted_where_the_tools_keep_them(self):
+        # The folder's name differs by system ("emap-ssn" on Linux), and Linux tells upper from lower case.
+        variable = GPU_Kernel_Cache.CACHE_ENVIRONMENT_VARIABLE
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.dict(os.environ, {variable: "", "XDG_CACHE_HOME": folder, "LOCALAPPDATA": folder}), \
+                mock.patch.object(GPU_Kernel_Cache.os.path, "expanduser", return_value=folder):
+            self.assertEqual(benchmark.warm_caches()["gpu_kernel_cache_files"], 0, "no folder yet")
+            kernels = Path(GPU_Kernel_Cache.kernel_cache_folder())
+            kernels.mkdir(parents=True)
+            for name in ("ssn-align-a.bin", "ssn-layout-b.bin"):
+                (kernels / name).write_bytes(b"kernel")
+            self.assertEqual(benchmark.warm_caches()["gpu_kernel_cache_files"], 2)
+            with mock.patch.dict(os.environ, {variable: "0"}):
+                self.assertEqual(benchmark.warm_caches()["gpu_kernel_cache_files"], 0, "the cache is off")
+
+    def test_finding_the_kernel_folder_loads_no_torch(self):
+        code = "import sys; from utilities import GPU_Kernel_Cache, Torch_Environment; print('torch' in sys.modules)"
+        result = subprocess.run([sys.executable, "-c", code], cwd=SRC_DIR, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.stdout.strip(), "False", result.stderr)
 
 
 class BenchmarkBlastCheckTests(unittest.TestCase):

@@ -60,6 +60,7 @@ if str(SRC_DIR) not in sys.path:
 import psutil  # noqa: E402
 
 from utilities import BLAST_Executables  # noqa: E402
+from utilities.GPU_Kernel_Cache import kernel_cache_folder  # noqa: E402
 from utilities.Localization import JoinedMessage, Message, display_text  # noqa: E402
 
 # The protocol: change it whenever a stage, its settings or the data change,
@@ -775,15 +776,8 @@ def _count_files(paths):
 def warm_caches():
     """Whether compiled kernels from earlier runs exist, which makes a run faster."""
     numba_files = _count_files(SRC_DIR.glob("**/__pycache__/*.nbi"))
-    gpu_folder = os.environ.get("SSN_LAYOUT_GPU_KERNEL_CACHE")
-    if not gpu_folder:
-        base = os.environ.get("LOCALAPPDATA") if sys.platform == "win32" else os.environ.get("XDG_CACHE_HOME")
-        base = base or str(Path.home() / (".cache" if sys.platform != "win32" else "AppData/Local"))
-        gpu_folder = str(Path(base) / "EMAP-SSN" / "gpu_kernels")
-    try:
-        gpu_files = _count_files(path for path in Path(gpu_folder).glob("**/*") if path.is_file()) if Path(gpu_folder).exists() else 0
-    except OSError:
-        gpu_files = 0
+    gpu_folder = kernel_cache_folder()
+    gpu_files = _count_files(path for path in Path(gpu_folder).glob("**/*") if path.is_file()) if gpu_folder else 0
     return {"numba_cache_files": numba_files, "gpu_kernel_cache_files": gpu_files}
 
 
