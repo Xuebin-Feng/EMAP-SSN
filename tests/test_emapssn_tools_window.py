@@ -1677,6 +1677,20 @@ class FolderDropdownTests(unittest.TestCase):
         self.assertEqual(listed, sorted(["a_listed_first.h5", self.saved_name("EMBED_DIR", ".h5")]))
         self.assertIn(combo.currentText(), listed)
 
+    def test_initial_window_width_fits_every_tab_without_horizontal_scrollbar(self):
+        from PySide6.QtWidgets import QScrollArea
+
+        window = self.open_tools()
+        window.show()
+        self.app.processEvents()
+        for index in range(window.tabs.count()):
+            window.tabs.setCurrentIndex(index)
+            self.app.processEvents()
+            page = window.tabs.widget(index)
+            if isinstance(page, QScrollArea):
+                with self.subTest(tab=window.tabs.tabText(index)):
+                    self.assertEqual(page.horizontalScrollBar().maximum(), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

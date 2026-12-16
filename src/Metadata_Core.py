@@ -622,7 +622,9 @@ def upload_metadata(viewer, file_paths):
                           "the columns are merged, and a later column's values replace an earlier one's.")
                 seen_props.add(prop)
 
+            header_to_idx = {h: idx for idx, h in enumerate(viewer.full_headers)}
             prop_types = []
+            unrecognized_type_count = 0
             for prop, col_idx in zip(prop_names, valid_cols):
                 val = df.iloc[1, col_idx]
                 if pd.notna(val) and str(val).strip():
@@ -631,6 +633,7 @@ def upload_metadata(viewer, file_paths):
                         prop_types.append('number')
                     else:
                         if t not in TEXT_TYPE_NAMES:
+                            unrecognized_type_count += 1
                             print(f"Warning: Property '{prop}' in {filename} has the unrecognized type "
                                   f"'{str(val).strip()}'; treating it as text. "
                                   "Recognized types are: number, num, numerical, text.")
@@ -638,7 +641,20 @@ def upload_metadata(viewer, file_paths):
                 else:
                     prop_types.append('text')
 
-            header_to_idx = {h: idx for idx, h in enumerate(viewer.full_headers)}
+            row2_first_raw = df.iloc[1, 0]
+            row2_first = "" if _metadata_cell_is_blank(row2_first_raw) else str(row2_first_raw).strip()
+            if row2_first and row2_first in header_to_idx:
+                print(
+                    f"Warning: Row 2 of {filename} was read as the column-type row ('number' or 'text'), "
+                    f"not as a data row — its first cell ('{row2_first}') matches a sequence in the network "
+                    "and was not imported as data. Add a column-type row on row 2 if it was omitted."
+                )
+            elif unrecognized_type_count > 0:
+                print(
+                    f"Note: Row 2 of {filename} is read as the column-type row ('number' or 'text'); "
+                    "sequence data rows start on row 3."
+                )
+
             node_updates = {}
             matched_count = 0
             unmatched_count = 0

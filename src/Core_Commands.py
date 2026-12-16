@@ -2188,13 +2188,15 @@ def _reset_validate(viewer, target):
 def _reset_changes_state(viewer, target):
     """Core reset targets: False only when resetting leaves everything an undo step saves as it is."""
     if target in ("alpha", "opacity"):
+        from desktop.Node_Colors import key_has_non_opaque_alpha
+
         colors = getattr(viewer, 'current_colors', None)
-        if colors is None or len(colors) == 0:
-            return False
-        colors_arr = np.asarray(colors)
-        if colors_arr.ndim != 2 or colors_arr.shape[1] < 4:
-            return False
-        return bool(np.any(colors_arr[:, 3] != np.asarray(1.0, dtype=colors_arr.dtype)))
+        colors_changed = False
+        if colors is not None and len(colors) > 0:
+            colors_arr = np.asarray(colors)
+            if colors_arr.ndim == 2 and colors_arr.shape[1] >= 4:
+                colors_changed = bool(np.any(colors_arr[:, 3] != np.asarray(1.0, dtype=colors_arr.dtype)))
+        return colors_changed or key_has_non_opaque_alpha(viewer)
     if target == "size":
         sizes = getattr(viewer, 'current_sizes', None)
         return sizes is not None and bool(np.any(sizes != np.asarray(cfg.NODE_SIZE, dtype=sizes.dtype)))
@@ -2286,9 +2288,12 @@ def _reset_zoom(viewer):
 def _reset_own_target(viewer, target):
     """Reset one of reset's own targets."""
     if target in ("alpha", "opacity"):
+        from desktop.Node_Colors import reset_key_alpha
+
         colors = getattr(viewer, 'current_colors', None)
         if colors is not None:
             colors[:, 3] = 1.0
+        reset_key_alpha(viewer)
         return ResetOutcome("alpha", nodes=True)
     if target == "size":
         if hasattr(viewer, 'current_sizes'):

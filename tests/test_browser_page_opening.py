@@ -447,7 +447,7 @@ class ESMFoldBrowserOpeningTests(unittest.TestCase):
                     show_existing_dialog=show_existing_dialog,
                 )
                 # The page's name, which the messages show translated.
-                self.assertEqual(str(viewer._open_web_ui.call_args.args[1]), "ESMFold Mol* UI")
+                self.assertEqual(str(viewer._open_web_ui.call_args.args[1]), "Fold View")
 
     def test_fold_view_button_uses_default_modal_behavior(self):
         viewer = SimpleNamespace(add_console_button=mock.Mock())
@@ -466,9 +466,9 @@ class ViewerPageOpenerTests(unittest.TestCase):
     def test_viewer_opener_opens_the_page_its_manifest_declares(self):
         # The address, the name and the client are the manifest's, not the Viewer's.
         for client_id, path, label in (
-            ("meta", "/meta.html", "Metadata UI"),
-            ("agent", "/agent.html", "Agent UI"),
-            ("esmfold", "/esmfold.html", "ESMFold Mol* UI"),
+            ("meta", "/meta.html", "Metadata"),
+            ("agent", "/agent.html", "Agent"),
+            ("esmfold", "/esmfold.html", "Fold View"),
         ):
             for options, expected in (({}, True), ({"show_existing_dialog": False}, False)):
                 with self.subTest(client_id=client_id, options=options):

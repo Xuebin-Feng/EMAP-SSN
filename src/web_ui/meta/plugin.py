@@ -10,7 +10,7 @@ WEB_PLUGIN = {
     "pages": [
         {
             "path": "/meta.html",
-            "label": "Metadata UI",
+            "label": "Metadata",
             "client": "meta",
             "themed": True,
             "i18n": {

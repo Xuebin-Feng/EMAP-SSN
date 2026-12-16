@@ -10,7 +10,7 @@ WEB_PLUGIN = {
     "pages": [
         {
             "path": "/esmfold.html",
-            "label": "ESMFold Mol* UI",
+            "label": "Fold View",
             "client": "esmfold",
             "themed": True,
             # Mol* compiles code while it loads (embind's new Function, and the

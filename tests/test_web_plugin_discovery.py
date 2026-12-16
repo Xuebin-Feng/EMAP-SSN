@@ -362,10 +362,10 @@ class BundledManifestTests(unittest.TestCase):
                          {"agent": ["/agent.html"], "esmfold": ["/esmfold.html"], "meta": ["/meta.html"],
                           "tree": ["/tree.html"]})
         agent, esmfold, meta, tree = (pages[name][0] for name in ("agent", "esmfold", "meta", "tree"))
-        self.assertEqual((tree.label, tree.client, tree.themed, tree.csp), ("Tree View UI", "tree", True, ()))
-        self.assertEqual((agent.label, agent.client, agent.themed, agent.csp), ("Agent UI", "agent", True, ()))
-        self.assertEqual((meta.label, meta.client, meta.themed, meta.csp), ("Metadata UI", "meta", True, ()))
-        self.assertEqual((esmfold.label, esmfold.client, esmfold.themed), ("ESMFold Mol* UI", "esmfold", True))
+        self.assertEqual((tree.label, tree.client, tree.themed, tree.csp), ("Tree View", "tree", True, ()))
+        self.assertEqual((agent.label, agent.client, agent.themed, agent.csp), ("Agent", "agent", True, ()))
+        self.assertEqual((meta.label, meta.client, meta.themed, meta.csp), ("Metadata", "meta", True, ()))
+        self.assertEqual((esmfold.label, esmfold.client, esmfold.themed), ("Fold View", "esmfold", True))
         # The relaxations Mol* needs: the base policy plus these two, and no other page has any.
         self.assertEqual(esmfold.csp_additions, {"script-src": "'unsafe-eval'", "connect-src": "https: data:"})
 
@@ -1285,7 +1285,7 @@ class CentralCodeNamesNoPageTests(unittest.TestCase):
 
     def test_the_names_are_read_from_the_plugins_and_the_web_folder_on_disk(self):
         words, paths, modules, packages = declared_page_names()
-        self.assertTrue({"agent", "esmfold", "meta", "tree", "AgentPage", "Agent UI", "agent_backend",
+        self.assertTrue({"agent", "esmfold", "meta", "tree", "AgentPage", "Agent", "Fold View", "agent_backend",
                          "web_ui.esmfold.esmfold_backend", "web_ui.meta"} <= words)
         self.assertTrue({"/agent.html", "meta.html", "esmfold.html", "esmfold_shell.js",
                          "esmfold/esmfold_shell.js", "page_text.js"} <= paths)

@@ -1483,10 +1483,25 @@
             }
         }
 
+        function formatNumericDisplay(raw) {
+            if (raw === null || raw === undefined || raw === "") return raw;
+            const num = typeof raw === "number" ? raw : Number(String(raw).trim());
+            if (!Number.isFinite(num)) return raw;
+            if (Number.isInteger(num)) return String(num);
+            const abs = Math.abs(num);
+            if ((abs > 0 && abs < 1e-4) || abs >= 1e9) {
+                return num.toExponential(3).replace(/\.?0+e/, "e");
+            }
+            const rounded = Number(num.toFixed(4));
+            return Object.is(rounded, -0) ? "0" : String(rounded);
+        }
+
         function metadataCellFormatter(cell) {
             const raw = cell.getValue();
             applyCellTooltipAndLink(cell, raw);
-            return this.emptyToSpace(this.sanitizeHTML(raw));
+            const field = cell.getField ? cell.getField() : "";
+            const shown = currentColumnTypes[field] === "number" ? formatNumericDisplay(raw) : raw;
+            return this.emptyToSpace(this.sanitizeHTML(shown));
         }
 
         // An icon from the page's sprite (its <symbol id="i-NAME">), drawn
@@ -1755,10 +1770,8 @@
                 {
                     formatter: "rownum",
                     headerSort: false,
-                    hoversort: false,
                     width: 50,
                     hozAlign: "center",
-                    movable: false,
                     frozen: true
                 },
                 {
@@ -1772,7 +1785,6 @@
                     hozAlign: "left",
                     minWidth: 200,
                     maxInitialWidth: MAX_INITIAL_SEQ_COL_WIDTH,
-                    movable: false,
                     frozen: true,
                     headerFilterFunc: textFilterFunc
                 }

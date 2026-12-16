@@ -241,5 +241,37 @@ class MetadataFileDialogWindowStateTests(unittest.TestCase):
                         failed.assert_not_called()
 
 
+class MetaPolishTests(unittest.TestCase):
+    """Round 9 §15 polish: 100% progress on completion, clean float formatting, valid Tabulator options."""
+
+    def test_db_fetch_state_finish_marks_progress_100_of_100(self):
+        import Metadata_Fetch
+
+        state = Metadata_Fetch._DatabaseFetchState()
+        self.assertTrue(state.try_begin())
+        state.update_progress("normalize", 99, 100, "Ready to apply columns.")
+        state.finish(result={"matched_nodes": 3, "total_target_nodes": 3})
+        snap = state.snapshot()
+        self.assertFalse(snap["running"])
+        self.assertEqual(snap["stage"], "done")
+        self.assertEqual(snap["completed"], 100)
+        self.assertEqual(snap["total"], 100)
+
+        # Error and cancellation preserve the progress reached rather than jumping to 100.
+        state2 = Metadata_Fetch._DatabaseFetchState()
+        self.assertTrue(state2.try_begin())
+        state2.update_progress("uniprot_primary", 42, 100, "Waiting...")
+        state2.finish(error="timeout")
+        self.assertEqual(state2.snapshot()["completed"], 42)
+        self.assertEqual(state2.snapshot()["stage"], "error")
+
+    def test_meta_html_omits_unknown_tabulator_column_options_and_formats_floats(self):
+        meta_html = (Path(__file__).resolve().parents[1] / "src" / "web_ui" / "meta" / "meta.html").read_text(encoding="utf-8")
+        self.assertNotIn("hoversort:", meta_html)
+        self.assertNotIn("movable: false", meta_html)
+        self.assertIn("function formatNumericDisplay(raw)", meta_html)
+        self.assertIn('currentColumnTypes[field] === "number" ? formatNumericDisplay(raw) : raw', meta_html)
+
+
 if __name__ == "__main__":
     unittest.main()

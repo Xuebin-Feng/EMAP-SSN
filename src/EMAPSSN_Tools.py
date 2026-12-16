@@ -3642,6 +3642,7 @@ class ToolsGUI(QMainWindow):
         self._prepare_responsive_controls()
         self._align_all_tool_cards()
         self._harmonize_tab_page_widths()
+        self._apply_initial_window_geometry()
         self._align_help_with_tabs()
         self._route_native_tooltips_to_tip_panel()
 
@@ -5366,6 +5367,39 @@ class ToolsGUI(QMainWindow):
         self.tabs.setProperty(
             "commonViewportMinimumWidth", self.COMMON_TAB_VIEWPORT_MINIMUM_WIDTH
         )
+
+    def _apply_initial_window_geometry(self):
+        """Open wide enough that no tab card shows a horizontal scroll bar on launch."""
+        self.ensurePolished()
+        max_inner_min = 0
+        for index in range(self.tabs.count()):
+            scroll_page = self.tabs.widget(index)
+            if isinstance(scroll_page, QScrollArea) and scroll_page.widget() is not None:
+                scroll_page.widget().ensurePolished()
+                max_inner_min = max(max_inner_min, scroll_page.widget().minimumSizeHint().width())
+
+        scrollbar_extent = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent)
+        # Room for the scroll area frame, vertical scroll bar, and tab pane frame.
+        left_target = max(self.COMMON_TAB_VIEWPORT_MINIMUM_WIDTH, max_inner_min + scrollbar_extent + 24)
+        right_target = max(360, self.right_widget.minimumSizeHint().width())
+        margins = self.main_layout.contentsMargins()
+        chrome = margins.left() + margins.right() + self.splitter.handleWidth()
+        desired_width = left_target + right_target + chrome
+        desired_height = 680
+
+        app = QApplication.instance()
+        screen = app.primaryScreen() if app is not None else None
+        is_offscreen = app is not None and app.platformName().lower() == "offscreen"
+        if screen is not None and not is_offscreen:
+            avail = screen.availableGeometry()
+            if avail.width() > 0:
+                desired_width = min(desired_width, max(850, avail.width() - 40))
+            if avail.height() > 0:
+                desired_height = min(desired_height, max(600, avail.height() - 60))
+
+        self.resize(desired_width, desired_height)
+        right_width = max(right_target, desired_width - left_target - chrome)
+        self.splitter.setSizes([left_target, right_width])
 
     def _prepare_responsive_controls(self):
         for combo in self.findChildren(QComboBox):

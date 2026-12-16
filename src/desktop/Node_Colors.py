@@ -566,6 +566,52 @@ def clear_key(viewer, nodes=None):
     _prune(viewer, layers)
 
 
+def _layer_has_non_opaque_alpha(layer):
+    slot_key = "categories" if layer["kind"] == "categories" else "extras"
+    return any(float(entry["rgba"][3]) != 1.0 for entry in layer[slot_key])
+
+
+def key_has_non_opaque_alpha(viewer):
+    """Whether any declared legend layer entry or owned node key RGBA holds alpha != 1.0."""
+    layers, arrays = _checked_key(viewer)
+    if not layers or arrays is None:
+        return False
+    owner, _category, rgba, _values = arrays
+    if any(_layer_has_non_opaque_alpha(layer) for layer in layers):
+        return True
+    owned = owner >= 0
+    return bool(np.any(owned) and np.any(rgba[owned, 3] != 255))
+
+
+def reset_key_alpha(viewer):
+    """Restore alpha to 1.0 (255) across declared legend layers and owned key RGBA without mutating undo snapshots."""
+    layers, arrays = _checked_key(viewer)
+    if not layers or arrays is None:
+        return False
+    owner, _category, rgba, _values = arrays
+    owned = owner >= 0
+    layers_need_reset = any(_layer_has_non_opaque_alpha(layer) for layer in layers)
+    rgba_needs_reset = bool(np.any(owned) and np.any(rgba[owned, 3] != 255))
+    if not layers_need_reset and not rgba_needs_reset:
+        return False
+
+    updated_layers = []
+    for layer in layers:
+        slot_key = "categories" if layer["kind"] == "categories" else "extras"
+        updated_entries = []
+        for entry in layer[slot_key]:
+            r, g, b, _a = entry["rgba"]
+            updated_entries.append({**entry, "rgba": [float(r), float(g), float(b), 1.0]})
+        updated_layers.append({**layer, slot_key: updated_entries})
+    viewer.color_key_layers = updated_layers
+
+    new_rgba = rgba.copy()
+    if np.any(owned):
+        new_rgba[owned, 3] = 255
+    viewer.color_key_rgba = new_rgba
+    return True
+
+
 def key_state(viewer):
     """The key as it reads now, as copies; titles and labels are shown in the current language.
 

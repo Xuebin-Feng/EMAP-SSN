@@ -7456,7 +7456,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Agent UI</source>
+        <source>Agent</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7484,7 +7484,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>ESMFold Mol* UI</source>
+        <source>Fold View</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7586,11 +7586,11 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Metadata UI</source>
+        <source>Metadata</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Tree View UI</source>
+        <source>Tree View</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

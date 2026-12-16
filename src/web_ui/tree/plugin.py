@@ -10,7 +10,7 @@ WEB_PLUGIN = {
     "pages": [
         {
             "path": "/tree.html",
-            "label": "Tree View UI",
+            "label": "Tree View",
             "client": "tree",
             "themed": True,
             "initial_state": False,

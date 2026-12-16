@@ -1035,6 +1035,36 @@ class NewResetTargetsTests(unittest.TestCase):
                 self.assertEqual(succeeded2.call_args.args[1], "Reset successful: alpha.")
                 v._save_state.assert_not_called()
 
+    def test_reset_alpha_updates_translucent_legend_key_entries_without_mutating_undo_snapshot(self):
+        from desktop.Node_Colors import declare_categories, key_state
+
+        v = full_viewer()
+        v.current_colors = np.tile(np.array([1.0, 0.0, 0.0, 0.5], dtype=np.float32), (N, 1))
+        declare_categories(v, "Colors", [("red", (1.0, 0.0, 0.0, 0.5))], np.zeros(N, dtype=np.int32))
+        snapshot_layers = v.color_key_layers
+        snapshot_rgba = v.color_key_rgba
+        self.assertAlmostEqual(key_state(v)["layers"][0]["categories"][0]["rgba"][3], 0.5)
+        self.assertEqual(int(v.color_key_rgba[0, 3]), 128)
+
+        with reported_outcomes() as (succeeded, failed), redirect_stdout(io.StringIO()):
+            reset_command.run(v, ["alpha"])
+
+        failed.assert_not_called()
+        self.assertEqual(succeeded.call_args.args[1], "Reset successful: alpha.")
+        np.testing.assert_allclose(v.current_colors[:, 3], np.ones(N, dtype=np.float32))
+        self.assertAlmostEqual(key_state(v)["layers"][0]["categories"][0]["rgba"][3], 1.0)
+        self.assertTrue(np.all(v.color_key_rgba[:, 3] == 255))
+        # Earlier undo snapshot objects must remain untouched.
+        self.assertAlmostEqual(snapshot_layers[0]["categories"][0]["rgba"][3], 0.5)
+        self.assertEqual(int(snapshot_rgba[0, 3]), 128)
+
+        # Running reset alpha again is now a no-op (both nodes and legend key are opaque).
+        v._save_state.reset_mock()
+        with reported_outcomes() as (succeeded2, failed2), redirect_stdout(io.StringIO()):
+            reset_command.run(v, ["alpha"])
+        failed2.assert_not_called()
+        v._save_state.assert_not_called()
+
     def test_reset_cutoff_atomically_refuses_umap_and_vr_even_with_other_targets(self):
         # 1. UMAP/PaCMAP mode refuses `reset colors cutoff` atomically.
         viewer = full_viewer()

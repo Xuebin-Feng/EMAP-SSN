@@ -109,6 +109,10 @@ class _DatabaseFetchState:
             self.job_id = None
             self.fallback_handle = None
             self.stage = "cancelled" if cancelled else ("error" if error else "done")
+            if not cancelled and not error and result is not None:
+                self.total = self.total if self.total > 0 else 100
+                self.completed = self.total
+                self.message = "Done."
             self.last_result = result
             self.last_error = error
             self.last_cancelled = bool(cancelled)

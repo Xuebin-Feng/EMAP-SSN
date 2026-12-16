@@ -5133,7 +5133,7 @@ Command-line usage:
         <translation type="unfinished">布尔表达式没有为每个 SSN 节点得出一个选择值。请检查是否有空的或格式错误的目标。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="+2354"/>
+        <location filename="../../../Core_Commands.py" line="+2359"/>
         <source>Reset successful: {targets}.</source>
         <translation type="unfinished">已重置：{targets}。</translation>
     </message>
@@ -5154,7 +5154,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+64"/>
-        <location filename="../../../Core_Commands.py" line="-464"/>
+        <location filename="../../../Core_Commands.py" line="-469"/>
         <source>Unknown command: {command}</source>
         <translation type="unfinished">未知命令：{command}</translation>
     </message>
@@ -5187,9 +5187,9 @@ Command-line usage:
         <location filename="../../../commands/query.py" line="+578"/>
         <location filename="../../../commands/select.py" line="-196"/>
         <location filename="../../../Core_Commands.py" line="-970"/>
-        <location line="+1456"/>
-        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+1844"/>
-        <location filename="../../../Metadata_Fetch.py" line="+457"/>
+        <location line="+1461"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+1852"/>
+        <location filename="../../../Metadata_Fetch.py" line="+461"/>
         <location line="+165"/>
         <location filename="../../../web_ui/agent/agent_backend.py" line="+373"/>
         <location filename="../../../web_ui/meta/meta_backend.py" line="+86"/>
@@ -5222,7 +5222,7 @@ Command-line usage:
         <location filename="../../../commands/spectrum.py" line="+343"/>
         <location filename="../../../commands/subcluster.py" line="+235"/>
         <location filename="../../../commands/tree.py" line="+130"/>
-        <location filename="../../../Core_Commands.py" line="-1988"/>
+        <location filename="../../../Core_Commands.py" line="-1993"/>
         <source>Help information printed to the Console</source>
         <translation type="unfinished">帮助信息已打印到控制台</translation>
     </message>
@@ -5244,7 +5244,7 @@ Command-line usage:
     <message>
         <location filename="../../../commands/alignment.py" line="+22"/>
         <location filename="../../../commands/embedding.py" line="+20"/>
-        <location filename="../../../Core_Commands.py" line="+2536"/>
+        <location filename="../../../Core_Commands.py" line="+2541"/>
         <source>Error opening file dialog: {error}</source>
         <translation type="unfinished">打开文件对话框出错：{error}</translation>
     </message>
@@ -6092,14 +6092,14 @@ Command-line usage:
         <location filename="../../../commands/reference.py" line="+106"/>
         <location filename="../../../commands/subcluster.py" line="-255"/>
         <location filename="../../../commands/tree.py" line="+6"/>
-        <location filename="../../../Core_Commands.py" line="-2567"/>
+        <location filename="../../../Core_Commands.py" line="-2572"/>
         <location line="+1307"/>
         <location line="+14"/>
         <location line="+38"/>
         <location line="+25"/>
         <location line="+33"/>
         <location line="+118"/>
-        <location line="+487"/>
+        <location line="+492"/>
         <location line="+329"/>
         <location line="+164"/>
         <source>Usage: {syntax}</source>
@@ -7076,7 +7076,7 @@ Command-line usage:
         <translation type="unfinished">错误：找不到参考序列“{reference}”。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-739"/>
+        <location filename="../../../Core_Commands.py" line="-744"/>
         <source>Specify at least one reset target.</source>
         <translation type="unfinished">请至少指定一个重置目标。</translation>
     </message>
@@ -7106,7 +7106,7 @@ Command-line usage:
         <translation type="unfinished">网络中没有节点，无法重置缩放/视图。</translation>
     </message>
     <message>
-        <location line="+601"/>
+        <location line="+606"/>
         <source>Error: The script holds {count} commands, more than the {limit} a script may run. None were run.</source>
         <translation type="unfinished">错误：该脚本含有 {count} 条命令，超过了脚本最多可运行的 {limit} 条。未运行任何命令。</translation>
     </message>
@@ -7203,12 +7203,12 @@ Command-line usage:
         <translation type="unfinished">文件名不能包含 &apos;:&apos;。</translation>
     </message>
     <message>
-        <location line="-1111"/>
+        <location line="-1116"/>
         <source>Error: &apos;cutoff reset&apos; is not supported. Use &apos;reset cutoff&apos; instead.</source>
         <translation type="unfinished">错误：不支持 &apos;cutoff reset&apos;。请改用 &apos;reset cutoff&apos;。</translation>
     </message>
     <message>
-        <location line="+1227"/>
+        <location line="+1232"/>
         <source>State successfully saved: {name}</source>
         <translation type="unfinished">状态已保存：{name}</translation>
     </message>
@@ -7695,7 +7695,7 @@ Command-line usage:
         <translation type="unfinished">错误：缩放必须介于 {lowest}% 和 {highest}% 之间，下限是能显示所有节点的缩放。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-725"/>
+        <location filename="../../../Core_Commands.py" line="-730"/>
         <source>Zoom set to {zoom}%</source>
         <translation type="unfinished">缩放已设为 {zoom}%</translation>
     </message>
@@ -7954,17 +7954,15 @@ The whole output is in {log}.</source>
         <translation type="obsolete">已选择：{node}</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/meta/plugin.py" line="+13"/>
         <source>Metadata UI</source>
-        <translation type="unfinished">元数据界面</translation>
+        <translation type="obsolete">元数据界面</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/agent/plugin.py" line="+13"/>
         <source>Agent UI</source>
-        <translation type="unfinished">智能体界面</translation>
+        <translation type="obsolete">智能体界面</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+750"/>
+        <location line="+750"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
@@ -8065,13 +8063,13 @@ The whole output is in {log}.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+208"/>
+        <location line="+224"/>
         <source>Property names {names} contain illegal characters. Allowed characters are: letters, numbers, underscores (_), hyphens (-), and periods (.)</source>
         <translation type="unfinished">属性名称 {names} 含有非法字符。允许的字符为：字母、数字、下划线 (_)、连字符 (-) 和句点 (.)</translation>
     </message>
     <message>
-        <location line="-200"/>
-        <location line="+206"/>
+        <location line="-216"/>
+        <location line="+222"/>
         <source>Property names {names} are reserved for the metadata table&apos;s row index. Rename the column and upload the file again.</source>
         <translation type="unfinished">属性名称 {names} 保留给元数据表的行索引使用。请重命名该列，然后重新上传文件。</translation>
     </message>
@@ -8646,12 +8644,11 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">已在 {url} 打开{page}</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold/plugin.py" line="+13"/>
         <source>ESMFold Mol* UI</source>
-        <translation type="unfinished">ESMFold Mol* 界面</translation>
+        <translation type="obsolete">ESMFold Mol* 界面</translation>
     </message>
     <message>
-        <location filename="../../benchmark/Run_Benchmark.py" line="+116"/>
+        <location filename="../../benchmark/Run_Benchmark.py" line="+117"/>
         <source>The benchmark can&apos;t write to {folder} ({error}). Run it from a copy of EMAP-SSN you can write to.</source>
         <translation type="unfinished">基准测试无法写入 {folder}（{error}）。请在有写入权限的 EMAP-SSN 副本中运行它。</translation>
     </message>
@@ -8681,7 +8678,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">基准测试无法清空临时文件夹 {folder}，为避免使用旧文件，已停止运行。请关闭正在使用这些文件的程序后重新启动。{problems}</translation>
     </message>
     <message>
-        <location line="+633"/>
+        <location line="+626"/>
         <source>Completed</source>
         <translation type="unfinished">已完成</translation>
     </message>
@@ -9816,7 +9813,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">序列数</translation>
     </message>
     <message>
-        <location filename="../../../tools/Embedding_MSA.py" line="+2273"/>
+        <location filename="../../../tools/Embedding_MSA.py" line="+2505"/>
         <source>Isotonic Regression Fit</source>
         <translation type="unfinished">保序回归拟合</translation>
     </message>
@@ -10279,7 +10276,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">已用 jobs cancel 取消。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="+954"/>
+        <location filename="../../../Core_Commands.py" line="+959"/>
         <source>Error: &apos;{word}&apos; is not a job number. Use jobs cancel N, or jobs cancel all.</source>
         <translation type="unfinished">错误：“{word}”不是任务编号。请使用 jobs cancel N 或 jobs cancel all。</translation>
     </message>
@@ -10310,7 +10307,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         </translation>
     </message>
     <message>
-        <location line="-1883"/>
+        <location line="-1888"/>
         <location line="+13"/>
         <source>Stopped by play stop.</source>
         <translation type="unfinished">已通过 play stop 停止。</translation>
@@ -10373,7 +10370,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：不支持的 cutoff 计划。</translation>
     </message>
     <message>
-        <location line="+1023"/>
+        <location line="+1028"/>
         <source>No background job waits or runs.</source>
         <translation type="unfinished">没有等待或运行中的后台任务。</translation>
     </message>
@@ -10432,7 +10429,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">控制台不可用：此查看器没有这种窗口。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-816"/>
+        <location filename="../../../Core_Commands.py" line="-821"/>
         <source>Error: help takes at most one command name, not &apos;{argument}&apos;.</source>
         <translation type="unfinished">错误：help 最多接受一个命令名，不能是“{argument}”。</translation>
     </message>
@@ -10522,9 +10519,8 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">无法打开树视图。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/plugin.py" line="+13"/>
         <source>Tree View UI</source>
-        <translation type="unfinished">树视图界面</translation>
+        <translation type="obsolete">树视图界面</translation>
     </message>
     <message>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+2576"/>
@@ -10878,6 +10874,26 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <source>Error: Unsupported layout apply result.</source>
         <translation type="obsolete">错误：不支持的布局应用结果。</translation>
     </message>
+    <message>
+        <location filename="../../../web_ui/agent/plugin.py" line="+13"/>
+        <source>Agent</source>
+        <translation type="unfinished">智能体</translation>
+    </message>
+    <message>
+        <location filename="../../../web_ui/esmfold/plugin.py" line="+13"/>
+        <source>Fold View</source>
+        <translation type="unfinished">结构视图</translation>
+    </message>
+    <message>
+        <location filename="../../../web_ui/meta/plugin.py" line="+13"/>
+        <source>Metadata</source>
+        <translation type="unfinished">元数据</translation>
+    </message>
+    <message>
+        <location filename="../../../web_ui/tree/plugin.py" line="+13"/>
+        <source>Tree View</source>
+        <translation type="unfinished">树视图</translation>
+    </message>
 </context>
 <context>
     <name>MetadataPage</name>
@@ -10931,35 +10947,35 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">正在连接…</translation>
     </message>
     <message>
-        <location line="+134"/>
-        <location line="+1021"/>
+        <location line="+149"/>
+        <location line="+1018"/>
         <location line="+672"/>
         <source>NUM</source>
         <translation type="unfinished">数值</translation>
     </message>
     <message>
-        <location line="-1692"/>
-        <location line="+1020"/>
+        <location line="-1689"/>
+        <location line="+1017"/>
         <location line="+662"/>
         <source>TXT</source>
         <translation type="unfinished">文本</translation>
     </message>
     <message>
-        <location line="-1579"/>
+        <location line="-1576"/>
         <location line="+1"/>
         <source>Delete metadata column {column}</source>
         <translation type="unfinished">删除元数据列 {column}</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+946"/>
+        <location line="+943"/>
         <source>Delete metadata column &quot;{column}&quot;?</source>
         <translation type="unfinished">要删除元数据列“{column}”吗？</translation>
     </message>
     <message>
-        <location line="-805"/>
+        <location line="-804"/>
         <location line="+1"/>
-        <location line="+1562"/>
+        <location line="+1561"/>
         <source>Sequence Header</source>
         <translation type="unfinished">序列标题</translation>
     </message>
@@ -10988,7 +11004,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">🔍 搜索过滤规则</translation>
     </message>
     <message>
-        <location line="-781"/>
+        <location line="-793"/>
         <source>EMAP-SSN Metadata Spreadsheet</source>
         <translation type="unfinished">EMAP-SSN 元数据电子表格</translation>
     </message>
@@ -11009,12 +11025,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+2050"/>
+        <location line="+2062"/>
         <source>Manage Metadata Columns</source>
         <translation type="unfinished">管理元数据列</translation>
     </message>
     <message>
-        <location line="-2050"/>
+        <location line="-2062"/>
         <source>Columns</source>
         <translation type="unfinished">列管理</translation>
     </message>
@@ -11035,12 +11051,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+642"/>
+        <location line="+654"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
     <message>
-        <location line="-641"/>
+        <location line="-653"/>
         <source>Help</source>
         <translation type="unfinished">帮助</translation>
     </message>
@@ -11096,7 +11112,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">{value} — 按住 Ctrl 并点击以在 {database} 中打开</translation>
     </message>
     <message>
-        <location line="+543"/>
+        <location line="+555"/>
         <source>Light Mode</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
@@ -11123,7 +11139,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="-1841"/>
+        <location line="-1838"/>
         <source>Moved {column} to column {place} of {count}.</source>
         <translation type="unfinished">已将 {column} 移到第 {place} 列（共 {count} 列）。</translation>
     </message>
@@ -11132,7 +11148,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">筛选</translation>
     </message>
     <message>
-        <location line="+229"/>
+        <location line="+226"/>
         <source>Filter {column}</source>
         <translation type="unfinished">筛选 {column}</translation>
     </message>
@@ -14403,7 +14419,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="obsolete">自动（第一个加速器）</translation>
     </message>
     <message>
-        <location line="+1789"/>
+        <location line="+1790"/>
         <source>Select FASTA File</source>
         <translation type="unfinished">选择 FASTA 文件</translation>
     </message>
@@ -14412,7 +14428,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="obsolete">目标少于 512 条的搜索保持标量方式；更大的 CUDA 搜索可能会分批处理目标。</translation>
     </message>
     <message>
-        <location line="-2348"/>
+        <location line="-2349"/>
         <location line="+568"/>
         <source>Considers IEEE FP32 and validated TF32 only (TF32 is considered for at least 4,096 targets).</source>
         <translation type="unfinished">只考虑 IEEE FP32 和经过验证的 TF32（目标至少 4,096 条时才考虑 TF32）。</translation>
@@ -14514,12 +14530,12 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
     </message>
     <message>
         <location line="+7"/>
-        <location line="+1269"/>
+        <location line="+1270"/>
         <source>Strength (%):</source>
         <translation type="unfinished">强度（%）：</translation>
     </message>
     <message>
-        <location line="-1264"/>
+        <location line="-1265"/>
         <location line="+292"/>
         <source>Alignment Settings:</source>
         <translation type="unfinished">比对设置：</translation>
@@ -15322,7 +15338,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">最大序列数：</translation>
     </message>
     <message>
-        <location line="+153"/>
+        <location line="+154"/>
         <source>Tools Settings Not Loaded</source>
         <translation type="unfinished">工具设置未加载</translation>
     </message>
@@ -15403,12 +15419,12 @@ The window shows the default values, and the file was left unchanged. Saving dir
     <message>
         <location line="+10"/>
         <location line="+512"/>
-        <location line="+1225"/>
+        <location line="+1255"/>
         <source>Open Folder</source>
         <translation type="unfinished">打开文件夹</translation>
     </message>
     <message>
-        <location line="-1734"/>
+        <location line="-1764"/>
         <location line="+534"/>
         <source>Browse...</source>
         <translation type="unfinished">浏览…</translation>
@@ -15551,14 +15567,14 @@ The file was left unchanged. Correct it, or delete it to start over from the def
     <message>
         <location line="+10"/>
         <location line="+13"/>
-        <location line="+1692"/>
+        <location line="+1722"/>
         <location line="+483"/>
         <location line="+41"/>
         <source>Error</source>
         <translation type="unfinished">错误</translation>
     </message>
     <message>
-        <location line="-2228"/>
+        <location line="-2258"/>
         <source>Failed to save directories:
 {error}</source>
         <translation type="unfinished">保存目录失败：
@@ -15679,7 +15695,7 @@ The file was left unchanged. Correct it, or delete it to start over from the def
         <translation type="obsolete">⏱️ 基准测试</translation>
     </message>
     <message>
-        <location line="+285"/>
+        <location line="+315"/>
         <location line="+57"/>
         <source>Run Benchmark</source>
         <translation type="unfinished">运行基准测试</translation>
@@ -15883,7 +15899,7 @@ The file was left unchanged and the tool was not started. Correct the file, or d
 {error}</translation>
     </message>
     <message>
-        <location line="-5709"/>
+        <location line="-5740"/>
         <source>Embedding Multiple Sequence Alignment</source>
         <translation type="unfinished">Embedding 多序列比对</translation>
     </message>
@@ -16108,7 +16124,7 @@ Fedora / RHEL：
         <translation type="unfinished">FASTA 文件：</translation>
     </message>
     <message>
-        <location line="+175"/>
+        <location line="+176"/>
         <location line="+177"/>
         <source>Global Directory Settings</source>
         <translation type="unfinished">全局目录设置</translation>
@@ -16145,12 +16161,12 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+156"/>
-        <location line="+1558"/>
+        <location line="+1588"/>
         <source>Benchmark</source>
         <translation type="unfinished">基准测试</translation>
     </message>
     <message>
-        <location line="-1543"/>
+        <location line="-1573"/>
         <source>Internal Documentation</source>
         <translation type="unfinished">内部文档</translation>
     </message>
@@ -16164,7 +16180,7 @@ Fedora / RHEL：
         <translation type="obsolete">（无）</translation>
     </message>
     <message>
-        <location line="+2163"/>
+        <location line="+2193"/>
         <source>{window} Startup Error</source>
         <translation type="unfinished">{window}启动错误</translation>
     </message>
@@ -18886,7 +18902,7 @@ Fedora / RHEL：
     <message>
         <location line="+1"/>
         <location filename="../../../commands/embedding.py" line="-126"/>
-        <location filename="../../../Core_Commands.py" line="+1344"/>
+        <location filename="../../../Core_Commands.py" line="+1349"/>
         <source>All Files (*)</source>
         <translation type="unfinished">所有文件 (*)</translation>
     </message>
@@ -19600,13 +19616,13 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="obsolete">RMSD：正在启动...</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Live_Sim.py" line="-1492"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="-1500"/>
         <location line="+187"/>
         <source>RMSD: {value}</source>
         <translation type="unfinished">RMSD：{value}</translation>
     </message>
     <message>
-        <location line="+768"/>
+        <location line="+776"/>
         <source>Play unavailable: this layout cache does not contain SSN physics parameters.</source>
         <translation type="unfinished">无法播放：此布局缓存不包含 SSN 物理参数。</translation>
     </message>

@@ -654,6 +654,7 @@ class MetadataUploadTests(unittest.TestCase):
         self.assertIn("Property 'Score' in warn.csv has the unrecognized type 'numeric'", output)
         self.assertIn("Property 'Count' in warn.csv has the unrecognized type 'int'", output)
         self.assertIn("Property 'Score' appears in more than one column of warn.csv", output)
+        self.assertIn("Row 2 of warn.csv is read as the column-type row", output)
         # The recognized and blank types are not warned about.
         self.assertNotIn("Property 'Name'", output)
         self.assertNotIn("Property 'Plain'", output)
@@ -661,6 +662,22 @@ class MetadataUploadTests(unittest.TestCase):
         self.assertEqual(self.viewer.metadata["Count"]["type"], "text")
         self.assertEqual(self.viewer.metadata["Score"]["type"], "number")
         self.assertEqual(self.viewer.metadata["Score"]["values"][0], 3.0)
+
+    def test_missing_type_row_with_sequence_on_row_2_warns_explicitly(self):
+        path = write_metadata_csv(
+            self.folder, "no_types.csv",
+            [["Sequence_ID", "Family"],
+             ["node-1", "Alpha"],
+             ["node-2", "Beta"]],
+        )
+
+        output = self.upload(path)
+
+        self.assertIn("Row 2 of no_types.csv was read as the column-type row", output)
+        self.assertIn("'node-1'", output)
+        # node-2 on row 3 was still imported, while row 2 was consumed as column types.
+        self.assertEqual(self.viewer.metadata["Family"]["values"][0], "")
+        self.assertEqual(self.viewer.metadata["Family"]["values"][1], "Beta")
 
     def test_a_windows_code_page_csv_is_read(self):
         path = write_metadata_csv(

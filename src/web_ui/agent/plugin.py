@@ -10,7 +10,7 @@ WEB_PLUGIN = {
     "pages": [
         {
             "path": "/agent.html",
-            "label": "Agent UI",
+            "label": "Agent",
             "client": "agent",
             "themed": True,
             "approves_commands": True,
