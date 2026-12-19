@@ -440,10 +440,12 @@ class ThemeColourWindowTests(WindowCase):
                 link = window.details_button.styleSheet()
                 self.assertIn(f"color: {scheme['accent']};", link)
                 self.assertEqual(link.count(f"background: {scheme['accent_soft']};"), 2)  # hover and focus
-                for button in (window.copy_button, window.log_button, window.close_button):
-                    self.assertIn(f"border: 2px solid {scheme['accent']};", button.styleSheet())
+                for button in (window.copy_button, window.log_button):
                     if color != "purple":
                         self.assertNotIn(Splash.SCHEME["accent"], button.styleSheet())  # no purple left behind
+                window.copy_button.click()
+                self.assertEqual(CloseTests.icon_colours(window.copy_button.icon(), Splash.DETAIL_ACTION_ICON_SIZE),
+                                 {scheme["accent"]})
                 self.assertIn(f"selection-background-color: {scheme['accent_soft']};", window.details.styleSheet())
                 self.assertEqual(self.chevron_colours(window), {scheme["accent"]})  # the chevron is in the accent
 
@@ -452,7 +454,10 @@ class ThemeColourWindowTests(WindowCase):
         window.set_details_open(True)
         flush(self.app, 2)
         self.assertEqual(self.chevron_colours(window), {theme_tokens("teal")["accent"]})  # the up chevron, redrawn
-        self.assertIn(f"border: 2px solid {theme_tokens('teal')['accent']};", window.close_button.styleSheet())
+        self.assertFalse(hasattr(window, "close_button"))
+        window.copy_button.click()
+        self.assertEqual(CloseTests.icon_colours(window.copy_button.icon(), Splash.DETAIL_ACTION_ICON_SIZE),
+                         {theme_tokens("teal")["accent"]})
 
     def test_what_is_not_an_accent_does_not_follow_the_family(self):
         reference = self.picture(self.splash())
@@ -856,7 +861,7 @@ class DragTests(WindowCase):
         self.assertEqual(self.press(window, window.details.geometry().center()), 0)  # its text is selected by dragging
         self.assertEqual(self.press(window, window.details.geometry().topLeft() + QPoint(3, 3)), 0)
         for button in (window.copy_button, window.log_button):  # Open log is off: a disabled button is a button
-            with self.subTest(button=button.text()):
+            with self.subTest(button=button.toolTip()):
                 self.assertTrue(button.isVisible())
                 self.assertEqual(self.press(window, button.geometry().center()), 0)
         self.assertEqual(self.press(window, QPoint(8, Splash.HEIGHT + 100)), 1)  # the section's margin
@@ -872,8 +877,8 @@ class DragTests(WindowCase):
                     window.set_details_open(True)
                     window.show_ready()
                 flush(self.app)
-                self.assertTrue(window.close_button.isVisible())
-                self.assertEqual(self.press(window, window.close_button.geometry().center()), 0)
+                self.assertTrue(window.title_close_button.isVisible())
+                self.assertEqual(self.press(window, window.title_close_button.geometry().center()), 0)
                 self.assertEqual(self.press(window, QPoint(100, 20)), 1)
 
     def test_only_the_left_button_drags(self):
@@ -918,13 +923,20 @@ class CloseTests(WindowCase):
         window.closed.connect(lambda: events.append("closed"))
         return events
 
+    @staticmethod
+    def icon_colours(icon, size=16):
+        """Fully covered pixel colours of a HiDPI window-control QIcon."""
+        image = icon.pixmap(QSize(size, size), 3.0).toImage()
+        colours = (QColor.fromRgba(image.pixel(x, y)) for x in range(image.width()) for y in range(image.height()))
+        return {colour.name() for colour in colours if colour.alpha() == 255}
+
     def test_window_controls_fit_clear_of_the_art_and_heading(self):
         for kind in Splash.KINDS:
             with self.subTest(kind=kind):
                 window = self.splash(kind)
                 minimize, close = window.minimize_button, window.title_close_button
                 self.assertFalse(minimize.geometry().intersects(close.geometry()))
-                self.assertEqual(close.x() < minimize.x(), sys.platform == "darwin")
+                self.assertLess(minimize.x(), close.x())
                 for button, action in ((minimize, "Minimize"), (close, "Cancel launch")):
                     self.assertTrue(button.isVisible())
                     self.assertFalse(button.icon().isNull())
@@ -933,6 +945,78 @@ class CloseTests(WindowCase):
                     self.assertTrue(window.rect().contains(button.geometry()))
                     self.assertLess(button.geometry().bottom(), 36)
                     self.assertIs(window.childAt(button.geometry().center()), button)
+
+    def test_window_controls_sit_at_top_right_on_every_platform(self):
+        geometries = {}
+        for platform in ("darwin", "win32", "linux"):
+            with self.subTest(platform=platform), \
+                    mock.patch.object(Splash.sys, "platform", platform), \
+                    mock.patch.object(Splash, "TaskbarIdentity"):
+                window = self.splash()
+                minimize, close = window.minimize_button.geometry(), window.title_close_button.geometry()
+                self.assertEqual(minimize.size(), close.size())
+                self.assertEqual((close.width(), close.height()),
+                                 (Splash.WINDOW_CONTROL_WIDTH, Splash.WINDOW_CONTROL_HEIGHT))
+                self.assertEqual(minimize.y(), close.y())
+                self.assertFalse(minimize.intersects(close))
+                for rect in (minimize, close):
+                    self.assertTrue(window.rect().contains(rect))
+                    self.assertLess(rect.bottom(), 36)
+                self.assertLess(minimize.right(), close.left())
+                self.assertEqual(Splash.WIDTH - (close.x() + close.width()), Splash.WINDOW_CONTROL_MARGIN)
+                self.assertEqual(close.x() - (minimize.x() + minimize.width()), Splash.WINDOW_CONTROL_GAP)
+                self.assertGreater(minimize.left(), Splash.WIDTH // 2)
+                geometries[platform] = (minimize, close)
+        self.assertEqual(geometries["darwin"], geometries["win32"])
+        self.assertEqual(geometries["darwin"], geometries["linux"])
+
+    def test_window_control_buttons_switch_icons_on_hover_leave_and_hide(self):
+        window = self.splash()
+        window.follow_log("C:/logs/application.log")
+        window.set_details_open(True)
+        cases = (
+            ("minimize", window.minimize_button, 16, window.scheme["text"], window.scheme["hover"], window.scheme["border"]),
+            ("close", window.title_close_button, 16, window.scheme["danger"], Splash.DANGER_GHOST_HOVER, Splash.DANGER_GHOST_PRESSED),
+            ("copy", window.copy_button, Splash.DETAIL_ACTION_ICON_SIZE, window.scheme["text"], window.scheme["hover"], window.scheme["border"]),
+            ("log", window.log_button, Splash.DETAIL_ACTION_ICON_SIZE, window.scheme["text"], window.scheme["hover"], window.scheme["border"]),
+        )
+        for name, button, icon_size, active_colour, hover_bg, pressed_bg in cases:
+            with self.subTest(button=name):
+                self.assertIn(f"background: {hover_bg};", button.styleSheet())
+                self.assertIn(f"background: {pressed_bg};", button.styleSheet())
+                self.assertEqual(self.icon_colours(button.icon(), icon_size), {window.scheme["muted"]})
+                center = QPointF(button.rect().center())
+                global_center = QPointF(button.mapToGlobal(button.rect().center()))
+                self.app.sendEvent(button, QEnterEvent(center, center, global_center))
+                self.assertEqual(self.icon_colours(button.icon(), icon_size), {active_colour})
+                self.app.sendEvent(button, QEvent(QEvent.Type.Leave))
+                self.assertEqual(self.icon_colours(button.icon(), icon_size), {window.scheme["muted"]})
+                self.app.sendEvent(button, QEnterEvent(center, center, global_center))
+                self.assertEqual(self.icon_colours(button.icon(), icon_size), {active_colour})
+                button.hide()
+                self.assertEqual(self.icon_colours(button.icon(), icon_size), {window.scheme["muted"]})
+                button.show()
+
+    def test_window_control_icon_renders_hidpi_lucide_glyphs_and_rejects_unknown_kinds(self):
+        colour = Splash.SCHEME["danger"]
+        kinds = ("minus", "x", "copy", "check", "file-text")
+        rendered = {}
+        for kind in kinds:
+            with self.subTest(kind=kind):
+                icon = Splash._window_control_icon(kind, colour)
+                self.assertFalse(icon.isNull())
+                self.assertEqual(icon.availableSizes(), [QSize(48, 48)])
+                pixmap = icon.pixmap(QSize(16, 16), 3.0)
+                self.assertFalse(pixmap.isNull())
+                self.assertEqual((pixmap.width(), pixmap.height()), (48, 48))
+                self.assertEqual(pixmap.devicePixelRatio(), 3.0)
+                self.assertEqual(self.icon_colours(icon), {colour})
+                rendered[kind] = pixmap.toImage()
+        for index, first in enumerate(kinds):
+            for second in kinds[index + 1:]:
+                self.assertNotEqual(rendered[first], rendered[second], (first, second))
+        with self.assertRaises(ValueError):
+            Splash._window_control_icon("maximize", colour)
 
     def test_user_close_cancels_startup_before_reporting_closed(self):
         for system in (False, True):
@@ -965,6 +1049,24 @@ class CloseTests(WindowCase):
         self.assertFalse(window.isMinimized())
         self.assertTrue(window.details.isVisible())
         self.assertEqual(events, [])
+
+    def test_open_as_normal_window_defers_flag_change_while_minimized_until_restored(self):
+        with mock.patch.object(Splash, "OPEN_ON_TOP_MS", 2500):
+            window = self.splash()
+        handle = window.windowHandle()
+        self.assertIsNotNone(handle)
+        self.assertTrue(bool(handle.flags() & Qt.WindowType.WindowStaysOnTopHint))
+        window.minimize_button.click()
+        flush(self.app)
+        self.assertTrue(window.isMinimized())
+        window._open_as_normal_window()
+        self.assertTrue(window._clear_on_top_on_restore)
+        self.assertTrue(bool(handle.flags() & Qt.WindowType.WindowStaysOnTopHint))
+        window.showNormal()
+        flush(self.app)
+        self.assertFalse(window.isMinimized())
+        self.assertFalse(window._clear_on_top_on_restore)
+        self.assertFalse(bool(handle.flags() & Qt.WindowType.WindowStaysOnTopHint))
 
     def test_minimized_details_can_be_restored_and_closed_after_ready(self):
         window = self.splash()
@@ -1006,37 +1108,60 @@ class CloseTests(WindowCase):
 
 
 class ErrorViewTests(WindowCase):
-    def test_it_shows_why_the_last_lines_and_three_buttons(self):
+    def test_it_shows_why_the_last_lines_and_icon_actions_without_a_bottom_close_button(self):
         window = self.splash("tools")
         window.show_error(["Traceback (most recent call last):", "ValueError: boom"], "C:/logs/application.log")
         self.assertTrue(window.error)
         self.assertEqual(window.height(), window._section_height())  # the section opened by itself
         self.assertGreater(window.height(), Splash.HEIGHT)
         self.assertEqual(window.log_view.toPlainText(), "Traceback (most recent call last):\nValueError: boom")
-        for widget in (window.log_view, window.copy_button, window.log_button, window.close_button):
+        self.assertFalse(hasattr(window, "close_button"))
+        for widget in (window.log_view, window.copy_button, window.log_button, window.title_close_button):
             self.assertTrue(widget.isVisibleTo(window))
-        self.assertEqual([window.copy_button.text(), window.log_button.text(), window.close_button.text()],
-                         ["Copy", "Open log", "Close"])
+        for button, label in ((window.copy_button, "Copy"), (window.log_button, "Open log"),
+                              (window.title_close_button, "Close")):
+            self.assertEqual(button.text(), "")
+            self.assertFalse(button.icon().isNull())
+            self.assertEqual(button.toolTip(), label)
+            self.assertEqual(button.accessibleName(), label)
         self.assertIn("EMAP-SSN Tools", window.error_title)
         self.assertIn("stopped before its window opened", window.error_title)
 
     def test_the_buttons_fit_inside_the_window_and_do_not_overlap(self):
         window = self.splash()
         window.show_error(["x"], "log")
-        buttons = [window.copy_button, window.log_button, window.close_button]
+        buttons = [window.copy_button, window.log_button, window.minimize_button, window.title_close_button]
         for button in buttons:
-            self.assertTrue(window.rect().contains(button.geometry()), button.text())
+            self.assertTrue(window.rect().contains(button.geometry()), button.toolTip())
+            self.assertFalse(button.geometry().intersects(window.log_view.geometry()), button.toolTip())
         for index, first in enumerate(buttons):
             for second in buttons[index + 1:]:
                 self.assertFalse(first.geometry().intersects(second.geometry()))
         self.assertTrue(window.rect().contains(window.log_view.geometry()))
+        right = int(Splash.TEXT_X + Splash.TEXT_WIDTH)
+        self.assertEqual(window.copy_button.y(), Splash.LINK_Y)
+        self.assertEqual(window.log_button.y(), Splash.LINK_Y)
+        self.assertEqual(window.log_button.x() + window.log_button.width(), right)
+        self.assertLess(window.copy_button.geometry().right(), window.log_button.geometry().left())
+        self.assertFalse(window.log_button.geometry().intersects(Splash.art_rect().toAlignedRect()))
 
     def test_copy_puts_the_reason_and_the_lines_on_the_clipboard(self):
         window = self.splash()
         window.show_error(["line one", "line two"], "log", reason="It could not start.")
+        before = window.copy_button.icon().pixmap(QSize(Splash.DETAIL_ACTION_ICON_SIZE, Splash.DETAIL_ACTION_ICON_SIZE), 3.0).toImage()
         window.copy_button.click()
         self.assertEqual(QGuiApplication.clipboard().text(), "It could not start.\n\nline one\nline two")
-        self.assertEqual(window.copy_button.text(), "Copied")
+        self.assertEqual(window.copy_button.toolTip(), "Copied")
+        self.assertEqual(window.copy_button.accessibleName(), "Copied")
+        self.assertEqual(CloseTests.icon_colours(window.copy_button.icon(), Splash.DETAIL_ACTION_ICON_SIZE),
+                         {window.scheme["accent"]})
+        after = window.copy_button.icon().pixmap(QSize(Splash.DETAIL_ACTION_ICON_SIZE, Splash.DETAIL_ACTION_ICON_SIZE), 3.0).toImage()
+        self.assertNotEqual(before, after)
+        window._reset_copy_button()
+        self.assertEqual(window.copy_button.toolTip(), "Copy")
+        self.assertEqual(window.copy_button.accessibleName(), "Copy")
+        self.assertEqual(CloseTests.icon_colours(window.copy_button.icon(), Splash.DETAIL_ACTION_ICON_SIZE),
+                         {window.scheme["muted"]})
 
     def test_open_log_opens_the_file_and_is_off_without_one(self):
         window = self.splash()
@@ -1064,7 +1189,7 @@ class ErrorViewTests(WindowCase):
                 window.closed.connect(lambda: closed.append(True))
                 window.show_error(["x"], "log")
                 if how == "button":
-                    window.close_button.click()
+                    window.title_close_button.click()
                 else:
                     QTest.keyClick(window, Qt.Key.Key_Escape)
                 self.assertEqual(closed, [True])
@@ -1158,14 +1283,15 @@ class SectionTests(WindowCase):
         self.assertFalse(window.details_open)
         self.assertEqual(window.details_button.text(), "Show details")
         self.assertTrue(window.details_button.isVisibleTo(window))
-        for widget in (window.details, window.copy_button, window.log_button, window.close_button):
+        self.assertFalse(hasattr(window, "close_button"))
+        for widget in (window.details, window.copy_button, window.log_button):
             self.assertFalse(widget.isVisibleTo(window))
         # The button is inside the window, below the bar, clear of the status line and the bar.
         geometry = window.details_button.geometry()
         self.assertTrue(window.rect().contains(geometry))
         self.assertGreater(geometry.top(), Splash.BAR_Y + Splash.BAR_HEIGHT)
 
-    def test_the_link_and_the_buttons_keep_a_clear_margin_from_the_bottom_edge(self):
+    def test_the_link_and_the_view_keep_a_clear_margin_from_the_bottom_edge(self):
         window = self.splash()
         roomy = mock.patch.object(Splash.QGuiApplication, "screenAt", return_value=FakeScreen(0, 3000))
         roomy.start()
@@ -1178,23 +1304,40 @@ class SectionTests(WindowCase):
         self.assertLessEqual(Splash.BOTTOM_MARGIN, 32)
         self.assertEqual(gap(window.details_button), Splash.BOTTOM_MARGIN)
         window.set_details_open(True)
-        for button in (window.copy_button, window.log_button):
-            self.assertEqual(gap(button), Splash.BOTTOM_MARGIN)  # as clear of the edge as the link was
+        self.assertEqual(gap(window.details), Splash.BOTTOM_MARGIN)  # stripped bottom button row: only BOTTOM_MARGIN remains
         window.show_ready()
-        self.assertEqual(gap(window.close_button), Splash.BOTTOM_MARGIN)
-        self.assertFalse(window.details_button.isVisibleTo(window))  # Ready leaves the section and its buttons
+        self.assertEqual(gap(window.details), Splash.BOTTOM_MARGIN)
+        self.assertFalse(window.details_button.isVisibleTo(window))  # Ready leaves the section and its actions
 
-    def test_the_section_is_below_the_splash_and_leaves_room_for_its_view(self):
-        window = self.splash()
-        roomy = mock.patch.object(Splash.QGuiApplication, "screenAt", return_value=FakeScreen(0, 3000))
-        roomy.start()
-        self.addCleanup(roomy.stop)
-        window.set_details_open(True)
-        view = window.details.geometry()
-        self.assertGreaterEqual(view.top(), window.details_button.geometry().bottom())
-        self.assertGreaterEqual(view.height(), 180)  # the output has room for a dozen lines
-        self.assertLess(view.bottom(), window.copy_button.geometry().top())
-        self.assertEqual(Splash.HEIGHT, Splash.LINK_Y + Splash.LINK_HEIGHT + Splash.BOTTOM_MARGIN)
+    def test_the_section_is_below_the_splash_and_icon_actions_align_under_the_bar(self):
+        for language in (None, "zh_CN"):
+            translator = Splash.install_catalog(language)
+            Splash.load_fonts(language)
+            self.addCleanup(Splash.load_fonts, None)
+            if translator is not None:
+                self.addCleanup(QCoreApplication.removeTranslator, translator)
+            with self.subTest(language=language):
+                window = self.splash(language=language)
+                roomy = mock.patch.object(Splash.QGuiApplication, "screenAt", return_value=FakeScreen(0, 3000))
+                roomy.start()
+                self.addCleanup(roomy.stop)
+                window.set_details_open(True)
+                view = window.details.geometry()
+                link = window.details_button.geometry()
+                copy_rect = window.copy_button.geometry()
+                log_rect = window.log_button.geometry()
+                right = int(Splash.TEXT_X + Splash.TEXT_WIDTH)
+                self.assertEqual((copy_rect.y(), copy_rect.height()), (Splash.LINK_Y, Splash.LINK_HEIGHT))
+                self.assertEqual((log_rect.y(), log_rect.height()), (Splash.LINK_Y, Splash.LINK_HEIGHT))
+                self.assertEqual(log_rect.x() + log_rect.width(), right)
+                self.assertEqual(log_rect.x() - (copy_rect.x() + copy_rect.width()), Splash.DETAIL_ACTION_GAP)
+                self.assertLess(link.right() + 24, copy_rect.left())  # ample room between Hide details and Copy
+                self.assertFalse(log_rect.intersects(Splash.art_rect().toAlignedRect()))
+                self.assertGreaterEqual(view.top(), link.bottom())
+                self.assertGreaterEqual(view.top(), copy_rect.bottom())
+                self.assertGreaterEqual(view.height(), 180)  # the output has room for a dozen lines
+                self.assertEqual(window.height() - (view.bottom() + 1), Splash.BOTTOM_MARGIN)
+                self.assertEqual(Splash.HEIGHT, Splash.LINK_Y + Splash.LINK_HEIGHT + Splash.BOTTOM_MARGIN)
 
     def test_the_button_expands_the_window_downward_and_collapses_it_again(self):
         window = self.splash()
@@ -1210,13 +1353,14 @@ class SectionTests(WindowCase):
         for widget in (window.details, window.copy_button, window.log_button):
             self.assertTrue(widget.isVisibleTo(window))
             self.assertTrue(window.rect().contains(widget.geometry()))
-        self.assertFalse(window.close_button.isVisibleTo(window))  # nothing to close yet: it is still starting
+        self.assertEqual(window.title_close_button.toolTip(), "Cancel launch")  # still starting
         self.assertGreaterEqual(window.details.geometry().top(), Splash.HEIGHT)  # below the splash proper
         window.details_button.click()
         self.assertFalse(window.details_open)
         self.assertEqual(window.height(), Splash.HEIGHT)
         self.assertEqual((window.x(), window.y()), (left, top))
-        self.assertFalse(window.details.isVisibleTo(window))
+        for widget in (window.details, window.copy_button, window.log_button):
+            self.assertFalse(widget.isVisibleTo(window))
         self.assertEqual(window.details_button.text(), "Show details")
 
     def test_the_section_is_as_tall_as_the_screen_allows_and_the_window_moves_up_if_it_must(self):
@@ -1329,7 +1473,12 @@ class SectionTests(WindowCase):
             window.set_details_open(True)
             window.copy_button.click()
             self.assertEqual(QGuiApplication.clipboard().text(), "from the check\nalpha\nbeta")
-            self.assertEqual(window.copy_button.text(), "Copied")
+            self.assertEqual(window.copy_button.toolTip(), "Copied")
+            self.assertEqual(window.copy_button.accessibleName(), "Copied")
+            self.assertEqual(CloseTests.icon_colours(window.copy_button.icon(), Splash.DETAIL_ACTION_ICON_SIZE),
+                             {window.scheme["accent"]})
+            window._reset_copy_button()
+            self.assertEqual(window.copy_button.toolTip(), "Copy")
             with mock.patch.object(Splash.QDesktopServices, "openUrl", return_value=True) as open_url:
                 window.log_button.click()
             self.assertEqual(Path(open_url.call_args.args[0].toLocalFile()), log)
@@ -1342,8 +1491,18 @@ class SectionTests(WindowCase):
         window = self.splash()
         window.set_details_open(True)
         self.assertFalse(window.log_button.isEnabled())
+        self.assertEqual(window.log_button.cursor().shape(), Qt.CursorShape.ArrowCursor)
+        self.assertEqual(CloseTests.icon_colours(window.log_button.icon(), Splash.DETAIL_ACTION_ICON_SIZE),
+                         {window.scheme["disabled"]})
+        center = QPointF(window.log_button.rect().center())
+        self.app.sendEvent(window.log_button, QEnterEvent(center, center, QPointF(window.log_button.mapToGlobal(window.log_button.rect().center()))))
+        self.assertEqual(CloseTests.icon_colours(window.log_button.icon(), Splash.DETAIL_ACTION_ICON_SIZE),
+                         {window.scheme["disabled"]})  # disabled button ignores hover
         window.follow_log("C:/x/application.log")
         self.assertTrue(window.log_button.isEnabled())
+        self.assertEqual(window.log_button.cursor().shape(), Qt.CursorShape.PointingHandCursor)
+        self.assertEqual(CloseTests.icon_colours(window.log_button.icon(), Splash.DETAIL_ACTION_ICON_SIZE),
+                         {window.scheme["muted"]})
 
     def test_the_collapsed_splash_looks_as_it_did_apart_from_the_button(self):
         window = self.splash()
@@ -1543,7 +1702,9 @@ class ReadyTests(WindowCase):
         self.assertEqual(window.shown_fraction, 1.0)
         self.assertTrue(window.isVisible())  # it does not close itself
         self.assertTrue(window.details_open)
-        self.assertTrue(window.close_button.isVisibleTo(window))
+        self.assertFalse(hasattr(window, "close_button"))
+        self.assertTrue(window.title_close_button.isVisibleTo(window))
+        self.assertEqual(window.title_close_button.toolTip(), "Close")
         self.assertFalse(window.details_button.isVisibleTo(window))  # the section stays open
         self.assertFalse(window.error)
 
@@ -1557,7 +1718,7 @@ class ReadyTests(WindowCase):
                 window.show_ready()
                 self.assertEqual(closed, [])
                 if how == "button":
-                    window.close_button.click()
+                    window.title_close_button.click()
                 else:
                     QTest.keyClick(window, Qt.Key.Key_Escape)
                 self.assertEqual(closed, [True])
@@ -1569,7 +1730,8 @@ class ReadyTests(WindowCase):
         window.show_ready()
         window.set_details_open(False)
         self.assertTrue(window.details_open)
-        self.assertTrue(window.close_button.isVisibleTo(window))
+        self.assertTrue(window.title_close_button.isVisibleTo(window))
+        self.assertEqual(window.title_close_button.toolTip(), "Close")
 
     def test_the_output_goes_on_arriving_and_the_status_no_longer_changes_after_ready(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1614,7 +1776,8 @@ class ErrorOpensTheSectionTests(WindowCase):
                              ["Dependency environment is ready (fake).", "Starting",
                               "Traceback (most recent call last):", "ValueError: boom"])
             self.assertEqual(window.details.kind_of(3), "error")
-            self.assertTrue(window.close_button.isVisibleTo(window))
+            self.assertTrue(window.title_close_button.isVisibleTo(window))
+            self.assertEqual(window.title_close_button.toolTip(), "Close")
             self.assertFalse(window.details_button.isVisibleTo(window))
             self.assertEqual(window.error_title, "The window stopped.")
             window.copy_button.click()
@@ -1653,11 +1816,11 @@ class WarningTests(WindowCase):
         self.assertFalse(window.error)
         self.assertFalse(window.ready)
 
-    def test_unlike_an_error_view_it_is_not_locked_and_has_no_close_button_yet(self):
+    def test_unlike_an_error_view_it_is_not_locked_and_stays_in_launch_mode(self):
         window = self.splash()
         window.show_warning(["a warning"])
         self.assertTrue(window.details_button.isVisibleTo(window))
-        self.assertFalse(window.close_button.isVisibleTo(window))
+        self.assertEqual(window.title_close_button.toolTip(), "Cancel launch")
         window.set_details_open(False)  # the reader may hide it again
         self.assertFalse(window.details_open)
         self.assertEqual(window.height(), Splash.HEIGHT)
@@ -1669,7 +1832,8 @@ class WarningTests(WindowCase):
         self.assertTrue(window.ready)
         self.assertTrue(window.details_open)
         self.assertEqual(window.status, "Ready")
-        self.assertTrue(window.close_button.isVisibleTo(window))
+        self.assertTrue(window.title_close_button.isVisibleTo(window))
+        self.assertEqual(window.title_close_button.toolTip(), "Close")
         self.assertEqual(window.details.kind_of(0), "warning")
 
     def test_long_lines_wrap_to_the_sections_width_with_their_indent_and_nothing_is_cut(self):
@@ -1726,7 +1890,7 @@ class ButtonLookTests(WindowCase):
         windows = {kind: self.splash(kind) for kind in Splash.KINDS}
         first = windows[Splash.KINDS[0]]
         for kind, window in windows.items():
-            for name in ("details_button", "copy_button", "log_button", "close_button"):
+            for name in ("details_button", "copy_button", "log_button", "minimize_button", "title_close_button"):
                 with self.subTest(kind=kind, button=name):
                     self.assertEqual(self.properties(getattr(window, name)), self.properties(getattr(first, name)))
 
@@ -1739,7 +1903,7 @@ class ButtonLookTests(WindowCase):
                 self.assertIsNone(QApplication.focusWidget())
                 self.assertEqual(activated.details_button.grab().toImage(), quiet.details_button.grab().toImage())
 
-    def test_a_click_still_focuses_the_link_and_the_error_view_focuses_close(self):
+    def test_a_click_still_focuses_the_link_and_the_error_view_focuses_the_window(self):
         window = self.shown("viewer")
         self.assertEqual(window.details_button.focusPolicy(), Qt.FocusPolicy.ClickFocus)
         QTest.mouseClick(window.details_button, Qt.MouseButton.LeftButton)
@@ -1747,7 +1911,8 @@ class ButtonLookTests(WindowCase):
         self.assertTrue(window.details_open)
         window.show_error(["it stopped"], None)
         flush(self.app, 2)
-        self.assertTrue(window.close_button.hasFocus())  # the error view asks for the focus itself
+        self.assertTrue(window.hasFocus())  # the error view takes focus for Escape without putting a ring on X
+        self.assertFalse(window.title_close_button.hasFocus())
 
 
 class ArtClearanceTests(WindowCase):

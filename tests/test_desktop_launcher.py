@@ -838,7 +838,7 @@ class WindowStartTests(LaunchCase):
         self.assertEqual(launch.splash.log_path, str(launch.state_dir / "application.log"))
         self.assertTrue(launch.splash.log_button.isEnabled())
         self.assertEqual(self.codes, [], "the launch ended before the error was read")
-        launch.splash.close_button.click()  # read it: the launch is over, handled
+        launch.splash.title_close_button.click()  # read it: the launch is over, handled
         self.assertEqual(self.codes, [0])
         self.assertTrue((launch.state_dir / "application.log").is_file(), "the log is kept")
         self.assertEqual(launch.marks["failure_code"], 1)
@@ -861,7 +861,7 @@ class WindowStartTests(LaunchCase):
         self.assertTrue(launch.splash.error)
         self.assertIn("did not open a window within", launch.splash.error_title)
         self.assertEqual(launch.marks["failure_code"], Desktop_Launcher.Monitor.STARTUP_TIMEOUT)
-        launch.splash.close_button.click()
+        launch.splash.title_close_button.click()
 
 
 class CancelStartTests(LaunchCase):
@@ -991,7 +991,7 @@ class SectionTests(LaunchCase):
         self.assertIn("fake window starts", text)
         self.assertLess(text.index("Dependency environment is ready (fake)."), text.index("fake window starts"))
         self.assertEqual(launch.splash.log_path, str(launch.state_dir / "application.log"))
-        launch.splash.close_button.click()
+        launch.splash.title_close_button.click()
 
     def test_open_at_ready_the_splash_says_ready_and_stays_until_close_is_pressed(self):
         launch = self.launch("viewer", environment={"FAKE_WINDOW_STAY": "8"})
@@ -1008,8 +1008,9 @@ class SectionTests(LaunchCase):
         self.assertNotIn("finished", launch.marks)
         # The monitor was told the launcher is done, as it is when the splash closes at once.
         self.assertTrue((launch.state_dir / "terminal.dismissed").is_file())
-        self.assertTrue(splash.close_button.isVisibleTo(splash))
-        splash.close_button.click()
+        self.assertTrue(splash.title_close_button.isVisibleTo(splash))
+        self.assertEqual(splash.title_close_button.toolTip(), "Close")
+        splash.title_close_button.click()
         self.assertEqual(self.codes, [0])
         self.assertIn("finished", launch.marks)
 
@@ -1049,7 +1050,7 @@ class SectionTests(LaunchCase):
         self.run_until(launch, lambda: "gui_ready" in launch.marks)
         self.assertIn("fake window starts", launch.splash.details.toPlainText())
         self.assertNotIn("Managed Python", launch.splash.details.toPlainText())  # a session runs no check
-        launch.splash.close_button.click()
+        launch.splash.title_close_button.click()
 
 
 class FallbackTests(LaunchCase):
@@ -1225,7 +1226,7 @@ class QuietEndTests(LaunchCase):
         while not launch.splash.error and time.monotonic() < deadline:
             self.app.processEvents()
             time.sleep(0.01)
-        launch.splash.close_button.click()
+        launch.splash.title_close_button.click()
         again = Desktop_Launcher.acquire_launch_lock(self.root, "viewer")
         self.assertIsNotNone(again)
         again.unlock()
@@ -1416,7 +1417,7 @@ class PluginKindTests(LaunchCase):
         self.assertEqual([launch.splash.details.kind_of(index) for index in range(3, 7)], ["info"] * 4)
         self.assertNotIn(self.WARNING, lines)
         self.assertTrue(launch.splash.ready)  # opened by the reader: it stays
-        launch.splash.close_button.click()
+        launch.splash.title_close_button.click()
 
     def test_a_step_that_fails_is_a_warning_the_details_open_by_themselves_and_the_start_goes_on(self):
         launch = self.launch("plug", environment={"FAKE_STEP_EXIT": "11", "FAKE_WINDOW_STAY": "8"})
@@ -1445,7 +1446,7 @@ class PluginKindTests(LaunchCase):
         self.assertNotIn("finished", launch.marks)
         self.assertFalse(splash.error)
         self.assertTrue((launch.state_dir / "terminal.dismissed").is_file())  # the monitor is told the launcher is done
-        splash.close_button.click()
+        splash.title_close_button.click()
         self.assertEqual(self.codes, [0])
 
     def test_a_reader_who_hides_the_details_after_the_warning_has_the_splash_close_at_ready_as_it_does_for_anyone(self):
@@ -1474,7 +1475,7 @@ class PluginKindTests(LaunchCase):
         self.assertIn("cannot put it together", text)
         self.assertEqual(text.count(self.WARNING), 2)
         self.assertIn("fake window starts", text)
-        launch.splash.close_button.click()
+        launch.splash.title_close_button.click()
 
     def test_the_kinds_own_batch_file_is_the_fallback_not_configs_and_no_step_runs_before_it(self):
         launch = self.launch("plug", environment={"FAKE_CHECK_EXIT": "10"})

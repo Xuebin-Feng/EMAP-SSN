@@ -7,8 +7,8 @@
 Layout: the kicker, "EMAP-SSN" and the window's name at the left, the copyright and version
 under them, the network art at the right, and below the text a status line with a progress
 bar. The colours are the Studio theme's light shades (desktop/Theme_Colors.py, the colour maths that
-desktop/Studio_Theme.py draws the windows' tokens from), and its accents, the kicker, the bar, the link, the
-focus and outline of the buttons, the soft fill and the glow behind the art, are in the theme colour of the
+desktop/Studio_Theme.py draws the windows' tokens from), and its accents, the kicker, the bar, the link,
+the soft fill and the glow behind the art, are in the theme colour of the
 window the splash is for: the one that window has saved (app_settings.json), as the launcher names it, or
 purple where there is none, or it cannot be read, or it is not a colour the program has.
 
@@ -21,14 +21,15 @@ a bar with no milestone yet sweeps. The splash closes when the window writes the
 Show details expands the splash downward into a section that shows what the start prints, live: the
 dependency check's lines, then what the window itself prints (the monitor keeps it in application.log,
 which the splash follows), in the splash's own light style, warnings and errors in its colours, the
-newest line in view. Copy and Open log are there. A splash that is collapsed when the window is ready
-closes, as it always has. One that is expanded stays: the user is watching, so it says Ready and offers
-Close, and closes when that is pressed.
+newest line in view. Copy and Open log icon buttons sit below the right end of the progress bar. A
+splash that is collapsed when the window is ready closes, as it always has. One that is expanded stays:
+the user is watching, so it says Ready and stays open until closed with the top-right close button or
+Escape.
 
-If the window ends before it is ready, the splash opens that section by itself and says why, with
-Close: the error view. A step of the start that goes wrong without stopping it (show_warning) opens the
-section by itself too, with that step's lines in the warning colour; the start goes on, and the splash,
-open, stays at Ready until Close is pressed, as it does for anyone who opened the section.
+If the window ends before it is ready, the splash opens that section by itself and says why: the error
+view. A step of the start that goes wrong without stopping it (show_warning) opens the section by
+itself too, with that step's lines in the warning colour; the start goes on, and the splash, open,
+stays at Ready until closed, as it does for anyone who opened the section.
 
 A program that sits beside this one adds its own window with register_kind (its name under the
 product's name, its art, its small icon and taskbar identity), and its own texts with install_extra_catalogs; this file
@@ -68,12 +69,14 @@ SRC_DIR = Path(__file__).resolve().parents[1]
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from PySide6.QtCore import QCoreApplication, QLocale, QPointF, QRectF, QSize, Qt, QTimer, QTranslator, QUrl, Signal
+from PySide6.QtCore import (
+    QCoreApplication, QEvent, QLocale, QPointF, QRectF, QSize, Qt, QTimer, QTranslator, QUrl, Signal,
+)
 from PySide6.QtGui import (
     QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QFontMetricsF, QGuiApplication, QIcon, QImage, QPainter,
     QPainterPath, QPen, QPixmap, QRadialGradient, QTextCharFormat, QTextCursor,
 )
-from PySide6.QtWidgets import QApplication, QPlainTextEdit, QPushButton, QStyle, QToolButton, QWidget
+from PySide6.QtWidgets import QApplication, QPlainTextEdit, QPushButton, QToolButton, QWidget
 
 from desktop.Taskbar_Identity import APP_USER_MODEL_IDS, TaskbarIdentity, launcher_relaunch_command
 from desktop.Theme_Colors import DEFAULT_THEME_COLOR, THEME_COLORS, scroll_bar_rules, shade_set
@@ -147,7 +150,8 @@ def register_kind(kind, subtitle, logo, taskbar=None):
 # the family's shades (desktop/Theme_Colors.py), so the splash has the colours Config or Tools draw in the same family.
 SCHEME_TOKENS = {
     "surface": "surface", "panel": "surface_muted", "border": "border", "text": "text", "text_soft": "text_soft",
-    "muted": "text_muted", "subtle": "text_subtle", "track": "border", "accent": "accent", "field_border": "field_border",
+    "muted": "text_muted", "subtle": "text_subtle", "disabled": "text_disabled", "track": "border",
+    "accent": "accent", "field_border": "field_border",
     "danger": "danger", "warning": "warning", "hover": "surface_muted", "accent_soft": "accent_soft",
     "scroll": "scroll", "scroll_hover": "text_disabled",  # the section's scroll bars, as the windows' (scroll_bar_rules)
 }
@@ -166,16 +170,26 @@ def scheme_for(color=DEFAULT_THEME_COLOR):
 SCHEME = scheme_for()
 
 # The Show details link sits under the bar, and the splash ends a margin below it (the same margin is left under the
-# buttons of the open section), about as far from the edge as the text is from the left one.
+# open section's output view), about as far from the edge as the text is from the left one.
 WIDTH = 640
 LINK_Y, LINK_HEIGHT = 328, 26
 BOTTOM_MARGIN = 30
 HEIGHT = LINK_Y + LINK_HEIGHT + BOTTOM_MARGIN
-# The section Show details opens, below the splash: the output's view and a row of buttons.
-DETAILS_HEIGHT = 266
+# The section Show details opens, below the splash: the output's view (Copy and Open log icons sit on the LINK_Y row).
+DETAILS_HEIGHT = 222
 DETAILS_MARGIN = 32
 DETAILS_GAP = 0
-BUTTON_HEIGHT = 34
+DETAIL_ACTION_WIDTH = 28
+DETAIL_ACTION_GAP = 4
+DETAIL_ACTION_ICON_SIZE = 15
+# Top-right Lucide window controls (consistent across Windows, macOS, and Linux).
+WINDOW_CONTROL_WIDTH = 30
+WINDOW_CONTROL_HEIGHT = 26
+WINDOW_CONTROL_TOP = 7
+WINDOW_CONTROL_MARGIN = 10
+WINDOW_CONTROL_GAP = 4
+DANGER_GHOST_HOVER = "#fee2e2"
+DANGER_GHOST_PRESSED = "#fecaca"
 # The art is a square at the right, centred between the top and the bottom edge, ART_RIGHT_MARGIN from the right one.
 # Its drawn content keeps at least ART_CLEARANCE from the text and the bar (tests/test_splash.py measures it).
 ART_SIZE = 270
@@ -492,6 +506,137 @@ def _chevron(up, color, size=12):
     return QIcon(pixmap)
 
 
+def _window_control_icon(kind, color, size=16):
+    """Lucide icon ('minus', 'x', 'copy', 'check', 'file-text'; 24x24, 2 px round stroke) as a HiDPI QIcon.
+
+    Drawn directly with QPainter (like _chevron) so the splash keeps its fast
+    startup without importing QtSvg, renders identically across Windows, macOS
+    and Linux, and keeps clear contrast against the light card in OS dark mode.
+    """
+    ratio = 3
+    pixmap = QPixmap(size * ratio, size * ratio)
+    pixmap.setDevicePixelRatio(ratio)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.scale(size / 24.0, size / 24.0)
+    painter.setPen(QPen(QColor(color), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    if kind == "minus":
+        painter.drawLine(QPointF(5.0, 12.0), QPointF(19.0, 12.0))
+    elif kind == "x":
+        painter.drawLine(QPointF(18.0, 6.0), QPointF(6.0, 18.0))
+        painter.drawLine(QPointF(6.0, 6.0), QPointF(18.0, 18.0))
+    elif kind == "copy":
+        painter.drawRoundedRect(QRectF(8.0, 8.0, 14.0, 14.0), 2.0, 2.0)
+        back = QPainterPath()
+        back.moveTo(4.0, 16.0)
+        back.cubicTo(2.9, 16.0, 2.0, 15.1, 2.0, 14.0)
+        back.lineTo(2.0, 4.0)
+        back.cubicTo(2.0, 2.9, 2.9, 2.0, 4.0, 2.0)
+        back.lineTo(14.0, 2.0)
+        back.cubicTo(15.1, 2.0, 16.0, 2.9, 16.0, 4.0)
+        painter.drawPath(back)
+    elif kind == "check":
+        painter.drawPolyline([QPointF(20.0, 6.0), QPointF(9.0, 17.0), QPointF(4.0, 12.0)])
+    elif kind == "file-text":
+        page = QPainterPath()
+        page.moveTo(6.0, 22.0)
+        page.arcTo(QRectF(4.0, 18.0, 4.0, 4.0), 270.0, -90.0)
+        page.lineTo(4.0, 4.0)
+        page.arcTo(QRectF(4.0, 2.0, 4.0, 4.0), 180.0, -90.0)
+        page.lineTo(14.0, 2.0)
+        page.arcTo(QRectF(11.6, 2.0, 4.8, 4.8), 90.0, -45.0)
+        page.arcTo(QRectF(15.2, 5.6, 4.8, 4.8), 45.0, -45.0)
+        page.lineTo(20.0, 20.0)
+        page.arcTo(QRectF(16.0, 18.0, 4.0, 4.0), 0.0, -90.0)
+        page.closeSubpath()
+        painter.drawPath(page)
+        fold = QPainterPath()
+        fold.moveTo(14.0, 2.0)
+        fold.lineTo(14.0, 7.0)
+        fold.arcTo(QRectF(14.0, 6.0, 2.0, 2.0), 180.0, 90.0)
+        fold.lineTo(20.0, 8.0)
+        painter.drawPath(fold)
+        painter.drawLine(QPointF(10.0, 9.0), QPointF(8.0, 9.0))
+        painter.drawLine(QPointF(16.0, 13.0), QPointF(8.0, 13.0))
+        painter.drawLine(QPointF(16.0, 17.0), QPointF(8.0, 17.0))
+    else:
+        painter.end()
+        raise ValueError(f"unknown window control icon {kind!r}")
+    painter.end()
+    icon = QIcon(pixmap)
+    icon.addPixmap(pixmap, QIcon.Mode.Disabled)
+    return icon
+
+
+class _WindowControlButton(QToolButton):
+    """Frameless-splash icon button with Studio-Theme resting, hover, and disabled Lucide icons."""
+
+    def __init__(self, parent, rest_icon, active_icon, *, hover_bg, pressed_bg,
+                 disabled_icon=None, icon_size=16, radius=7):
+        super().__init__(parent)
+        self._rest_icon = rest_icon
+        self._active_icon = active_icon
+        self._disabled_icon = disabled_icon
+        self._hovered = False
+        self.setIcon(rest_icon)
+        self.setIconSize(QSize(icon_size, icon_size))
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setStyleSheet(
+            f"QToolButton {{ background: transparent; border: none; border-radius: {radius}px; }}"
+            f"QToolButton:enabled:hover {{ background: {hover_bg}; }}"
+            f"QToolButton:enabled:pressed {{ background: {pressed_bg}; }}"
+            "QToolButton:disabled { background: transparent; }"
+        )
+
+    def set_icons(self, rest_icon, active_icon, disabled_icon=None):
+        """Swap the button's resting, active, and optional disabled icons immediately."""
+        self._rest_icon = rest_icon
+        self._active_icon = active_icon
+        if disabled_icon is not None:
+            self._disabled_icon = disabled_icon
+        self._sync_icon()
+
+    def _sync_icon(self):
+        if not self.isEnabled():
+            self._hovered = False
+            self.setIcon(self._disabled_icon or self._rest_icon)
+            return
+        self.setIcon(self._active_icon if (self._hovered or self.isDown()) else self._rest_icon)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.EnabledChange:
+            self.setCursor(Qt.CursorShape.PointingHandCursor if self.isEnabled() else Qt.CursorShape.ArrowCursor)
+            self._sync_icon()
+
+    def enterEvent(self, event):
+        if self.isEnabled():
+            self._hovered = True
+            self._sync_icon()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self._sync_icon()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        self._sync_icon()
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        self._sync_icon()
+
+    def hideEvent(self, event):
+        self._hovered = False
+        self._sync_icon()
+        super().hideEvent(event)
+
+
 class DetailsView(QPlainTextEdit):
     """The section's text: the start's output, a line to a block, each in the colour of what it says.
 
@@ -603,6 +748,7 @@ class SplashWindow(QWidget):
         self._news_time = time.monotonic()
         self._started = self._news_time
         self._opened_on_top = False
+        self._clear_on_top_on_restore = False
         self.error = False
         self.error_title = ""
         self.ready = False            # the window is up and the section is open: the user closes the splash
@@ -613,22 +759,32 @@ class SplashWindow(QWidget):
         self.tail = LogTail()
         self.log_view = self.details = DetailsView(self, self.scheme)
         self.details_button = self._make_link(self._details_text(), self.toggle_details)
-        self.copy_button = self._make_button(QCoreApplication.translate("Splash", "Copy"), self.copy_error)
-        self.log_button = self._make_button(QCoreApplication.translate("Splash", "Open log"), self.open_log)
-        self.close_button = self._make_button(QCoreApplication.translate("Splash", "Close"), self.close)
+        self.copy_button = self._window_button("copy", self.copy_error, icon_size=DETAIL_ACTION_ICON_SIZE, radius=6)
+        copy_label = QCoreApplication.translate("Splash", "Copy")
+        self.copy_button.setToolTip(copy_label)
+        self.copy_button.setAccessibleName(copy_label)
+        self._copy_icons = (self.copy_button._rest_icon, self.copy_button._active_icon)
+        copied_icon = _window_control_icon("check", self.scheme["accent"], size=DETAIL_ACTION_ICON_SIZE)
+        self._copied_icons = (copied_icon, copied_icon)
+        self._copy_reset_timer = QTimer(self)
+        self._copy_reset_timer.setSingleShot(True)
+        self._copy_reset_timer.timeout.connect(self._reset_copy_button)
+        self.log_button = self._window_button("file-text", self.open_log, icon_size=DETAIL_ACTION_ICON_SIZE, radius=6)
+        open_log_label = QCoreApplication.translate("Splash", "Open log")
+        self.log_button.setToolTip(open_log_label)
+        self.log_button.setAccessibleName(open_log_label)
         self._title_close_requested = False
-        self.minimize_button = self._window_button(QStyle.StandardPixmap.SP_TitleBarMinButton, self.showMinimized)
+        self.minimize_button = self._window_button("minus", self.showMinimized)
         minimize = QCoreApplication.translate("Splash", "Minimize")
         self.minimize_button.setToolTip(minimize)
         self.minimize_button.setAccessibleName(minimize)
-        self.title_close_button = self._window_button(QStyle.StandardPixmap.SP_TitleBarCloseButton, self._title_close)
-        # Leave the area above the heading and the logo available for the platform's window controls.
-        if sys.platform == "darwin":
-            self.title_close_button.setGeometry(10, 6, 26, 24)
-            self.minimize_button.setGeometry(38, 6, 26, 24)
-        else:
-            self.minimize_button.setGeometry(WIDTH - 88, 6, 40, 28)
-            self.title_close_button.setGeometry(WIDTH - 48, 6, 40, 28)
+        self.title_close_button = self._window_button("x", self._title_close, danger=True)
+        # Place the unified Lucide controls at the top-right on all platforms (clear of the top-left heading).
+        w, h, top, margin, gap = (
+            WINDOW_CONTROL_WIDTH, WINDOW_CONTROL_HEIGHT, WINDOW_CONTROL_TOP, WINDOW_CONTROL_MARGIN, WINDOW_CONTROL_GAP,
+        )
+        self.minimize_button.setGeometry(WIDTH - margin - 2 * w - gap, top, w, h)
+        self.title_close_button.setGeometry(WIDTH - margin - w, top, w, h)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(TICK_MS)
@@ -749,7 +905,8 @@ class SplashWindow(QWidget):
         self.setFixedSize(WIDTH, height)
         self._keep_on_screen(opened)
         locked = self.error or self.ready
-        close_action = self.close_button.text() if locked else QCoreApplication.translate("Splash", "Cancel launch")
+        close_action = (QCoreApplication.translate("Splash", "Close") if locked
+                        else QCoreApplication.translate("Splash", "Cancel launch"))
         self.title_close_button.setToolTip(close_action)
         self.title_close_button.setAccessibleName(close_action)
         link = self.details_button
@@ -758,19 +915,17 @@ class SplashWindow(QWidget):
         link.adjustSize()
         link.setGeometry(int(TEXT_X) - 8, LINK_Y, link.width(), LINK_HEIGHT)
         link.setVisible(not locked)
-        buttons_y = height - BOTTOM_MARGIN - BUTTON_HEIGHT
+        right = int(TEXT_X + TEXT_WIDTH)
+        self.log_button.setGeometry(right - DETAIL_ACTION_WIDTH, LINK_Y, DETAIL_ACTION_WIDTH, LINK_HEIGHT)
+        self.copy_button.setGeometry(
+            right - 2 * DETAIL_ACTION_WIDTH - DETAIL_ACTION_GAP, LINK_Y, DETAIL_ACTION_WIDTH, LINK_HEIGHT,
+        )
         top = HEIGHT + DETAILS_GAP
-        self.details.setGeometry(DETAILS_MARGIN, top, WIDTH - 2 * DETAILS_MARGIN, buttons_y - 10 - top)
-        right = WIDTH - DETAILS_MARGIN
-        for button in (self.close_button, self.log_button, self.copy_button):
-            width = max(button.sizeHint().width(), 84)
-            button.setGeometry(right - width, buttons_y, width, BUTTON_HEIGHT)
-            right -= width + 10
+        self.details.setGeometry(DETAILS_MARGIN, top, WIDTH - 2 * DETAILS_MARGIN, height - BOTTOM_MARGIN - top)
         self.log_button.setEnabled(self.log_path is not None)
         self.details.setVisible(opened)
         self.copy_button.setVisible(opened)
         self.log_button.setVisible(opened)
-        self.close_button.setVisible(opened and locked)
         self.update()
 
     def _keep_on_screen(self, opened):
@@ -787,18 +942,19 @@ class SplashWindow(QWidget):
 
     # --- the end of the start
     def show_ready(self):
-        """The window is up and the section is open: the user is watching, so say so and wait for Close."""
+        """The window is up and the section is open: the user is watching, so say so and wait to be closed."""
         self.ready = True
         self.status = QCoreApplication.translate("Splash", "Ready")
         self.target_fraction = 1.0
         self.shown_fraction = 1.0
         self.sync_log()
         self._apply_layout()
-        self.close_button.setFocus()
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.setFocus()
         self.update()
 
     def show_error(self, lines=None, log_path=None, reason=None):
-        """Turn into the error view: the section opens by itself, says why it stopped, and offers Copy, Open log and Close.
+        """Turn into the error view: the section opens by itself, says why it stopped, and offers Copy and Open log.
 
         ``lines``, if given, are put in the section when it has nothing yet (the start failed before
         the log was followed).
@@ -817,35 +973,25 @@ class SplashWindow(QWidget):
         self.details.verticalScrollBar().setValue(self.details.verticalScrollBar().maximum())
         if self.isMinimized():
             self.showNormal()
-        self.close_button.setFocus()
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.activateWindow()
         self.raise_()
+        self.setFocus()
         self.update()
 
-    def _window_button(self, symbol, slot):
-        """Use the platform style's title bar icons on the frameless splash."""
-        button = QToolButton(self)
-        button.setIcon(self.style().standardIcon(symbol))
-        button.setIconSize(QSize(16, 16))
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        button.setStyleSheet(
-            "QToolButton { background: transparent; border: none; border-radius: 5px; }"
-            f"QToolButton:hover {{ background: {self.scheme['hover']}; }}"
-            f"QToolButton:pressed {{ background: {self.scheme['border']}; }}"
-        )
-        button.clicked.connect(slot)
-        return button
-
-    def _make_button(self, text, slot):
-        button = QPushButton(text, self)
-        button.setFont(_font(12))
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        scheme = self.scheme
-        button.setStyleSheet(
-            f"QPushButton {{ background: {scheme['surface']}; color: {scheme['text']}; border: 1px solid {scheme['field_border']};"
-            f" border-radius: 8px; padding: 6px 16px; }}"
-            f"QPushButton:hover {{ background: {scheme['hover']}; }}"
-            f"QPushButton:focus {{ border: 2px solid {scheme['accent']}; padding: 5px 15px; }}"
+    def _window_button(self, kind, slot, *, danger=False, icon_size=16, radius=7):
+        """A Studio-Theme Lucide icon button for the frameless splash."""
+        rest_icon = _window_control_icon(kind, self.scheme["muted"], size=icon_size)
+        disabled_icon = _window_control_icon(kind, self.scheme["disabled"], size=icon_size)
+        if danger:
+            active_icon = _window_control_icon(kind, self.scheme["danger"], size=icon_size)
+            hover_bg, pressed_bg = DANGER_GHOST_HOVER, DANGER_GHOST_PRESSED
+        else:
+            active_icon = _window_control_icon(kind, self.scheme["text"], size=icon_size)
+            hover_bg, pressed_bg = self.scheme["hover"], self.scheme["border"]
+        button = _WindowControlButton(
+            self, rest_icon, active_icon, hover_bg=hover_bg, pressed_bg=pressed_bg,
+            disabled_icon=disabled_icon, icon_size=icon_size, radius=radius,
         )
         button.clicked.connect(slot)
         return button
@@ -876,10 +1022,19 @@ class SplashWindow(QWidget):
         return self.error_title + "\n\n" + self.details.toPlainText()
 
     def copy_error(self):
-        """Copy the section's text (with the reason first, in an error view); Copied shows for a moment."""
+        """Copy the section's text (with the reason first, in an error view); a check mark shows for a moment."""
         QGuiApplication.clipboard().setText(self.error_text() if self.error else self.details.toPlainText())
-        self.copy_button.setText(QCoreApplication.translate("Splash", "Copied"))
-        QTimer.singleShot(1500, lambda: self.copy_button.setText(QCoreApplication.translate("Splash", "Copy")))
+        copied = QCoreApplication.translate("Splash", "Copied")
+        self.copy_button.set_icons(*self._copied_icons)
+        self.copy_button.setToolTip(copied)
+        self.copy_button.setAccessibleName(copied)
+        self._copy_reset_timer.start(1500)
+
+    def _reset_copy_button(self):
+        copy_label = QCoreApplication.translate("Splash", "Copy")
+        self.copy_button.set_icons(*self._copy_icons)
+        self.copy_button.setToolTip(copy_label)
+        self.copy_button.setAccessibleName(copy_label)
 
     def open_log(self):
         if not self.log_path:
@@ -911,11 +1066,23 @@ class SplashWindow(QWidget):
     def _open_as_normal_window(self):
         """End the first moments above the other windows (OPEN_ON_TOP_MS): from here on it stacks as any window does."""
         try:
+            if self.isMinimized():
+                # Avoid mutating window flags on a minimized X11 window, which can remap/unminimize it.
+                self._clear_on_top_on_restore = True
+                return
+            self._clear_on_top_on_restore = False
             handle = self.windowHandle()
             if handle is not None and handle.flags() & Qt.WindowType.WindowStaysOnTopHint:
                 handle.setFlag(Qt.WindowType.WindowStaysOnTopHint, False)
         except RuntimeError:  # the splash has gone (closed and deleted) before the timer fired
             pass
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if (event.type() == QEvent.Type.WindowStateChange
+                and self._clear_on_top_on_restore
+                and not self.isMinimized()):
+            self._open_as_normal_window()
 
     def _title_close(self):
         # QWidget.close() produces a non-spontaneous close, just like the launcher's automatic hand-off.

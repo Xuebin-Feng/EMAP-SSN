@@ -1277,5 +1277,30 @@ class WindowPythonTests(unittest.TestCase):
                 self.assertLess(text.index("restore_real_python()"), text.index("start_console_capture("))
 
 
+class MonitorCancelRaceTests(unittest.TestCase):
+    def test_late_cancel_file_after_gui_ready_does_not_suppress_later_crash_report(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            state_dir = Path(temp_dir) / "state"
+            state_dir.mkdir()
+            (state_dir / "gui.ready").write_text("ready\n", encoding="utf-8")
+            (state_dir / "terminal.dismissed").write_text("dismissed\n", encoding="utf-8")
+
+            process = mock.Mock(pid=42)
+
+            def wait_then_crash(timeout=None):
+                self.assertIsNone(timeout)  # entered normal blocking wait after gui.ready
+                # A late startup.cancel arriving after the window is already running must not mask a crash.
+                (state_dir / Desktop_Launcher_Monitor.CANCEL_STARTUP).write_text("", encoding="utf-8")
+                return 3
+
+            process.wait.side_effect = wait_then_crash
+            with mock.patch.object(Desktop_Launcher_Monitor.subprocess, "Popen", return_value=process), \
+                    mock.patch.object(Desktop_Launcher_Monitor, "_report_application_failure") as report_failure:
+                code = Desktop_Launcher_Monitor.run_monitor("viewer", state_dir, failure_report="dialog")
+            self.assertEqual(code, 3)
+            self.assertEqual((state_dir / "application.exit").read_text(encoding="utf-8").strip(), "3")
+            report_failure.assert_called_once_with(state_dir / "application.log", 3)
+
+
 if __name__ == "__main__":
     unittest.main()

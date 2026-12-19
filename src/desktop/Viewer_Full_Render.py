@@ -60,8 +60,9 @@ def _draw_background(canvas, background):
     # Each read can unbind its framebuffer. Push and pop a complete frame
     # for each background, as in two independent SceneCanvas.render calls.
     size = tuple(canvas.size)
-    fbo = gloo.FrameBuffer(color=gloo.RenderBuffer(size[::-1]),
-                           depth=gloo.RenderBuffer(size[::-1]))
+    color = gloo.RenderBuffer(size[::-1])
+    depth = gloo.RenderBuffer(size[::-1])
+    fbo = gloo.FrameBuffer(color=color, depth=depth)
     canvas.push_fbo(fbo, (0, 0), size)
     try:
         canvas.transforms.configure(viewport=(0, 0, *size), fbo_size=size,
@@ -71,3 +72,7 @@ def _draw_background(canvas, background):
         return fbo.read()
     finally:
         canvas.pop_fbo()
+        for resource in (fbo, color, depth):
+            delete = getattr(resource, 'delete', None)
+            if callable(delete):
+                delete()

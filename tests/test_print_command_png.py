@@ -561,6 +561,42 @@ class FullRenderMarkerTests(unittest.TestCase):
                 raise RuntimeError("draw failed")
         self.assertIs(markers.set_data.call_args.kwargs["size"], live)
 
+    def test_draw_background_deletes_fbo_and_renderbuffers_on_success_and_error(self):
+        from desktop import Viewer_Full_Render
+
+        for fail in (False, True):
+            with self.subTest(fail=fail):
+                events = []
+                color = mock.Mock(delete=mock.Mock(side_effect=lambda: events.append("delete_color")))
+                depth = mock.Mock(delete=mock.Mock(side_effect=lambda: events.append("delete_depth")))
+                fbo = mock.Mock(
+                    read=mock.Mock(return_value="pixels"),
+                    delete=mock.Mock(side_effect=lambda: events.append("delete_fbo")),
+                )
+                canvas = SimpleNamespace(
+                    size=(8, 6),
+                    physical_size=(16, 12),
+                    scene="scene",
+                    push_fbo=mock.Mock(side_effect=lambda *args: events.append("push")),
+                    pop_fbo=mock.Mock(side_effect=lambda: events.append("pop")),
+                    transforms=SimpleNamespace(configure=mock.Mock()),
+                    context=SimpleNamespace(clear=mock.Mock()),
+                    draw_visual=mock.Mock(
+                        side_effect=(RuntimeError("draw failed") if fail else None)
+                    ),
+                )
+                with mock.patch.object(
+                    Viewer_Full_Render.gloo, "RenderBuffer", side_effect=[color, depth]
+                ), mock.patch.object(
+                    Viewer_Full_Render.gloo, "FrameBuffer", return_value=fbo
+                ):
+                    if fail:
+                        with self.assertRaisesRegex(RuntimeError, "draw failed"):
+                            Viewer_Full_Render._draw_background(canvas, "black")
+                    else:
+                        self.assertEqual(Viewer_Full_Render._draw_background(canvas, "black"), "pixels")
+                self.assertEqual(events, ["push", "pop", "delete_fbo", "delete_color", "delete_depth"])
+
 
 if __name__ == "__main__":
     unittest.main()

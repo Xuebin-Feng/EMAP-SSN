@@ -386,12 +386,14 @@ def stop_startup_children(pid):
             pass
 
 
-def _wait_for_window(process, state_dir):
+def _wait_for_window(process, state_dir) -> tuple[int, bool]:
     """Watch only this launch for cancellation until its window is ready.
 
     The monitor owns the child. The splash can close immediately, even if
     the interpreter is still starting and application.pid does not exist.
     Once ready, return to the normal blocking wait for the window's lifetime.
+    Returns ``(return_code, cancelled)`` where ``cancelled`` is True only when
+    this monitor aborted startup before the window became ready.
     """
     cancel = state_dir / CANCEL_STARTUP
     ready = state_dir / "gui.ready"
@@ -401,16 +403,16 @@ def _wait_for_window(process, state_dir):
             if process.poll() is None:
                 stop_startup_children(process.pid)
                 process.kill()
-            return int(process.wait())
+            return int(process.wait()), True
         if opened:
-            return int(process.wait())
+            return int(process.wait()), False
         try:
-            return int(process.wait(timeout=STARTUP_POLL_SECONDS))
+            return int(process.wait(timeout=STARTUP_POLL_SECONDS)), False
         except subprocess.TimeoutExpired:
             pass
 
 
-def _run_supervised(command, working_dir, env, creationflags, log_path: Path, state_dir: Path, supervised: Path) -> int:
+def _run_supervised(command, working_dir, env, creationflags, log_path: Path, state_dir: Path, supervised: Path) -> tuple[int, bool]:
     """Run the window for a supervising client: its output to application.log as usual and to the client's two logs, one per stream.
 
     The window's two streams are pipes the monitor reads, so that stdout.log and stderr.log hold what each
@@ -441,10 +443,10 @@ def _run_supervised(command, working_dir, env, creationflags, log_path: Path, st
         ]
         for reader in readers:
             reader.start()
-        code = _wait_for_window(process, state_dir)
+        code, cancelled = _wait_for_window(process, state_dir)
         for reader in readers:
             reader.join(SUPERVISED_COPY_JOIN_SECONDS)
-        return code
+        return code, cancelled
 
 
 def launch_detached_monitor(
@@ -686,6 +688,7 @@ def run_monitor(
         _cleanup_success(state_dir)
         return 0
     return_code = 1
+    cancelled = False
     try:
         creationflags = (
             getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
@@ -705,16 +708,18 @@ def run_monitor(
                     creationflags=creationflags,
                 )
                 _atomic_write(state_dir / "application.pid", f"{process.pid}\n")
-                return_code = _wait_for_window(process, state_dir)
+                return_code, cancelled = _wait_for_window(process, state_dir)
         else:
-            return_code = _run_supervised(command, working_dir, env, creationflags, log_path, state_dir, supervised)
+            return_code, cancelled = _run_supervised(
+                command, working_dir, env, creationflags, log_path, state_dir, supervised
+            )
     except Exception as error:
         with log_path.open("a", encoding="utf-8", newline="\n") as log_handle:
             print(f"Desktop launcher monitor failed: {error}", file=log_handle)
         if supervised is not None and not (supervised / SUPERVISED_IDENTITY_NAME).exists():
             _write_window_identity(supervised, error=str(error))
 
-    if (state_dir / CANCEL_STARTUP).is_file():
+    if cancelled:
         # An intentional cancellation is neither a crash nor a request for
         # a console fallback. No splash is waiting for application.exit.
         _cleanup_success(state_dir)
