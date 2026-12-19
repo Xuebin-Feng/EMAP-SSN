@@ -267,7 +267,7 @@ class PrintZoomTests(unittest.TestCase):
             reporter.reset_mock()
         tile_rects = []
 
-        def capture(captured_viewer, is_transparent):
+        def capture(captured_viewer, is_transparent, *, full=False):
             tile_rects.append(captured_viewer.view.camera.rect)
             return white_renders(captured_viewer, is_transparent, TILE_SHAPE)
 
@@ -357,7 +357,7 @@ class PrintZoomTests(unittest.TestCase):
             with self.subTest(arguments=arguments):
                 result = self.run_print(arguments)
                 result.engine.command_failed.assert_not_called()
-                self.assertEqual(result.export_svg.call_args.kwargs["view_width"], 500.0)
+                self.assertEqual(result.export_svg.call_args.kwargs["zoom"], 200.0)
 
     def test_a_percent_sign_after_something_else_is_no_part_of_n(self):
         # Only the word right after N may be the sign; a % after a file name is a second word.
@@ -377,7 +377,7 @@ class PrintZoomTests(unittest.TestCase):
                 result = self.run_print(arguments)
                 result.engine.command_failed.assert_not_called()
                 result.export_svg.assert_called_once()
-                self.assertEqual(result.export_svg.call_args.kwargs["view_width"], 500.0)
+                self.assertEqual(result.export_svg.call_args.kwargs["zoom"], 200.0)
                 saved = os.path.basename(result.scheduler.jobs[0].output_path)
                 if name is None:
                     self.assertTrue(saved.startswith("test_sequences_"), saved)
@@ -386,7 +386,7 @@ class PrintZoomTests(unittest.TestCase):
 
     def test_without_zoom_the_svg_keeps_the_view_scale(self):
         result = self.run_print(["fig1", "svg"])
-        self.assertIsNone(result.export_svg.call_args.kwargs["view_width"])
+        self.assertIsNone(result.export_svg.call_args.kwargs["zoom"])
 
     def test_a_name_such_as_zoom_png_is_still_a_name(self):
         for arguments, name in (
@@ -430,7 +430,7 @@ class PrintZoomTests(unittest.TestCase):
             with self.subTest(arguments=equals):
                 one, two = self.run_print(equals), self.run_print(spaced)
                 one.engine.command_failed.assert_not_called()
-                self.assertEqual(one.export_svg.call_args.kwargs["view_width"], 500.0)
+                self.assertEqual(one.export_svg.call_args.kwargs["zoom"], 200.0)
                 self.assertEqual(
                     os.path.basename(one.scheduler.jobs[0].output_path).split("_")[0],
                     os.path.basename(two.scheduler.jobs[0].output_path).split("_")[0],
@@ -729,10 +729,10 @@ class PrintSvgZoomTests(unittest.TestCase):
         # The view at 0.2 units per pixel is 160 units wide: 625%.
         self.assertEqual(self.svg(["net", "svg"]), self.svg(["net", "svg", "zoom", "625"]))
 
-    def test_the_scale_function_takes_the_view_width(self):
+    def test_the_scale_function_takes_the_zoom(self):
         viewer = SimpleNamespace(view=view_at(0.2))
         self.assertAlmostEqual(print_command._scene_units_per_pixel(viewer), 0.2)
-        self.assertAlmostEqual(print_command._scene_units_per_pixel(viewer, 400.0), 0.5)
+        self.assertAlmostEqual(print_command._scene_units_per_pixel(viewer, 250.0), 0.5)
 
 
 class PrintFileNameTests(unittest.TestCase):
@@ -757,7 +757,7 @@ class PrintFileNameTests(unittest.TestCase):
             print_command, "PRINT_DIRECTORY", save_dir
         ), mock.patch.object(
             print_command, "_render_tile",
-            side_effect=lambda viewer, is_transparent: white_renders(viewer, is_transparent, TILE_SHAPE),
+            side_effect=lambda viewer, is_transparent, **kwargs: white_renders(viewer, is_transparent, TILE_SHAPE),
         ) as capture, mock.patch.object(
             print_command, "_svg_snapshot"
         ) as export_svg, mock.patch.object(
@@ -860,7 +860,7 @@ class PrintFileNameTests(unittest.TestCase):
                 result.engine.command_failed.assert_not_called()
                 result.capture.assert_not_called()
                 self.assertEqual(self.written(result), name)
-                self.assertIsNone(result.export_svg.call_args.kwargs["view_width"])
+                self.assertIsNone(result.export_svg.call_args.kwargs["zoom"])
                 self.assertEqual(result.scheduler.report, f"Saved SVG: {name}")
                 self.assertIn("Successfully saved SVG snapshot: ", result.output)
 
@@ -870,7 +870,7 @@ class PrintFileNameTests(unittest.TestCase):
                 result = self.run_print(arguments)
                 result.engine.command_failed.assert_not_called()
                 self.assertEqual(self.written(result), "foo.svg")
-                self.assertEqual(result.export_svg.call_args.kwargs["view_width"], 500.0)
+                self.assertEqual(result.export_svg.call_args.kwargs["zoom"], 200.0)
 
     def test_the_svg_rules_apply_to_an_svg_name(self):
         message = "Error: 'SVG' export is not compatible with 'transparent' or 'full'."

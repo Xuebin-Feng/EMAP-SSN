@@ -190,12 +190,12 @@ class SliderOverlayTests(unittest.TestCase):
         viewer._show_click_status.assert_called_once_with(error.args[0])
 
     def test_the_zoom_box_says_what_a_hundred_percent_is(self):
-        # The tip names the width, from the constant, and how to use the box.
-        from desktop.Viewer_Zoom import ZOOM_100_PERCENT_WIDTH
+        # The tip names the scale, from the constant, and how to use the box.
+        from desktop.Viewer_Zoom import ZOOM_100_PIXELS_PER_UNIT
 
         viewer = self.make_viewer()
         tip = viewer.zoom_box.toolTip()
-        self.assertIn(f"100% is a view {ZOOM_100_PERCENT_WIDTH:g} layout units wide", tip)
+        self.assertIn(f"100% is {ZOOM_100_PIXELS_PER_UNIT:g} logical pixels per layout unit", tip)
         self.assertIn("A bigger zoom is closer", tip)
         self.assertIn("mouse wheel", tip)
 

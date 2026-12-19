@@ -189,16 +189,16 @@ CORE_COMMANDS = {
             argument(
                 'percent',
                 'Zoom as a percentage with an optional % sign: zoom 200 and zoom 200% both mean 200%, and a space '
-                'may come before the sign. 100% is a view 300 layout units wide, and a bigger percentage is closer '
-                '(200% is half as wide). From the zoom that shows every node, hidden ones too, rounded down to two '
-                'significant figures, up to 60000% (the mouse wheel stops at the same limits); omission prints help.',
+                'may come before the sign. 100% is 4 logical pixels per layout unit. At 200% the spacing doubles. '
+                'Resizing keeps the chosen scale and center. The range runs from the zoom that fits every node, '
+                'hidden ones too, rounded down to two significant figures, up to 60000%. Omit to print help.',
             ),
         ),
         'AGENT_PROMPT_ORDER': 50,
         'AGENT_PROMPT': """
 `zoom <PERCENT>`
-- Sets the camera zoom to the requested percentage while preserving the current center and the canvas aspect ratio. The `%` sign is optional (`zoom 200` and `zoom 200%` are the same). 100% is a view 300 viewer-coordinate units wide; a bigger percentage is closer, and 200% is half as wide.
-- PERCENT runs from the lowest zoom that shows every node, hidden ones too, rounded down to two significant figures, up to 60000%; that lowest zoom follows the nodes as they move. A percentage outside those limits is refused with both limits named. The mouse wheel stops at the same limits.
+- Sets the camera zoom while preserving the current center and the canvas aspect ratio. The `%` sign is optional (`zoom 200` and `zoom 200%` are the same). 100% is 4 logical pixels per layout unit. At 200% the distance between node centers doubles. Resizing preserves manual zoom and center. Use `reset zoom` to fit the network.
+- PERCENT ranges from the zoom that fits every node, hidden ones too, rounded down to two significant figures, up to 60000%. The lower limit depends on the node positions and window dimensions. A percentage outside those limits is refused with both limits named. The mouse wheel stops at the same limits.
 """,
     },
     'help': {
@@ -1781,19 +1781,19 @@ def _run_zoom(viewer, args):
     from desktop import Viewer_Zoom as vz
 
     if not args or args[0].lower() in _HELP_WORDS:
-        full = f"{vz.ZOOM_100_PERCENT_WIDTH:g}"
         msg = JoinedMessage([
             Message("Usage: {syntax}", syntax="zoom <percent>"),
             "Description: Sets the camera zoom to exactly <percent> while keeping the current "
-            "center point and canvas aspect ratio. A bigger percentage is closer: "
-            f"100% is a view {full} layout units wide and 200% is half as wide. The % sign is "
-            "optional, and a space may come before it. The zoom must be at most "
-            f"{vz.format_percent(vz.MAX_ZOOM_PERCENT)}% (a view {vz.MIN_VIEW_WIDTH:g} units wide) and "
-            "at least the zoom that shows every node, hidden ones too, rounded down to "
-            f"{vz.ZOOM_LIMIT_DIGITS} significant figures; the mouse wheel stops at the same limits.\n"
+            "center point and canvas aspect ratio. "
+            f"100% is {vz.pixels_per_unit(100):g} logical pixels per layout unit. "
+            "Resizing preserves your chosen zoom and center. Use 'reset zoom' to fit the network. "
+            "The % sign is optional, and a space may come before it. The zoom must be at most "
+            f"{vz.format_percent(vz.MAX_ZOOM_PERCENT)}% and at least the zoom that shows every node, "
+            f"hidden ones too, rounded down to {vz.ZOOM_LIMIT_DIGITS} significant figures. "
+            "The mouse wheel stops at the same limits.\n"
             "Examples:\n"
-            f"  zoom 200   (Sets the zoom to 200%, a view {vz.ZOOM_100_PERCENT_WIDTH / 2:g} units wide)\n"
-            f"  zoom 50%   (Sets the zoom to 50%, a view {vz.ZOOM_100_PERCENT_WIDTH * 2:g} units wide)",
+            f"  zoom 200   ({vz.pixels_per_unit(200):g} logical pixels per layout unit)\n"
+            f"  zoom 50%   ({vz.pixels_per_unit(50):g} logical pixels per layout unit)",
         ], separator="\n")
         Command_Engine.print_help(viewer, msg, report_message=False)
         Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
@@ -2258,10 +2258,9 @@ def _reset_zoom(viewer):
         if wheel_zoom is not None and callable(getattr(wheel_zoom, 'stop', None)):
             wheel_zoom.stop()
 
-    from desktop.Viewer_Zoom import MAX_ZOOM_PERCENT, current_zoom, opening_view, zoom_limits
+    from desktop.Viewer_Zoom import MAX_ZOOM_PERCENT, current_zoom, fit_zoom, zoom_limits
 
-    camera = viewer.view.camera
-    camera.rect = opening_view(viewer.pos)
+    fit_zoom(viewer)
 
     box = getattr(viewer, 'zoom_box', None)
     spin_box = getattr(box, 'spin_box', None)

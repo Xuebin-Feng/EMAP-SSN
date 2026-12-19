@@ -329,16 +329,12 @@ class DisplayScalingTests(unittest.TestCase):
         viewer.hud_displays = {}
         viewer.update_console_background = mock.Mock()
 
-        # With 100% a view 1000 units wide, as test_zoom_command's literal numbers assume.
-        from desktop import Viewer_Zoom as viewer_zoom
-
-        with mock.patch.multiple(viewer_zoom, ZOOM_100_PERCENT_WIDTH=1000.0, MAX_ZOOM_PERCENT=200000.0):
-            viewer._update_hud_elements()
+        viewer._update_hud_elements()
 
         self.assertEqual(viewer.hidden_text.color, cfg.TEXT_COLOR)
-        # The Zoom box shows the zoom of the 250 wide view, 400%, with the limits zooms keep to:
-        # 91% for this network (test_zoom_command's), and 200000%.
-        viewer.zoom_box.spin_box.show_zoom.assert_called_once_with(400.0, 91.0, 200000.0)
+        # 1000 logical pixels across 250 units is 100%. The network spans
+        # 1089 units including margins, giving a 22% minimum on this canvas.
+        viewer.zoom_box.spin_box.show_zoom.assert_called_once_with(100.0, 22.0, 60000.0)
 
     def test_hidden_nodes_take_a_dark_shade_of_the_theme_colour(self):
         from desktop.Studio_Theme import set_theme_color, theme_color, theme_tokens

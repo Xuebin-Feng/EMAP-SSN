@@ -4,6 +4,19 @@ All notable changes to EMAP-SSN are documented in this file. The project uses
 [Semantic Versioning](https://semver.org/); interfaces and persisted formats may
 still change before version 1.0.0.
 
+## [Unreleased]
+
+### Changed
+
+- **Desktop Viewer zoom and image exports.** At 100% zoom, one layout unit spans
+  4 logical pixels, matching the previous scale in a 1200-pixel-wide window.
+  Resizing preserves a manually chosen zoom and center. Opening a network or
+  running `reset zoom` fits the network to the window until you zoom or pan.
+  At a given zoom, `print full` and `print svg` use the same scale across
+  window sizes and display scaling settings. A full PNG uses 4 output pixels
+  per layout unit at 100%. Existing scripts that specify a zoom percentage may
+  produce different image dimensions. Plain `print` still captures the viewport.
+
 ## [0.6.0] - 2026-12-16
 
 ### Highlights

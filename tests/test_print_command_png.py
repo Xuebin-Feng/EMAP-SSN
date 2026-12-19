@@ -540,5 +540,27 @@ class PrintOutputNameTests(unittest.TestCase):
         self.assertEqual(save.call_args.args[0], os.path.join(save_dir, "my_network.png"))
 
 
+class FullRenderMarkerTests(unittest.TestCase):
+    def test_a_tile_reapplies_the_point_limit_at_export_density_and_restores_on_error(self):
+        from desktop.Viewer_Full_Render import _export_markers
+
+        markers = SimpleNamespace(antialias=1.0, set_data=mock.Mock())
+        live = np.array([25., 10.])
+        viewer = SimpleNamespace(
+            markers=markers, pos=np.array([[0., 0.], [5., 5.]]),
+            _submitted_marker_node_order=[1, 0],
+            _submitted_marker_data=dict(size=live, edge_width=np.ones(2)),
+            _unclamped_marker_sizes=np.array([60., 10.]),
+            _marker_point_limit=lambda: 64,
+        )
+        with self.assertRaisesRegex(RuntimeError, "draw failed"):
+            with _export_markers(viewer):
+                data = markers.set_data.call_args.kwargs
+                np.testing.assert_array_equal(data["size"], [54., 10.])
+                np.testing.assert_array_equal(data["pos"], viewer.pos[::-1])
+                raise RuntimeError("draw failed")
+        self.assertIs(markers.set_data.call_args.kwargs["size"], live)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -552,12 +552,11 @@ class PrintSvgFrameTests(unittest.TestCase):
         circle = elements(svg, "circle")[0]
         self.assertEqual((number(circle, "cx"), number(circle, "cy")), (26.25, 36.25))
 
-    def test_the_border_is_twenty_pixels_of_the_png_at_the_display_scale(self):
-        # At twice the display scale, 20 device pixels are 10 logical ones,
-        # and the outline (1 device pixel) and its band reach 0.5 + 0.5.
+    def test_the_border_is_twenty_export_pixels_on_any_display(self):
+        expected = export_svg(square_network())
         sharp = square_network()
         sharp.canvas.pixel_scale = 2.0
-        self.assertEqual(self.view_box(export_svg(sharp)), (41.5, 41.5))
+        self.assertEqual(export_svg(sharp), expected)
 
     def test_a_ring_reaches_as_far_as_a_disc(self):
         rings = square_network(current_shapes=np.array(["ring"] * 4, dtype=object))
@@ -746,12 +745,7 @@ class PrintSvgScaleTests(unittest.TestCase):
 
         self.assertAlmostEqual(number(circles[0], "r"), 12 / 2 * self.UNITS_PER_PIXEL)
 
-    def test_a_high_dpi_display_draws_what_its_png_shows(self):
-        # Sizes are logical pixels, which VisPy scales to the display itself,
-        # and the view is measured in them, so node sizes stay. Outlines and
-        # edges are drawn in device pixels: a 0.5-pixel outline is 1 device
-        # pixel there, which looks 1.74 device pixels wide, and a 1.3-pixel
-        # edge is 2.6, which GL draws 3 device pixels wide.
+    def test_the_export_pixel_grid_is_independent_of_display_scale(self):
         def drawn(pixel_scale):
             viewer = self.network()
             viewer.canvas.pixel_scale = pixel_scale
@@ -763,9 +757,9 @@ class PrintSvgScaleTests(unittest.TestCase):
 
         self.assertEqual(number(sharp_circle, "r"), number(circle, "r"))
         self.assertAlmostEqual(number(circle, "stroke-width"), 0.9818 * 0.2, delta=0.001)
-        self.assertAlmostEqual(number(sharp_circle, "stroke-width"), 1.7423 / 2 * 0.2, delta=0.001)
+        self.assertAlmostEqual(number(sharp_circle, "stroke-width"), 0.9818 * 0.2, delta=0.001)
         self.assertAlmostEqual(number(line, "stroke-width"), 1.0 * 0.2)
-        self.assertAlmostEqual(number(sharp_line, "stroke-width"), 1.5 * 0.2)
+        self.assertAlmostEqual(number(sharp_line, "stroke-width"), 1.0 * 0.2)
 
     def test_a_view_without_area_leaves_sizes_as_they_are(self):
         svg = export_svg(self.network(view=view_at(self.UNITS_PER_PIXEL, size=(0, 0))))
@@ -840,15 +834,13 @@ class PrintSvgWidthModelTests(unittest.TestCase):
             with self.subTest(width=width, scale=scale):
                 self.assertEqual(print_command._gl_line_px(width, scale), drawn)
 
-    def test_the_display_scale_and_band_come_from_the_viewer(self):
+    def test_the_antialias_band_comes_from_the_viewer(self):
         viewer = SimpleNamespace(
             canvas=SimpleNamespace(pixel_scale=1.5), markers=SimpleNamespace(antialias=0.5),
         )
-        self.assertEqual(print_command._display_scale(viewer), 1.5)
         self.assertEqual(print_command._marker_antialias(viewer), 0.5)
         # A viewer that cannot say draws as VisPy does by default.
         for unknown in (SimpleNamespace(), SimpleNamespace(canvas=SimpleNamespace(pixel_scale=0))):
-            self.assertEqual(print_command._display_scale(unknown), 1.0)
             self.assertEqual(print_command._marker_antialias(unknown), 1.0)
 
 
@@ -954,7 +946,7 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
     if (canvas.render()[..., 0] < 250).sum() != 0:
         sys.exit(3)
     print("CONTEXT OK", flush=True)
-    DPR = float(canvas.pixel_scale)
+    DPR = 1.0  # exports use one pixel per logical pixel on all displays
     # The driver's largest point, learned as the Viewer learns it: at the markers' first draw
     # (SSN_MARKER_POINT_LIMIT, when set, stands in for the driver). None: nothing is clamped.
     learned = []
@@ -972,8 +964,8 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
     if not learned:
         sys.exit(4)
     LIMIT = learned[0]
-    # Device pixels per scene unit, from the view rather than from print.
-    PPU = canvas.physical_size[0] / view.camera.rect.width
+    # At 300% the 5-unit world padding accommodates a 60-pixel marker and border.
+    PPU = 12.0
 
     class Scheduler:
         def is_output_path_reserved(self, path):
@@ -996,7 +988,7 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
 
         # The Viewer's drawn_marker_sizes: the same clamp, at the learned limit.
         def drawn_marker_sizes(values, edge_widths):
-            return clamp_marker_sizes(values, edge_widths, canvas.pixel_scale, markers.antialias, LIMIT)
+            return clamp_marker_sizes(values, edge_widths, DPR, markers.antialias, LIMIT)
 
         drawn = drawn_marker_sizes(asked, outline_widths)
         markers.set_data(pos=pos, face_color=colors, edge_color=outline_colors,
@@ -1017,7 +1009,7 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
             canvas=canvas, view=view, markers=markers, n_nodes=count,
             visible_mask=np.ones(count, dtype=bool), pos=pos, current_colors=colors,
             current_sizes=asked, current_shapes=np.array(shapes, dtype=object),
-            drawn_marker_sizes=drawn_marker_sizes, drawn=drawn,
+            _marker_point_limit=lambda: LIMIT, drawn=drawn,
             edges=edges, edge_scores=np.ones(len(edges)) if scores is None else np.asarray(scores),
             current_slider_threshold=0.0, selected_indices=[], edge_layer=layer,
             node_outlines=lambda: (outline_colors, outline_widths), background_job_scheduler=Scheduler(),
@@ -1038,8 +1030,8 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
 
     def prints(viewer, name):
         # The PNG and the SVG print makes, the SVG drawn at the PNG's scale: coverage 0..1.
-        print_command.run(viewer, [name])
-        print_command.run(viewer, [name + "_svg", "svg"])
+        print_command.run(viewer, [name, 'full', 'zoom', '300'])
+        print_command.run(viewer, [name + "_svg", "svg", "zoom", "300"])
         png = mpimg.imread(os.path.join(SAVE_DIR, name + ".png"))[..., :3].astype(np.float64)
         svg = raster(os.path.join(SAVE_DIR, name + "_svg.svg"))
         return 1.0 - png.mean(axis=2), 1.0 - svg.mean(axis=2)
@@ -1053,7 +1045,7 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
         return {"png_shape": list(png.shape), "svg_shape": list(svg.shape),
                 "png_margins": margins(png), "svg_margins": margins(svg)}
 
-    results = {"dpr": DPR}
+    results = {"dpr": float(canvas.pixel_scale)}
 
     # White discs with outlines of several widths, one a selection's (red,
     # 2 pixels): all the colour on the page is outline.
@@ -1124,6 +1116,33 @@ _PNG_SVG_SCRIPT = textwrap.dedent(
                              overlap=float(overlap), ink_ratio=float(svg.sum() / max(png.sum(), 1e-9)),
                              asked=60.0, drawn=float(viewer.drawn[0]))
     results["shapes"] = shapes
+    # The same scene crosses tile boundaries at different locations on each canvas.
+    # Check real saved files and both transparent passes, without using a live window.
+    viewer = show([[0.0, 0.0], [128.0, 64.0]], [10.0] * 2, ["disc"] * 2,
+                  [[0.0, 0.0, 0.0, 1.0]] * 2, [1.0] * 2, color=(0.0, 0.0, 0.0, 1.0))
+    results["exports"] = []
+    for width, height in ((400, 300), (640, 360)):
+        canvas.size = (width, height)
+        canvas.events.resize(size=canvas.size, physical_size=canvas.physical_size)
+        assert tuple(view.size) == (width, height)
+        view.camera.rect = (0, 0, width / 8.0, height / 8.0)
+        original = view.camera.rect
+        for zoom in ([], ["zoom", "200"]):
+            for modifiers in (["full"], ["full", "transparent"]):
+                print_command.run(viewer, ["scale", *modifiers, *zoom])
+                image = mpimg.imread(os.path.join(SAVE_DIR, "scale.png"))
+                mask = image[..., 3] > 0.5 if "transparent" in modifiers else image[..., 0] < 0.5
+                ys, xs = np.nonzero(mask)
+                distance = xs[xs > image.shape[1] // 2].mean() - xs[xs < image.shape[1] // 2].mean()
+                results["exports"].append([list(image.shape), float(distance)])
+                assert original == view.camera.rect
+                os.remove(os.path.join(SAVE_DIR, "scale.png"))
+            print_command.run(viewer, ["scale", "svg", *zoom])
+            with open(os.path.join(SAVE_DIR, "scale.svg"), "rb") as handle:
+                vector = handle.read()
+            if "svg" not in results:
+                results["svg"] = vector.decode("utf-8")
+            assert results["svg"] == vector.decode("utf-8")
     shutil.rmtree(SAVE_DIR, ignore_errors=True)
     print("RESULTS " + json.dumps(results), flush=True)
     """
@@ -1170,6 +1189,17 @@ class PrintSvgMatchesPngTests(unittest.TestCase):
         for png, svg in zip(scene["png_shape"], scene["svg_shape"]):
             self.assertLessEqual(abs(png - svg), 4, scene)
 
+    def test_same_zoom_same_export_across_canvas_sizes_and_display_scales(self):
+        baseline = self.compare(1)
+        for scale in (1, 2):
+            results = self.compare(scale)
+            self.assertEqual(results["svg"], baseline["svg"])
+            self.assertEqual(len(results["exports"]), 8)
+            for index, (shape, distance) in enumerate(results["exports"]):
+                # Opaque and transparent trimming may differ slightly.
+                self.assertEqual(shape, baseline["exports"][index % 2][0])
+                self.assertAlmostEqual(distance, 128 * 8, delta=0.5)
+
     def test_the_svg_is_framed_like_the_png(self):
         for scale in (1, 2):
             with self.subTest(display_scale=scale):
@@ -1194,12 +1224,11 @@ class PrintSvgMatchesPngTests(unittest.TestCase):
                     self.assertAlmostEqual(svg / png, 1.0, delta=0.08, msg=(node, scene))
 
     def test_edges_are_as_wide_as_on_the_png(self):
-        # 1.3-pixel edges: round(1.3 * dpr) device pixels (1 at 100 %, 3 at 200 %, 5 at 400 %).
+        # 1.3-pixel edges round to one export pixel at every display scale.
         for scale in (1, 2):
             with self.subTest(display_scale=scale):
                 results = self.compare(scale)
-                dpr = results["dpr"]
-                drawn = round(1.3 * dpr) / dpr
+                drawn = 1.0
                 scene = results["edges"]
                 self.assertAlmostEqual(scene["png_ink"], drawn, delta=0.05, msg=scene)
                 self.assertAlmostEqual(scene["svg_ink"] / scene["png_ink"], 1.0, delta=0.05, msg=scene)
@@ -1239,17 +1268,11 @@ class PrintSvgMatchesPngTests(unittest.TestCase):
                 results = self.compare(dpr / native_display_scale(), point_limit=64)
                 self.assertEqual(results["dpr"], dpr)
                 outlines, shapes = results["outlines"], results["shapes"]
-                # The clamp really happened: every node of the shapes scene (60 px, 1-px outline:
-                # a point of 134 device pixels at ratio 2, 262 at ratio 4) is drawn smaller than asked.
+                # A 60-pixel marker plus 10 pixels of outline and antialias padding
+                # exceeds the limit at export scale. The 24-pixel outlines all fit.
                 for shape, scene in shapes.items():
-                    self.assertLess(scene["drawn"], scene["asked"] / 2.0, (shape, scene))
-                    point = scene["drawn"] * dpr + 4.0 * (1.0 * dpr + 1.5)
-                    self.assertLessEqual(point, 64.0 + 1e-3, (shape, scene))
-                # The outlines scene: at ratio 2 only the 24-px node with the 2-px outline is over
-                # the limit, at ratio 4 all of them.
-                drawn = outlines["drawn"]
-                over = [size < asked for size, asked in zip(drawn, outlines["asked"])]
-                self.assertEqual(over, [False, False, False, True, False] if dpr == 2 else [True] * 5, outlines)
+                    self.assertEqual(scene["drawn"], 54.0, (shape, scene))
+                self.assertEqual(outlines["drawn"], outlines["asked"])
                 # The frame, the outlines and every shape agree with the PNG's, as without a limit.
                 self.assertEqual(outlines["png_margins"], [20, 20, 20, 20])
                 self.assert_frames_match(outlines)
@@ -1290,15 +1313,15 @@ class PrintSvgDrawnSizesTests(unittest.TestCase):
         with mock.patch.multiple(print_command.cfg, create=True, UMAP_MODE=False):
             return print_command._svg_snapshot(viewer)
 
-    def test_a_node_over_the_limit_is_written_at_the_size_the_screen_draws(self):
+    def test_a_node_over_the_limit_is_clamped_at_export_scale(self):
         viewer = self.network(64.0)
-        # 60 px with a 1-px outline at pixel scale 2 is a point of 134 device pixels: 25 px fit 64.
+        # At export scale a 60 px marker has a 70 px point. 54 px fit the 64 px limit.
         snapshot = self.snapshot(viewer)
-        self.assertEqual(snapshot.sizes.tolist(), [25.0, 10.0, 25.0, 10.0])
+        self.assertEqual(snapshot.sizes.tolist(), [54.0, 10.0, 54.0, 10.0])
         self.assertEqual(snapshot.sizes.dtype, np.float32)
-        # The viewer's own sizes stay as asked; the file is the one a viewer sized 25 and 10 gives.
+        # The viewer's own sizes stay as asked; the file is the one a viewer sized 54 and 10 gives.
         self.assertEqual(viewer.current_sizes.tolist(), self.ASKED.tolist())
-        clamped = self.network(None, with_method=False, sizes=np.array([25, 10, 25, 10], dtype=np.float32))
+        clamped = self.network(None, with_method=False, sizes=np.array([54, 10, 54, 10], dtype=np.float32))
         self.assertEqual(export_svg(viewer), export_svg(clamped))
         self.assertNotEqual(export_svg(viewer), export_svg(self.network(None)))
 
@@ -1314,8 +1337,9 @@ class PrintSvgDrawnSizesTests(unittest.TestCase):
                 self.assertEqual(sizes.dtype, expected_sizes.dtype)
                 self.assertEqual(export_svg(viewer), expected)
 
-    def test_a_viewer_without_the_method_is_written_as_before(self):
+    def test_a_viewer_without_a_point_limit_uses_the_requested_sizes(self):
         viewer = self.network(64.0, with_method=False)
+        del viewer._marker_point_limit
         self.assertEqual(self.snapshot(viewer).sizes.tolist(), self.ASKED.tolist())
 
 

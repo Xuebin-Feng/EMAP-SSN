@@ -883,13 +883,13 @@ class ViewerCanvasTextTests(WindowTestCase):
         viewer.hud_layout = collections.defaultdict(float, {"status_x_offset": 10.0})
         with mock.patch.object(EMAPSSN_Viewer.MainViewer, "on_slider_value_changed"):
             viewer._build_slider_overlay()
-        from desktop.Viewer_Zoom import ZOOM_100_PERCENT_WIDTH
+        from desktop.Viewer_Zoom import ZOOM_100_PIXELS_PER_UNIT
 
         box = viewer.zoom_box
         box.spin_box.show_zoom(81.0, 80.0, 200000.0)
         self.assert_translated(box.accessibleName())
         self.assert_translated(" ".join([box.before.text(), box.spin_box.text(), box.after.text()]), "81.0")
-        self.assert_translated(box.toolTip(), "100", f"{ZOOM_100_PERCENT_WIDTH:g}")
+        self.assert_translated(box.toolTip(), "100", f"{ZOOM_100_PIXELS_PER_UNIT:g}")
         # The Console button beside the info button: its word, its tooltip and its accessible name.
         button = viewer.console_button
         self.assert_translated(button.text())

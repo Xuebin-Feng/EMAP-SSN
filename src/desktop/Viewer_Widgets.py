@@ -1304,8 +1304,8 @@ def shown_zoom(percent):
 
 
 class ZoomSpinBox(CanvasSpinBox):
-    """The view's zoom, a percentage: 100% is a view of desktop.Viewer_Zoom.ZOOM_100_PERCENT_WIDTH
-    scene units, and a bigger number is closer.
+    """The view's zoom, a percentage: 100% is ZOOM_100_PIXELS_PER_UNIT logical
+    pixels per layout unit, and a bigger number is closer.
 
     The arrows, the wheel over it and Up/Down zoom in (Up, wheel forward) or out
     ZOOM_STEP at a time, as the mouse wheel zooms, not by a fixed amount. It

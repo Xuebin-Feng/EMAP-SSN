@@ -4,7 +4,7 @@
 
 """The Viewer's zoom: what a zoom is, the limits it keeps to, and the wheel's smooth zoom.
 
-The Viewer's zoom is a percentage of a fixed view (ZOOM_100_PERCENT_WIDTH),
+The Viewer's zoom is a percentage of a fixed scale (ZOOM_100_PIXELS_PER_UNIT),
 and everything that sets or reads it goes through here: the Zoom box, the
 zoom command, print's `zoom N`, the wheel and a pinch. It is the Viewer's
 own view maths, which the Zoom box and the commands that zoom share, so
@@ -46,19 +46,11 @@ _FLOAT32_LARGEST = float(np.finfo(np.float32).max)
 # a view narrower than |centre| * canvas_width * eps is off by half a pixel or more.
 _FLOAT32_EPSILON = float(np.finfo(np.float32).eps)
 
-# The Viewer's zoom is a percentage of a fixed view: 100 % is a view
-# ZOOM_100_PERCENT_WIDTH layout (scene) units wide, so a bigger percentage is a
-# narrower view, closer in, and the same percentage is the same view width in
-# every session and window shape: zoom = 100 * ZOOM_100_PERCENT_WIDTH / width.
-# The zoom command, print's zoom N, the Zoom box, the wheel and a pinch all go
-# by it. Change this one number to move what 100 % means (the highest zoom,
-# MAX_ZOOM_PERCENT, follows). 300 puts the layouts the Viewer opens on, a few
-# hundred units across, near 100 %.
-ZOOM_100_PERCENT_WIDTH = 300.0
-# The narrowest view the Viewer zooms to, whether by the wheel, a pinch, the Zoom
-# box or the zoom command: MIN_VIEW_WIDTH units across, which is MAX_ZOOM_PERCENT.
-# print's zoom N doesn't take the limits.
-MIN_VIEW_WIDTH = 0.5
+# At 100% the default 1200-pixel window shows 300 layout units across.
+# Logical pixels keep node spacing in proportion to marker and edge sizes
+# at every canvas size and monitor scale.
+ZOOM_100_PIXELS_PER_UNIT = 4.0
+MAX_ZOOM_PERCENT = 60000.0
 # The zoom out that shows every node, hidden ones too, as the Viewer opens on them
 # (opening_view), is the widest view and the lowest zoom (zoom_limits). It follows the
 # nodes as they are moved, and is rounded down to this many significant figures, so
@@ -76,18 +68,19 @@ OPENING_RANGE_MARGIN = 0.05
 LIMIT_SLACK = 1e-9
 
 
-def zoom_percent(width):
-    """The zoom of a view `width` scene units wide, as a percentage."""
-    return 100.0 * ZOOM_100_PERCENT_WIDTH / width
+def pixels_per_unit(percent):
+    """Logical pixels per layout unit at the given zoom."""
+    return ZOOM_100_PIXELS_PER_UNIT * (percent / 100.0)
 
 
-def width_at_zoom(percent):
-    """The width, in scene units, of the view at a zoom of `percent`."""
-    return 100.0 * ZOOM_100_PERCENT_WIDTH / percent
+def zoom_percent(width, canvas_width):
+    """Zoom of a view spanning width layout units across canvas_width logical pixels."""
+    return (canvas_width * 100.0 / ZOOM_100_PIXELS_PER_UNIT) / width
 
 
-# The highest zoom: the view MIN_VIEW_WIDTH wide.
-MAX_ZOOM_PERCENT = zoom_percent(MIN_VIEW_WIDTH)
+def width_at_zoom(percent, canvas_width):
+    """Layout units visible across canvas_width logical pixels at this zoom."""
+    return (canvas_width * 100.0 / ZOOM_100_PIXELS_PER_UNIT) / percent
 
 
 def format_percent(percent):
@@ -121,7 +114,10 @@ def visible_width(camera):
 def current_zoom(viewer):
     """The zoom the camera shows now, as a percentage, or None while it shows no width."""
     width = visible_width(viewer.view.camera)
-    return zoom_percent(width) if math.isfinite(width) and width > 0 else None
+    size = getattr(getattr(viewer, "canvas", None), "size", None)
+    if size is None or min(size) <= 0 or not math.isfinite(width) or width <= 0:
+        return None
+    return zoom_percent(width, size[0])
 
 
 def opening_view(positions):
@@ -133,6 +129,42 @@ def opening_view(positions):
     extra = (high - low) * OPENING_RANGE_MARGIN
     low, high = low - extra, high + extra
     return (float(low[0]), float(low[1]), float(high[0] - low[0]), float(high[1] - low[1]))
+
+
+def fit_zoom(viewer):
+    """Frame the network now and keep fitting it on resize until the camera moves."""
+    rect = opening_view(viewer.pos)
+    viewer.view.camera.rect = rect
+    viewer._fit_zoom_rect = rect
+    viewer._zoom_canvas_size = getattr(getattr(viewer, "canvas", None), "size", None)
+
+
+def resize_zoom(viewer):
+    """Keep a manual view centred at its old scale, or refit a freshly framed view.
+
+    VisPy has already stretched the real rectangle to the new canvas aspect.
+    Its requested rectangle is unchanged, so either dimension of the old
+    canvas can be the one that determined the scale. Checking that rectangle
+    also detects a pan or wheel/pinch zoom without tracking separate gestures.
+    """
+    size = viewer.canvas.size
+    if min(size) <= 0:
+        return  # Keep the last drawable size through minimization.
+    previous = getattr(viewer, "_zoom_canvas_size", None)
+    viewer._zoom_canvas_size = size
+    if not previous or min(previous) <= 0 or previous == size:
+        return
+    camera = viewer.view.camera
+    rect = _view(camera)
+    if rect == getattr(viewer, "_fit_zoom_rect", None):
+        fit_zoom(viewer)
+        return
+    viewer._fit_zoom_rect = None
+    left, bottom, width, height = rect
+    unit = max(width / previous[0], height / previous[1])
+    new_width, new_height = size[0] * unit, size[1] * unit
+    camera.rect = (left + (width - new_width) / 2, bottom + (height - new_height) / 2,
+                   new_width, new_height)
 
 
 def zoom_limits(viewer):
@@ -148,11 +180,12 @@ def zoom_limits(viewer):
         return None, MAX_ZOOM_PERCENT
     _left, _bottom, needed, height = opening_view(positions)
     canvas_width, canvas_height = viewer.canvas.size
-    if canvas_width > 0 and canvas_height > 0:
-        needed = max(needed, height * canvas_width / canvas_height)
+    if canvas_width <= 0 or canvas_height <= 0:
+        return None, MAX_ZOOM_PERCENT
+    needed = max(needed, height * canvas_width / canvas_height)
     if not (math.isfinite(needed) and needed > 0):
         return None, MAX_ZOOM_PERCENT
-    whole_network = zoom_percent(needed)
+    whole_network = zoom_percent(needed, canvas_width)
     if not whole_network > 0:  # So wide that it underflows.
         return None, MAX_ZOOM_PERCENT
     return round_down(whole_network), MAX_ZOOM_PERCENT
@@ -163,8 +196,10 @@ def view_width_limits(viewer):
 
     These are zoom_limits as widths: the widest is None while there is no node to show.
     """
-    lowest, _highest = zoom_limits(viewer)
-    return MIN_VIEW_WIDTH, None if lowest is None else width_at_zoom(lowest)
+    lowest, highest = zoom_limits(viewer)
+    canvas_width = viewer.canvas.size[0]
+    return (width_at_zoom(highest, canvas_width),
+            None if lowest is None else width_at_zoom(lowest, canvas_width))
 
 
 def limited_zoom_factor(viewer, factor):
@@ -223,9 +258,8 @@ def view_for_zoom(viewer, value):
     the camera can draw raises ValueError holding the Message to show. The
     print command checks its own `zoom N` here too.
     """
-    new_width = width_at_zoom(parse_zoom(value))
-
     canvas_width, canvas_height = viewer.canvas.size
+    percent = parse_zoom(value)
     if canvas_width <= 0 or canvas_height <= 0:
         raise ValueError(Message("Error: The canvas has no visible area, so the zoom cannot be applied."))
 
@@ -234,10 +268,10 @@ def view_for_zoom(viewer, value):
     center_x = rect.pos[0] + (rect.width / 2.0)
     center_y = rect.pos[1] + (rect.height / 2.0)
 
-    aspect_ratio = canvas_width / canvas_height
-
+    new_width = width_at_zoom(percent, canvas_width)
+    new_height = width_at_zoom(percent, canvas_height)
     half_w = new_width / 2.0
-    half_h = (new_width / aspect_ratio) / 2.0
+    half_h = new_height / 2.0
     x_range = (center_x - half_w, center_x + half_w)
     y_range = (center_y - half_h, center_y + half_h)
     # A tiny zoom can make a width that overflows to inf, a huge finite width can
@@ -251,7 +285,7 @@ def view_for_zoom(viewer, value):
         raise ValueError(Message(
             "Error: Zoom is too high to draw accurately at the current view centre."
         ))
-    return (x_range[0], y_range[0], new_width, new_width / aspect_ratio)
+    return (x_range[0], y_range[0], new_width, new_height)
 
 
 def set_zoom(viewer, value):
@@ -284,6 +318,8 @@ def set_zoom(viewer, value):
         camera.rect = previous
         raise ValueError(Message("Error: Zoom could not be applied: {error}", error=error)) from error
 
+    viewer._fit_zoom_rect = None
+    viewer._zoom_canvas_size = viewer.canvas.size
     viewer._hud_timer.start()
     return percent
 
@@ -376,9 +412,9 @@ class SmoothWheelZoom:
 
 
 __all__ = [
-    "FIT_MARGIN_FRACTION", "FIT_MARGIN_MIN", "LIMIT_SLACK", "MAX_ZOOM_PERCENT", "MIN_VIEW_WIDTH",
+    "FIT_MARGIN_FRACTION", "FIT_MARGIN_MIN", "LIMIT_SLACK", "MAX_ZOOM_PERCENT",
     "OPENING_RANGE_MARGIN", "SmoothWheelZoom", "WHEEL_ZOOM_DONE", "WHEEL_ZOOM_FRAME_MS", "WHEEL_ZOOM_TAU_S",
-    "ZOOM_100_PERCENT_WIDTH", "ZOOM_LIMIT_DIGITS", "current_zoom", "format_percent", "limited_zoom_factor",
-    "opening_view", "parse_zoom", "round_down", "set_zoom", "view_for_zoom", "view_width_limits",
-    "visible_width", "width_at_zoom", "zoom_limits", "zoom_percent",
+    "ZOOM_100_PIXELS_PER_UNIT", "ZOOM_LIMIT_DIGITS", "current_zoom", "format_percent", "limited_zoom_factor",
+    "fit_zoom", "opening_view", "parse_zoom", "pixels_per_unit", "resize_zoom", "round_down", "set_zoom",
+    "view_for_zoom", "view_width_limits", "visible_width", "width_at_zoom", "zoom_limits", "zoom_percent",
 ]

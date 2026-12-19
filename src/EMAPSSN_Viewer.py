@@ -1336,8 +1336,8 @@ class MainViewer:
         
         # Open on every node with a margin, so none touches the window's edge
         # (desktop.Viewer_Zoom.opening_view); the widest zoom always leaves this view.
-        from desktop.Viewer_Zoom import opening_view
-        self.view.camera.rect = opening_view(self.pos)
+        from desktop.Viewer_Zoom import fit_zoom
+        fit_zoom(self)
         
         # --- 5. Setup Similarity / E-value Slider Bar ---
         self.is_evalue = getattr(cfg, 'INPUT_IS_EVALUE', False)
@@ -1783,7 +1783,7 @@ class MainViewer:
         # The view's zoom, to read and to set as `zoom` does, at the row's
         # right; a borderless magnifier icon precedes the "Zoom:" label and
         # spin box, and the icon and labels keep the HUD's text colour.
-        from desktop.Viewer_Zoom import ZOOM_100_PERCENT_WIDTH
+        from desktop.Viewer_Zoom import ZOOM_100_PIXELS_PER_UNIT
         self.zoom_box = ZoomBox(
             translate("Viewer", "Zoom: {zoom}%"),
             self.canvas.native,
@@ -1793,9 +1793,9 @@ class MainViewer:
         )
         self.zoom_box.setToolTip(translate(
             "Viewer",
-            "A bigger zoom is closer: 100% is a view {width} layout units wide. "
+            "A bigger zoom is closer. 100% is {scale} logical pixels per layout unit. "
             "Type a percentage, or use the arrows or the mouse wheel over the box.",
-        ).format(width=f"{ZOOM_100_PERCENT_WIDTH:g}"))
+        ).format(scale=f"{ZOOM_100_PIXELS_PER_UNIT:g}"))
         self.zoom_box.setStyleSheet("""
             QWidget#zoomBox { background: transparent; border: none; }
             QWidget#zoomBox QLabel {
@@ -3612,6 +3612,7 @@ class MainViewer:
         )
         self._submitted_visible_node_order = draw_order.copy()
         self._submitted_marker_data = None
+        self._unclamped_marker_sizes = None
         self._hover_markers = None
         previous_picker, self._marker_picker = getattr(self, '_marker_picker', None), None
         if len(draw_order) == 0:
@@ -3658,7 +3659,11 @@ class MainViewer:
 
             # No point beyond what the driver draws (Viewer_Markers): a larger
             # node is drawn whole at the limit; the picker gets the same sizes.
-            marker_sizes = self.drawn_marker_sizes(marker_sizes, marker_edge_widths)
+            requested_sizes = marker_sizes
+            marker_sizes = self.drawn_marker_sizes(requested_sizes, marker_edge_widths)
+            if marker_sizes is not requested_sizes:
+                # Full PNGs apply the point limit at their own pixel density.
+                self._unclamped_marker_sizes = requested_sizes
 
             # One name when every node has the same shape: VisPy looks a list
             # up name by name in Python (3 ms at 60,000 nodes).
@@ -4487,10 +4492,12 @@ class MainViewer:
     def on_resize(self, event): 
         # This runs after VisPy has updated the canvas size, the view and the
         # scene transforms (it is connected last), so the Zoom box reads the
-        # camera as the resize left it. Refresh the HUD synchronously so
+        # camera after its scale has been restored. Refresh the HUD synchronously so
         # pixel-anchored text follows the window instead of waiting for a
         # Qt-backed timer, which can be starved during interactive window
-        # resizing. The Qt overlays move first.
+        # resizing.
+        from desktop.Viewer_Zoom import resize_zoom
+        resize_zoom(self)
         if hasattr(self, 'slider_overlay'):
             self.position_slider_overlay()
         if hasattr(self, 'reposition_expand_btn'):

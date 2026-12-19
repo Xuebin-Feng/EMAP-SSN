@@ -75,13 +75,12 @@ _zoom_patches = []
 
 
 def setUpModule():
-    # `zoom N` is a percentage of a view ZOOM_100_PERCENT_WIDTH units wide. The numbers in
-    # these tests (zoom 200 is a view 500 units wide, zoom 2000 is 50) assume that is 1000, so
-    # they hold whatever the shipped number is; test_zoom_command.ShippedZoomTests checks that.
+    # At 0.8 px/unit the 800 px fixture tile spans 500 units at 200%.
+    # Exercise a non-default scale so tests catch hardcoded pixel densities.
     import desktop.Viewer_Zoom
 
     for target in (desktop.Viewer_Zoom, print_command):
-        patcher = mock.patch.object(target, "ZOOM_100_PERCENT_WIDTH", 1000.0)
+        patcher = mock.patch.object(target, "ZOOM_100_PIXELS_PER_UNIT", 0.8)
         patcher.start()
         _zoom_patches.append(patcher)
 
@@ -135,7 +134,7 @@ def raw_renders(tile, is_transparent):
     return on_black, on_white
 
 
-def white_renders(viewer, is_transparent, shape=(100, 100)):
+def white_renders(viewer, is_transparent, shape=(100, 100), *, full=False):
     """A blank tile's renders, as _render_tile returns them."""
     return raw_renders(np.ones(shape + (4,), dtype=np.float32), is_transparent)
 

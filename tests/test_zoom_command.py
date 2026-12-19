@@ -1,13 +1,4 @@
-"""The Viewer's zoom (desktop/Viewer_Zoom.py) and the zoom command (Core_Commands.py): the zoom, a
-percentage of a view ZOOM_100_PERCENT_WIDTH units wide, it accepts and the camera rectangle it sets,
-and what it leaves alone when it refuses a zoom. The Viewer's zoom keeps to
-limits, by the command, the Zoom box, the wheel and a pinch alike: at most
-200000% (a view 0.5 wide), and at least the zoom that shows every node, hidden
-ones too, as the Viewer opens on them, rounded down to two significant figures;
-that lowest zoom follows the nodes as they move. The wheel zooms smoothly,
-VisPy's amount a notch played out over a few frames. The view maths belong to the
-Viewer, not to the command: the Viewer builds and its Zoom box zooms with the
-command's module unavailable, and the command still offers the names it moved."""
+"""Viewer zoom, camera limits, wheel and resize behavior and command feedback."""
 
 import io
 import os
@@ -60,7 +51,7 @@ class FakeCamera:
             raise np.linalg.LinAlgError("Singular matrix")
 
 
-def zoom_viewer(canvas_size=(200, 100), camera=None):
+def zoom_viewer(canvas_size=(1200, 600), camera=None):
     """A 100 x 50 camera view centered on (50, 25)."""
     return SimpleNamespace(
         canvas=SimpleNamespace(size=canvas_size),
@@ -71,24 +62,21 @@ def zoom_viewer(canvas_size=(200, 100), camera=None):
 
 
 class HundredPercentIs1000:
-    """Mixin: the literal numbers of a test class assume 100% is a view 1000 units wide.
+    """At 1.2 logical px/unit, 1200 pixels span 1000 units at 100%.
 
-    So the highest zoom is 200000%, and a network 1089 units across opens at 92%.
-    The tests then hold whatever the shipped ZOOM_100_PERCENT_WIDTH is, which
-    ShippedZoomTests checks; changing that one number changes no other test.
+    The literal limit tests use this scale and a 200000% ceiling. ShippedZoomTests
+    and the resize checks exercise the production values.
     """
 
     def setUp(self):
         super().setUp()
-        # The view maths read these from desktop.Viewer_Zoom, and the command's help from its own copy.
-        for module in (viewer_zoom,):
-            patcher = mock.patch.multiple(module, ZOOM_100_PERCENT_WIDTH=1000.0, MAX_ZOOM_PERCENT=200000.0)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        self.enterContext(mock.patch.multiple(
+            viewer_zoom, ZOOM_100_PIXELS_PER_UNIT=1.2, MAX_ZOOM_PERCENT=200000.0
+        ))
 
 
 class ZoomCommandTests(HundredPercentIs1000, unittest.TestCase):
-    def run_zoom(self, *words, canvas_size=(200, 100), camera=None):
+    def run_zoom(self, *words, canvas_size=(1200, 600), camera=None):
         viewer = zoom_viewer(canvas_size, camera)
         with reported_outcomes() as (succeeded, failed), redirect_stdout(io.StringIO()):
             zoom_command.run(viewer, list(words))
@@ -101,14 +89,12 @@ class ZoomCommandTests(HundredPercentIs1000, unittest.TestCase):
         failed.assert_called_once()
         self.assertIn(message, failed.call_args.args[1])
 
-    def test_a_hundred_percent_is_a_fixed_width_of_layout_units(self):
-        # One named number says what 100% is; the width of a zoom and the zoom of a width follow from it.
-        self.assertEqual(viewer_zoom.width_at_zoom(100.0), 1000.0)
-        self.assertEqual(viewer_zoom.width_at_zoom(200.0), 500.0)
-        self.assertEqual(viewer_zoom.zoom_percent(2000.0), 50.0)
-        with mock.patch.object(viewer_zoom, "ZOOM_100_PERCENT_WIDTH", 300.0):
-            self.assertEqual(viewer_zoom.width_at_zoom(100.0), 300.0)
-            self.assertEqual(viewer_zoom.zoom_percent(150.0), 200.0)
+    def test_a_hundred_percent_is_a_fixed_scale(self):
+        self.assertEqual(viewer_zoom.width_at_zoom(100.0, 1200), 1000.0)
+        self.assertEqual(viewer_zoom.width_at_zoom(200.0, 1200), 500.0)
+        self.assertEqual(viewer_zoom.zoom_percent(2000.0, 1200), 50.0)
+        self.assertEqual(viewer_zoom.zoom_percent(1000.0, 600), 50.0)
+        self.assertEqual(viewer_zoom.pixels_per_unit(200), 2.4)
 
     def test_the_zoom_must_be_a_positive_finite_number(self):
         # float() parses all of these; none of them gives a usable view.
@@ -144,7 +130,7 @@ class ZoomCommandTests(HundredPercentIs1000, unittest.TestCase):
     def test_a_zoom_whose_width_overflows_the_view_range_is_refused(self):
         # 1e-303% is 1e308 units wide: finite, but a 1:3 canvas makes the view 3e308 high, which overflows.
         self.assert_refused(
-            *self.run_zoom("1e-303", canvas_size=(100, 300)), "Zoom is too low for the current view."
+            *self.run_zoom("1e-303", canvas_size=(1200, 3600)), "Zoom is too low for the current view."
         )
         # A zoom so low that its width is not even a float.
         self.assert_refused(*self.run_zoom("1e-320"), "Zoom is too low for the current view.")
@@ -197,7 +183,7 @@ class ZoomCommandTests(HundredPercentIs1000, unittest.TestCase):
         failed.assert_not_called()
         text = printed.getvalue()
         self.assertIn("Usage: zoom <percent>", text)
-        self.assertIn("100% is a view 1000 layout units wide", text)
+        self.assertIn("100% is 1.2 logical pixels per layout unit", text)
         self.assertIn("200000%", text)
         self.assertIn("zoom 200 ", text)
         self.assertIn("zoom 50% ", text)
@@ -214,18 +200,19 @@ class ZoomCommandTests(HundredPercentIs1000, unittest.TestCase):
 
 
 class ShippedZoomTests(unittest.TestCase):
-    """What the shipped ZOOM_100_PERCENT_WIDTH makes of the Viewer, and the texts that state it.
+    """The shipped zoom definition and the texts that describe it."""
 
-    Nothing here names the number: it is read from desktop.Viewer_Zoom, so changing it
-    changes only what the texts and the constant itself say (the line in
-    desktop/Viewer_Zoom.py, the metadata, the agent prompt and the two docs pages).
-    """
-
-    def test_the_highest_zoom_is_the_narrowest_view_and_follows_the_constant(self):
-        width = viewer_zoom.ZOOM_100_PERCENT_WIDTH
-        self.assertEqual(viewer_zoom.MAX_ZOOM_PERCENT, 100.0 * width / viewer_zoom.MIN_VIEW_WIDTH)
-        self.assertEqual(viewer_zoom.width_at_zoom(100.0), width)
-        self.assertEqual(viewer_zoom.width_at_zoom(viewer_zoom.MAX_ZOOM_PERCENT), viewer_zoom.MIN_VIEW_WIDTH)
+    def test_zoom_keeps_pixels_per_unit_and_the_ceiling_across_canvas_sizes(self):
+        self.assertEqual(viewer_zoom.ZOOM_100_PIXELS_PER_UNIT, 4)
+        self.assertEqual(viewer_zoom.MAX_ZOOM_PERCENT, 60000)
+        for width, height in ((1200, 800), (1920, 1080), (600, 900)):
+            viewer = network_viewer(canvas_size=(width, height))
+            for zoom in (100, 200, 60000):
+                viewer_zoom.set_zoom(viewer, zoom)
+                self.assertAlmostEqual(viewer_zoom.current_zoom(viewer), zoom)
+                self.assertAlmostEqual(width / viewer.view.camera.rect.width, 4 * zoom / 100)
+                self.assertAlmostEqual(height / viewer.view.camera.rect.height, 4 * zoom / 100)
+        width = viewer_zoom.width_at_zoom(100, 1200)
         viewer = network_viewer()
         lowest, highest = viewer_zoom.zoom_limits(viewer)
         self.assertEqual(highest, viewer_zoom.MAX_ZOOM_PERCENT)
@@ -242,7 +229,7 @@ class ShippedZoomTests(unittest.TestCase):
             left, bottom, opening_width, height = viewer_zoom.opening_view(positions)
             visible = max(opening_width, height * 1200 / 800)
             with self.subTest(extent=extent):
-                opens_at = viewer_zoom.zoom_percent(visible)
+                opens_at = viewer_zoom.zoom_percent(visible, 1200)
                 self.assertTrue(40 <= opens_at <= 250, opens_at)
                 self.assertAlmostEqual(opens_at, viewer_zoom.zoom_limits(viewer)[0], delta=opens_at * 0.1)
 
@@ -250,12 +237,12 @@ class ShippedZoomTests(unittest.TestCase):
         # The command's metadata and the agent's prompt say what 100% is as the constant does.
         from desktop.Command_Metadata import COMMAND_METADATA
 
-        width = f"{viewer_zoom.ZOOM_100_PERCENT_WIDTH:g}"
+        scale = f"{viewer_zoom.ZOOM_100_PIXELS_PER_UNIT:g}"
         highest = f"{viewer_zoom.MAX_ZOOM_PERCENT:g}%"
         description = next(
             entry["description"] for entry in COMMAND_METADATA["zoom"]["arguments"] if entry["name"] == "percent"
         )
-        self.assertIn(f"100% is a view {width} layout units wide", description)
+        self.assertIn(f"100% is {scale} logical pixels per layout unit", description)
         self.assertIn(highest, description)
         # The zoom item is Core_Commands.py's zoom AGENT_PROMPT: it is in the prompt as the Agent gets it, rendered.
         from web_ui.agent.agent_prompt import render_system_prompt
@@ -263,7 +250,7 @@ class ShippedZoomTests(unittest.TestCase):
         prompt = os.path.join(SRC_DIR, "resources", "agent", "system_prompt.md")
         with open(prompt, encoding="utf-8") as handle:
             text = render_system_prompt(handle.read())
-        self.assertIn(f"100% is a view {width} viewer-coordinate units wide", text)
+        self.assertIn(f"100% is {scale} logical pixels per layout unit", text)
         self.assertIn(f"up to {highest}", text)
 
     def test_the_docs_state_the_same_hundred_percent_and_highest_zoom(self):
@@ -271,7 +258,7 @@ class ShippedZoomTests(unittest.TestCase):
         # both numbers; only the numbers are checked, not the wording around them.
         import re
 
-        width = f"{viewer_zoom.ZOOM_100_PERCENT_WIDTH:g}"
+        scale = f"{viewer_zoom.ZOOM_100_PIXELS_PER_UNIT:g}"
         highest = f"{viewer_zoom.MAX_ZOOM_PERCENT:g}%"
         docs = (os.path.join(PROJECT_ROOT, "docs"),
                 os.path.join(SRC_DIR, "resources", "languages", "zh_CN", "docs"))
@@ -283,9 +270,9 @@ class ShippedZoomTests(unittest.TestCase):
             with open(os.path.join(folder, "quickstart.html"), encoding="utf-8") as handle:
                 quickstart = re.sub(r"<[^>]+>", "", handle.read())
             with self.subTest(folder=folder):
-                self.assertRegex(card, r"100%%.{0,30}?\b%s\b" % width)
+                self.assertRegex(card, r"100%%.{0,30}?\b%s\b" % scale)
                 self.assertIn(highest, card)
-                self.assertRegex(quickstart, r"100%%.{0,30}?\b%s\b" % width)
+                self.assertRegex(quickstart, r"100%%.{0,30}?\b%s\b" % scale)
 
 
 # A 900 x 300 network, a node at each corner of that box and one hidden between.
@@ -336,7 +323,7 @@ class ZoomLimitTests(HundredPercentIs1000, unittest.TestCase):
         # one 2500.000000000001 wide, 39.99999999999999%.
         exact = [[0.0, 0.0], [2066.1157024793397, 0.0]]
         self.assertGreater(viewer_zoom.opening_view(exact)[2], 2500.0)
-        self.assertLess(viewer_zoom.zoom_percent(viewer_zoom.opening_view(exact)[2]), 40.0)
+        self.assertLess(viewer_zoom.zoom_percent(viewer_zoom.opening_view(exact)[2], 1200), 40.0)
         self.assertEqual(viewer_zoom.zoom_limits(network_viewer(exact))[0], 40.0)
         # One node: 22 units, but 33 across a 3:2 canvas, which is 3030%.
         self.assertEqual(viewer_zoom.zoom_limits(network_viewer([[5.0, 5.0]]))[0], 3000.0)
@@ -441,11 +428,12 @@ class ZoomLimitTests(HundredPercentIs1000, unittest.TestCase):
     def test_a_limit_a_float_digit_off_is_still_the_limit(self):
         # The view at the lowest zoom, taken back to a percentage, may be a float digit
         # under it (as 41 and 43 are); the Zoom box sends that and the command takes it.
-        off = [p for p in range(10, 100) if viewer_zoom.zoom_percent(viewer_zoom.width_at_zoom(float(p))) < p]
+        off = [p for p in range(10, 100)
+               if viewer_zoom.zoom_percent(viewer_zoom.width_at_zoom(float(p), 1200), 1200) < p]
         self.assertTrue(off)
         for lowest in off:
             viewer = network_viewer()
-            percent = viewer_zoom.zoom_percent(viewer_zoom.width_at_zoom(float(lowest)))
+            percent = viewer_zoom.zoom_percent(viewer_zoom.width_at_zoom(float(lowest), 1200), 1200)
             with self.subTest(lowest=lowest), mock.patch.object(
                 viewer_zoom, "zoom_limits", return_value=(float(lowest), 200000.0)
             ):
@@ -710,8 +698,7 @@ class ViewerWheelZoomTests(HundredPercentIs1000, unittest.TestCase):
         init = next(node for node in init if isinstance(node, ast.FunctionDef) and node.name == "__init__")
         calls = [ast.unparse(node) for node in ast.walk(init) if isinstance(node, ast.Call)]
         self.assertIn("self._limit_camera_zoom()", calls)
-        assigned = [ast.unparse(node) for node in ast.walk(init) if isinstance(node, ast.Assign)]
-        self.assertIn("self.view.camera.rect = opening_view(self.pos)", assigned)
+        self.assertIn("fit_zoom(self)", calls)
         self.assertFalse([call for call in calls if "set_range" in call])
 
     def test_a_real_camera_reports_the_zoom_of_what_shows_and_zooms_to_an_exact_percentage(self):
@@ -726,15 +713,15 @@ class ViewerWheelZoomTests(HundredPercentIs1000, unittest.TestCase):
         camera.rect = (0.0, 0.0, 100.0, 100.0)
         self.assertEqual((camera.rect.width, camera._real_rect.width), (100.0, 200.0))
         viewer = network_viewer([[0.0, 0.0], [100.0, 100.0]], (800, 400), camera)
-        self.assertEqual(viewer_zoom.current_zoom(viewer), 500.0)
-        # The window's shape changes what shows, and so the zoom.
+        self.assertAlmostEqual(viewer_zoom.current_zoom(viewer), 100 * 4 / 1.2)
+        # Both canvases fit the same square at 4 logical pixels per unit.
         box.size = (400, 400)
         viewer.canvas.size = (400, 400)
-        self.assertEqual(viewer_zoom.current_zoom(viewer), 1000.0)
+        self.assertAlmostEqual(viewer_zoom.current_zoom(viewer), 100 * 4 / 1.2)
         # `zoom 800` shows exactly an 800% view, and the camera then reports it.
         with redirect_stdout(io.StringIO()):
             self.assertEqual(viewer_zoom.set_zoom(viewer, 800), 800)
-        self.assertAlmostEqual(camera._real_rect.width, 125.0)
+        self.assertAlmostEqual(camera._real_rect.width, 400.0 / 9.6)
         self.assertAlmostEqual(viewer_zoom.current_zoom(viewer), 800.0)
         # The wheel stops at the lowest zoom for this shape, and the highest.
         import EMAPSSN_Viewer
@@ -798,14 +785,8 @@ class ResizingCanvas:
         pass
 
 
-class ZoomBoxResizeTests(HundredPercentIs1000, unittest.TestCase):
-    """The Zoom box shows the zoom of the picture after any resize of the window.
-
-    VisPy calls the most recently connected callback first, so the Viewer's
-    resize handler ran before the canvas had sized the view: the box read the
-    camera as the resize before had left it, a window behind. Only the box was
-    late; the camera's rectangle never moved. The Viewer now connects last.
-    """
+class ZoomBoxResizeTests(unittest.TestCase):
+    """Real VisPy camera, resize events and Viewer HUD with the shipped zoom scale."""
 
     def make_viewer(self, position):
         from vispy import scene
@@ -815,8 +796,7 @@ class ZoomBoxResizeTests(HundredPercentIs1000, unittest.TestCase):
         view = scene.widgets.ViewBox()
         view.size = (1400, 900)
         view.camera = scene.PanZoomCamera(aspect=1)
-        # 200% on a 1400 x 900 view: 500 units wide, as tall as that view's shape makes it.
-        view.camera.rect = (0.0, 0.0, 500.0, 500.0 * 900 / 1400)
+        view.camera.rect = (0.0, 0.0, 500.0, 300.0)
         canvas = ResizingCanvas(view, (1400, 900))
         viewer = EMAPSSN_Viewer.MainViewer.__new__(EMAPSSN_Viewer.MainViewer)
         viewer.canvas, viewer.view = canvas, view
@@ -831,6 +811,8 @@ class ZoomBoxResizeTests(HundredPercentIs1000, unittest.TestCase):
         viewer.update_console_background = mock.Mock()
         viewer._refresh_session_card = mock.Mock()
         viewer.reposition_expand_btn = mock.Mock()
+        viewer._hud_timer = mock.Mock()
+        viewer_zoom.set_zoom(viewer, 200)
         canvas.events.resize.connect(viewer.on_resize, position=position)
         return viewer
 
@@ -838,34 +820,42 @@ class ZoomBoxResizeTests(HundredPercentIs1000, unittest.TestCase):
         """The zoom the box was last told to show."""
         return viewer.zoom_box.spin_box.show_zoom.call_args.args[0]
 
-    def test_the_box_matches_the_picture_after_every_resize_and_the_camera_never_moves(self):
+    def test_manual_zoom_keeps_camera_center_and_node_spacing_across_resizes(self):
         viewer = self.make_viewer("last")
         camera = viewer.view.camera
-        rectangle = (tuple(camera.rect.pos), camera.rect.width, camera.rect.height)
-        # A shorter window shows more width at the same height of picture, so a smaller zoom, and
-        # the same window again shows the zoom it had: none of it left behind by the earlier sizes.
-        for height, zoom in ((900, 200.0), (600, 200.0 * 600 / 900), (900, 200.0), (300, 200.0 * 300 / 900),
-                             (900, 200.0), (40, 200.0 * 40 / 900), (900, 200.0), (1, 200.0 / 900), (900, 200.0)):
-            with self.subTest(height=height):
-                viewer.canvas.resize((1400, height))
+        camera.pan((24, -11))
+        center = camera.center
+        for width, height in ((1400, 600), (1400, 1), (563, 900), (1920, 1080), (1400, 900)):
+            with self.subTest(width=width, height=height):
+                viewer.canvas.resize((width, height))
+                self.assertAlmostEqual(self.box(viewer), 200)
                 self.assertAlmostEqual(self.box(viewer), viewer_zoom.current_zoom(viewer))
-                self.assertAlmostEqual(self.box(viewer), zoom, places=6)
-                self.assertEqual((tuple(camera.rect.pos), camera.rect.width, camera.rect.height), rectangle)
+                self.assertAlmostEqual(camera._real_rect.width, width / 8)
+                self.assertAlmostEqual(camera._real_rect.height, height / 8)
+                np.testing.assert_allclose(camera.center, center)
 
-    def test_a_width_only_resize_shows_the_zoom_of_the_width_it_gives(self):
+    def test_open_and_reset_fit_until_pan_or_wheel(self):
         viewer = self.make_viewer("last")
-        # Narrower, the view keeps its width and shows more height; wider, it shows more width.
-        for width, zoom in ((563, 200.0), (2000, 200.0 * 1400 / 2000), (1400, 200.0)):
-            viewer.canvas.resize((width, 900))
-            self.assertAlmostEqual(self.box(viewer), zoom, places=6)
-            self.assertAlmostEqual(self.box(viewer), viewer_zoom.current_zoom(viewer))
+        camera = viewer.view.camera
+        for move in (lambda: camera.pan((20, 30)), lambda: camera.zoom(0.5)):
+            Core_Commands._reset_zoom(viewer)
+            for width, height in ((500, 900), (1920, 400)):
+                viewer.canvas.resize((width, height))
+                self.assertAlmostEqual(self.box(viewer), min(width / 1089, height / 363) * 25)
+            move()
+            manual = viewer_zoom.current_zoom(viewer)
+            center = camera.center
+            viewer.canvas.resize((1200, 800))
+            self.assertAlmostEqual(self.box(viewer), manual)
+            np.testing.assert_allclose(camera.center, center)
 
-    def test_the_box_is_a_resize_behind_when_connected_first_as_vispy_does_by_default(self):
-        # The premise: the default position is first, ahead of the canvas's own handler.
-        viewer = self.make_viewer("first")
-        viewer.canvas.resize((1400, 600))
-        self.assertAlmostEqual(self.box(viewer), 200.0)  # what the window before showed
-        self.assertAlmostEqual(viewer_zoom.current_zoom(viewer), 200.0 * 600 / 900)
+    def test_zero_size_keeps_last_drawable_size(self):
+        viewer = self.make_viewer("last")
+        viewer.canvas.size = (0, 0)
+        viewer_zoom.resize_zoom(viewer)
+        self.assertIsNone(viewer_zoom.current_zoom(viewer))
+        viewer.canvas.resize((1200, 800))
+        self.assertAlmostEqual(self.box(viewer), 200)
 
     def test_the_viewer_connects_its_resize_handler_last(self):
         import ast
@@ -885,8 +875,8 @@ class ZoomCommandModuleTests(unittest.TestCase):
     """The zoom command lives in Core_Commands; the Viewer's zoom maths stay in desktop.Viewer_Zoom."""
 
     MOVED = (
-        "FIT_MARGIN_FRACTION", "FIT_MARGIN_MIN", "LIMIT_SLACK", "MAX_ZOOM_PERCENT", "MIN_VIEW_WIDTH",
-        "OPENING_RANGE_MARGIN", "ZOOM_100_PERCENT_WIDTH", "ZOOM_LIMIT_DIGITS", "current_zoom", "format_percent",
+        "FIT_MARGIN_FRACTION", "FIT_MARGIN_MIN", "LIMIT_SLACK", "MAX_ZOOM_PERCENT", "fit_zoom", "resize_zoom", "pixels_per_unit",
+        "OPENING_RANGE_MARGIN", "ZOOM_100_PIXELS_PER_UNIT", "ZOOM_LIMIT_DIGITS", "current_zoom", "format_percent",
         "limited_zoom_factor", "opening_view", "parse_zoom", "round_down", "set_zoom", "view_for_zoom",
         "view_width_limits", "visible_width", "width_at_zoom", "zoom_limits", "zoom_percent",
     )
@@ -997,7 +987,7 @@ assert abs(shown.minimum() - lowest) < 0.01 * lowest and abs(shown.maximum() - h
 
 # The Zoom box zooms (set_zoom): the view is the width that zoom gives.
 shown.setValue(250.0)
-assert abs(camera.rect.width - Viewer_Zoom.width_at_zoom(250.0)) < 1e-6, camera.rect.width
+assert abs(camera.rect.width - Viewer_Zoom.width_at_zoom(250.0, 1200)) < 1e-6, camera.rect.width
 viewer._show_click_status.assert_not_called()
 
 # The wheel and a pinch stop at the limits (limited_zoom_factor).
@@ -1034,7 +1024,7 @@ class ViewerWithoutTheZoomCommandTests(unittest.TestCase):
         init = next(node for node in init if isinstance(node, ast.FunctionDef) and node.name == "__init__")
         imports = [(node.module, [alias.name for alias in node.names]) for node in ast.walk(init)
                    if isinstance(node, ast.ImportFrom)]
-        self.assertIn(("desktop.Viewer_Zoom", ["opening_view"]), imports)
+        self.assertIn(("desktop.Viewer_Zoom", ["fit_zoom"]), imports)
         self.assertFalse([module for module, _names in imports if module.split(".")[0] == "commands"], imports)
 
 

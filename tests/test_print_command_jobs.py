@@ -150,7 +150,7 @@ class PrintBackgroundJobTests(unittest.TestCase):
 
         original_imsave = print_command.mpimg.imsave
         path = os.path.join(self.save_dir, "queued.png")
-        with mock.patch.object(print_command, "_render_tile", side_effect=lambda v, t: white_renders(v, t, TILE_SHAPE)), \
+        with mock.patch.object(print_command, "_render_tile", side_effect=lambda v, t, **kwargs: white_renders(v, t, TILE_SHAPE)), \
                 mock.patch.object(print_command.mpimg, "imsave", side_effect=encode):
             print_command.run(viewer, ["queued", "full"])
             # The command is done; the job waits in the encoder.
@@ -301,7 +301,7 @@ class PrintBackgroundJobTests(unittest.TestCase):
                 writes.clear()
                 seen.clear()
                 self.status.statuses.clear()
-                with mock.patch.object(print_command, "_render_tile", side_effect=lambda v, t: white_renders(v, t, TILE_SHAPE)), \
+                with mock.patch.object(print_command, "_render_tile", side_effect=lambda v, t, **kwargs: white_renders(v, t, TILE_SHAPE)), \
                         mock.patch.object(print_command, "_capture_tile", return_value=np.ones((40, 60, 4), dtype=np.float32)), \
                         mock.patch.object(print_command, "CancellableFile", StopsOnWrite):
                     print_command.run(viewer, arguments)
@@ -315,7 +315,7 @@ class PrintBackgroundJobTests(unittest.TestCase):
     def test_a_full_png_stopped_while_it_is_finished_writes_nothing(self):
         viewer = self.viewer()
         patch, calls = self.stop_when_called("_content_mask")
-        with mock.patch.object(print_command, "_render_tile", side_effect=lambda v, t: white_renders(v, t, TILE_SHAPE)), patch:
+        with mock.patch.object(print_command, "_render_tile", side_effect=lambda v, t, **kwargs: white_renders(v, t, TILE_SHAPE)), patch:
             print_command.run(viewer, ["finishing", "full"])
             self.stopped()
         self.assertTrue(calls, "the picture was being finished")
@@ -371,7 +371,7 @@ class PrintBackgroundJobTests(unittest.TestCase):
                             release.wait(30)
                 return super().write(data)
 
-        with mock.patch.object(print_command, "_render_tile", side_effect=lambda v, t: white_renders(v, t, TILE_SHAPE)),                 mock.patch.object(print_command, "_capture_tile", return_value=np.ones((40, 60, 4), dtype=np.float32)),                 mock.patch.object(print_command, "CancellableFile", HoldsAtFirstWrite):
+        with mock.patch.object(print_command, "_render_tile", side_effect=lambda v, t, **kwargs: white_renders(v, t, TILE_SHAPE)),                 mock.patch.object(print_command, "_capture_tile", return_value=np.ones((40, 60, 4), dtype=np.float32)),                 mock.patch.object(print_command, "CancellableFile", HoldsAtFirstWrite):
             print_command.run(viewer, arguments)
             self.assertTrue(entered.wait(30))
             started = time.monotonic()
@@ -486,7 +486,7 @@ class PrintTransientMarksTests(unittest.TestCase):
             reporter.reset_mock()
         during = []
 
-        def capture(captured_viewer, is_transparent):
+        def capture(captured_viewer, is_transparent, *, full=False):
             hidden = getattr(captured_viewer, "transient_marks_hidden", False)
             during.append((drawn(captured_viewer), hidden))
             if capture_error is not None:
@@ -713,7 +713,7 @@ class PrintCooperativeTests(unittest.TestCase):
         hidden.__enter__()
         self.addCleanup(hidden.__exit__, None, None, None)
 
-    def render(self, viewer, is_transparent):
+    def render(self, viewer, is_transparent, *, full=False):
         self.rects.append(viewer.view.camera.rect)
         return white_renders(viewer, is_transparent, TILE_SHAPE)
 
@@ -1023,7 +1023,7 @@ class PrintInTheCommandQueueTests(unittest.TestCase):
         self.engine.command_succeeded.side_effect = lambda viewer, message=None: real_engine._record_outcome("succeeded")
         self.addCleanup(setattr, self.engine.command_succeeded, "side_effect", None)
 
-        def render(viewer, is_transparent):
+        def render(viewer, is_transparent, *, full=False):
             self.log.append("tile")
             time.sleep(0.01)
             return white_renders(viewer, is_transparent, TILE_SHAPE)

@@ -29,7 +29,10 @@ from vispy.scene.widgets import Widget
 import EMAPSSN_Config as cfg
 from desktop.Viewer_Edges import SCORE_ALPHA_MAX, SCORE_ALPHA_MIN
 from desktop.Viewer_State import edge_opacity_follows_score
-from desktop.Viewer_Zoom import ZOOM_100_PERCENT_WIDTH, view_for_zoom, zoom_percent
+from desktop.Viewer_Markers import clamp_marker_sizes
+from desktop.Viewer_Zoom import (
+    ZOOM_100_PIXELS_PER_UNIT, parse_zoom, pixels_per_unit, view_for_zoom, visible_width, zoom_percent,
+)
 from utilities.Job_Cancellation import (
     CancellableFile, forget_partial_path, note_partial_path, raise_if_cancelled, remove_partial, replace_file,
 )
@@ -44,8 +47,8 @@ AGENT_POLICY = 'approve'
 
 CATALOG_ENTRY = entry('Queue a rendered network snapshot as PNG or SVG; requires the background scheduler. The picture is taken when the command runs (the view, every tile of full, or the nodes and edges of the SVG); trimming and encoding the PNG, or writing the SVG, run in the queue label and logo use, so later viewer changes do not alter the file, and the job reports the saved file.',
     argument('filename', 'Optional plain filename under Saved Images: one word, not a path; .png or .svg is added. Defaults to a timestamped PNG. A name ending in .svg (any case) selects SVG as svg does, so it cannot combine with transparent or full; a name ending in .png with svg is refused. A bare .png or .svg is not a name and is refused. A second word that is not a modifier is refused, so a mistyped modifier is never saved as part of the name. An explicit name replaces an existing file of that name, and the report says so; timestamped names never replace a file.'),
-    argument('modifiers', 'transparent and full can combine for PNG; svg cannot combine with either. full stitches the network. PNG margins are trimmed to a 20-pixel border; an SVG is framed the same way, 20 of the PNG\'s pixels around the network as drawn. PNG captures leave out the hover colour and the clicked-node halo; selection borders stay. svg draws what a PNG of the view shows: marker shapes as on screen, and node outlines (selection borders too) and edges as wide as this screen draws them (a thin outline about 1.7 device pixels, edges whole device pixels), so on a high-DPI display they come out thinner beside the nodes.', choice('transparent'), choice('full'), choice('svg')),
-    argument('zoom', 'Optional zoom N, or zoom=N in one word (zoom=200, zoom=200%), only with full or svg, anywhere among the modifiers: draws at the scale zoom N would set, a zoom of N percent (100% is a view 300 scene units wide; a bigger N is closer), without moving the view; N must be a positive zoom the view can draw; the limits of the zoom command do not apply. Node sizes stay in screen pixels, so a bigger N gives a larger full PNG. A full PNG whose longest side is under 1000 px is saved with a warning; one of more than 1000 megapixels, with or without zoom N, is refused before any tile is drawn, naming the largest N that fits (MAX_FULL_IMAGE_MEGAPIXELS in src/commands/print.py). A file name cannot start with zoom=; any other name with an = is a name as before.'), writes_files=True, opens_interface=True)
+    argument('modifiers', 'transparent and full can combine for PNG; svg cannot combine with either. full stitches the network. PNG margins are trimmed to a 20-pixel border; an SVG is framed the same way, 20 of the PNG\'s pixels around the network as drawn. PNG captures leave out the hover colour and the clicked-node halo; selection borders stay. SVG uses the same pixel scale as full PNG for marker shapes, node outlines, selection borders and edges, regardless of window size or display scaling.', choice('transparent'), choice('full'), choice('svg')),
+    argument('zoom', 'Optional zoom N, or zoom=N in one word (zoom=200, zoom=200%), only with full or svg, anywhere among the modifiers: draws at the scale zoom N would set, a zoom of N percent (100% is 4 pixels per layout unit regardless of window size or display scaling), without moving the view; N must be a positive zoom the view can draw; the limits of the zoom command do not apply. Node sizes stay in export pixels, so a bigger N gives a larger full PNG. A full PNG whose longest side is under 1000 px is saved with a warning; one of more than 1000 megapixels, with or without zoom N, is refused before any tile is drawn, naming the largest N that fits (MAX_FULL_IMAGE_MEGAPIXELS in src/commands/print.py). A file name cannot start with zoom=; any other name with an = is a name as before.'), writes_files=True, opens_interface=True)
 
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
 AGENT_PROMPT_ORDER = 230
@@ -55,7 +58,7 @@ AGENT_PROMPT = """
 - `transparent` creates a PNG without the background. `full` renders the whole network tile by tile off screen, without moving the view, and stitches the tiles into one high-resolution PNG; it may be combined with `transparent`.
 - `svg` writes the network as displayed (visible nodes and the edges shown on screen after the similarity-threshold and manifold-layout (UMAP or PaCMAP) filters; no text labels) as a layered vector graphic. It cannot be combined with PNG modifiers.
 - The picture is taken when the command runs, so later viewer changes do not alter the file; the file is finished in the background, and the job reports the saved file. A name a queued job is still to write is refused.
-- `zoom N`, only with `full` or `svg` and anywhere among the modifiers (`print fig1 full zoom 200`, `print svg zoom 200%`), draws at the scale `zoom N` would set, a zoom of N percent (`%` optional) on the current canvas, without moving the view; N must be a positive zoom the view can draw. With `full`, a bigger N gives a larger image, and an image whose longest side is under 1000 px is still saved with a warning; a `full` image of more than 1000 megapixels, with or without `zoom N`, is refused before any tile is drawn, and the error gives the largest N that fits. `zoom N` with a plain PNG is refused, and the word after `zoom` is always read as N, so a file named zoom must be written `zoom.png`.
+- `zoom N`, only with `full` or `svg` and anywhere among the modifiers (`print fig1 full zoom 200`, `print svg zoom 200%`), draws at the scale `zoom N` would set, a zoom of N percent (`%` optional, 100% is 4 pixels per layout unit independently of window size and display scaling), without moving the view; N must be a positive zoom the view can draw. With `full`, a bigger N gives a larger image, and an image whose longest side is under 1000 px is still saved with a warning; a `full` image of more than 1000 megapixels, with or without `zoom N`, is refused before any tile is drawn, and the error gives the largest N that fits. `zoom N` with a plain PNG is refused, and the word after `zoom` is always read as N, so a file named zoom must be written `zoom.png`.
 """
 
 def __getattr__(name):
@@ -149,13 +152,9 @@ def print_help():
                     cancels it; panning and zooming do not.
       svg         : Reconstructs the visible network as a Scalable Vector Graphic
                     for infinite zoom without pixelation (not with
-                    transparent or full). Node sizes and line widths follow the
-                    current zoom, as on screen. It draws what a PNG of the
-                    view shows: each marker's shape, node outlines (selection
-                    borders too) and edges as wide as this screen draws them.
-                    A thin outline looks about 1.7 device pixels wide, and
-                    edges are a whole number of device pixels, so on a
-                    high-DPI display both come out thinner beside the nodes.
+                    transparent or full). Node sizes, outlines, selection
+                    borders and edges use the same scale as a full PNG.
+                    Both formats use the current zoom unless given zoom N.
 
     Scale (with full or svg only, anywhere among the modifiers):
       zoom N      : Draws at the scale 'zoom N' would set: the Viewer's zoom
@@ -163,13 +162,14 @@ def print_help():
                     zoom=N is the same, in one word (zoom=200, zoom=200%), so
                     a file name cannot start with zoom=; any other name with
                     an = is a name as before.
-                    100% is a view {ZOOM_100_PERCENT_WIDTH:g} scene units wide, and a
-                    bigger N is closer (200% is half as wide). The % sign is
+                    100% is {ZOOM_100_PIXELS_PER_UNIT:g} pixels per layout unit. This scale is
+                    independent of window size and display scaling. At 200%
+                    node centres are twice as far apart. The % sign is
                     optional, and a space may come before it. N must be a
                     positive zoom the view can draw; the zoom command's limits
                     don't apply. A bigger N zooms in: a larger full PNG, and
                     smaller nodes and lines relative to the network in an
-                    SVG. Node sizes stay in screen pixels. A full PNG whose
+                    SVG. Node sizes stay in export pixels. A full PNG whose
                     longest side is under 1000 px is saved with a warning.
 
     Background job: print takes its picture as the network is when it runs:
@@ -249,40 +249,18 @@ def _available_automatic_filename(directory, filename, scheduler=None):
         index += 1
 
 
-def _scene_units_per_pixel(viewer, view_width=None):
-    """Return how many scene units one logical screen pixel spans in the view.
+def _scene_units_per_pixel(viewer, zoom=None):
+    """One export pixel in scene units, at a given zoom or the live logical scale.
 
-    Marker sizes and line widths are set in logical pixels: VisPy multiplies
-    them by the display scale itself, so they read the same on a high-DPI
-    screen. The SVG is written in scene coordinates, so every such size is
-    multiplied by this scale. The camera maps its real rect (the requested
-    one, widened to the view's aspect ratio) onto the view, which is in
-    logical pixels too. The Viewer fixes the aspect at 1, so one scale holds
-    for both axes. A view with no area keeps the sizes as they are, 1 to 1.
-
-    view_width, the width of the view `print svg zoom N` sets, gives the
-    scale of a view that wide instead of the current one.
+    The scale is frozen before rendering. Changing the display's pixel ratio
+    or the render tile's dimensions must not change the spacing of the nodes.
     """
+    if zoom is not None:
+        return 1.0 / pixels_per_unit(zoom)
     view = viewer.view
-    camera = view.camera
-    rect = camera._real_rect if hasattr(camera, '_real_rect') else camera.rect
-    width = rect.width if view_width is None else view_width
     try:
-        scale = abs(float(width)) / float(view.size[0])
-    except (TypeError, ValueError, ZeroDivisionError):
-        return 1.0
-    return scale if math.isfinite(scale) and scale > 0.0 else 1.0
-
-
-def _display_scale(viewer):
-    """Device pixels per logical pixel on the Viewer's screen, 1 when unknown.
-
-    VisPy draws marker sizes, outlines and line widths this many times their
-    setting, and a PNG has this many pixels per logical pixel of the view.
-    """
-    try:
-        scale = float(viewer.canvas.pixel_scale)
-    except (AttributeError, TypeError, ValueError):
+        scale = visible_width(view.camera) / float(view.size[0])
+    except (AttributeError, TypeError, ValueError, ZeroDivisionError):
         return 1.0
     return scale if math.isfinite(scale) and scale > 0.0 else 1.0
 
@@ -691,8 +669,8 @@ class _SvgSnapshot:
     change while the job waits or writes, and the file shows the network as
     it was. pos, colors, sizes, shapes and the outlines (colour, and width in
     logical pixels) are the visible nodes in drawing order; all_positions
-    holds every node's (x, y), which the edges index. pixel_scale and
-    antialias are how the screen drew them (_display_scale, _marker_antialias).
+    holds every node's (x, y), which the edges index. The antialias band and stroke
+    widths use full PNG pixels at a fixed device pixel ratio of one.
     """
     pos: np.ndarray
     colors: np.ndarray
@@ -707,7 +685,6 @@ class _SvgSnapshot:
     edge_width: float
     outline_colors: np.ndarray
     outline_widths: np.ndarray
-    pixel_scale: float = 1.0
     antialias: float = MARKER_ANTIALIAS_PX
     # Each edge's alpha when Config's Auto switch beside Edge Opacity has the
     # screen draw it by its score; None when every edge has edge_alpha.
@@ -727,14 +704,8 @@ def _svg_edge_alphas(viewer, edge_count):
     return alphas.astype(np.float32)
 
 
-def _svg_snapshot(viewer, view_width=None):
-    """Copy what an SVG of the view draws; None when no node is visible.
-
-    Sizes set in screen pixels (node size and outline, edge width) are written
-    in scene units at the current zoom, so the SVG keeps the proportions of
-    the view on screen; with view_width, the width of the view `zoom N` sets,
-    at the zoom of a view that wide instead.
-    """
+def _svg_snapshot(viewer, zoom=None):
+    """Freeze the visible network and its full PNG scale for SVG export."""
     vis = viewer.visible_mask
     if not np.any(vis):
         return None
@@ -762,13 +733,14 @@ def _svg_snapshot(viewer, view_width=None):
     # the selection of a UMAP or PaCMAP layout, in a new array.
     active_edges, _ = edge_stages(viewer, cfg)
 
-    # Each node at the size the screen draws it: the Viewer clamps a node the
-    # driver's largest point would cut off (drawn_marker_sizes), and the PNG
-    # shows that. A viewer without the method or a limit draws the sizes as set.
-    sizes = viewer.current_sizes[visible]
-    drawn_sizes = getattr(viewer, 'drawn_marker_sizes', None)
-    if callable(drawn_sizes):
-        sizes = drawn_sizes(sizes, outline_widths)
+    # Match the full PNG's point limit at one output pixel per logical pixel.
+    # The live marker buffer may already be clamped for a higher display scale.
+    point_limit = getattr(viewer, '_marker_point_limit', None)
+    antialias = _marker_antialias(viewer)
+    sizes = clamp_marker_sizes(
+        viewer.current_sizes[visible], outline_widths, 1.0, antialias,
+        point_limit() if callable(point_limit) else None,
+    )
     return _SvgSnapshot(
         pos=viewer.pos[visible],
         colors=viewer.current_colors[visible],
@@ -777,15 +749,14 @@ def _svg_snapshot(viewer, view_width=None):
         all_positions=np.array(np.asarray(viewer.pos)[:, :2]),
         edges=active_edges,
         # Node sizes are screen pixels; the SVG is in scene units.
-        unit=_scene_units_per_pixel(viewer, view_width),
+        unit=_scene_units_per_pixel(viewer, zoom),
         background=np.array(viewer.canvas.bgcolor.rgba),
         edge_color=getattr(cfg, 'EDGE_COLOR', '#000000'),
         edge_alpha=getattr(cfg, 'EDGE_ALPHA', 0.2),
         edge_width=getattr(cfg, 'EDGE_WIDTH', 0.5),
         outline_colors=outline_colors,
         outline_widths=outline_widths,
-        pixel_scale=_display_scale(viewer),
-        antialias=_marker_antialias(viewer),
+        antialias=antialias,
         edge_alphas=_svg_edge_alphas(viewer, len(active_edges)),
     )
 
@@ -812,12 +783,12 @@ def _svg_frame(snapshot, kinds, outline_px, edge_px):
     its width across its main direction, not along it. outline_px and edge_px
     are device pixels.
     """
-    scale, unit = snapshot.pixel_scale, snapshot.unit
+    unit = snapshot.unit
     pos = np.asarray(snapshot.pos, dtype=np.float64)[:, :2]
     radii = np.asarray(snapshot.sizes, dtype=np.float64) / 2.0
     # VisPy draws nothing for a node of no size.
     drawn = np.isfinite(radii) & (radii > 0.0)
-    reach = (outline_px[drawn] / 2.0 + snapshot.antialias) / scale
+    reach = (outline_px[drawn] / 2.0 + snapshot.antialias)
     extents = _node_extents(kinds[drawn], radii[drawn], reach)
     lows, highs = [math.inf, math.inf], [-math.inf, -math.inf]
     if np.any(drawn):
@@ -829,7 +800,7 @@ def _svg_frame(snapshot, kinds, outline_px, edge_px):
     # The edges, SVG_CHUNK_SIZE at a time, so a large network's are never all copied at once.
     edges = np.asarray(snapshot.edges).reshape(-1, 2)
     positions = np.asarray(snapshot.all_positions, dtype=np.float64)
-    half = edge_px / 2.0 / scale * unit
+    half = edge_px / 2.0 * unit
     for start in range(0, len(edges) if edge_px > 0.0 else 0, SVG_CHUNK_SIZE):
         raise_if_cancelled()
         ends = positions[edges[start:start + SVG_CHUNK_SIZE]]
@@ -843,16 +814,14 @@ def _svg_frame(snapshot, kinds, outline_px, edge_px):
         # Nothing has a size: the nodes' centres stand in for the drawing.
         lows = [float(np.min(pos[:, 0])), float(np.min(pos[:, 1]))]
         highs = [float(np.max(pos[:, 0])), float(np.max(pos[:, 1]))]
-    border = PNG_TRIM_PADDING_PX / scale * unit
+    border = PNG_TRIM_PADDING_PX * unit
     return lows[0] - border, lows[1] - border, highs[0] + border, highs[1] + border
 
 
 def _write_svg(snapshot, filepath):
     """Write a snapshot as a structured, layered SVG for Adobe Illustrator compatibility.
 
-    It shows what a PNG of the same view shows: node shapes, outlines and
-    edges as VisPy and GL drew them on the screen print ran on (its display
-    scale and antialiasing), framed as the PNG is.
+    Marker sizes, outlines, edges and margins follow the full PNG's pixel grid.
     """
     print("Generating layered, editable SVG for Illustrator...")
 
@@ -860,15 +829,14 @@ def _write_svg(snapshot, filepath):
     colors = snapshot.colors
     sizes = snapshot.sizes
     unit = snapshot.unit
-    scale = snapshot.pixel_scale
 
     # Widths in device pixels as the screen draws them, then in scene units.
     kinds = _svg_node_codes(snapshot.shapes)
-    outline_px = np.asarray(snapshot.outline_widths, dtype=np.float64) * scale
+    outline_px = np.asarray(snapshot.outline_widths, dtype=np.float64)
     stroke_widths = _outline_ink_widths(
         outline_px, snapshot.antialias, kinds == _SVG_LINES_KIND,
-    ) / scale * unit
-    edge_px = _gl_line_px(float(snapshot.edge_width), scale)
+    ) * unit
+    edge_px = _gl_line_px(float(snapshot.edge_width), 1.0)
 
     target_min_x, target_min_y, target_max_x, target_max_y = _svg_frame(
         snapshot, kinds, outline_px, edge_px,
@@ -891,7 +859,7 @@ def _write_svg(snapshot, filepath):
 
     # 5. Edges layer: the edges on screen, in the configured edge color and alpha.
     edge_alpha = snapshot.edge_alpha
-    edge_width = edge_px / scale * unit
+    edge_width = edge_px * unit
     edge_rgba = mcolors.to_rgba(snapshot.edge_color)
     edge_stroke = _svg_color_attrs((*edge_rgba[:3], edge_alpha), is_stroke=True)
     edge_tail = f' {edge_stroke} stroke-width="{edge_width:.3f}" />'
@@ -958,15 +926,17 @@ def _write_svg(snapshot, filepath):
     print(f"Successfully generated structured SVG at: {filepath}")
 
 
-def _render_tile(viewer, is_transparent):
+def _render_tile(viewer, is_transparent, *, full=False):
     """Render the current camera view offscreen, as the 8-bit pixels render() returns.
 
-    Returns (rgba,), or for a transparent capture (on_black, on_white): the
-    view rendered on black and on white. canvas.render() draws into a
-    framebuffer object of its own, and the transparent pass hands its two
-    backgrounds to render() rather than setting canvas.bgcolor: nothing
-    reaches the window and no event runs.
+    Return (rgba,) or a transparent capture's (on_black, on_white). The
+    viewport uses the screen's pixel grid. Full-network tiles use a fixed
+    export grid, so monitor scaling has no effect on the saved picture.
     """
+    if full:
+        from desktop.Viewer_Full_Render import render_tile
+
+        return render_tile(viewer, is_transparent)
     canvas = viewer.canvas
     if is_transparent:
         return canvas.render(bgcolor='black'), canvas.render(bgcolor='white')
@@ -1092,7 +1062,9 @@ def _render_capture(viewer, is_transparent, overlays, rect=None, raw=False):
             overlay.visible = False
         if rect is not None:
             camera.rect = rect
-        return (_render_tile if raw else _capture_tile)(viewer, is_transparent)
+        if raw:
+            return _render_tile(viewer, is_transparent, full=True)
+        return _capture_tile(viewer, is_transparent)
     finally:
         if rect is not None:
             camera.rect = live_rect
@@ -1492,25 +1464,22 @@ def _round_down(value):
     return f"{math.floor(value / step) * step:.{max(0, -exponent)}f}"
 
 
-def full_image_size_refusal(width, height, view_width):
-    """The Message refusing a full PNG of width x height px, or None within the limit.
+def full_image_size_refusal(width, height, zoom):
+    """Refuse a full PNG over the pixel limit, suggesting a zoom that fits.
 
-    view_width is the scene width the image is drawn at, that of the view `zoom N`
-    sets or the current view's width. The pixel count falls with its square,
-    which gives the narrowest view that fits, and so the highest zoom N, the
-    zoom of that width; 1% more width allows for rounding.
+    Area grows with the square of the zoom. Leave 1% for rounding.
     """
     megapixels = width * height / 1e6
     if megapixels <= MAX_FULL_IMAGE_MEGAPIXELS:
         return None
-    smallest = view_width * math.sqrt(megapixels / MAX_FULL_IMAGE_MEGAPIXELS) * 1.01
+    maximum = zoom / (math.sqrt(megapixels / MAX_FULL_IMAGE_MEGAPIXELS) * 1.01)
     return Message(
         "Error: The full image would be {width}×{height} px ({megapixels} megapixels), "
         "more than the limit of {limit}. Use {syntax} with N of at most {n}, or zoom out. "
         "The limit is {setting} in {file}.",
         width=width, height=height, megapixels=math.ceil(megapixels),
         limit=MAX_FULL_IMAGE_MEGAPIXELS, syntax="print full zoom N",
-        n=_round_down(zoom_percent(smallest)),
+        n=_round_down(maximum),
         setting="MAX_FULL_IMAGE_MEGAPIXELS", file="src/commands/print.py",
     )
 
@@ -1538,7 +1507,7 @@ class _PrintJob:
     allow_overwrite: bool
     is_transparent: bool = False
     background: object = None
-    zoom_width: float = None
+    zoom: float = None
 
 
 def _ready_to_write(job):
@@ -1588,7 +1557,7 @@ def _print_job(job):
         replaced = _ready_to_write(job)
         _write_png(job.filepath, image)
         # A scale the user chose can make a small picture; it is saved all the same.
-        if job.zoom_width is not None and max(trimmed_width, trimmed_height) < ZOOMED_IMAGE_MIN_SIDE_PX:
+        if job.zoom is not None and max(trimmed_width, trimmed_height) < ZOOMED_IMAGE_MIN_SIDE_PX:
             size_warning = Message(
                 "Warning: the image is only {width}×{height} px. N in {syntax} is the zoom "
                 "percentage, so a bigger N zooms in and gives a larger image.",
@@ -1736,12 +1705,12 @@ def _print(viewer, args, cooperative):
             Command_Engine.show_status(viewer, msg)
             return
 
-    # N is checked as `zoom N` checks it, against the current canvas and view;
-    # zoom_width is the width, in scene units, of the view it sets.
-    zoom_width = None
+    # Apply the live camera's numeric safety checks without its navigation limits.
+    zoom = None
     if zoom_text is not None:
         try:
-            zoom_width = view_for_zoom(viewer, zoom_text)[2]
+            zoom = parse_zoom(zoom_text)
+            view_for_zoom(viewer, zoom)
         except ValueError as error:
             _refuse(viewer, error.args[0])
             return
@@ -1803,7 +1772,7 @@ def _print(viewer, args, cooperative):
     try:
         if is_svg:
             kind = "svg"
-            picture = _svg_snapshot(viewer, view_width=zoom_width)
+            picture = _svg_snapshot(viewer, zoom=zoom)
             if picture is None:
                 msg = Message("Error: No visible nodes to export.")
                 Command_Engine.command_failed(viewer, msg)
@@ -1823,20 +1792,12 @@ def _print(viewer, args, cooperative):
                 Command_Engine.show_status(viewer, msg)
                 return
 
-            # 1. Keep the aspect ratio locked to preserve rendering proportions
-            camera = viewer.view.camera
-            orig_real_rect = camera._real_rect if hasattr(camera, '_real_rect') else camera.rect
-            # Each tile shows the scene area the view shows now, or with zoom N
-            # the view `zoom N` sets: zoom_width units wide, in the view's own shape.
-            tile_world_w = orig_real_rect.width
-            tile_world_h = orig_real_rect.height
-            if zoom_width is not None:
-                tile_world_h = tile_world_h * zoom_width / tile_world_w
-                tile_world_w = zoom_width
+            # Freeze the export scale even if the user zooms between tiles.
+            unit = _scene_units_per_pixel(viewer, zoom)
             restore_marks = _hide_transient_marks(viewer)
             events = _CaptureEvents(viewer, overlays)
             
-            # 2. Get exact physical pixel resolution
+            # Measure a tile on the export pixel grid, independent of screen DPI.
             dummy_tile = _render_capture(viewer, is_transparent, overlays, raw=True)
             tile_px_h, tile_px_w = dummy_tile[0].shape[:2]
             
@@ -1847,13 +1808,13 @@ def _print(viewer, args, cooperative):
             keep_px_w = tile_px_w - (2 * margin_px)
             keep_px_h = tile_px_h - (2 * margin_px)
             
-            # 4. Calculate exact Units-Per-Pixel (UPP) using the actual visible rect bounds
-            upp_x = tile_world_w / tile_px_w
-            upp_y = tile_world_h / tile_px_h
-            
+            # The tile size only controls how many tiles we need.
+            tile_world_w = tile_px_w * unit
+            tile_world_h = tile_px_h * unit
+
             # Calculate how much world space our "safe" area covers
-            step_world_w = keep_px_w * upp_x
-            step_world_h = keep_px_h * upp_y
+            step_world_w = keep_px_w * unit
+            step_world_h = keep_px_h * unit
             
             # 5. Get world bounding box with padding
             # Recalculate bounding box using only visible nodes
@@ -1882,9 +1843,10 @@ def _print(viewer, args, cooperative):
             # them are never kept
             canvas_w = n_cols * keep_px_w
             canvas_h = n_rows * keep_px_h
-            target_px_w = int((world_right - world_left) / upp_x)
-            target_px_h = int((world_top - world_bottom) / upp_y)
-            refusal = full_image_size_refusal(target_px_w, target_px_h, tile_world_w)
+            target_px_w = int((world_right - world_left) / unit)
+            target_px_h = int((world_top - world_bottom) / unit)
+            effective_zoom = zoom if zoom is not None else zoom_percent(unit, 1.0)
+            refusal = full_image_size_refusal(target_px_w, target_px_h, effective_zoom)
             if refusal is not None:
                 _refuse(viewer, refusal)
                 return
@@ -1904,8 +1866,8 @@ def _print(viewer, args, cooperative):
                     target_keep_top = world_top - (r * step_world_h)
                     
                     # The actual camera pushes OUTWARD by the margin size so clipping happens off-screen
-                    cam_left = target_keep_left - (margin_px * upp_x)
-                    cam_top = target_keep_top + (margin_px * upp_y)
+                    cam_left = target_keep_left - (margin_px * unit)
+                    cam_top = target_keep_top + (margin_px * unit)
                     cam_bottom = cam_top - tile_world_h
                     
                     # Render the tile from its own camera; the live one is back on return
@@ -1984,7 +1946,7 @@ def _print(viewer, args, cooperative):
     job = _PrintJob(
         kind=kind, picture=picture, filepath=filepath, filename=filename, save_dir=save_dir,
         allow_overwrite=not automatic_filename, is_transparent=is_transparent,
-        background=background, zoom_width=zoom_width,
+        background=background, zoom=zoom,
     )
     try:
         scheduler.enqueue(

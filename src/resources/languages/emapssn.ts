@@ -13065,7 +13065,7 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>A bigger zoom is closer: 100% is a view {width} layout units wide. Type a percentage, or use the arrows or the mouse wheel over the box.</source>
+        <source>A bigger zoom is closer. 100% is {scale} logical pixels per layout unit. Type a percentage, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

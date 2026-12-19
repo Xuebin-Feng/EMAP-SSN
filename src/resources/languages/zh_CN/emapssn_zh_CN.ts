@@ -4845,7 +4845,7 @@ Command-line usage:
         <location line="+459"/>
         <location filename="../../../commands/logo.py" line="+260"/>
         <location line="+79"/>
-        <location filename="../../../commands/print.py" line="+1552"/>
+        <location filename="../../../commands/print.py" line="+1523"/>
         <source>Output file already exists: {path}</source>
         <translation type="unfinished">输出文件已存在：{path}</translation>
     </message>
@@ -5133,7 +5133,7 @@ Command-line usage:
         <translation type="unfinished">布尔表达式没有为每个 SSN 节点得出一个选择值。请检查是否有空的或格式错误的目标。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="+2359"/>
+        <location filename="../../../Core_Commands.py" line="+2358"/>
         <source>Reset successful: {targets}.</source>
         <translation type="unfinished">已重置：{targets}。</translation>
     </message>
@@ -5154,7 +5154,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+64"/>
-        <location filename="../../../Core_Commands.py" line="-469"/>
+        <location filename="../../../Core_Commands.py" line="-468"/>
         <source>Unknown command: {command}</source>
         <translation type="unfinished">未知命令：{command}</translation>
     </message>
@@ -5187,7 +5187,7 @@ Command-line usage:
         <location filename="../../../commands/query.py" line="+578"/>
         <location filename="../../../commands/select.py" line="-196"/>
         <location filename="../../../Core_Commands.py" line="-970"/>
-        <location line="+1461"/>
+        <location line="+1460"/>
         <location filename="../../../desktop/Viewer_Live_Sim.py" line="+1852"/>
         <location filename="../../../Metadata_Fetch.py" line="+461"/>
         <location line="+165"/>
@@ -5222,7 +5222,7 @@ Command-line usage:
         <location filename="../../../commands/spectrum.py" line="+343"/>
         <location filename="../../../commands/subcluster.py" line="+235"/>
         <location filename="../../../commands/tree.py" line="+130"/>
-        <location filename="../../../Core_Commands.py" line="-1993"/>
+        <location filename="../../../Core_Commands.py" line="-1992"/>
         <source>Help information printed to the Console</source>
         <translation type="unfinished">帮助信息已打印到控制台</translation>
     </message>
@@ -5244,7 +5244,7 @@ Command-line usage:
     <message>
         <location filename="../../../commands/alignment.py" line="+22"/>
         <location filename="../../../commands/embedding.py" line="+20"/>
-        <location filename="../../../Core_Commands.py" line="+2541"/>
+        <location filename="../../../Core_Commands.py" line="+2540"/>
         <source>Error opening file dialog: {error}</source>
         <translation type="unfinished">打开文件对话框出错：{error}</translation>
     </message>
@@ -6092,14 +6092,14 @@ Command-line usage:
         <location filename="../../../commands/reference.py" line="+106"/>
         <location filename="../../../commands/subcluster.py" line="-255"/>
         <location filename="../../../commands/tree.py" line="+6"/>
-        <location filename="../../../Core_Commands.py" line="-2572"/>
+        <location filename="../../../Core_Commands.py" line="-2571"/>
         <location line="+1307"/>
         <location line="+14"/>
         <location line="+38"/>
         <location line="+25"/>
-        <location line="+33"/>
-        <location line="+118"/>
-        <location line="+492"/>
+        <location line="+32"/>
+        <location line="+119"/>
+        <location line="+491"/>
         <location line="+329"/>
         <location line="+164"/>
         <source>Usage: {syntax}</source>
@@ -6720,7 +6720,7 @@ Command-line usage:
         <translation type="unfinished">比对偏移量已设为 {offset}，位置编号已更新。</translation>
     </message>
     <message>
-        <location filename="../../../commands/print.py" line="-430"/>
+        <location filename="../../../commands/print.py" line="-427"/>
         <source>the Viewer window was resized during the capture, so nothing was saved. Run print again.</source>
         <translation type="unfinished">截取过程中查看器窗口大小发生了变化，因此未保存任何内容。请再次运行 print。</translation>
     </message>
@@ -6738,7 +6738,7 @@ Command-line usage:
         <translation type="obsolete">错误：{syntax} 需要一个视图宽度，例如 {example}。</translation>
     </message>
     <message>
-        <location line="+222"/>
+        <location line="+219"/>
         <source>Error: The full image would be {width}×{height} px ({megapixels} megapixels), more than the limit of {limit}. Use {syntax} with N of at most {n}, or zoom out. The limit is {setting} in {file}.</source>
         <translation type="unfinished">错误：完整图像将为 {width}×{height} 像素（{megapixels} 百万像素），超过 {limit} 百万像素的上限。请使用 {syntax}，并让 N 不超过 {n}，或缩小视图。此上限由 {file} 中的 {setting} 设定。</translation>
     </message>
@@ -6789,7 +6789,7 @@ Command-line usage:
     <message>
         <location line="+75"/>
         <location line="+12"/>
-        <location line="+127"/>
+        <location line="+120"/>
         <source>Error: No visible nodes to export.</source>
         <translation type="unfinished">错误：没有可导出的可见节点。</translation>
     </message>
@@ -6798,7 +6798,7 @@ Command-line usage:
         <translation type="obsolete">警告：图像只有 {width}×{height} 像素。{syntax} 中的 N 是视图宽度，N 越小，视图放得越大，图像也越大。</translation>
     </message>
     <message>
-        <location line="-347"/>
+        <location line="-340"/>
         <source>Saved {format}: {file}</source>
         <translation type="unfinished">已保存 {format}：{file}</translation>
     </message>
@@ -6808,7 +6808,7 @@ Command-line usage:
         <translation type="unfinished">已替换同名的现有文件。</translation>
     </message>
     <message>
-        <location line="+331"/>
+        <location line="+324"/>
         <source>Capturing tile {done} of {total}</source>
         <translation type="unfinished">正在截取第 {done} 个分块，共 {total} 个</translation>
     </message>
@@ -7076,7 +7076,7 @@ Command-line usage:
         <translation type="unfinished">错误：找不到参考序列“{reference}”。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-744"/>
+        <location filename="../../../Core_Commands.py" line="-743"/>
         <source>Specify at least one reset target.</source>
         <translation type="unfinished">请至少指定一个重置目标。</translation>
     </message>
@@ -7106,7 +7106,7 @@ Command-line usage:
         <translation type="unfinished">网络中没有节点，无法重置缩放/视图。</translation>
     </message>
     <message>
-        <location line="+606"/>
+        <location line="+605"/>
         <source>Error: The script holds {count} commands, more than the {limit} a script may run. None were run.</source>
         <translation type="unfinished">错误：该脚本含有 {count} 条命令，超过了脚本最多可运行的 {limit} 条。未运行任何命令。</translation>
     </message>
@@ -7203,12 +7203,12 @@ Command-line usage:
         <translation type="unfinished">文件名不能包含 &apos;:&apos;。</translation>
     </message>
     <message>
-        <location line="-1116"/>
+        <location line="-1115"/>
         <source>Error: &apos;cutoff reset&apos; is not supported. Use &apos;reset cutoff&apos; instead.</source>
         <translation type="unfinished">错误：不支持 &apos;cutoff reset&apos;。请改用 &apos;reset cutoff&apos;。</translation>
     </message>
     <message>
-        <location line="+1232"/>
+        <location line="+1231"/>
         <source>State successfully saved: {name}</source>
         <translation type="unfinished">状态已保存：{name}</translation>
     </message>
@@ -7665,7 +7665,7 @@ Command-line usage:
         <translation type="obsolete">错误：缩放宽度必须是有限的正数。</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Zoom.py" line="+206"/>
+        <location filename="../../../desktop/Viewer_Zoom.py" line="+241"/>
         <source>Error: Zoom must be a number, with an optional % sign, as in {example}.</source>
         <translation type="unfinished">错误：缩放必须是数字，可以带百分号，例如 {example}。</translation>
     </message>
@@ -7675,7 +7675,7 @@ Command-line usage:
         <translation type="unfinished">错误：缩放必须是有限的正百分比。</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+15"/>
         <source>Error: The canvas has no visible area, so the zoom cannot be applied.</source>
         <translation type="unfinished">错误：画布没有可见区域，因此无法应用缩放。</translation>
     </message>
@@ -7695,7 +7695,7 @@ Command-line usage:
         <translation type="unfinished">错误：缩放必须介于 {lowest}% 和 {highest}% 之间，下限是能显示所有节点的缩放。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-730"/>
+        <location filename="../../../Core_Commands.py" line="-729"/>
         <source>Zoom set to {zoom}%</source>
         <translation type="unfinished">缩放已设为 {zoom}%</translation>
     </message>
@@ -7909,7 +7909,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可重做的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+981"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+986"/>
         <source>Continued: type the rest and press Enter.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
@@ -7962,7 +7962,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">智能体界面</translation>
     </message>
     <message>
-        <location line="+750"/>
+        <location line="+752"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
@@ -7984,7 +7984,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="-601"/>
+        <location line="-603"/>
         <source>Clicked: {node}</source>
         <translation type="unfinished">已点击：{node}</translation>
     </message>
@@ -8001,7 +8001,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="+603"/>
+        <location line="+605"/>
         <source>Selection cleared.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
@@ -10276,7 +10276,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">已用 jobs cancel 取消。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="+959"/>
+        <location filename="../../../Core_Commands.py" line="+958"/>
         <source>Error: &apos;{word}&apos; is not a job number. Use jobs cancel N, or jobs cancel all.</source>
         <translation type="unfinished">错误：“{word}”不是任务编号。请使用 jobs cancel N 或 jobs cancel all。</translation>
     </message>
@@ -10307,7 +10307,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         </translation>
     </message>
     <message>
-        <location line="-1888"/>
+        <location line="-1887"/>
         <location line="+13"/>
         <source>Stopped by play stop.</source>
         <translation type="unfinished">已通过 play stop 停止。</translation>
@@ -10370,7 +10370,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：不支持的 cutoff 计划。</translation>
     </message>
     <message>
-        <location line="+1028"/>
+        <location line="+1027"/>
         <source>No background job waits or runs.</source>
         <translation type="unfinished">没有等待或运行中的后台任务。</translation>
     </message>
@@ -10429,7 +10429,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">控制台不可用：此查看器没有这种窗口。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-821"/>
+        <location filename="../../../Core_Commands.py" line="-820"/>
         <source>Error: help takes at most one command name, not &apos;{argument}&apos;.</source>
         <translation type="unfinished">错误：help 最多接受一个命令名，不能是“{argument}”。</translation>
     </message>
@@ -15419,12 +15419,12 @@ The window shows the default values, and the file was left unchanged. Saving dir
     <message>
         <location line="+10"/>
         <location line="+512"/>
-        <location line="+1255"/>
+        <location line="+1258"/>
         <source>Open Folder</source>
         <translation type="unfinished">打开文件夹</translation>
     </message>
     <message>
-        <location line="-1764"/>
+        <location line="-1767"/>
         <location line="+534"/>
         <source>Browse...</source>
         <translation type="unfinished">浏览…</translation>
@@ -15567,14 +15567,14 @@ The file was left unchanged. Correct it, or delete it to start over from the def
     <message>
         <location line="+10"/>
         <location line="+13"/>
-        <location line="+1722"/>
+        <location line="+1725"/>
         <location line="+483"/>
         <location line="+41"/>
         <source>Error</source>
         <translation type="unfinished">错误</translation>
     </message>
     <message>
-        <location line="-2258"/>
+        <location line="-2261"/>
         <source>Failed to save directories:
 {error}</source>
         <translation type="unfinished">保存目录失败：
@@ -15695,7 +15695,7 @@ The file was left unchanged. Correct it, or delete it to start over from the def
         <translation type="obsolete">⏱️ 基准测试</translation>
     </message>
     <message>
-        <location line="+315"/>
+        <location line="+318"/>
         <location line="+57"/>
         <source>Run Benchmark</source>
         <translation type="unfinished">运行基准测试</translation>
@@ -15899,7 +15899,7 @@ The file was left unchanged and the tool was not started. Correct the file, or d
 {error}</translation>
     </message>
     <message>
-        <location line="-5740"/>
+        <location line="-5743"/>
         <source>Embedding Multiple Sequence Alignment</source>
         <translation type="unfinished">Embedding 多序列比对</translation>
     </message>
@@ -16161,12 +16161,12 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+156"/>
-        <location line="+1588"/>
+        <location line="+1591"/>
         <source>Benchmark</source>
         <translation type="unfinished">基准测试</translation>
     </message>
     <message>
-        <location line="-1573"/>
+        <location line="-1576"/>
         <source>Internal Documentation</source>
         <translation type="unfinished">内部文档</translation>
     </message>
@@ -16180,7 +16180,7 @@ Fedora / RHEL：
         <translation type="obsolete">（无）</translation>
     </message>
     <message>
-        <location line="+2193"/>
+        <location line="+2196"/>
         <source>{window} Startup Error</source>
         <translation type="unfinished">{window}启动错误</translation>
     </message>
@@ -18902,7 +18902,7 @@ Fedora / RHEL：
     <message>
         <location line="+1"/>
         <location filename="../../../commands/embedding.py" line="-126"/>
-        <location filename="../../../Core_Commands.py" line="+1349"/>
+        <location filename="../../../Core_Commands.py" line="+1348"/>
         <source>All Files (*)</source>
         <translation type="unfinished">所有文件 (*)</translation>
     </message>
@@ -18956,7 +18956,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3275"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3282"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -18994,6 +18994,11 @@ Fedora / RHEL：
         <translation type="unfinished">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 选择/清除 | [右键 + Shift] 添加/移除节点 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动（45° 步进） | [右键 + 拖动 + 滚轮] 绕抓取点旋转 | [右键 + 拖动 + Ctrl] 旋转节点（Shift：15° 步进） | [滚轮] 缩放 | [滚轮 + Ctrl] 绕光标旋转 | [Esc] 取消拖动</translation>
     </message>
     <message>
+        <location line="+181"/>
+        <source>A bigger zoom is closer. 100% is {scale} logical pixels per layout unit. Type a percentage, or use the arrows or the mouse wheel over the box.</source>
+        <translation type="unfinished">缩放比例越大，视图越近。100% 时，每个布局单位对应 {scale} 个逻辑像素。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
+    </message>
+    <message>
         <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear + Menu | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Shift + F10] Menu | [Esc] Cancel Drag | Nodes keep their layout positions</source>
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 选择/清除 + 菜单 | [右键 + Shift] 添加/移除节点 | [右键 + 拖动] 框选 | [滚轮] 缩放 | [Shift + F10] 菜单 | [Esc] 取消拖动 | 节点保持其布局位置</translation>
     </message>
@@ -19010,7 +19015,7 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 节点菜单/清除 | [右键 + Shift] 选中/取消选中节点 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动（45° 步进） | [右键 + 拖动 + 滚轮] 绕抓取点旋转 | [右键 + 拖动 + Ctrl] 旋转节点（Shift：15° 步进） | [滚轮] 缩放 | [滚轮 + Ctrl] 绕光标旋转 | [Esc] 取消拖动</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="-151"/>
         <source>Show everything this Viewer has printed: progress, warnings and errors</source>
         <translation type="unfinished">显示此查看器打印的全部内容：进度、警告和错误</translation>
     </message>
@@ -19038,16 +19043,15 @@ Fedora / RHEL：
         <translation type="obsolete">缩放：{zoom}</translation>
     </message>
     <message>
-        <location line="+2"/>
         <source>A bigger zoom is closer: 100% is a view {width} layout units wide. Type a percentage, or use the arrows or the mouse wheel over the box.</source>
-        <translation type="unfinished">缩放越大，视图越近：100% 对应宽 {width} 个布局单位的视图。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
+        <translation type="obsolete">缩放越大，视图越近：100% 对应宽 {width} 个布局单位的视图。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
     <message>
         <source>View Width: {width}</source>
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2523"/>
+        <location line="+2530"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -19602,7 +19606,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     <message>
         <location filename="../../../desktop/Viewer_History.py" line="+11"/>
         <location line="+63"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+309"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+311"/>
         <source>Play real-time SSN simulation</source>
         <translation type="unfinished">运行实时 SSN 模拟</translation>
     </message>
