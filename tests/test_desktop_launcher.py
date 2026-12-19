@@ -864,6 +864,111 @@ class WindowStartTests(LaunchCase):
         launch.splash.close_button.click()
 
 
+class CancelStartTests(LaunchCase):
+    def test_close_during_first_paint_starts_nothing(self):
+        launch = self.launch()
+        with mock.patch.object(QApplication, "processEvents",
+                               side_effect=lambda: launch.splash.title_close_button.click()):
+            launch.begin()
+        self.assertEqual(self.codes, [0])
+        self.assertIsNone(launch.lock)
+        self.assertIsNone(launch.check_process)
+        self.assertIsNone(launch.monitor)
+        launch.popen.assert_not_called()
+
+    def test_close_stops_the_check_without_triggering_setup(self):
+        (self.root / "src" / "Install_Dependencies.py").write_text(
+            'import time\nprint("Checking", flush=True)\ntime.sleep(60)\n', encoding="utf-8")
+        launch = self.launch()
+        self.run_launch(launch, until=lambda: bool(launch.check_lines))
+        self.assertIn("Checking", launch.check_lines)
+        launch.splash.title_close_button.click()
+        self.app.processEvents()
+        self.assertEqual(launch.check_process.processId(), 0)
+        self.assertIsNone(launch.monitor)
+        launch.popen.assert_not_called()
+        self.assertEqual(self.codes, [0])
+        self.assertIn("cancelled", launch.marks)
+
+    def test_cancel_before_monitor_creates_a_window(self):
+        launch = self.launch("session")
+        launch.begin()
+        launch.splash.title_close_button.click()
+        self.assertEqual(self.codes, [0])
+        self.assertEqual(launch.monitor.wait(timeout=20), 0)
+        self.assertFalse((launch.state_dir / "gui.ready").exists())
+        self.assertNotIn("gui_ready", launch.marks)
+
+    def test_cancel_supervised_session_stops_the_window_without_a_failure_dialog(self):
+        import psutil
+
+        supervisor = self.root / "supervised"
+        supervisor.mkdir()
+        launch = self.launch("session", environment={
+            "FAKE_WINDOW": "hang",
+            Desktop_Launcher.Monitor.SUPERVISED_DIRECTORY_VARIABLE: str(supervisor),
+        })
+        identity = supervisor / Desktop_Launcher.Monitor.SUPERVISED_IDENTITY_NAME
+        self.run_launch(launch, seconds=15, until=identity.is_file)
+        process = psutil.Process(json.loads(identity.read_text())["pid"])
+        launch.splash.title_close_button.click()
+        self.assertEqual(self.codes, [0])
+        self.assertEqual(launch.monitor.wait(timeout=15), 0)
+        self.assertFalse(process.is_running())
+        self.assertFalse(launch.splash.error)
+
+    def test_cancel_a_loading_window_stops_its_process_and_child(self):
+        import psutil
+
+        pid_file = self.root / "child.pid"
+        (self.root / "src" / "EMAPSSN_Viewer.py").write_text(textwrap.dedent('''
+            import subprocess, sys, time
+            from pathlib import Path
+            child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(45)"])
+            Path("child.pid").write_text(str(child.pid))
+            time.sleep(45)
+        '''), encoding="utf-8")
+        launch = self.launch("session")
+        self.run_launch(launch, until=lambda: pid_file.is_file() and pid_file.stat().st_size > 0)
+        processes = [psutil.Process(int(path.read_text())) for path in
+                     (pid_file, launch.state_dir / "application.pid")]
+        launch.splash.details_button.click()
+        launch.splash.title_close_button.click()
+        self.assertEqual(self.codes, [0])
+        self.assertIn("cancelled", launch.marks)
+        self.assertEqual(launch.monitor.wait(timeout=20), 0)
+        for process in processes:
+            self.assertFalse(process.is_running() and process.status() != psutil.STATUS_ZOMBIE)
+
+    def test_click_just_after_ready_does_not_kill_the_window(self):
+        launch = self.launch("session", environment={"FAKE_WINDOW_STAY": "1"})
+        launch.begin()
+        launch._poll.stop()  # the ready file arrives between timer polls
+        deadline = time.monotonic() + 15
+        while not (launch.state_dir / "gui.ready").is_file() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        launch.splash.title_close_button.click()
+        self.assertIn("gui_ready", launch.marks)
+        self.assertNotIn("cancelled", launch.marks)
+        self.assertIsNone(launch.monitor.poll())
+        self.assertEqual(launch.monitor.wait(timeout=10), 0)
+
+    def test_minimized_details_do_not_hold_the_launcher_open_at_ready(self):
+        launch = self.launch("session")
+        launch.begin()
+        launch.splash.details_button.click()
+        launch.splash.minimize_button.click()
+        deadline = time.monotonic() + 15
+        while not self.codes and time.monotonic() < deadline:
+            self.app.processEvents()
+            time.sleep(0.01)
+        self.assertEqual(self.codes, [0])
+        self.assertNotIn("cancelled", launch.marks)
+        self.assertIn("gui_ready", launch.marks)
+        self.assertNotIn("ready_kept_open", launch.marks)
+        self.assertEqual(launch.monitor.wait(timeout=10), 0)
+
+
 class SectionTests(LaunchCase):
     """The splash's details: the start's output, and a splash that is open at ready staying until Close."""
 
@@ -1251,6 +1356,20 @@ class PluginKindTests(LaunchCase):
         self.assertEqual(launch.splash.kind, "config")
         self.assertEqual(Path(launch.monitor.args[2]), self.plug / "Monitor_Plug.py")
         self.assertEqual(launch.monitor.args[3:6], ["--failure-report", "dialog", "plug"])
+
+    def test_cancel_during_an_extra_step_skips_the_remaining_steps_and_window(self):
+        (self.plug / "Step.py").write_text(
+            'import time\nprint("Running step", flush=True)\ntime.sleep(60)\n', encoding="utf-8")
+        launch = self.launch("plug")
+        self.run_until(launch, lambda: bool(launch.step_lines), seconds=15)
+        step_process = launch.step[1]
+        launch.splash.title_close_button.click()
+        self.app.processEvents()
+        self.assertEqual(step_process.processId(), 0)
+        self.assertNotIn("step_2_started", launch.marks)
+        self.assertIsNone(launch.monitor)
+        self.assertEqual(self.codes, [0])
+        self.assertIsNone(launch.lock)
 
     def test_its_steps_run_after_the_check_and_before_the_window_each_with_a_stretch_of_the_bar(self):
         seen = self.watch_statuses()

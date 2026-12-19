@@ -6,6 +6,12 @@ still change before version 1.0.0.
 
 ## [Unreleased]
 
+### Added
+
+- **Start-up controls.** Minimize the splash to continue loading in the
+  background, or close it to cancel the launch. Closing the splash after
+  the application is ready leaves the application running.
+
 ### Changed
 
 - **Desktop Viewer zoom and image exports.** At 100% zoom, one layout unit spans

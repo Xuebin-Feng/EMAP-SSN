@@ -73,7 +73,7 @@ from PySide6.QtGui import (
     QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QFontMetricsF, QGuiApplication, QIcon, QImage, QPainter,
     QPainterPath, QPen, QPixmap, QRadialGradient, QTextCharFormat, QTextCursor,
 )
-from PySide6.QtWidgets import QApplication, QPlainTextEdit, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QPlainTextEdit, QPushButton, QStyle, QToolButton, QWidget
 
 from desktop.Taskbar_Identity import APP_USER_MODEL_IDS, TaskbarIdentity, launcher_relaunch_command
 from desktop.Theme_Colors import DEFAULT_THEME_COLOR, THEME_COLORS, scroll_bar_rules, shade_set
@@ -572,13 +572,15 @@ class SplashWindow(QWidget):
     """The splash. ``kind`` is "config", "tools" or "viewer" (or a registered one); ``language`` a code or None;
     ``theme_color`` the name of the theme colour family its accents take (None: the default, purple)."""
 
+    cancel_requested = Signal()  # user close during startup, before closed
     closed = Signal()
 
     def __init__(self, kind="config", language=None, status_file=None, theme_color=None):
         # A top-level window like the others, only frameless: it goes behind other windows, has a taskbar button
         # that the window it waits for takes over, and comes forward when it is clicked. (A Qt splash-screen window
         # is a tool window on Windows, with no button, and a desktop may keep a splash-type window above the rest.)
-        flags = Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint
+        flags = (Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint
+                 | Qt.WindowType.WindowMinimizeButtonHint | Qt.WindowType.WindowCloseButtonHint)
         if OPEN_ON_TOP_MS:
             flags |= Qt.WindowType.WindowStaysOnTopHint
         super().__init__(None, flags)
@@ -614,6 +616,19 @@ class SplashWindow(QWidget):
         self.copy_button = self._make_button(QCoreApplication.translate("Splash", "Copy"), self.copy_error)
         self.log_button = self._make_button(QCoreApplication.translate("Splash", "Open log"), self.open_log)
         self.close_button = self._make_button(QCoreApplication.translate("Splash", "Close"), self.close)
+        self._title_close_requested = False
+        self.minimize_button = self._window_button(QStyle.StandardPixmap.SP_TitleBarMinButton, self.showMinimized)
+        minimize = QCoreApplication.translate("Splash", "Minimize")
+        self.minimize_button.setToolTip(minimize)
+        self.minimize_button.setAccessibleName(minimize)
+        self.title_close_button = self._window_button(QStyle.StandardPixmap.SP_TitleBarCloseButton, self._title_close)
+        # Leave the area above the heading and the logo available for the platform's window controls.
+        if sys.platform == "darwin":
+            self.title_close_button.setGeometry(10, 6, 26, 24)
+            self.minimize_button.setGeometry(38, 6, 26, 24)
+        else:
+            self.minimize_button.setGeometry(WIDTH - 88, 6, 40, 28)
+            self.title_close_button.setGeometry(WIDTH - 48, 6, 40, 28)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._tick)
         self.timer.start(TICK_MS)
@@ -734,6 +749,9 @@ class SplashWindow(QWidget):
         self.setFixedSize(WIDTH, height)
         self._keep_on_screen(opened)
         locked = self.error or self.ready
+        close_action = self.close_button.text() if locked else QCoreApplication.translate("Splash", "Cancel launch")
+        self.title_close_button.setToolTip(close_action)
+        self.title_close_button.setAccessibleName(close_action)
         link = self.details_button
         link.setText(self._details_text(opened))
         link.setIcon(_chevron(opened, self.scheme["accent"]))
@@ -797,10 +815,26 @@ class SplashWindow(QWidget):
             self.details.add_lines([(QCoreApplication.translate("Splash", "(It printed nothing.)"), False)])
         self._apply_layout()
         self.details.verticalScrollBar().setValue(self.details.verticalScrollBar().maximum())
+        if self.isMinimized():
+            self.showNormal()
         self.close_button.setFocus()
         self.activateWindow()
         self.raise_()
         self.update()
+
+    def _window_button(self, symbol, slot):
+        """Use the platform style's title bar icons on the frameless splash."""
+        button = QToolButton(self)
+        button.setIcon(self.style().standardIcon(symbol))
+        button.setIconSize(QSize(16, 16))
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setStyleSheet(
+            "QToolButton { background: transparent; border: none; border-radius: 5px; }"
+            f"QToolButton:hover {{ background: {self.scheme['hover']}; }}"
+            f"QToolButton:pressed {{ background: {self.scheme['border']}; }}"
+        )
+        button.clicked.connect(slot)
+        return button
 
     def _make_button(self, text, slot):
         button = QPushButton(text, self)
@@ -883,15 +917,19 @@ class SplashWindow(QWidget):
         except RuntimeError:  # the splash has gone (closed and deleted) before the timer fired
             pass
 
+    def _title_close(self):
+        # QWidget.close() produces a non-spontaneous close, just like the launcher's automatic hand-off.
+        self._title_close_requested = True
+        try:
+            self.close()
+        finally:
+            self._title_close_requested = False
+
     def closeEvent(self, event):
-        if event.spontaneous() and not (self.error or self.ready):
-            # The system's own request (the taskbar's Close window, Alt+F4) while the window is still starting: the launcher
-            # ends with the splash, and a start that failed after that would be reported to no one. The launcher's close()
-            # is not spontaneous, and the error view and the Ready view, which the user closes, take the system's request.
-            event.ignore()
-            return
         self.timer.stop()
         super().closeEvent(event)
+        if (self._title_close_requested or event.spontaneous()) and not (self.ready or self.error):
+            self.cancel_requested.emit()
         self.closed.emit()
 
     # --- painting

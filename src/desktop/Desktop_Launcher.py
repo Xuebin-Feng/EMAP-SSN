@@ -27,9 +27,9 @@ window, as in EMAPSSN_Desktop_Launcher.bat and .sh, and "tools" is Tools. It
    the warning colour, and the start goes on;
 6. starts desktop/Desktop_Launcher_Monitor.py detached, which runs the window with a hidden console and
    keeps its output in application.log, and follows what the window reports (utilities/Startup_Status.py);
-7. closes the splash when the window is ready (gui.ready), unless the user has opened its details: then it
-   says Ready and stays until Close is pressed. If the window ends first, it opens them and turns into
-   an error view that shows the log's last lines.
+7. closes the splash when the window is ready (gui.ready), unless the user is watching its details.
+   A minimized splash closes on success and reopens on failure. A user close before readiness
+   cancels this launch, including a check, an extra step or a window the monitor is starting.
 
 The kinds are a table, LAUNCH_KINDS. A program that sits beside this one, as opt_vr does, adds its own
 with register_kind from a launcher script of its own that calls entry(), and this file names none of
@@ -354,6 +354,8 @@ def _guarded(method):
 
     @functools.wraps(method)
     def run(self, *arguments):
+        if self._done or self._cancelled:
+            return
         try:
             return method(self, *arguments)
         except SplashModule.NoScreenError as error:
@@ -414,6 +416,7 @@ class Launch(QObject):
         self.warnings = []                  # the labels of the steps that went wrong
         self._deadline = None
         self._done = False
+        self._cancelled = False
         self.started_anything = False
         self._poll = QTimer(self)
         self._poll.timeout.connect(self._poll_start)
@@ -437,6 +440,8 @@ class Launch(QObject):
                 self.mark("launch_in_progress")
                 return self.finish(0)
         self.open_splash()
+        if self._done:  # open_splash processes events, including a close on the first frame
+            return
         if self.check:
             return self.start_check()
         return self.run_steps() if self.steps else self.start_monitor()
@@ -448,6 +453,7 @@ class Launch(QObject):
         self._extra_translators = SplashModule.install_extra_catalogs(language, self.info.catalogs)
         self.splash = SplashWindow(self.info.splash_kind, language,
                                    theme_color=SplashModule.saved_theme_color(self.info.theme_setting))
+        self.splash.cancel_requested.connect(self._cancel_start)
         self.splash.closed.connect(self._splash_closed)
         self.splash.set_status(CHECKED_TEXT if not self.check else Status.CHECKING_ENVIRONMENT,
                                SplashModule.FRACTION_CHECKING)
@@ -666,17 +672,20 @@ class Launch(QObject):
         return SplashModule.window_name(self.info.splash_kind)
 
     def window_ready(self):
+        self._acknowledge_ready()
+        if self.splash.details_open and not self.splash.isMinimized():
+            self.mark("ready_kept_open")
+            self.splash.show_ready()  # the user is watching: it stays until Close is pressed
+        else:
+            self.splash.close()
+
+    def _acknowledge_ready(self):
         self.mark("gui_ready")
         try:  # the monitor waits for this before it reports a crash, as it waits for the batch file's
             (self.state_dir / "terminal.dismissed").write_text("dismissed\n", encoding="utf-8")
         except OSError:
             pass
         self._poll.stop()
-        if self.splash.details_open:
-            self.mark("ready_kept_open")
-            self.splash.show_ready()  # the user is watching: it stays until Close is pressed
-        else:
-            self.splash.close()
 
     def window_ended(self, code, monitor_failed=False):
         self.mark("window_ended_before_ready")
@@ -693,6 +702,34 @@ class Launch(QObject):
         self.splash.sync_log()  # what it printed last
         self.splash.show_error(None, log, reason=reason)
         self._poll.stop()
+
+    def _cancel_start(self):
+        """Cancel only work started by this splash. closed will finish with success."""
+        if self._done or self._cancelled:
+            return
+        self._poll.stop()
+        if self.monitor is not None and (self.state_dir / "gui.ready").is_file():
+            # Ready can arrive just before the click, between two timer polls.
+            self._acknowledge_ready()
+            return
+        self._cancelled = True  # kill/waitForFinished can synchronously emit finished
+        self.mark("cancelled")
+        if self.monitor is not None:
+            try:
+                (self.state_dir / Monitor.CANCEL_STARTUP).touch()
+            except OSError:
+                # If the hand-off folder has disappeared, use the launcher's
+                # own monitor handle. Never look up a window by its name.
+                if self.monitor.poll() is None:
+                    Monitor.stop_startup_children(self.monitor.pid)
+                    self.monitor.kill()
+            return
+        process = self.step[1] if self.step is not None else self.check_process
+        if process is not None and process.state() != QProcess.ProcessState.NotRunning:
+            Monitor.stop_startup_children(process.processId())
+            process.kill()
+            process.waitForFinished(1000)
+        Monitor.report_start_failure_to_supervisor("Launch cancelled.")
 
     def _splash_closed(self):
         # Whether the window opened or the error view was read, this launch handled what happened: 0.

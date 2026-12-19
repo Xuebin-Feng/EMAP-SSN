@@ -4845,7 +4845,7 @@ Command-line usage:
         <location line="+459"/>
         <location filename="../../../commands/logo.py" line="+260"/>
         <location line="+79"/>
-        <location filename="../../../commands/print.py" line="+1523"/>
+        <location filename="../../../commands/print.py" line="+1521"/>
         <source>Output file already exists: {path}</source>
         <translation type="unfinished">输出文件已存在：{path}</translation>
     </message>
@@ -7721,7 +7721,7 @@ Command-line usage:
         <translation type="obsolete">缩放已对齐到视图宽度：{width}</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Desktop_Launcher_Monitor.py" line="+213"/>
+        <location filename="../../../desktop/Desktop_Launcher_Monitor.py" line="+214"/>
         <source>EMAP-SSN Application Failure</source>
         <translation type="unfinished">EMAP-SSN 应用程序故障</translation>
     </message>
@@ -11892,13 +11892,13 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">查看器</translation>
     </message>
     <message>
-        <location line="+518"/>
-        <location line="+234"/>
+        <location line="+520"/>
+        <location line="+266"/>
         <source>Copy</source>
         <translation type="unfinished">复制</translation>
     </message>
     <message>
-        <location line="-233"/>
+        <location line="-265"/>
         <source>Open log</source>
         <translation type="unfinished">打开日志</translation>
     </message>
@@ -11908,7 +11908,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+3"/>
+        <source>Minimize</source>
+        <translation type="unfinished">最小化</translation>
+    </message>
+    <message>
+        <location line="+103"/>
         <source>Hide details</source>
         <translation type="unfinished">隐藏详情</translation>
     </message>
@@ -11918,7 +11923,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">显示详情</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+27"/>
+        <source>Cancel launch</source>
+        <translation type="unfinished">取消启动</translation>
+    </message>
+    <message>
+        <location line="+40"/>
         <source>Ready</source>
         <translation type="unfinished">就绪</translation>
     </message>
@@ -11933,12 +11943,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">（没有任何输出。）</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+66"/>
         <source>Copied</source>
         <translation type="unfinished">已复制</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+97"/>
         <source>Protein Sequence Similarity Networks</source>
         <translation type="unfinished">蛋白质序列相似性网络</translation>
     </message>
@@ -11963,7 +11973,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">正在启动…</translation>
     </message>
     <message>
-        <location line="+521"/>
+        <location line="+527"/>
         <source>The window could not be started.</source>
         <translation type="unfinished">无法启动窗口。</translation>
     </message>

@@ -115,6 +115,7 @@ STARTUP_TIMEOUT = 21
 STARTUP_LAUNCH_FAILED = 22
 STARTUP_TIMEOUT_SECONDS = 600.0
 STARTUP_POLL_SECONDS = 0.05
+CANCEL_STARTUP = "startup.cancel"
 
 _MANAGED_ENVIRONMENT_PATH_OVERRIDES = (
     "PYTHONHOME",
@@ -358,6 +359,57 @@ class _LockedFile:
 SUPERVISED_COPY_JOIN_SECONDS = 2.0
 
 
+def stop_startup_children(pid):
+    """Stop descendants of a still-owned launch process, including interpreter shims.
+
+    Import psutil only on cancellation. The dependency check itself may be
+    running before psutil is installed. The caller stops its direct child
+    through its own process handle in either case.
+    """
+    if not pid:
+        return
+    try:
+        import psutil
+    except ImportError:
+        return
+    try:
+        parent = psutil.Process(pid)
+        if parent.ppid() != os.getpid():
+            return  # the process ended and its PID was reused
+        children = parent.children(recursive=True)
+    except (psutil.Error, OSError):
+        return
+    for child in reversed(children):
+        try:
+            child.kill()
+        except (psutil.Error, OSError):
+            pass
+
+
+def _wait_for_window(process, state_dir):
+    """Watch only this launch for cancellation until its window is ready.
+
+    The monitor owns the child. The splash can close immediately, even if
+    the interpreter is still starting and application.pid does not exist.
+    Once ready, return to the normal blocking wait for the window's lifetime.
+    """
+    cancel = state_dir / CANCEL_STARTUP
+    ready = state_dir / "gui.ready"
+    while True:
+        opened = ready.is_file()
+        if cancel.is_file():
+            if process.poll() is None:
+                stop_startup_children(process.pid)
+                process.kill()
+            return int(process.wait())
+        if opened:
+            return int(process.wait())
+        try:
+            return int(process.wait(timeout=STARTUP_POLL_SECONDS))
+        except subprocess.TimeoutExpired:
+            pass
+
+
 def _run_supervised(command, working_dir, env, creationflags, log_path: Path, state_dir: Path, supervised: Path) -> int:
     """Run the window for a supervising client: its output to application.log as usual and to the client's two logs, one per stream.
 
@@ -389,7 +441,7 @@ def _run_supervised(command, working_dir, env, creationflags, log_path: Path, st
         ]
         for reader in readers:
             reader.start()
-        code = int(process.wait())
+        code = _wait_for_window(process, state_dir)
         for reader in readers:
             reader.join(SUPERVISED_COPY_JOIN_SECONDS)
         return code
@@ -629,6 +681,10 @@ def run_monitor(
     env["SSN_STARTUP_STATUS_FILE"] = str(state_dir / STATUS_FILE_NAME)
     supervised = _supervised_directory(env)
     env.pop(SUPERVISED_DIRECTORY_VARIABLE, None)  # the supervisor's business, not the window's
+    if (state_dir / CANCEL_STARTUP).is_file():
+        report_start_failure_to_supervisor("Launch cancelled.")
+        _cleanup_success(state_dir)
+        return 0
     return_code = 1
     try:
         creationflags = (
@@ -649,7 +705,7 @@ def run_monitor(
                     creationflags=creationflags,
                 )
                 _atomic_write(state_dir / "application.pid", f"{process.pid}\n")
-                return_code = int(process.wait())
+                return_code = _wait_for_window(process, state_dir)
         else:
             return_code = _run_supervised(command, working_dir, env, creationflags, log_path, state_dir, supervised)
     except Exception as error:
@@ -658,6 +714,11 @@ def run_monitor(
         if supervised is not None and not (supervised / SUPERVISED_IDENTITY_NAME).exists():
             _write_window_identity(supervised, error=str(error))
 
+    if (state_dir / CANCEL_STARTUP).is_file():
+        # An intentional cancellation is neither a crash nor a request for
+        # a console fallback. No splash is waiting for application.exit.
+        _cleanup_success(state_dir)
+        return 0
     ready_seen = ready_path.exists()
     _atomic_write(exit_path, f"{return_code}\n")
 

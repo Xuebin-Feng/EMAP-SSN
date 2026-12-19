@@ -831,7 +831,7 @@ class DragTests(WindowCase):
     def test_a_press_on_the_text_the_art_or_the_margin_starts_the_move(self):
         window = self.splash()
         art = Splash.art_rect().center().toPoint()
-        for point in (QPoint(20, 20), QPoint(int(Splash.TEXT_X) + 30, 85), art, QPoint(Splash.WIDTH - 5, Splash.HEIGHT - 5),
+        for point in (QPoint(100, 20), QPoint(int(Splash.TEXT_X) + 30, 85), art, QPoint(Splash.WIDTH - 5, Splash.HEIGHT - 5),
                       QPoint(int(Splash.TEXT_X), int(Splash.BAR_Y))):
             with self.subTest(point=point):
                 self.assertIsNone(window.childAt(point))
@@ -840,7 +840,7 @@ class DragTests(WindowCase):
     def test_it_uses_the_window_system_so_it_works_on_windows_x11_and_wayland(self):
         window = self.splash()
         with mock.patch.object(QWindow, "startSystemMove", return_value=True) as move:
-            QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(20, 20))
+            QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(100, 20))
         self.assertEqual(move.call_args.args, ())  # no arguments: the system takes the pointer
 
     def test_a_press_on_the_details_link_does_not(self):
@@ -874,17 +874,17 @@ class DragTests(WindowCase):
                 flush(self.app)
                 self.assertTrue(window.close_button.isVisible())
                 self.assertEqual(self.press(window, window.close_button.geometry().center()), 0)
-                self.assertEqual(self.press(window, QPoint(20, 20)), 1)
+                self.assertEqual(self.press(window, QPoint(100, 20)), 1)
 
     def test_only_the_left_button_drags(self):
         window = self.splash()
         for button in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
             with self.subTest(button=button):
-                self.assertEqual(self.press(window, QPoint(20, 20), button), 0)
+                self.assertEqual(self.press(window, QPoint(100, 20), button), 0)
 
     def test_a_system_that_cannot_move_a_window_leaves_the_press_unhandled_and_nothing_breaks(self):
         window = self.splash()
-        self.assertEqual(self.press(window, QPoint(20, 20), started=False), 1)
+        self.assertEqual(self.press(window, QPoint(100, 20), started=False), 1)
         self.assertTrue(window.isVisible())
         self.assertEqual((window.width(), window.height()), (Splash.WIDTH, Splash.HEIGHT))
 
@@ -901,7 +901,7 @@ class DragTests(WindowCase):
 
 
 class CloseTests(WindowCase):
-    """The taskbar's Close window and Alt+F4 close the splash only once there is something to close it for."""
+    """Window controls cancel a pending launch or dismiss a finished one."""
 
     class FromTheSystem(QCloseEvent):
         def spontaneous(self):
@@ -912,37 +912,97 @@ class CloseTests(WindowCase):
         window.closeEvent(event)
         return event
 
-    def test_while_the_window_is_starting_the_systems_request_is_refused_and_the_start_is_still_followed(self):
+    def events(self, window):
+        events = []
+        window.cancel_requested.connect(lambda: events.append("cancel"))
+        window.closed.connect(lambda: events.append("closed"))
+        return events
+
+    def test_window_controls_fit_clear_of_the_art_and_heading(self):
+        for kind in Splash.KINDS:
+            with self.subTest(kind=kind):
+                window = self.splash(kind)
+                minimize, close = window.minimize_button, window.title_close_button
+                self.assertFalse(minimize.geometry().intersects(close.geometry()))
+                self.assertEqual(close.x() < minimize.x(), sys.platform == "darwin")
+                for button, action in ((minimize, "Minimize"), (close, "Cancel launch")):
+                    self.assertTrue(button.isVisible())
+                    self.assertFalse(button.icon().isNull())
+                    self.assertEqual(button.toolTip(), action)
+                    self.assertEqual(button.accessibleName(), action)
+                    self.assertTrue(window.rect().contains(button.geometry()))
+                    self.assertLess(button.geometry().bottom(), 36)
+                    self.assertIs(window.childAt(button.geometry().center()), button)
+
+    def test_user_close_cancels_startup_before_reporting_closed(self):
+        for system in (False, True):
+            for expanded in (False, True):
+                with self.subTest(system=system, expanded=expanded):
+                    window = self.splash()
+                    window.set_details_open(expanded)
+                    events = self.events(window)
+                    if system:
+                        self.assertTrue(self.request(window).isAccepted())
+                    else:
+                        QTest.mouseClick(window.title_close_button, Qt.MouseButton.LeftButton)
+                        self.assertFalse(window.isVisible())
+                    self.assertEqual(events, ["cancel", "closed"])
+                    self.assertFalse(window.timer.isActive())
+
+    def test_minimize_keeps_startup_running_and_an_error_restores_the_window(self):
+        with mock.patch.object(Splash, "OPEN_ON_TOP_MS", 2500):
+            window = self.splash()
+        events = self.events(window)
+        QTest.mouseClick(window.minimize_button, Qt.MouseButton.LeftButton)
+        window._open_as_normal_window()
+        flush(self.app)
+        self.assertTrue(window.isMinimized())
+        self.assertTrue(window.timer.isActive())
+        window.set_status("Starting…", 0.5)
+        self.assertEqual(window.target_fraction, 0.5)
+        window.show_error(["Startup failed."])
+        flush(self.app)
+        self.assertFalse(window.isMinimized())
+        self.assertTrue(window.details.isVisible())
+        self.assertEqual(events, [])
+
+    def test_minimized_details_can_be_restored_and_closed_after_ready(self):
         window = self.splash()
-        closed = []
-        window.closed.connect(lambda: closed.append(True))
-        event = self.request(window)
-        self.assertFalse(event.isAccepted())
-        self.assertEqual(closed, [])
-        self.assertTrue(window.timer.isActive())  # the status goes on: a start that fails still reaches the error view
+        window.set_details_open(True)
+        events = self.events(window)
+        window.minimize_button.click()
+        window.show_ready()
+        self.assertTrue(window.isMinimized())
+        self.assertEqual(events, [])
+        window.showNormal()
+        self.assertTrue(window.details.isVisible())
+        window.title_close_button.click()
+        self.assertEqual(events, ["closed"])
 
     def test_the_launchers_own_close_is_not_the_systems_and_goes_through(self):
         window = self.splash()
-        closed = []
-        window.closed.connect(lambda: closed.append(True))
+        events = self.events(window)
         window.close()
-        self.assertEqual(closed, [True])
+        self.assertEqual(events, ["closed"])
         self.assertFalse(window.timer.isActive())
 
-    def test_the_error_view_and_the_ready_view_close_from_the_taskbar_too(self):
+    def test_the_error_view_and_the_ready_view_close_without_cancel(self):
         for state in ("error", "ready"):
-            with self.subTest(state=state):
-                window = self.splash()
-                closed = []
-                window.closed.connect(lambda: closed.append(True))
-                if state == "error":
-                    window.show_error(["It printed this."], None)
-                else:
-                    window.set_details_open(True)
-                    window.show_ready()
-                event = self.request(window)
-                self.assertTrue(event.isAccepted())
-                self.assertEqual(closed, [True])
+            for system in (False, True):
+                with self.subTest(state=state, system=system):
+                    window = self.splash()
+                    events = self.events(window)
+                    if state == "error":
+                        window.show_error(["It printed this."], None)
+                    else:
+                        window.set_details_open(True)
+                        window.show_ready()
+                    self.assertEqual(window.title_close_button.toolTip(), "Close")
+                    if system:
+                        self.assertTrue(self.request(window).isAccepted())
+                    else:
+                        window.title_close_button.click()
+                    self.assertEqual(events, ["closed"])
 
 
 class ErrorViewTests(WindowCase):

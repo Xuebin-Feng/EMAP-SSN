@@ -718,9 +718,14 @@ entry or an app icon: a start-up screen shows the progress
 (the dependency check, then loading PyTorch and building the window) and closes when the window is ready.
 **Show details** at its foot expands it downward into a section that shows what the start prints, live: the
 dependency check's lines, then what the window itself prints, warnings and errors in colour, the newest line
-in view, with **Copy** and **Open log**. If that section is open when the window is ready, the start-up screen
-stays: it says **Ready** and closes when you press **Close**. If it is closed, it closes by itself, as before.
-If the window fails to start, the section opens by itself with what it printed and why, and **Close**.
+in view, with **Copy** and **Open log**. If the details are open and visible when the window is ready, the
+start-up screen says **Ready** and stays until you press **Close**. Otherwise it closes automatically.
+If the window fails to start, the start-up screen comes back with the error details.
+
+Use **−** to minimize the start-up screen while loading continues. Use **×** to cancel this launch,
+including the dependency check or the window that is still loading. Closing from the taskbar or pressing
+Alt+F4 on Windows also cancels startup. Once the window is ready, closing the start-up screen leaves the
+application running.
 
 The start-up screen is an ordinary window, not one that stays on top. It opens in front of the other windows without
 taking the keyboard focus, goes behind them like any window when you work in another one, and comes forward when you
@@ -728,9 +733,7 @@ click it. It has a taskbar button (Windows, and the dock or panel on Linux), so 
 too, and you can move it: press anywhere on it except a button, the **Show details** link and the section's text (which
 you select as usual), and drag. On Windows the button has the small icon of the window being started and is in that window's
 taskbar group, so it simply becomes the window's own button when the start-up screen closes; the Viewer that a session
-opens groups with the Viewers that are already open, since that is where its window goes. While the window is still
-starting, closing the start-up screen from the taskbar or with Alt+F4 does nothing, so that a start that then fails is
-not left unreported; **Close** is there once it says **Ready** or shows an error, and closes it.
+opens groups with the Viewers that are already open, since that is where its window goes.
 
 The VR Configuration window of opt_vr starts the same way (`EMAP-SSN VR.lnk` runs `EMAP-SSN.exe vr`), with a step of its
 own after the dependency check: **Checking VR hardware…**. A machine that cannot drive a headset gets a warning, not a
