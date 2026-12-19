@@ -60,6 +60,9 @@ def _shown_label_text(label):
     return QTextDocumentFragment.fromHtml(text).toPlainText() if rich else text
 
 
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
+
+
 def visible_texts(window):
     """(where, text) for every text a user can read in window.
 
@@ -68,17 +71,21 @@ def visible_texts(window):
     a screen reader speaks, on every tab, shown or not.
     A rich-text label counts with the text it shows, without its markup, and
     a toggle switch with both its texts, on and off.
-    What a user typed or picked (an edit's text, a spin box's value) is
-    their data, not the window's text, so it is left out, as is text
-    without a letter, such as a number, an arrow or an emoji alone. So are
-    a list choice that shows an outside name, such as a device's
-    (NAME_ITEM_ROLE), and the language names in the Language dropdown,
-    which each show their own language on purpose.
+    What a user typed or picked (an edit's text, a spin box's value, or a
+    hex colour code like #09090b on a swatch) is their data, not the window's
+    text, so it is left out, as is text without a letter, such as a number,
+    an arrow or an emoji alone. So are a list choice that shows an outside
+    name, such as a device's (NAME_ITEM_ROLE), and the language names in the
+    Language dropdown, which each show their own language on purpose.
     """
     found = []
 
     def add(widget, part, text):
-        if text and any(character.isalpha() for character in text):
+        if (
+            text
+            and any(character.isalpha() for character in text)
+            and not _HEX_COLOR_RE.fullmatch(text.strip())
+        ):
             found.append((_describe(widget, part), text))
 
     add(window, "title", window.windowTitle())

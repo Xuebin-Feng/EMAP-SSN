@@ -181,7 +181,7 @@ class Job:
         return self._viewer()
 
     def label(self):
-        """'color red': how messages name the command; it has no number, which only a background job has."""
+        """'style red': how messages name the command; it has no number, which only a background job has."""
         return self.line
 
     # --- the selection ---------------------------------------------------

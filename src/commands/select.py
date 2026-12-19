@@ -25,19 +25,19 @@ from desktop.Command_Metadata import argument, choice, entry, EXPRESSION
 # Changes only the selection; `select save` writes a file.
 AGENT_POLICY = {'default': 'run', 'first_argument': {'save': 'approve'}}
 
-CATALOG_ENTRY = entry('Modify the visible-node selection or save selected headers/sequences.',
-    argument('mode', 'Default change. Modes may precede or follow the expression; invert takes no expression. Two modes that differ (add subtract) are refused, naming both; the same mode twice is accepted. save must come first and requires a filename.',
-        choice('change'), choice('add','plus','include'), choice('subtract','minus','remove'), choice('filter','keep','intersect'), choice('invert'), choice('save')),
+CATALOG_ENTRY = entry('Modify the visible-node selection, clear it, or save selected headers/sequences.',
+    argument('mode', 'Default change. Modes may precede or follow the expression; invert takes no expression. Two modes that differ (add subtract) are refused, naming both; the same mode twice is accepted. reset clears the current selection (same as reset selection) and takes no extra arguments. save must come first and requires a filename.',
+        choice('change'), choice('add','plus','include'), choice('subtract','minus','remove'), choice('filter','keep','intersect'), choice('invert'), choice('reset'), choice('save')),
     argument('expression', EXPRESSION + ' #clade:N# is clade N of the tree Tree View shows (its tooltip gives the number); the result names the tree used.'),
     argument('filename', 'Required for save: a plain filename of one word in the header list directory, not a path; a second word is refused. .txt saves headers; .fasta, .fa, .faa and .fas (any case) save sequences; other names get .txt. At least one selected node is needed.'), writes_files=True)
 
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
 AGENT_PROMPT_ORDER = 20
 AGENT_PROMPT = """
-`select [MODE] <EXPRESSION> | select invert | select save <FILENAME>`
+`select [MODE] <EXPRESSION> | select invert | select reset | select save <FILENAME>`
 - Selects only currently visible nodes. MODE may appear before or after the expression. Two different modes in one command (for example `add` and `subtract`) are refused, naming both; the same mode twice is accepted.
 - `change` is the default and replaces the selection. `add`/`plus`/`include` adds matches; `subtract`/`minus`/`remove` removes matches; `filter`/`keep`/`intersect` retains only already-selected nodes that also match.
-- `invert` swaps selected and unselected states among visible nodes and takes no expression.
+- `invert` swaps selected and unselected states among visible nodes and takes no expression. `select reset` clears the current selection (same as `reset selection`) and takes no extra arguments.
 - Labels also include `#clade:N#`, clade N of Tree View's tree (the tooltip number); the result names the tree used.
 - `save` writes the current selection under `Input_Files/Header_Lists/`: a `.fasta`, `.fa`, `.faa` or `.fas` filename (any case) exports sequences, a `.txt` filename exports headers, and any other name receives an appended `.txt` (for example, `hits.csv` becomes `hits.csv.txt`). FILENAME must be one word and a plain file name; a directory or path, or a second word, is refused.
 """
@@ -60,6 +60,7 @@ def print_help():
     Usage: select [MODE] <EXPRESSION>
            select <EXPRESSION> [MODE]
            select invert
+           select reset
            select save <FILENAME>
            select help
 
@@ -76,6 +77,7 @@ def print_help():
       subtract / minus / remove   : Removes matches from the current selection.
       filter / keep / intersect   : Keeps ONLY currently selected nodes that match the expression.
       invert                      : Inverts current selection (takes no expression).
+      reset                       : Clears the current selection (same as 'reset selection').
       A command takes one mode; two modes that differ are refused.
 
     Saving:
@@ -118,7 +120,7 @@ def run(viewer, args):
     if not args:
         # The console line shows the first line; the usage is for the terminal.
         msg = JoinedMessage([
-            Message("Error: Select command requires an expression or invert/save action."),
+            Message("Error: Select command requires an expression or invert/reset/save action."),
             "Usage: select [MODE] <EXPRESSION>",
         ], separator="\n")
         Command_Engine.command_failed(viewer, msg)
@@ -130,6 +132,10 @@ def run(viewer, args):
         if hasattr(viewer, 'console_text'):
             Command_Engine.show_status(viewer, Message("Help information printed to the Console"))
         Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
+        return
+
+    if args[0].lower() == 'reset':
+        Command_Engine.run_reset_shortcut(viewer, args, ("selection",), command_name="select")
         return
 
     if args[0].lower() == "save":

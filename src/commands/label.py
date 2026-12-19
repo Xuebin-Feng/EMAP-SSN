@@ -1835,7 +1835,7 @@ def run(viewer, args):
     if args and args[0].lower() == "reset":
         _report_label_error(
             viewer,
-            Message("'label reset' is not supported. Use 'reset cluster' instead."),
+            Message("'label reset' is not supported. Use 'reset cluster' or 'cluster reset' instead."),
         )
         return
     if args and args[0].lower() in {"help", "-h", "-?", "--help"}:

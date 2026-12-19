@@ -315,7 +315,13 @@ class PrintSvgStreamingTests(unittest.TestCase):
         whole = export_svg(viewer)
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "network.svg")
-            with mock.patch.multiple(print_command.cfg, create=True, UMAP_MODE=False), \
+            with mock.patch.multiple(
+                print_command.cfg,
+                create=True,
+                UMAP_MODE=False,
+                EDGE_COLOR="#000000",
+                NODE_BOUNDARY_COLOR="#000000",
+            ), \
                     transient_hold(2, winerror=5) as (attempts, pauses), \
                     redirect_stdout(io.StringIO()):
                 print_command._write_svg(print_command._svg_snapshot(viewer), path)

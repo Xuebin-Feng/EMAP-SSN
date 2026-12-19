@@ -72,10 +72,7 @@ left open never keeps the program running), and closing the Console leaves the V
 
 from __future__ import annotations
 
-import atexit
 import html as _html
-import shutil
-import tempfile
 import time
 from pathlib import Path
 from typing import Callable, NamedTuple
@@ -88,6 +85,7 @@ from PySide6.QtGui import (
     QGuiApplication,
     QKeySequence,
     QPainter,
+    QPalette,
     QShortcut,
     QTextCharFormat,
     QTextCursor,
@@ -113,17 +111,17 @@ from PySide6.QtWidgets import (
 from desktop.Desktop_App import (
     SteadyPopupComboBox,
     ToggleSwitch,
+    apply_window_titlebar_theme,
     fit_buttons_to_text,
+    install_appearance_watcher,
     open_in_file_manager,
     qt_monospace_font,
     system_monospace_family,
 )
 from desktop.Studio_Theme import (
-    QSS_ICON_VARIANTS,
     TOKENS,
-    coloured_svg,
-    icon_svg,
-    page_tokens,
+    high_contrast,
+    is_dark,
     qss_icon_path,
     set_role,
     studio_icon,
@@ -160,43 +158,8 @@ FLUSH_MS = 50
 
 
 def dark_tokens(color=None):
-    """The window's tokens in a dark page: the neutral and accent shades of the pages' dark mode."""
-    color = color or theme_color()
-    tokens = theme_tokens(color)
-    tokens.update(page_tokens(color, dark=True))
-    tokens.update({
-        "field": tokens["surface"], "field_disabled": tokens["window"],
-        "danger": "#f87171", "warning": "#fbbf24", "success": "#4ade80",
-        "tooltip": "#3f3f46", "tooltip_text": "#fafafa",
-        "track": "#27272a", "tint": "#1f1f23", "tint_hover": "#2a2a30", "separator": "#3f3f46",
-        "histogram": "#2a2a30", "accent_text": tokens["accent"],
-    })
-    return tokens
-
-
-_dark_icon_folder = None
-
-
-def _dark_stylesheet(tokens):
-    """The Studio stylesheet in the dark tokens, with its arrows in the dark colours.
-
-    The stylesheet's arrows are pre-coloured files for the theme's own light tokens (icons/qss); the dark
-    tokens' colours have none, so they are written, once, into a folder of this process's own.
-    """
-    global _dark_icon_folder
-    sheet = studio_stylesheet(tokens)
-    for name, token in QSS_ICON_VARIANTS:
-        path = qss_icon_path(name, token, tokens)
-        if path.is_file():
-            continue
-        if _dark_icon_folder is None:
-            _dark_icon_folder = Path(tempfile.mkdtemp(prefix="ssn_console_icons_"))
-            atexit.register(shutil.rmtree, _dark_icon_folder, ignore_errors=True)  # nothing stays in TEMP
-        copy = _dark_icon_folder / path.name
-        if not copy.is_file():
-            copy.write_text(coloured_svg(icon_svg(name), tokens[token]), encoding="utf-8")
-        sheet = sheet.replace(path.as_posix(), copy.as_posix())
-    return sheet
+    """The window's tokens in dark mode: Studio_Theme's dark desktop shade set."""
+    return theme_tokens(color or theme_color(), high_contrast=high_contrast(), dark=True)
 
 
 def saved_show_times(settings=None):
@@ -521,12 +484,13 @@ class ConsoleWindow(QWidget):
 
     buttons_registered = Signal()  # a button was registered, from whichever thread: the window adds it in its own
 
-    def __init__(self, capture, parent=None, *, dark=False, title=None, buttons=None):
+    def __init__(self, capture, parent=None, *, dark=None, title=None, buttons=None):
         super().__init__(parent, Qt.WindowType.Window)
         self.capture = capture
         self.kept = capture is not None
         self.buttons = buttons if buttons is not None else ButtonRegistry()
-        self.dark = dark
+        self._dark_override = None if dark is None else bool(dark)
+        self.dark = is_dark() if self._dark_override is None else self._dark_override
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         # The program's own window decides how long it runs: an open Console does not keep it running once
         # that window is closed, and closing the Console does not end it.
@@ -658,6 +622,7 @@ class ConsoleWindow(QWidget):
         self._sync_buttons()
         if not self.kept:
             self._show_not_kept()
+        self._appearance_watcher = install_appearance_watcher(self, self._on_system_appearance_changed)
         self._apply_theme()
         self._update_footer()
 
@@ -694,7 +659,9 @@ class ConsoleWindow(QWidget):
 
     # --- looks
     def _tokens(self):
-        return dark_tokens() if self.dark else TOKENS
+        if self._dark_override is None and self.dark == is_dark():
+            return TOKENS
+        return theme_tokens(theme_color(), high_contrast=high_contrast(), dark=self.dark)
 
     def _icon(self, name):
         """The icon ``name`` in this window's colours: the dark window's muted text, the light theme's own otherwise."""
@@ -715,25 +682,51 @@ class ConsoleWindow(QWidget):
         set_role(button, "compact" if label else "icon")
         return button
 
-    def _apply_theme(self):
+    def _apply_theme(self, *, sync_from_studio=True):
         """Take the colours of the current tokens: the text area's style, and the formats lines are drawn in."""
+        if sync_from_studio and self._dark_override is None:
+            self.dark = is_dark()
+        watcher = getattr(self, "_appearance_watcher", None)
+        if watcher is not None:
+            watcher.sync_state(self.dark)
         self._restyling = True  # the style changes below are not news to changeEvent
         try:
             self._restyle(self._tokens())
         finally:
             self._restyling = False
+        apply_window_titlebar_theme(self, self.dark)
+
+    def _on_system_appearance_changed(self, dark):
+        """Update this Console live when the OS Light/Dark preference flips in 'system' mode."""
+        if self._dark_override is not None:
+            return
+        new_dark = bool(dark)
+        if new_dark == self.dark:
+            return
+        self.dark = new_dark
+        self._apply_theme(sync_from_studio=False)
+        if self.isVisible():
+            self._render_all()
 
     def _restyle(self, tokens):
-        if self.dark:
-            self._icon_color, self._icon_disabled = tokens["text_muted"], tokens["text_disabled"]
-            self.setStyleSheet(_dark_stylesheet(tokens))
+        self._icon_color = tokens["text_muted"] if self.dark else tokens["text_subtle"]
+        self._icon_disabled = tokens["text_disabled"]
+        needs_local_style = self._dark_override is not None or self.dark != is_dark()
+        if needs_local_style:
+            self.setStyleSheet(studio_stylesheet(tokens))
             self.setPalette(studio_palette(tokens))
-            for button in self.findChildren(QPushButton):
-                name = button.property("iconName")
-                if name:
-                    button.setIcon(self._icon(name))
+        else:
+            if self.styleSheet():
+                self.setStyleSheet("")
+            self.setPalette(QPalette())
+        for button in self.findChildren(QPushButton):
+            name = button.property("iconName")
+            if name:
+                button.setIcon(self._icon(name))
+        if needs_local_style:
             for button in self._action_buttons.values():
-                fit_buttons_to_text(button, padding=ROW_BUTTON_PADDING)  # measured in the dark stylesheet's fonts
+                fit_buttons_to_text(button, padding=ROW_BUTTON_PADDING)  # measured in the window stylesheet's fonts
+        self.times_switch.update()
         self.text.setStyleSheet(
             f"QPlainTextEdit {{ background: {tokens['surface']}; color: {tokens['text_soft']};"
             f" border: 1px solid {tokens['border']}; border-radius: {tokens['radius_card']}px;"
@@ -765,6 +758,7 @@ class ConsoleWindow(QWidget):
     # --- feeding
     def showEvent(self, event):
         super().showEvent(event)
+        apply_window_titlebar_theme(self, self.dark)
         if not self._live:
             self._live = True
             self.buttons.subscribe(self._buttons_listener)
@@ -1112,12 +1106,12 @@ def not_available_text() -> str:
     )
 
 
-def show_console(parent=None, capture=None, *, dark=False, buttons=None):
+def show_console(parent=None, capture=None, *, dark=None, buttons=None):
     """Open this process's Console, or bring it forward; returns the window.
 
     ``buttons`` is the ButtonRegistry of the second header row (the Viewer's). With no capture to show (a
     program started with --console prints to its terminal) the window says so where the output would be, and
-    still has the buttons.
+    still has the buttons. ``dark`` overrides the window's light/dark mode (None follows Studio_Theme.is_dark()).
     """
     global _window
     capture = capture or Console_Capture.current()
@@ -1133,6 +1127,12 @@ def show_console(parent=None, capture=None, *, dark=False, buttons=None):
             if parent.window().isVisible():
                 frame = parent.window().frameGeometry()
                 _window.move(frame.left() + 40, frame.top() + 40)
+    elif dark is not None and _window._dark_override != bool(dark):
+        _window._dark_override = bool(dark)
+        _window.dark = bool(dark)
+        _window._apply_theme(sync_from_studio=False)
+        if _window.isVisible():
+            _window._render_all()
     _window.show()
     if _window.isMinimized():
         _window.showNormal()

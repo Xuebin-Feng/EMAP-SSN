@@ -81,7 +81,7 @@
         <translation type="obsolete">🌙 深色模式</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/agent/agent.html" line="+1134"/>
+        <location filename="../../../web_ui/agent/agent.html" line="+1138"/>
         <source>Connecting...</source>
         <translation type="unfinished">正在连接…</translation>
     </message>
@@ -92,12 +92,12 @@
     </message>
     <message>
         <location line="+2"/>
-        <location line="+1139"/>
+        <location line="+1143"/>
         <source>Deactivated</source>
         <translation type="unfinished">已停用</translation>
     </message>
     <message>
-        <location line="-1138"/>
+        <location line="-1142"/>
         <location line="+1"/>
         <source>Toggle agent on/off</source>
         <translation type="unfinished">开启或关闭智能体</translation>
@@ -209,7 +209,7 @@
         <translation type="obsolete">☀️ 浅色模式</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+100"/>
         <source>the Viewer answered HTTP {status}</source>
         <translation type="unfinished">查看器返回了 HTTP {status}</translation>
     </message>
@@ -249,19 +249,19 @@
         <translation type="obsolete">✓ 已保存！</translation>
     </message>
     <message>
-        <location line="-1406"/>
-        <location line="+1109"/>
+        <location line="-1414"/>
+        <location line="+1113"/>
         <source>EMAP-SSN Agent (Beta)</source>
         <translation type="unfinished">EMAP-SSN 智能体（测试版）</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+183"/>
+        <location line="+187"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
     <message>
-        <location line="-165"/>
+        <location line="-169"/>
         <source>Models</source>
         <translation type="unfinished">模型</translation>
     </message>
@@ -298,7 +298,7 @@
         <translation type="unfinished">保存</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+135"/>
         <source>Light Mode</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
@@ -411,12 +411,12 @@
         <translation type="unfinished">不能移除最后一个模型卡。</translation>
     </message>
     <message>
-        <location line="-562"/>
+        <location line="-566"/>
         <source>Clear chat? All chat history, including saved images, will be lost. Pending attachments will also be removed. This cannot be undone.</source>
         <translation type="unfinished">要清空对话吗？所有对话记录（包括已保存的图片）都将丢失，待发送的附件也会被移除。此操作无法撤销。</translation>
     </message>
     <message>
-        <location line="+727"/>
+        <location line="+731"/>
         <source>Chat history and context memory cleared.</source>
         <translation type="unfinished">已清空对话记录和上下文记忆。</translation>
     </message>
@@ -537,8 +537,8 @@
         <translation type="unfinished">继续</translation>
     </message>
     <message>
-        <location line="-920"/>
-        <location line="+924"/>
+        <location line="-924"/>
+        <location line="+928"/>
         <source>Cancel</source>
         <translation type="unfinished">取消</translation>
     </message>
@@ -663,27 +663,90 @@
     </message>
 </context>
 <context>
+    <name>AppearanceSwitch</name>
+    <message>
+        <location filename="../../../desktop/Desktop_App.py" line="+2829"/>
+        <source>System</source>
+        <translation type="unfinished">跟随系统</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Light</source>
+        <translation type="unfinished">浅色</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dark</source>
+        <translation type="unfinished">深色</translation>
+    </message>
+    <message>
+        <location line="+201"/>
+        <source>Appearance</source>
+        <translation type="unfinished">外观</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>System ({mode})</source>
+        <translation type="unfinished">跟随系统（{mode}）</translation>
+    </message>
+    <message>
+        <location line="+192"/>
+        <source>Appearance: System ({mode})</source>
+        <translation type="unfinished">外观：跟随系统（{mode}）</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Appearance: {mode}</source>
+        <translation type="unfinished">外观：{mode}</translation>
+    </message>
+    <message>
+        <location line="+74"/>
+        <source>Appearance Mode Not Saved</source>
+        <translation type="unfinished">外观模式未保存</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The appearance mode could not be saved, so it stays as it was.
+
+{error}</source>
+        <translation type="unfinished">无法保存外观模式，因此保持原样。
+
+{error}</translation>
+    </message>
+</context>
+<context>
     <name>ColorPicker</name>
     <message>
-        <location filename="../../../desktop/Desktop_App.py" line="+2802"/>
+        <location line="+109"/>
+        <location line="+97"/>
+        <source>Auto (Light: {light}, Dark: {dark})</source>
+        <translation type="unfinished">自动（浅色：{light}，深色：{dark}）</translation>
+    </message>
+    <message>
+        <location line="-38"/>
         <source>Select Color</source>
         <translation type="unfinished">选择颜色</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+9"/>
         <source>Color code</source>
         <translation type="unfinished">颜色代码</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Auto</source>
+        <translation type="unfinished">自动</translation>
     </message>
 </context>
 <context>
     <name>Config</name>
     <message>
-        <location line="-2681"/>
+        <location line="-3385"/>
         <source>EMAP-SSN Configuration</source>
         <translation type="unfinished">EMAP-SSN 配置</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="+199"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+209"/>
         <source>Input File Directory:</source>
         <translation type="unfinished">输入文件目录：</translation>
     </message>
@@ -765,23 +828,23 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+4195"/>
+        <location line="+4285"/>
         <source>Visual Effects</source>
         <translation type="unfinished">视觉效果</translation>
     </message>
     <message>
-        <location line="-4194"/>
+        <location line="-4284"/>
         <source>Simulation &amp; Physics</source>
         <translation type="unfinished">模拟与物理</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+4829"/>
+        <location line="+4919"/>
         <source>Directories</source>
         <translation type="unfinished">目录</translation>
     </message>
     <message>
-        <location line="-4821"/>
+        <location line="-4911"/>
         <source>(custom)</source>
         <translation type="unfinished">（自定义）</translation>
     </message>
@@ -822,7 +885,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
 {summary}</translation>
     </message>
     <message>
-        <location line="+732"/>
+        <location line="+749"/>
         <location line="+20"/>
         <location line="+50"/>
         <source>Missing examples: {examples}</source>
@@ -871,12 +934,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location line="+4"/>
-        <location line="+3811"/>
+        <location line="+3888"/>
         <source>Export Layout Settings</source>
         <translation type="unfinished">导出布局设置</translation>
     </message>
     <message>
-        <location line="-3808"/>
+        <location line="-3885"/>
         <source>Export a generation-only JSON file for the selected new layout cache.</source>
         <translation type="unfinished">为所选的新布局缓存导出仅用于生成布局的 JSON 文件。</translation>
     </message>
@@ -901,7 +964,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
         <translation type="unfinished">选择 FASTA 子集和 HDF5 网络文件，然后点击计算。</translation>
     </message>
     <message>
-        <location line="+243"/>
+        <location line="+259"/>
         <source>New profile name</source>
         <translation type="unfinished">新配置方案名称</translation>
     </message>
@@ -916,13 +979,13 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
         <translation type="unfinished">已保存配置：</translation>
     </message>
     <message>
-        <location line="+231"/>
-        <location line="+2552"/>
+        <location line="+232"/>
+        <location line="+2608"/>
         <source>Unavailable saved device [{device}]</source>
         <translation type="unfinished">不可用的已保存设备 [{device}]</translation>
     </message>
     <message>
-        <location line="-2465"/>
+        <location line="-2521"/>
         <source>this tab does not provide a default profile</source>
         <translation type="unfinished">此选项卡不提供默认配置方案</translation>
     </message>
@@ -939,7 +1002,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
 {error}</translation>
     </message>
     <message>
-        <location line="+191"/>
+        <location line="+214"/>
         <source>Running Consistency Check...</source>
         <translation type="unfinished">正在运行一致性检查…</translation>
     </message>
@@ -1000,14 +1063,14 @@ Missing nodes remain plotted but are excluded from alignment-dependent analyses.
         <translation type="obsolete">成功：参考 ID“{reference}”解析为 {header}。</translation>
     </message>
     <message numerus="yes">
-        <location line="-1228"/>
+        <location line="-1268"/>
         <source>It matches %n header(s) equally; the first in network order is used. Others: {others}</source>
         <translation type="unfinished">
             <numerusform>它与 %n 个序列标题的匹配程度相同，将使用网络顺序中的第一个。其他：{others}</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+1269"/>
+        <location line="+1309"/>
         <source>Error during consistency check: {error}</source>
         <translation type="unfinished">一致性检查出错：{error}</translation>
     </message>
@@ -1314,7 +1377,7 @@ Serves as the layout cache to avoid recalculating layouts when reopening network
 作为布局缓存，重新打开网络时无需重新计算布局。</translation>
     </message>
     <message>
-        <location line="+416"/>
+        <location line="+435"/>
         <source>Directory where command-line layout generation JSON settings are exported.</source>
         <translation type="unfinished">导出命令行布局生成所用 JSON 设置的目录。</translation>
     </message>
@@ -1361,8 +1424,8 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
 默认使用 $cache_file$，并随“缓存文件目录”变化；仍支持自定义的相对和绝对路径。</translation>
     </message>
     <message>
-        <location line="-225"/>
-        <location line="+416"/>
+        <location line="-244"/>
+        <location line="+435"/>
         <location line="+260"/>
         <source>(New Layout Cache)</source>
         <translation type="unfinished">（新建布局缓存）</translation>
@@ -1518,12 +1581,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     </message>
     <message>
         <location line="+105"/>
-        <location line="+1512"/>
+        <location line="+1526"/>
         <source>Open Folder</source>
         <translation type="unfinished">打开文件夹</translation>
     </message>
     <message>
-        <location line="-1480"/>
+        <location line="-1494"/>
         <source>Sequence Set / Subset (.fasta):</source>
         <translation type="unfinished">序列集/子集（.fasta）：</translation>
     </message>
@@ -1667,7 +1730,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">正在计算网络统计…对于大型 HDF5 网络，这可能需要一点时间。</translation>
     </message>
     <message numerus="yes">
-        <location line="-2516"/>
+        <location line="-2575"/>
         <source>FASTA file is NOT a strict subset of the network file. The network lacks %n sequence(s).</source>
         <translation type="unfinished">
             <numerusform>FASTA 文件不是网络文件的真子集。网络中缺少 %n 条序列。</numerusform>
@@ -1678,12 +1741,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">开启“改用流形布局绘图”时，节点无法拖动，因此只有选择框适用。</translation>
     </message>
     <message>
-        <location line="+2793"/>
+        <location line="+2852"/>
         <source>Warning: No valid edges were found in the selected FASTA subset.</source>
         <translation type="unfinished">警告：在所选 FASTA 子集中未找到有效的边。</translation>
     </message>
     <message>
-        <location line="-3356"/>
+        <location line="-3426"/>
         <source>Metric: Log10(E-Value)</source>
         <translation type="unfinished">指标：Log10(期望值)</translation>
     </message>
@@ -1714,7 +1777,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">无缩放和侧边栏动画：</translation>
     </message>
     <message>
-        <location line="-622"/>
+        <location line="-628"/>
         <source>Update Colors After Mouse Release:</source>
         <translation type="unfinished">松开鼠标后再更新颜色：</translation>
     </message>
@@ -1729,7 +1792,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">显示帧率（FPS）：</translation>
     </message>
     <message>
-        <location line="+621"/>
+        <location line="+627"/>
         <source>Shorter Sequence</source>
         <comment>normalization</comment>
         <translation type="unfinished">较短序列长度</translation>
@@ -1829,7 +1892,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
 可显著提高大型网络的响应速度并降低绘制延迟。</translation>
     </message>
     <message>
-        <location line="+2605"/>
+        <location line="+2675"/>
         <source>Embedding Input (.h5):</source>
         <translation type="unfinished">Embedding 输入（.h5）：</translation>
     </message>
@@ -1901,7 +1964,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">文字大小：</translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+74"/>
         <source>Text Color:</source>
         <translation type="unfinished">文字颜色：</translation>
     </message>
@@ -1940,17 +2003,22 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">选择颜色</translation>
     </message>
     <message>
-        <location line="-4197"/>
+        <location line="-4274"/>
         <source>No Zoom Animation:</source>
         <translation type="unfinished">无缩放动画：</translation>
     </message>
     <message>
-        <location line="+667"/>
+        <location line="+673"/>
         <source>Metric: EFI alignment score</source>
         <translation type="unfinished">指标：EFI 比对得分</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+55"/>
+        <source>Auto — Light: {light}, Dark: {dark}</source>
+        <translation type="unfinished">自动 — 浅色：{light}，深色：{dark}</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Current color: {value}</source>
         <translation type="unfinished">当前颜色：{value}</translation>
     </message>
@@ -2043,7 +2111,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">“{reference}”解析为 {header}</translation>
     </message>
     <message>
-        <location line="+1318"/>
+        <location line="+1358"/>
         <source>Resolves to {folder}.</source>
         <translation type="unfinished">解析为 {folder}。</translation>
     </message>
@@ -2306,19 +2374,18 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">调整它可确保标签清晰可读，同时不遮挡网络的结构特征。</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+10"/>
         <source>Color of viewer HUD text and control labels.</source>
         <translation type="unfinished">查看器 HUD 文字和控件标签的颜色。</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>A nonzero Hidden Nodes count is shown in a dark shade of the theme color instead.</source>
         <translation type="unfinished">非零的隐藏节点计数改用主题色的深色调显示。</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Can be specified as a standard color name or hex code (e.g. `grey`, `#333333`).</source>
-        <translation type="unfinished">可指定为标准颜色名称或十六进制代码（如 `grey`、`#333333`）。</translation>
+        <translation type="obsolete">可指定为标准颜色名称或十六进制代码（如 `grey`、`#333333`）。</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -2326,27 +2393,25 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">首次加载网络时应用于所有节点的基础填充色。</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Serves as the default background color before custom cluster or metadata coloring is applied.</source>
-        <translation type="unfinished">在应用按簇或元数据的自定义着色之前作为默认颜色。</translation>
+        <translation type="obsolete">在应用按簇或元数据的自定义着色之前作为默认颜色。</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Highlight color applied to a node and its adjacent connections on hover or selection.</source>
         <translation type="unfinished">悬停或选中时应用于节点及其相邻连线的高亮颜色。</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Provides high-contrast interactive visual feedback in the viewer.</source>
-        <translation type="unfinished">在查看器中提供高对比度的交互视觉反馈。</translation>
+        <translation type="obsolete">在查看器中提供高对比度的交互视觉反馈。</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Border highlight color applied to neighboring nodes directly connected to the currently selected node.</source>
         <translation type="unfinished">应用于与当前选中节点直接相连的相邻节点的边框高亮颜色。</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+5"/>
         <source>Set it to the same rendered RGBA color as Node Boundary Color to disable connected-node identification, border highlighting, and render promotion.</source>
         <translation type="unfinished">将其设为与“节点边框颜色”绘制效果相同的 RGBA 颜色，即可停用相连节点的识别、边框高亮和优先绘制。</translation>
     </message>
@@ -2356,22 +2421,20 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">网络中相似节点之间连线（边）的颜色。</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Lighter or neutral colors reduce edge dominance in dense network clusters.</source>
-        <translation type="unfinished">较浅或中性的颜色可减弱边在密集簇中的视觉主导。</translation>
+        <translation type="obsolete">较浅或中性的颜色可减弱边在密集簇中的视觉主导。</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Color of the outer border ring outline drawn around each sequence node.</source>
         <translation type="unfinished">每个序列节点外圈边框的颜色。</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Provides visual contrast to cleanly separate adjacent and overlapping nodes.</source>
-        <translation type="unfinished">提供视觉对比，清晰地区分相邻和重叠的节点。</translation>
+        <translation type="obsolete">提供视觉对比，清晰地区分相邻和重叠的节点。</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Stroke width (in pixels) of the outer border ring outline drawn around each node.</source>
         <translation type="unfinished">每个节点外圈边框的描边宽度（以像素为单位）。</translation>
     </message>
@@ -2820,7 +2883,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">低资源模式：</translation>
     </message>
     <message>
-        <location line="+406"/>
+        <location line="+420"/>
         <source>Auto Benchmark</source>
         <translation type="unfinished">自动基准测试</translation>
     </message>
@@ -2861,12 +2924,12 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">自动</translation>
     </message>
     <message>
-        <location line="-4509"/>
+        <location line="-4599"/>
         <source>Database Metadata Directory:</source>
         <translation type="unfinished">数据库元数据目录：</translation>
     </message>
     <message>
-        <location line="+2348"/>
+        <location line="+2405"/>
         <source>Minimum similarity score threshold (identity fraction, normalized score, -Log10 E-Value or EFI alignment score) to retain an edge.</source>
         <translation type="unfinished">保留一条边所需的最低相似性得分阈值（一致性比例、归一化得分、-Log10 期望值或 EFI 比对得分）。</translation>
     </message>
@@ -2886,7 +2949,52 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">点击此输入框旁的切换按钮，可切回“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+49"/>
+        <source>Background color of the 2D viewer canvas.</source>
+        <translation type="unfinished">2D 查看器画布的背景颜色。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Set to `auto` to adapt to Light Mode (`#ffffff`) and Dark Mode (`#111113`); any chosen color stays fixed in both modes.</source>
+        <translation type="unfinished">设为 `auto` 以自动适配浅色模式（`#ffffff`）和深色模式（`#111113`）；任一自选颜色在两种模式下均保持固定。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Set to `auto` to adapt to Light Mode (`#52525b`) and Dark Mode (`#a1a1aa`); any chosen color stays fixed in both modes.</source>
+        <translation type="unfinished">设为 `auto` 以自动适配浅色模式（`#52525b`）和深色模式（`#a1a1aa`）；任一自选颜色在两种模式下均保持固定。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Serves as the default fill color before custom cluster or metadata coloring is applied.</source>
+        <translation type="unfinished">在应用自定义簇或元数据着色之前用作默认填充颜色。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Set to `auto` to adapt to Light Mode (`#4488ff`) and Dark Mode (`#60a5fa`); any chosen color stays fixed in both modes.</source>
+        <translation type="unfinished">设为 `auto` 以自动适配浅色模式（`#4488ff`）和深色模式（`#60a5fa`）；任一自选颜色在两种模式下均保持固定。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Set to `auto` to adapt to Light Mode (`#ffaa00`) and Dark Mode (`#fbbf24`); any chosen color stays fixed in both modes.</source>
+        <translation type="unfinished">设为 `auto` 以自动适配浅色模式（`#ffaa00`）和深色模式（`#fbbf24`）；任一自选颜色在两种模式下均保持固定。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Set to `auto` to adapt to Light Mode (`#ff0000`) and Dark Mode (`#f87171`); any chosen color stays fixed in both modes.</source>
+        <translation type="unfinished">设为 `auto` 以自动适配浅色模式（`#ff0000`）和深色模式（`#f87171`）；任一自选颜色在两种模式下均保持固定。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Set to `auto` to adapt to Light Mode (`#000000`) and Dark Mode (`#d4d4d8`); any chosen color stays fixed in both modes.</source>
+        <translation type="unfinished">设为 `auto` 以自动适配浅色模式（`#000000`）和深色模式（`#d4d4d8`）；任一自选颜色在两种模式下均保持固定。</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Defaults to `#09090b` (Zinc-950), a fixed dark neutral outline that stays constant across Light and Dark modes to separate adjacent and overlapping nodes.</source>
+        <translation type="unfinished">默认为 `#09090b`（Zinc-950），这是一种在浅色和深色模式下均保持不变的固定深中性轮廓色，用于区分相邻和重叠的节点。</translation>
+    </message>
+    <message>
+        <location line="+169"/>
         <source>Directory where cached UniProt/NCBI database metadata and local BLASTp indexes are stored.</source>
         <translation type="unfinished">存放缓存的 UniProt/NCBI 数据库元数据以及本地 BLASTp 索引的目录。</translation>
     </message>
@@ -2916,7 +3024,12 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">当“布局方法”为 SSN 时，在“相似性阈值”和“保留高分边 %”之间切换 SSN 边过滤方式。</translation>
     </message>
     <message>
-        <location line="+728"/>
+        <location line="+648"/>
+        <source>Background Color:</source>
+        <translation type="unfinished">背景颜色：</translation>
+    </message>
+    <message>
+        <location line="+94"/>
         <location line="+259"/>
         <source>Auto OFF</source>
         <translation type="unfinished">自动</translation>
@@ -2995,7 +3108,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">选择目录</translation>
     </message>
     <message>
-        <location line="+192"/>
+        <location line="+196"/>
         <source>Settings saved successfully.</source>
         <translation type="unfinished">设置已保存。</translation>
     </message>
@@ -3124,15 +3237,15 @@ Command-line usage:
 <context>
     <name>Console</name>
     <message>
-        <location filename="../../../desktop/Console_View.py" line="+535"/>
+        <location filename="../../../desktop/Console_View.py" line="+499"/>
         <location line="+87"/>
-        <location line="+463"/>
+        <location line="+493"/>
         <location line="+41"/>
         <source>Console</source>
         <translation type="unfinished">控制台</translation>
     </message>
     <message>
-        <location line="-562"/>
+        <location line="-592"/>
         <location line="+3"/>
         <source>Search the output…</source>
         <translation type="unfinished">搜索输出内容…</translation>
@@ -3206,7 +3319,7 @@ Command-line usage:
         <translation type="unfinished">显示日志文件夹</translation>
     </message>
     <message>
-        <location line="+328"/>
+        <location line="+358"/>
         <source>{shown} lines shown · {written} written since start-up</source>
         <translation type="unfinished">显示 {shown} 行 · 启动以来共输出 {written} 行</translation>
     </message>
@@ -3576,7 +3689,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+31"/>
-        <location filename="../../../web_ui/esmfold/esmfold.html" line="+1101"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="+1105"/>
         <source>Colors</source>
         <translation type="unfinished">颜色</translation>
     </message>
@@ -3618,7 +3731,7 @@ Command-line usage:
         <translation type="unfinished">深色模式</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+84"/>
         <source>Mol* initialized. Connecting to the Viewer...</source>
         <translation type="unfinished">Mol* 已初始化。正在连接查看器…</translation>
     </message>
@@ -3627,7 +3740,7 @@ Command-line usage:
         <translation type="obsolete">Mol* 无法启动：{reason}</translation>
     </message>
     <message>
-        <location line="-208"/>
+        <location line="-211"/>
         <source>{action} is available.</source>
         <translation type="unfinished">可以{action}。</translation>
     </message>
@@ -3637,7 +3750,7 @@ Command-line usage:
         <translation type="unfinished">3D 视图不可用</translation>
     </message>
     <message>
-        <location line="+132"/>
+        <location line="+135"/>
         <source>Mol* loaded without its viewer.</source>
         <translation type="unfinished">Mol* 已加载，但缺少其查看器。</translation>
     </message>
@@ -4088,8 +4201,8 @@ Command-line usage:
         <translation type="unfinished">只能配对 {n} 个 CA 原子</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold/esmfold.html" line="-961"/>
-        <location line="+956"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="-965"/>
+        <location line="+960"/>
         <source>EMAP-SSN Fold View</source>
         <translation type="unfinished">EMAP-SSN 结构视图</translation>
     </message>
@@ -4760,7 +4873,7 @@ Command-line usage:
 <context>
     <name>HighContrastSwitch</name>
     <message>
-        <location filename="../../../desktop/Desktop_App.py" line="+2554"/>
+        <location filename="../../../desktop/Desktop_App.py" line="+2596"/>
         <source>High contrast mode</source>
         <translation type="unfinished">高对比度模式</translation>
     </message>
@@ -4797,7 +4910,7 @@ Command-line usage:
 <context>
     <name>LanguageSelector</name>
     <message>
-        <location line="-670"/>
+        <location line="-711"/>
         <source>System default ({language})</source>
         <translation type="unfinished">系统默认（{language}）</translation>
     </message>
@@ -4845,7 +4958,7 @@ Command-line usage:
         <location line="+459"/>
         <location filename="../../../commands/logo.py" line="+260"/>
         <location line="+79"/>
-        <location filename="../../../commands/print.py" line="+1521"/>
+        <location filename="../../../commands/print.py" line="+1533"/>
         <source>Output file already exists: {path}</source>
         <translation type="unfinished">输出文件已存在：{path}</translation>
     </message>
@@ -5012,7 +5125,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+15"/>
-        <location filename="../../../commands/select.py" line="+295"/>
+        <location filename="../../../commands/select.py" line="+301"/>
         <location line="+58"/>
         <source>Selection</source>
         <translation type="unfinished">选择</translation>
@@ -5133,12 +5246,12 @@ Command-line usage:
         <translation type="unfinished">布尔表达式没有为每个 SSN 节点得出一个选择值。请检查是否有空的或格式错误的目标。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="+2358"/>
+        <location filename="../../../Core_Commands.py" line="+2375"/>
         <source>Reset successful: {targets}.</source>
         <translation type="unfinished">已重置：{targets}。</translation>
     </message>
     <message>
-        <location filename="../../../Command_Engine.py" line="+254"/>
+        <location filename="../../../Command_Engine.py" line="+266"/>
         <source>Error: Line {line} of the script ends with a backslash, but no line follows it for the command to continue on. None were run.</source>
         <translation type="unfinished">错误：脚本第 {line} 行以反斜杠结尾，但其后没有可供该命令续写的行。未运行任何命令。</translation>
     </message>
@@ -5154,7 +5267,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+64"/>
-        <location filename="../../../Core_Commands.py" line="-468"/>
+        <location filename="../../../Core_Commands.py" line="-467"/>
         <source>Unknown command: {command}</source>
         <translation type="unfinished">未知命令：{command}</translation>
     </message>
@@ -5186,8 +5299,9 @@ Command-line usage:
         <location line="+10"/>
         <location filename="../../../commands/query.py" line="+578"/>
         <location filename="../../../commands/select.py" line="-196"/>
-        <location filename="../../../Core_Commands.py" line="-970"/>
-        <location line="+1460"/>
+        <location filename="../../../Core_Commands.py" line="-983"/>
+        <location line="+1506"/>
+        <location line="+19"/>
         <location filename="../../../desktop/Viewer_Live_Sim.py" line="+1852"/>
         <location filename="../../../Metadata_Fetch.py" line="+461"/>
         <location line="+165"/>
@@ -5203,13 +5317,12 @@ Command-line usage:
     <message>
         <location filename="../../../commands/agent.py" line="-93"/>
         <location filename="../../../commands/alignment.py" line="+74"/>
-        <location filename="../../../commands/cluster.py" line="+575"/>
-        <location filename="../../../commands/color.py" line="+581"/>
+        <location filename="../../../commands/cluster.py" line="+583"/>
         <location filename="../../../commands/distribution.py" line="+42"/>
         <location filename="../../../commands/embedding.py" line="+82"/>
         <location filename="../../../commands/esmfold.py" line="-240"/>
         <location filename="../../../commands/export.py" line="+142"/>
-        <location filename="../../../commands/group.py" line="+162"/>
+        <location filename="../../../commands/group.py" line="+161"/>
         <location filename="../../../commands/identity.py" line="-41"/>
         <location filename="../../../commands/label.py" line="+20"/>
         <location filename="../../../commands/logo.py" line="-149"/>
@@ -5218,11 +5331,12 @@ Command-line usage:
         <location filename="../../../commands/offset.py" line="+111"/>
         <location filename="../../../commands/print.py" line="-152"/>
         <location filename="../../../commands/query.py" line="-251"/>
-        <location filename="../../../commands/select.py" line="-26"/>
+        <location filename="../../../commands/select.py" line="-30"/>
         <location filename="../../../commands/spectrum.py" line="+343"/>
+        <location filename="../../../commands/style.py" line="+801"/>
         <location filename="../../../commands/subcluster.py" line="+235"/>
         <location filename="../../../commands/tree.py" line="+130"/>
-        <location filename="../../../Core_Commands.py" line="-1992"/>
+        <location filename="../../../Core_Commands.py" line="-2057"/>
         <source>Help information printed to the Console</source>
         <translation type="unfinished">帮助信息已打印到控制台</translation>
     </message>
@@ -5244,7 +5358,7 @@ Command-line usage:
     <message>
         <location filename="../../../commands/alignment.py" line="+22"/>
         <location filename="../../../commands/embedding.py" line="+20"/>
-        <location filename="../../../Core_Commands.py" line="+2540"/>
+        <location filename="../../../Core_Commands.py" line="+2605"/>
         <source>Error opening file dialog: {error}</source>
         <translation type="unfinished">打开文件对话框出错：{error}</translation>
     </message>
@@ -5282,7 +5396,7 @@ Command-line usage:
         <translation type="unfinished">加载失败，已恢复为之前的比对。</translation>
     </message>
     <message>
-        <location filename="../../../commands/cluster.py" line="-427"/>
+        <location filename="../../../commands/cluster.py" line="-435"/>
         <source>Error: MCL inflation must be between {low} and {high}; got {inflation}.</source>
         <translation type="unfinished">错误：MCL inflation 必须介于 {low} 和 {high} 之间；实际为 {inflation}。</translation>
     </message>
@@ -5314,7 +5428,7 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <location line="+382"/>
+        <location line="+397"/>
         <location filename="../../../commands/subcluster.py" line="+54"/>
         <source>Error: Parameter must be a number.</source>
         <translation type="unfinished">错误：参数必须是数字。</translation>
@@ -5346,7 +5460,7 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+15"/>
         <source>Clustering ({mode})...</source>
         <translation type="unfinished">正在聚类（{mode}）…</translation>
     </message>
@@ -5408,7 +5522,7 @@ Command-line usage:
         <translation type="obsolete">错误：color 命令至少需要一个属性（颜色、缩放倍数或形状）或表达式。</translation>
     </message>
     <message>
-        <location filename="../../../commands/color.py" line="-333"/>
+        <location filename="../../../commands/style.py" line="-354"/>
         <source>Error: Invalid scale &apos;{scale}&apos;. A scale is a finite, non-negative number followed by x, e.g. 2x, 0.5x or 0x.</source>
         <translation type="unfinished">错误：无效的缩放倍数“{scale}”。缩放倍数是一个有限的非负数，后接 x，例如 2x、0.5x 或 0x。</translation>
     </message>
@@ -5418,48 +5532,72 @@ Command-line usage:
         <translation type="unfinished">错误：缩放倍数“{scale}”过大，无法得到有效的节点大小。</translation>
     </message>
     <message>
-        <location line="-82"/>
-        <location line="+446"/>
         <source>Color</source>
-        <translation type="unfinished">着色</translation>
+        <translation type="obsolete">着色</translation>
     </message>
     <message>
         <source>Error: Unrecognized color argument &apos;{argument}&apos;. Expected a Boolean expression, color, scale with trailing x, or shape.</source>
         <translation type="obsolete">错误：无法识别的 color 参数“{argument}”。应为布尔表达式、颜色、以 x 结尾的缩放倍数或形状。</translation>
     </message>
     <message>
-        <location line="-421"/>
+        <location line="-105"/>
         <source>Error: &apos;{first}&apos; and &apos;{second}&apos; both set the alpha of one target. Give the alpha once, either in an 8-digit hex color or as N%.</source>
         <translation type="unfinished">错误：“{first}”和“{second}”都为同一目标设置了不透明度。不透明度只能给出一次，要么写在 8 位十六进制颜色中，要么写成 N%。</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+124"/>
         <source>Error: Invalid alpha &apos;{alpha}&apos;. An alpha is a number from 0 to 100 followed by %, e.g. 50%, 12.5% or 0%.</source>
         <translation type="unfinished">错误：无效的不透明度“{alpha}”。不透明度是 0 到 100 之间的数字，后接 %，例如 50%、12.5% 或 0%。</translation>
     </message>
     <message>
-        <location line="+96"/>
-        <location line="+152"/>
+        <location line="+99"/>
+        <location line="+170"/>
         <source>Error: Malformed attribute set &apos;{set}&apos;. A set is &lt;ITEM,ITEM,...&gt; or &lt;ITEM ITEM ...&gt;: opened by &lt;, closed by &gt; and holding no empty item and no other &lt;.</source>
         <translation type="unfinished">错误：属性集“{set}”格式不正确。属性集写作 &lt;项,项,...&gt; 或 &lt;项 项 ...&gt;：以 &lt; 开头，以 &gt; 结尾，不含空项，其中也不含其他 &lt;。</translation>
     </message>
     <message>
-        <location line="-142"/>
         <source>Error: The attribute set &apos;{set}&apos; is empty. A set holds 1 to 4 attributes, e.g. &lt;red,50%,star&gt; or &lt;red 50% star&gt;.</source>
-        <translation type="unfinished">错误：属性集“{set}”为空。属性集包含 1 到 4 个属性，例如 &lt;red,50%,star&gt; 或 &lt;red 50% star&gt;。</translation>
+        <translation type="obsolete">错误：属性集“{set}”为空。属性集包含 1 到 4 个属性，例如 &lt;red,50%,star&gt; 或 &lt;red 50% star&gt;。</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-150"/>
         <source>Error: The attribute set &apos;{set}&apos; mixes commas and spaces between its items. Separate them all with commas (&lt;red,50%,star&gt;) or all with spaces (&lt;red 50% star&gt;).</source>
         <translation type="unfinished">错误：属性集“{set}”在各项之间混用了逗号和空格。请全部用逗号分隔（&lt;red,50%,star&gt;），或全部用空格分隔（&lt;red 50% star&gt;）。</translation>
     </message>
     <message>
-        <location line="+12"/>
         <source>Error: Unknown attribute &apos;{item}&apos; in the set &apos;{set}&apos;. Expected a color, an alpha such as 50%, a scale such as 2x, or a shape.</source>
-        <translation type="unfinished">错误：属性集“{set}”中有未知属性“{item}”。应为颜色、形如 50% 的不透明度、形如 2x 的缩放倍数或形状。</translation>
+        <translation type="obsolete">错误：属性集“{set}”中有未知属性“{item}”。应为颜色、形如 50% 的不透明度、形如 2x 的缩放倍数或形状。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="-404"/>
+        <source>Listed %n style preset(s) in console.</source>
+        <translation type="unfinished">
+            <numerusform>已在控制台中列出 %n 个样式预设。</numerusform>
+        </translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+124"/>
+        <location line="+539"/>
+        <source>Style</source>
+        <translation type="unfinished">样式</translation>
+    </message>
+    <message>
+        <location line="-269"/>
+        <source>Error: The attribute set &apos;{set}&apos; is empty. A set holds 1 to 5 attributes, e.g. &lt;red,50%,star&gt; or &lt;red 50% star&gt;.</source>
+        <translation type="unfinished">错误：属性集“{set}”为空。一个属性集包含 1 到 5 个属性，例如 &lt;red,50%,star&gt; 或 &lt;red 50% star&gt;。</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Error: Unknown attribute &apos;{item}&apos; in the set &apos;{set}&apos;. Expected a color, an alpha such as 50%, a scale such as 2x, a shape, or a preset.</source>
+        <translation type="unfinished">错误：属性集“{set}”中存在未知属性“{item}”。期望颜色、如 50% 的 alpha、如 2x 的缩放倍数、形状或预设。</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Error: The attribute set &apos;{set}&apos; has two presets, &apos;{first}&apos; and &apos;{second}&apos;. A target takes at most one preset.</source>
+        <translation type="unfinished">错误：属性集“{set}”包含两个预设，“{first}”和“{second}”。每个目标至多接受一个预设。</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Error: &apos;{bare}&apos; in the set &apos;{set}&apos; is read as a color (a gray level), so the set has two colors, &apos;{other}&apos; and &apos;{bare}&apos;. Write an alpha as a percent, e.g. 50%.</source>
         <translation type="unfinished">错误：属性集“{set}”中的“{bare}”被读作颜色（灰度值），因此该集合有两个颜色“{other}”和“{bare}”。不透明度请写成百分数，例如 50%。</translation>
     </message>
@@ -5474,7 +5612,17 @@ Command-line usage:
         <translation type="unfinished">错误：同一目标同时给出了“{loose}”和属性集“{set}”。请将目标的属性全部单独写出（red 50% star），或全部放在一个属性集中（&lt;red,50%,star&gt;）。</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+10"/>
+        <source>Error: &apos;{expression}&apos; gets two presets, &apos;{first}&apos; and &apos;{second}&apos;. A target takes at most one preset; start the next target with an expression.</source>
+        <translation type="unfinished">错误：“{expression}”获得了两个预设，“{first}”和“{second}”。每个目标至多接受一个预设；请用表达式开启下一个目标。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Error: The selected nodes get two presets, &apos;{first}&apos; and &apos;{second}&apos;. A target takes at most one preset; start the next target with an expression.</source>
+        <translation type="unfinished">错误：所选节点获得了两个预设，“{first}”和“{second}”。每个目标至多接受一个预设；请用表达式开启下一个目标。</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Error: &apos;{bare}&apos; is read as a color (a gray level), so &apos;{expression}&apos; gets two colors, &apos;{other}&apos; and &apos;{bare}&apos;. Write an alpha as a percent, e.g. 50%.</source>
         <translation type="unfinished">错误：“{bare}”被读作颜色（灰度值），因此“{expression}”获得了两个颜色“{other}”和“{bare}”。不透明度请写成百分数，例如 50%。</translation>
     </message>
@@ -5500,31 +5648,54 @@ Command-line usage:
     </message>
     <message>
         <location line="+30"/>
-        <source>Error: Unrecognized color argument &apos;{argument}&apos;. Expected a Boolean expression, color, alpha with trailing %, scale with trailing x, shape, or attribute set &lt;...&gt;.</source>
-        <translation type="unfinished">错误：无法识别的 color 参数“{argument}”。应为布尔表达式、颜色、以 % 结尾的不透明度、以 x 结尾的缩放倍数、形状或属性集 &lt;...&gt;。</translation>
+        <source>Error: Unrecognized style argument &apos;{argument}&apos;. Expected a Boolean expression, color, alpha with trailing %, scale with trailing x, shape, preset, or attribute set &lt;...&gt;.</source>
+        <translation type="unfinished">错误：无法识别的 style 参数“{argument}”。期望布尔表达式、颜色、带 % 后缀的 alpha、带 x 后缀的缩放倍数、形状、预设或属性集 &lt;...&gt;。</translation>
     </message>
     <message>
         <location line="+20"/>
-        <source>Error: With several targets, every target needs its own expression, but &apos;{words}&apos; has none. Write $sele$ for the selected nodes, e.g. color $sele$ red #noise# 20%.</source>
-        <translation type="unfinished">错误：指定多个目标时，每个目标都需要各自的表达式，但“{words}”没有。请用 $sele$ 表示所选节点，例如 color $sele$ red #noise# 20%。</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Error: &apos;color reset&apos; is not supported. Use &apos;reset color&apos; instead (or &apos;reset alpha&apos;, &apos;reset size&apos;, &apos;reset shape&apos;).</source>
-        <translation type="unfinished">错误：不支持 &apos;color reset&apos;。请改用 &apos;reset color&apos;（或 &apos;reset alpha&apos;、&apos;reset size&apos;、&apos;reset shape&apos;）。</translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Error: Color command requires at least one property (color, alpha, scale, or shape) or expression.</source>
-        <translation type="unfinished">错误：color 命令至少需要一个属性（颜色、不透明度、缩放倍数或形状）或表达式。</translation>
+        <source>Error: With several targets, every target needs its own expression, but &apos;{words}&apos; has none. Write $sele$ for the selected nodes, e.g. style $sele$ red #noise# 20%.</source>
+        <translation type="unfinished">错误：指定多个目标时，每个目标都需要各自的表达式，但“{words}”没有。请用 $sele$ 表示所选节点，例如 style $sele$ red #noise# 20%。</translation>
     </message>
     <message>
         <location line="+21"/>
+        <source>Error: Style command requires at least one property (color, alpha, scale, shape, or preset) or expression.</source>
+        <translation type="unfinished">错误：style 命令至少需要一个属性（颜色、alpha、缩放倍数、形状或预设）或表达式。</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Error: &apos;style presets&apos; takes no extra arguments (got &apos;{argument}&apos;).</source>
+        <translation type="unfinished">错误：&apos;style presets&apos; 不接受多余参数（收到“{argument}”）。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+104"/>
+        <source>Skipped %n expression(s) with no color, alpha, scale, shape or preset: {skipped}.</source>
+        <translation type="unfinished">
+            <numerusform>已跳过 %n 个未指定颜色、alpha、缩放倍数、形状或预设的表达式：{skipped}。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Error: Unrecognized color argument &apos;{argument}&apos;. Expected a Boolean expression, color, alpha with trailing %, scale with trailing x, shape, or attribute set &lt;...&gt;.</source>
+        <translation type="obsolete">错误：无法识别的 color 参数“{argument}”。应为布尔表达式、颜色、以 % 结尾的不透明度、以 x 结尾的缩放倍数、形状或属性集 &lt;...&gt;。</translation>
+    </message>
+    <message>
+        <source>Error: With several targets, every target needs its own expression, but &apos;{words}&apos; has none. Write $sele$ for the selected nodes, e.g. color $sele$ red #noise# 20%.</source>
+        <translation type="obsolete">错误：指定多个目标时，每个目标都需要各自的表达式，但“{words}”没有。请用 $sele$ 表示所选节点，例如 color $sele$ red #noise# 20%。</translation>
+    </message>
+    <message>
+        <source>Error: &apos;color reset&apos; is not supported. Use &apos;reset color&apos; instead (or &apos;reset alpha&apos;, &apos;reset size&apos;, &apos;reset shape&apos;).</source>
+        <translation type="obsolete">错误：不支持 &apos;color reset&apos;。请改用 &apos;reset color&apos;（或 &apos;reset alpha&apos;、&apos;reset size&apos;、&apos;reset shape&apos;）。</translation>
+    </message>
+    <message>
+        <source>Error: Color command requires at least one property (color, alpha, scale, or shape) or expression.</source>
+        <translation type="obsolete">错误：color 命令至少需要一个属性（颜色、不透明度、缩放倍数或形状）或表达式。</translation>
+    </message>
+    <message>
+        <location line="-88"/>
         <source>Error: No valid assignments found.</source>
         <translation type="unfinished">错误：未找到有效的赋值。</translation>
     </message>
     <message numerus="yes">
-        <location line="+76"/>
+        <location line="+73"/>
         <source>%n node(s) ({properties})</source>
         <translation type="unfinished">
             <numerusform>%n 个节点（{properties}）</numerusform>
@@ -5546,9 +5717,8 @@ Command-line usage:
         <translation type="unfinished">没有节点符合条件。</translation>
     </message>
     <message numerus="yes">
-        <location line="+5"/>
         <source>Skipped %n expression(s) with no color, alpha, scale or shape: {skipped}.</source>
-        <translation type="unfinished">
+        <translation type="obsolete">
             <numerusform>已跳过 %n 个没有颜色、不透明度、缩放倍数或形状的表达式：{skipped}。</numerusform>
         </translation>
     </message>
@@ -5981,12 +6151,11 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <location filename="../../../commands/group.py" line="-8"/>
         <source>Error: &apos;group reset&apos; is not supported. Use &apos;reset group&apos; instead.</source>
-        <translation type="unfinished">错误：不支持 &apos;group reset&apos;。请改用 &apos;reset group&apos;。</translation>
+        <translation type="obsolete">错误：不支持 &apos;group reset&apos;。请改用 &apos;reset group&apos;。</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location filename="../../../commands/group.py" line="+7"/>
         <location line="+11"/>
         <location filename="../../../commands/subcluster.py" line="-68"/>
         <source>No groups are currently defined.</source>
@@ -6086,27 +6255,27 @@ Command-line usage:
         <translation type="unfinished">没有节点符合分组条件。</translation>
     </message>
     <message>
-        <location filename="../../../commands/cluster.py" line="-719"/>
+        <location filename="../../../commands/cluster.py" line="-737"/>
         <location filename="../../../commands/hide.py" line="+59"/>
         <location filename="../../../commands/meta.py" line="+19"/>
         <location filename="../../../commands/reference.py" line="+106"/>
         <location filename="../../../commands/subcluster.py" line="-255"/>
         <location filename="../../../commands/tree.py" line="+6"/>
-        <location filename="../../../Core_Commands.py" line="-2571"/>
-        <location line="+1307"/>
+        <location filename="../../../Core_Commands.py" line="-2636"/>
+        <location line="+1316"/>
         <location line="+14"/>
         <location line="+38"/>
         <location line="+25"/>
         <location line="+32"/>
-        <location line="+119"/>
-        <location line="+491"/>
+        <location line="+123"/>
+        <location line="+543"/>
         <location line="+329"/>
         <location line="+164"/>
         <source>Usage: {syntax}</source>
         <translation type="unfinished">用法：{syntax}</translation>
     </message>
     <message>
-        <location filename="../../../commands/hide.py" line="+27"/>
+        <location filename="../../../commands/hide.py" line="+26"/>
         <source>Error: Unrecognized hide argument &apos;{argument}&apos;. &apos;{keyword}&apos; takes no other arguments.</source>
         <translation type="unfinished">错误：无法识别的 hide 参数“{argument}”。&apos;{keyword}&apos; 不接受其他参数。</translation>
     </message>
@@ -6115,12 +6284,11 @@ Command-line usage:
         <translation type="obsolete">在当前边阈值下，没有可隐藏的孤立节点。</translation>
     </message>
     <message>
-        <location line="-8"/>
         <source>Error: &apos;hide reset&apos; is not supported. Use &apos;reset hide&apos; instead.</source>
-        <translation type="unfinished">错误：不支持 &apos;hide reset&apos;。请改用 &apos;reset hide&apos;。</translation>
+        <translation type="obsolete">错误：不支持 &apos;hide reset&apos;。请改用 &apos;reset hide&apos;。</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+48"/>
         <source>No single/free nodes found to hide at the active edge cutoff.</source>
         <translation type="unfinished">在当前生效边阈值下，没有可隐藏的孤立节点。</translation>
     </message>
@@ -6246,11 +6414,16 @@ Command-line usage:
         <translation type="unfinished">错误：没有生效的比对参考序列。请用 &apos;reference &lt;ID&gt;&apos; 指定当前 MSA 中存在的节点。</translation>
     </message>
     <message>
+        <location line="+802"/>
+        <source>&apos;label reset&apos; is not supported. Use &apos;reset cluster&apos; or &apos;cluster reset&apos; instead.</source>
+        <translation type="unfinished">不支持 &apos;label reset&apos;。请改用 &apos;reset cluster&apos; 或 &apos;cluster reset&apos;。</translation>
+    </message>
+    <message>
         <source>Error: No clusters or groups defined.</source>
         <translation type="obsolete">错误：未定义任何簇或分组。</translation>
     </message>
     <message>
-        <location line="+342"/>
+        <location line="-460"/>
         <source>Error: &apos;openpyxl&apos; is required for XLSX export. Run: {command}</source>
         <translation type="unfinished">错误：导出 XLSX 需要 &apos;openpyxl&apos;。请运行：{command}</translation>
     </message>
@@ -6270,12 +6443,11 @@ Command-line usage:
         <translation type="unfinished">标签生成未产生任何结果文件。</translation>
     </message>
     <message>
-        <location line="+20"/>
         <source>&apos;label reset&apos; is not supported. Use &apos;reset cluster&apos; instead.</source>
-        <translation type="unfinished">不支持 &apos;label reset&apos;。请改用 &apos;reset cluster&apos;。</translation>
+        <translation type="obsolete">不支持 &apos;label reset&apos;。请改用 &apos;reset cluster&apos;。</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+32"/>
         <source>Global Alignment not loaded.</source>
         <translation type="unfinished">未加载全局比对。</translation>
     </message>
@@ -6562,7 +6734,7 @@ Command-line usage:
     <message>
         <location filename="../../../commands/identity.py" line="+31"/>
         <location filename="../../../commands/logo.py" line="+9"/>
-        <location filename="../../../commands/select.py" line="+162"/>
+        <location filename="../../../commands/select.py" line="+166"/>
         <source>&apos;{expression}&apos; is not a Boolean selection expression.</source>
         <translation type="unfinished">“{expression}”不是布尔选择表达式。</translation>
     </message>
@@ -7076,7 +7248,7 @@ Command-line usage:
         <translation type="unfinished">错误：找不到参考序列“{reference}”。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-743"/>
+        <location filename="../../../Core_Commands.py" line="-764"/>
         <source>Specify at least one reset target.</source>
         <translation type="unfinished">请至少指定一个重置目标。</translation>
     </message>
@@ -7106,7 +7278,17 @@ Command-line usage:
         <translation type="unfinished">网络中没有节点，无法重置缩放/视图。</translation>
     </message>
     <message>
-        <location line="+605"/>
+        <location line="+169"/>
+        <source>Error: &apos;{command} reset&apos; takes no extra arguments (got &apos;{argument}&apos;).</source>
+        <translation type="unfinished">错误：&apos;{command} reset&apos; 不接受多余参数（收到“{argument}”）。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Error: Invalid target(s) for &apos;{command} reset&apos;: {targets}. Nothing was reset.</source>
+        <translation type="unfinished">错误：&apos;{command} reset&apos; 的目标无效：{targets}。未重置任何内容。</translation>
+    </message>
+    <message>
+        <location line="+442"/>
         <source>Error: The script holds {count} commands, more than the {limit} a script may run. None were run.</source>
         <translation type="unfinished">错误：该脚本含有 {count} 条命令，超过了脚本最多可运行的 {limit} 条。未运行任何命令。</translation>
     </message>
@@ -7203,12 +7385,11 @@ Command-line usage:
         <translation type="unfinished">文件名不能包含 &apos;:&apos;。</translation>
     </message>
     <message>
-        <location line="-1115"/>
         <source>Error: &apos;cutoff reset&apos; is not supported. Use &apos;reset cutoff&apos; instead.</source>
-        <translation type="unfinished">错误：不支持 &apos;cutoff reset&apos;。请改用 &apos;reset cutoff&apos;。</translation>
+        <translation type="obsolete">错误：不支持 &apos;cutoff reset&apos;。请改用 &apos;reset cutoff&apos;。</translation>
     </message>
     <message>
-        <location line="+1231"/>
+        <location line="+116"/>
         <source>State successfully saved: {name}</source>
         <translation type="unfinished">状态已保存：{name}</translation>
     </message>
@@ -7218,19 +7399,23 @@ Command-line usage:
         <translation type="unfinished">保存布局状态出错：{error}</translation>
     </message>
     <message numerus="yes">
-        <location filename="../../../commands/select.py" line="-240"/>
+        <location filename="../../../commands/select.py" line="-246"/>
         <source>%n node(s)</source>
         <translation type="unfinished">
             <numerusform>%n 个节点</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+68"/>
         <source>Error: Select command requires an expression or invert/save action.</source>
-        <translation type="unfinished">错误：select 命令需要一个表达式，或 invert/save 操作。</translation>
+        <translation type="obsolete">错误：select 命令需要一个表达式，或 invert/save 操作。</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+70"/>
+        <source>Error: Select command requires an expression or invert/reset/save action.</source>
+        <translation type="unfinished">错误：select 命令需要表达式或 invert/reset/save 操作。</translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>Error: Please provide a filename to save (e.g., &apos;select save top_nodes.txt&apos; or &apos;my_seqs.fasta&apos;).</source>
         <translation type="unfinished">错误：请提供要保存的文件名（例如 &apos;select save top_nodes.txt&apos; 或 &apos;my_seqs.fasta&apos;）。</translation>
     </message>
@@ -7695,7 +7880,7 @@ Command-line usage:
         <translation type="unfinished">错误：缩放必须介于 {lowest}% 和 {highest}% 之间，下限是能显示所有节点的缩放。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-729"/>
+        <location filename="../../../Core_Commands.py" line="-781"/>
         <source>Zoom set to {zoom}%</source>
         <translation type="unfinished">缩放已设为 {zoom}%</translation>
     </message>
@@ -7780,7 +7965,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">SSN 应用程序故障</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-5168"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5266"/>
         <source>Enter a profile name.</source>
         <translation type="unfinished">请输入配置方案名称。</translation>
     </message>
@@ -7822,7 +8007,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">得分分布（{mode}）</translation>
     </message>
     <message>
-        <location line="+1538"/>
+        <location line="+1575"/>
         <source>the JSON root must be an object</source>
         <translation type="unfinished">JSON 的根必须是对象</translation>
     </message>
@@ -7882,17 +8067,17 @@ The whole output is in {log}.</source>
         <translation type="unfinished">{key} 的颜色值无效：{value}</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+1918"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+2077"/>
         <source>Cmd: {command}</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
     <message>
-        <location line="+879"/>
+        <location line="+880"/>
         <source>Undo successful.</source>
         <translation type="unfinished">已撤销。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-94"/>
+        <location filename="../../../Core_Commands.py" line="-98"/>
         <location filename="../../../EMAPSSN_Viewer.py" line="+3"/>
         <source>Nothing to undo.</source>
         <translation type="unfinished">没有可撤销的操作。</translation>
@@ -7909,7 +8094,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可重做的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+986"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+991"/>
         <source>Continued: type the rest and press Enter.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
@@ -7962,7 +8147,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">智能体界面</translation>
     </message>
     <message>
-        <location line="+752"/>
+        <location line="+753"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
@@ -7984,7 +8169,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="-603"/>
+        <location line="-604"/>
         <source>Clicked: {node}</source>
         <translation type="unfinished">已点击：{node}</translation>
     </message>
@@ -8001,7 +8186,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="+605"/>
+        <location line="+606"/>
         <source>Selection cleared.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
@@ -10276,7 +10461,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">已用 jobs cancel 取消。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="+958"/>
+        <location filename="../../../Core_Commands.py" line="+1014"/>
         <source>Error: &apos;{word}&apos; is not a job number. Use jobs cancel N, or jobs cancel all.</source>
         <translation type="unfinished">错误：“{word}”不是任务编号。请使用 jobs cancel N 或 jobs cancel all。</translation>
     </message>
@@ -10307,7 +10492,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         </translation>
     </message>
     <message>
-        <location line="-1887"/>
+        <location line="-1952"/>
         <location line="+13"/>
         <source>Stopped by play stop.</source>
         <translation type="unfinished">已通过 play stop 停止。</translation>
@@ -10339,7 +10524,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">错误：&apos;cutoff reset&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+260"/>
+        <location line="+266"/>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;cutoff&apos;.</source>
         <translation type="unfinished">错误：&apos;cutoff&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
     </message>
@@ -10365,12 +10550,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">已将阈值恢复为基准值（{cutoff}；{loaded} 条边；生效阈值：关闭）。</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+17"/>
         <source>Error: Unsupported cutoff plan.</source>
         <translation type="unfinished">错误：不支持的 cutoff 计划。</translation>
     </message>
     <message>
-        <location line="+1027"/>
+        <location line="+1083"/>
         <source>No background job waits or runs.</source>
         <translation type="unfinished">没有等待或运行中的后台任务。</translation>
     </message>
@@ -10429,7 +10614,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">控制台不可用：此查看器没有这种窗口。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-820"/>
+        <location filename="../../../Core_Commands.py" line="-872"/>
         <source>Error: help takes at most one command name, not &apos;{argument}&apos;.</source>
         <translation type="unfinished">错误：help 最多接受一个命令名，不能是“{argument}”。</translation>
     </message>
@@ -10523,7 +10708,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">树视图界面</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="+2576"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+2582"/>
         <source>the network threshold tree</source>
         <translation type="unfinished">网络阈值树</translation>
     </message>
@@ -10584,7 +10769,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">实时 SSN 模拟达到 {steps} 步上限（{elapsed} 秒），RMSD 尚未低于 {target}；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-1113"/>
+        <location filename="../../../Core_Commands.py" line="-1126"/>
         <location filename="../../../desktop/Viewer_Live_Sim.py" line="+10"/>
         <source>Live SSN simulation stopped after {steps} steps ({elapsed} s); final moving-average RMSD ({window}-step): {rmsd}.</source>
         <translation type="unfinished">实时 SSN 模拟在 {steps} 步（{elapsed} 秒）后停止；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
@@ -10644,7 +10829,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">错误：&apos;layout cutoff&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+298"/>
+        <location line="+304"/>
         <source>Error: Invalid cutoff percentage &apos;{value}&apos;.</source>
         <translation type="unfinished">错误：无效的阈值百分比 &apos;{value}&apos;。</translation>
     </message>
@@ -10667,7 +10852,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">错误：未知的 layout 子命令 &apos;{subcommand}&apos;。有效子命令：play、repack、cutoff（threshold）。</translation>
     </message>
     <message>
-        <location line="-763"/>
+        <location line="-769"/>
         <source>Error: Live SSN simulation is unavailable because this layout cache does not contain valid SSN physics parameters ({detail}).</source>
         <translation type="unfinished">错误：实时 SSN 模拟不可用，因为此布局缓存不包含有效的 SSN 物理参数（{detail}）。</translation>
     </message>
@@ -10819,7 +11004,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">错误：布局阈值仅在 SSN 模式下可用（UMAP/PaCMAP 布局没有相似性阈值）。</translation>
     </message>
     <message>
-        <location line="+217"/>
+        <location line="+223"/>
         <source>Cutoff: score &gt;= {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).</source>
         <translation type="unfinished">阈值：分数 &gt;= {score}（占可能节点对的 {percent}，{active} / {loaded} 条边；生效阈值：开启）。</translation>
     </message>
@@ -10911,7 +11096,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">+ 导入</translation>
     </message>
     <message>
-        <location line="+1345"/>
+        <location line="+1349"/>
         <source>Export Spreadsheet (CSV / Excel)</source>
         <translation type="unfinished">导出电子表格（CSV / Excel）</translation>
     </message>
@@ -10948,34 +11133,34 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+149"/>
-        <location line="+1018"/>
+        <location line="+1022"/>
         <location line="+672"/>
         <source>NUM</source>
         <translation type="unfinished">数值</translation>
     </message>
     <message>
-        <location line="-1689"/>
-        <location line="+1017"/>
+        <location line="-1693"/>
+        <location line="+1021"/>
         <location line="+662"/>
         <source>TXT</source>
         <translation type="unfinished">文本</translation>
     </message>
     <message>
-        <location line="-1576"/>
+        <location line="-1580"/>
         <location line="+1"/>
         <source>Delete metadata column {column}</source>
         <translation type="unfinished">删除元数据列 {column}</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+943"/>
+        <location line="+947"/>
         <source>Delete metadata column &quot;{column}&quot;?</source>
         <translation type="unfinished">要删除元数据列“{column}”吗？</translation>
     </message>
     <message>
-        <location line="-804"/>
+        <location line="-808"/>
         <location line="+1"/>
-        <location line="+1561"/>
+        <location line="+1565"/>
         <source>Sequence Header</source>
         <translation type="unfinished">序列标题</translation>
     </message>
@@ -11004,7 +11189,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">🔍 搜索过滤规则</translation>
     </message>
     <message>
-        <location line="-793"/>
+        <location line="-797"/>
         <source>EMAP-SSN Metadata Spreadsheet</source>
         <translation type="unfinished">EMAP-SSN 元数据电子表格</translation>
     </message>
@@ -11025,12 +11210,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+2062"/>
+        <location line="+2066"/>
         <source>Manage Metadata Columns</source>
         <translation type="unfinished">管理元数据列</translation>
     </message>
     <message>
-        <location line="-2062"/>
+        <location line="-2066"/>
         <source>Columns</source>
         <translation type="unfinished">列管理</translation>
     </message>
@@ -11051,12 +11236,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+654"/>
+        <location line="+658"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
     <message>
-        <location line="-653"/>
+        <location line="-657"/>
         <source>Help</source>
         <translation type="unfinished">帮助</translation>
     </message>
@@ -11112,7 +11297,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">{value} — 按住 Ctrl 并点击以在 {database} 中打开</translation>
     </message>
     <message>
-        <location line="+555"/>
+        <location line="+559"/>
         <source>Light Mode</source>
         <translation type="unfinished">浅色模式</translation>
     </message>
@@ -11139,7 +11324,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="-1838"/>
+        <location line="-1842"/>
         <source>Moved {column} to column {place} of {count}.</source>
         <translation type="unfinished">已将 {column} 移到第 {place} 列（共 {count} 列）。</translation>
     </message>
@@ -11153,7 +11338,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">筛选 {column}</translation>
     </message>
     <message>
-        <location line="+356"/>
+        <location line="+360"/>
         <source>Metadata table</source>
         <translation type="unfinished">元数据表格</translation>
     </message>
@@ -11877,7 +12062,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
 <context>
     <name>Splash</name>
     <message>
-        <location filename="../../../desktop/Splash.py" line="+94"/>
+        <location filename="../../../desktop/Splash.py" line="+97"/>
         <source>Configuration</source>
         <translation type="unfinished">配置</translation>
     </message>
@@ -11892,28 +12077,28 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">查看器</translation>
     </message>
     <message>
-        <location line="+520"/>
-        <location line="+266"/>
+        <location line="+708"/>
+        <location line="+273"/>
         <source>Copy</source>
         <translation type="unfinished">复制</translation>
     </message>
     <message>
-        <location line="-265"/>
+        <location line="-263"/>
         <source>Open log</source>
         <translation type="unfinished">打开日志</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+135"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-130"/>
         <source>Minimize</source>
         <translation type="unfinished">最小化</translation>
     </message>
     <message>
-        <location line="+103"/>
+        <location line="+102"/>
         <source>Hide details</source>
         <translation type="unfinished">隐藏详情</translation>
     </message>
@@ -11923,17 +12108,17 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">显示详情</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
         <source>Cancel launch</source>
         <translation type="unfinished">取消启动</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+38"/>
         <source>Ready</source>
         <translation type="unfinished">就绪</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>{window} stopped before its window opened.</source>
         <translation type="unfinished">{window} 在窗口打开之前就停止了。</translation>
     </message>
@@ -11943,12 +12128,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">（没有任何输出。）</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+58"/>
         <source>Copied</source>
         <translation type="unfinished">已复制</translation>
     </message>
     <message>
-        <location line="+97"/>
+        <location line="+118"/>
         <source>Protein Sequence Similarity Networks</source>
         <translation type="unfinished">蛋白质序列相似性网络</translation>
     </message>
@@ -12016,7 +12201,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
 <context>
     <name>ThemeColorSwitch</name>
     <message>
-        <location filename="../../../desktop/Desktop_App.py" line="+119"/>
+        <location filename="../../../desktop/Desktop_App.py" line="+118"/>
         <source>Purple</source>
         <translation type="unfinished">紫色</translation>
     </message>
@@ -12056,7 +12241,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">黑色</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+75"/>
         <source>Theme Color</source>
         <translation type="unfinished">主题色</translation>
     </message>
@@ -12139,7 +12324,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
 <context>
     <name>ToggleSwitch</name>
     <message>
-        <location filename="../../../desktop/Desktop_App.py" line="-787"/>
+        <location filename="../../../desktop/Desktop_App.py" line="-790"/>
         <source>ON</source>
         <translation type="unfinished">开</translation>
     </message>
@@ -12152,7 +12337,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
 <context>
     <name>Tools</name>
     <message>
-        <location line="-1570"/>
+        <location line="-1571"/>
         <source>EMAP-SSN Tools</source>
         <translation type="unfinished">EMAP-SSN 工具</translation>
     </message>
@@ -12354,7 +12539,7 @@ Visualizes the isotonic regression fit between mean embedding cosine distances a
 展示平均 embedding 余弦距离与网络得分之间的保序回归拟合。</translation>
     </message>
     <message>
-        <location line="+185"/>
+        <location line="+192"/>
         <source>External Model License</source>
         <translation type="unfinished">外部模型许可</translation>
     </message>
@@ -12420,7 +12605,7 @@ Fedora / RHEL：
 请安装提供它的软件包。</translation>
     </message>
     <message>
-        <location line="+544"/>
+        <location line="+546"/>
         <location line="+679"/>
         <location line="+308"/>
         <source>AUTO ON</source>
@@ -13029,7 +13214,7 @@ Outputs the query sequence followed by ranked matching sequences.</source>
         <translation type="unfinished">覆盖原文件：</translation>
     </message>
     <message>
-        <location line="-2111"/>
+        <location line="-2120"/>
         <source>Alignment Length</source>
         <comment>normalization mode</comment>
         <translation type="unfinished">比对长度</translation>
@@ -13135,7 +13320,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
 展示归一化网络得分对经长度校正的池化 embedding 相似度的保序拟合；开启校准插补时，还会显示校准序列对及其留出检验结果。</translation>
     </message>
     <message numerus="yes">
-        <location line="+677"/>
+        <location line="+686"/>
         <source>This computer has %n logical CPU(s).</source>
         <translation type="unfinished">
             <numerusform>这台计算机有 %n 个逻辑 CPU。</numerusform>
@@ -14429,7 +14614,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="obsolete">自动（第一个加速器）</translation>
     </message>
     <message>
-        <location line="+1790"/>
+        <location line="+1795"/>
         <source>Select FASTA File</source>
         <translation type="unfinished">选择 FASTA 文件</translation>
     </message>
@@ -14438,7 +14623,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="obsolete">目标少于 512 条的搜索保持标量方式；更大的 CUDA 搜索可能会分批处理目标。</translation>
     </message>
     <message>
-        <location line="-2349"/>
+        <location line="-2354"/>
         <location line="+568"/>
         <source>Considers IEEE FP32 and validated TF32 only (TF32 is considered for at least 4,096 targets).</source>
         <translation type="unfinished">只考虑 IEEE FP32 和经过验证的 TF32（目标至少 4,096 条时才考虑 TF32）。</translation>
@@ -14540,12 +14725,12 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
     </message>
     <message>
         <location line="+7"/>
-        <location line="+1270"/>
+        <location line="+1275"/>
         <source>Strength (%):</source>
         <translation type="unfinished">强度（%）：</translation>
     </message>
     <message>
-        <location line="-1265"/>
+        <location line="-1270"/>
         <location line="+292"/>
         <source>Alignment Settings:</source>
         <translation type="unfinished">比对设置：</translation>
@@ -14735,7 +14920,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">比特得分列：</translation>
     </message>
     <message>
-        <location line="-2782"/>
+        <location line="-2791"/>
         <source>FASTA files (*.fasta *.fa *.faa *.fna *.fas *.fsa);;All files (*)</source>
         <translation type="unfinished">FASTA 文件 (*.fasta *.fa *.faa *.fna *.fas *.fsa);;所有文件 (*)</translation>
     </message>
@@ -14769,7 +14954,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="obsolete">支持本地的 ESM-2/ESM-C/ProtBERT/ProtT5/ProstT5/Ankh 和远程 API 模型（如需要 API 密钥的 `ESM C 6B`）。</translation>
     </message>
     <message>
-        <location line="+1457"/>
+        <location line="+1466"/>
         <source>The sequences the new embedding file holds.</source>
         <translation type="unfinished">新 embedding 文件所包含的序列。</translation>
     </message>
@@ -15318,12 +15503,12 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">将鼠标悬停在某个输入项上或使其获得焦点，即可查看其说明。</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+52"/>
         <source>Exit</source>
         <translation type="unfinished">退出</translation>
     </message>
     <message>
-        <location line="-20"/>
+        <location line="-22"/>
         <source>Script Description</source>
         <translation type="unfinished">脚本说明</translation>
     </message>
@@ -15348,7 +15533,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">最大序列数：</translation>
     </message>
     <message>
-        <location line="+154"/>
+        <location line="+159"/>
         <source>Tools Settings Not Loaded</source>
         <translation type="unfinished">工具设置未加载</translation>
     </message>
@@ -15578,13 +15763,13 @@ The file was left unchanged. Correct it, or delete it to start over from the def
         <location line="+10"/>
         <location line="+13"/>
         <location line="+1725"/>
-        <location line="+483"/>
+        <location line="+509"/>
         <location line="+41"/>
         <source>Error</source>
         <translation type="unfinished">错误</translation>
     </message>
     <message>
-        <location line="-2261"/>
+        <location line="-2287"/>
         <source>Failed to save directories:
 {error}</source>
         <translation type="unfinished">保存目录失败：
@@ -15739,7 +15924,7 @@ Start the benchmark?</source>
 是否开始基准测试？</translation>
     </message>
     <message>
-        <location line="+178"/>
+        <location line="+204"/>
         <source>Enter a name for the exported settings file.</source>
         <translation type="unfinished">请输入导出设置文件的名称。</translation>
     </message>
@@ -15901,15 +16086,15 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="obsolete">已将配置保存到 JSON 并启动 {tool}。</translation>
     </message>
     <message>
-        <location line="-483"/>
-        <location line="+524"/>
+        <location line="-509"/>
+        <location line="+550"/>
         <source>Failed to run {path}:
 {error}</source>
         <translation type="unfinished">无法运行 {path}：
 {error}</translation>
     </message>
     <message>
-        <location line="-5743"/>
+        <location line="-5783"/>
         <source>Embedding Multiple Sequence Alignment</source>
         <translation type="unfinished">Embedding 多序列比对</translation>
     </message>
@@ -16034,7 +16219,7 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="obsolete">插补的序列对参与每棵重复树，并在最终矩阵中替换为各重复树平均的树距离。</translation>
     </message>
     <message>
-        <location line="+497"/>
+        <location line="+504"/>
         <source>EMAP-SSN Tools could not load QtWebEngine, which renders the documentation panel.
 
   {error}
@@ -16086,7 +16271,7 @@ Fedora / RHEL：
         <translation type="obsolete">支持本地的 ESM-2/ESM-C/ProtBERT/ProstT5/Ankh 和远程 API 模型（如需要 API 密钥的 `ESM C 6B`）。</translation>
     </message>
     <message>
-        <location line="+1146"/>
+        <location line="+1148"/>
         <source>If left blank, BLAST+ is searched for automatically: the system PATH, then the standard install folder (the newest version) or the usual Unix folders. The field shows what that search finds.</source>
         <translation type="unfinished">留空时会自动查找 BLAST+：先查系统 PATH，然后是标准安装文件夹（取最新版本）或常见的 Unix 文件夹。字段会显示该查找的结果。</translation>
     </message>
@@ -16134,7 +16319,7 @@ Fedora / RHEL：
         <translation type="unfinished">FASTA 文件：</translation>
     </message>
     <message>
-        <location line="+176"/>
+        <location line="+181"/>
         <location line="+177"/>
         <source>Global Directory Settings</source>
         <translation type="unfinished">全局目录设置</translation>
@@ -16190,7 +16375,7 @@ Fedora / RHEL：
         <translation type="obsolete">（无）</translation>
     </message>
     <message>
-        <location line="+2196"/>
+        <location line="+2222"/>
         <source>{window} Startup Error</source>
         <translation type="unfinished">{window}启动错误</translation>
     </message>
@@ -16442,7 +16627,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree/tree.html" line="+870"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+874"/>
         <location line="+2"/>
         <source>Open a tree file</source>
         <translation type="unfinished">打开树文件</translation>
@@ -18106,8 +18291,8 @@ Fedora / RHEL：
         <translation type="unfinished">复制路径</translation>
     </message>
     <message>
-        <location line="-990"/>
-        <location line="+837"/>
+        <location line="-994"/>
+        <location line="+841"/>
         <source>EMAP-SSN Tree View</source>
         <translation type="unfinished">EMAP-SSN 树视图</translation>
     </message>
@@ -18912,7 +19097,7 @@ Fedora / RHEL：
     <message>
         <location line="+1"/>
         <location filename="../../../commands/embedding.py" line="-126"/>
-        <location filename="../../../Core_Commands.py" line="+1348"/>
+        <location filename="../../../Core_Commands.py" line="+1407"/>
         <source>All Files (*)</source>
         <translation type="unfinished">所有文件 (*)</translation>
     </message>
@@ -18966,7 +19151,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3282"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3430"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -18984,12 +19169,12 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [右键] 选择/清除 | [滚轮] 缩放 | [左键 + Shift/Ctrl] 复制节点标题/序列 | [左键 + 拖动] 平移 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动 | [右键 + 拖动 + 滚轮] 旋转节点（Shift：精细） | [Esc] 取消拖动</translation>
     </message>
     <message>
-        <location line="+167"/>
+        <location line="+159"/>
         <source>Zoom: {zoom}%</source>
         <translation type="unfinished">缩放：{zoom}%</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-138"/>
         <source>Console</source>
         <translation type="unfinished">控制台</translation>
     </message>
@@ -19004,7 +19189,7 @@ Fedora / RHEL：
         <translation type="unfinished">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 选择/清除 | [右键 + Shift] 添加/移除节点 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动（45° 步进） | [右键 + 拖动 + 滚轮] 绕抓取点旋转 | [右键 + 拖动 + Ctrl] 旋转节点（Shift：15° 步进） | [滚轮] 缩放 | [滚轮 + Ctrl] 绕光标旋转 | [Esc] 取消拖动</translation>
     </message>
     <message>
-        <location line="+181"/>
+        <location line="+173"/>
         <source>A bigger zoom is closer. 100% is {scale} logical pixels per layout unit. Type a percentage, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">缩放比例越大，视图越近。100% 时，每个布局单位对应 {scale} 个逻辑像素。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
@@ -19025,7 +19210,7 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 节点菜单/清除 | [右键 + Shift] 选中/取消选中节点 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动（45° 步进） | [右键 + 拖动 + 滚轮] 绕抓取点旋转 | [右键 + 拖动 + Ctrl] 旋转节点（Shift：15° 步进） | [滚轮] 缩放 | [滚轮 + Ctrl] 绕光标旋转 | [Esc] 取消拖动</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-143"/>
         <source>Show everything this Viewer has printed: progress, warnings and errors</source>
         <translation type="unfinished">显示此查看器打印的全部内容：进度、警告和错误</translation>
     </message>
@@ -19044,7 +19229,7 @@ Fedora / RHEL：
         <translation type="obsolete">{zoom}%</translation>
     </message>
     <message>
-        <location line="+110"/>
+        <location line="+102"/>
         <source>Zoom</source>
         <translation type="unfinished">缩放</translation>
     </message>
@@ -19061,7 +19246,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2530"/>
+        <location line="+2685"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -19163,7 +19348,7 @@ Fedora / RHEL：
         <translation type="unfinished">使用 Biohub 折叠需要你的 Biohub API 令牌。它会被保存供以后的折叠使用，且不会再次显示。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="-1301"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-1307"/>
         <source>Tree View does not know a saved tree called {name}.</source>
         <translation type="unfinished">Tree View 不存在名为 {name} 的已保存树。</translation>
     </message>
@@ -19185,7 +19370,7 @@ Fedora / RHEL：
         <translation type="unfinished">树视图需要指定一棵树的名称。</translation>
     </message>
     <message>
-        <location line="+897"/>
+        <location line="+903"/>
         <source>Tree View</source>
         <translation type="unfinished">树视图</translation>
     </message>
@@ -19265,7 +19450,7 @@ Fedora / RHEL：
 <context>
     <name>ViewerControls</name>
     <message>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+126"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+140"/>
         <source>Sequence Set:</source>
         <translation type="unfinished">序列集：</translation>
     </message>
@@ -19310,12 +19495,12 @@ Fedora / RHEL：
         <translation type="unfinished">无</translation>
     </message>
     <message>
-        <location line="+744"/>
+        <location line="+758"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="+660"/>
+        <location line="+679"/>
         <source>Apply</source>
         <translation type="unfinished">应用</translation>
     </message>
@@ -19325,12 +19510,12 @@ Fedora / RHEL：
         <translation type="unfinished">将滑块阈值应用于实时模拟、hide single/free、cluster、subcluster 以及相连节点高亮。关闭时，滑块仅控制边的显示。</translation>
     </message>
     <message>
-        <location line="-1256"/>
+        <location line="-1289"/>
         <source>Session</source>
         <translation type="unfinished">会话</translation>
     </message>
     <message>
-        <location line="+115"/>
+        <location line="+128"/>
         <source>Nodes:</source>
         <translation type="unfinished">节点：</translation>
     </message>
@@ -19493,7 +19678,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished">失败：{reason}</translation>
     </message>
     <message>
-        <location line="+57"/>
+        <location line="+71"/>
         <source>Background jobs</source>
         <translation type="unfinished">后台任务</translation>
     </message>
@@ -19544,7 +19729,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
 <context>
     <name>ViewerHistory</name>
     <message>
-        <location filename="../../../desktop/Viewer_History.py" line="+162"/>
+        <location filename="../../../desktop/Viewer_History.py" line="+169"/>
         <source>Undo (Ctrl+Z)</source>
         <translation type="unfinished">撤销（Ctrl+Z）</translation>
     </message>
@@ -19558,7 +19743,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     <name>ViewerLegend</name>
     <message>
         <location line="-28"/>
-        <location filename="../../../desktop/Viewer_Legend.py" line="+490"/>
+        <location filename="../../../desktop/Viewer_Legend.py" line="+507"/>
         <source>Legend</source>
         <translation type="unfinished">图例</translation>
     </message>
@@ -19571,7 +19756,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="obsolete">展开图例</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Legend.py" line="+156"/>
+        <location filename="../../../desktop/Viewer_Legend.py" line="+158"/>
         <source>No colours have been described yet.</source>
         <translation type="unfinished">尚未描述任何颜色。</translation>
     </message>
@@ -19616,7 +19801,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     <message>
         <location filename="../../../desktop/Viewer_History.py" line="+11"/>
         <location line="+63"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+311"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+312"/>
         <source>Play real-time SSN simulation</source>
         <translation type="unfinished">运行实时 SSN 模拟</translation>
     </message>

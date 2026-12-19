@@ -147,7 +147,7 @@
             </div>
 
             <!-- SECTION 1: ARCHITECTURE OVERVIEW -->
-            <div id="overview" class="section-divider" data-source-sha256="5952e3081c0ce14e8e6ff1c3de024389bd96d9b6c823ac99e7dc7b0dd8b55f1a">
+            <div id="overview" class="section-divider" data-source-sha256="b44ea43808bcdf88c24107bd68527f5ab1c75e3d998bfd2b26b28ddfa83480ce">
                 <span>1. 架构概述与设计理念</span>
             </div>
 
@@ -187,7 +187,7 @@
                     <div class="grid-card">
                         <h4><svg class="icon" aria-hidden="true"><use href="#i-dna"/></svg><span>原生 MSA 与结构整合</span></h4>
                         <p style="font-size: 0.9rem; margin-bottom: 0;">
-                            将 MSA 中的残基保守性（conservation）直接映射到网络节点上。<code>color K188 red</code> 或 <code>logo [180-195]</code> 之类的命令，可把微观的化学特征实时投影到宏观的网络视图中，预测蛋白质结构的 Mol* 3D 视图则是进一步的补充。
+                            将 MSA 中的残基保守性（conservation）直接映射到网络节点上。<code>style K188 red</code> 或 <code>logo [180-195]</code> 之类的命令，可把微观的化学特征实时投影到宏观的网络视图中，预测蛋白质结构的 Mol* 3D 视图则是进一步的补充。
                         </p>
                     </div>
                 </div>
@@ -279,7 +279,7 @@
             </div>
 
             <!-- SECTION 3: TOOLS GUI -->
-            <div id="gui-tools" class="section-divider" data-source-sha256="eb0c4e0578cab818e728f0ebab064adb45609e48f58926429234a04667965914">
+            <div id="gui-tools" class="section-divider" data-source-sha256="568fc3a6de94b7931ba595cbefbf7a0c095e3b46f8928774299a8fbc37c22a72">
                 <span>3. EMAP-SSN 工具 GUI（EMAPSSN_Tools.py）</span>
             </div>
 
@@ -335,6 +335,7 @@
                 </p>
                 <ul>
                     <li><strong>自动更新的下拉列表：</strong>自动扫描各自的目标目录（例如，FASTA 文件的 <code>Input_Files/Sequence_Sets/</code>，或 HDF5 文件的 <code>Embeddings/</code>），并动态填充有效选项。</li>
+                    <li><strong>外观（浅色 / 深色模式）：</strong>“语言”下拉列表旁的外观按钮可将 <code>APPEARANCE_MODE</code> 设为<strong>跟随系统</strong>（默认，实时跟随操作系统的浅色/深色偏好）、<strong>浅色</strong>或<strong>深色</strong>。该设置由配置、VR 配置、工具、启动画面、查看器及查看器网页共同共享；切换后会立即更新当前桌面窗口，并同步更新查看器网页。</li>
                     <li><strong>主题色：</strong>位于右下角“语言”下拉列表之后的圆圈用于设置窗口的主题色：紫色（默认）、蓝色、青色、绿色、橙色、红色、粉色或黑色。配置、VR 配置和工具窗口各自保留自己的主题色，而查看器采用配置窗口的主题色。</li>
                     <li><strong>高对比度模式：</strong>位于“语言”下拉列表与主题色圆圈之间的对比度按钮会加深输入框边框、关闭状态的开关和滚动条滑块，并加深红色文字。该设置适用于所有窗口：切换它的窗口会立即重绘，其他窗口以及查看器（连同其网页）将在下次启动时采用该设置。</li>
                     <li><strong>动态参数提示：</strong>鼠标悬停在任一参数的输入项上，或点击进入该输入项时，左下角的状态栏会立即显示该参数的含义、预期单位和推荐默认范围的简要说明。</li>
@@ -365,7 +366,7 @@
             </div>
 
             <!-- SECTION 4: CONFIGURATION GUI -->
-            <div id="gui-config" class="section-divider" data-source-sha256="a7df9e38ac3f2b8c1a6114c798c7238a8c4a9992777c529c2d557e04b6df3ac8">
+            <div id="gui-config" class="section-divider" data-source-sha256="7640dd0ac4bf8be0f74fb4aca16ebd9d14090cf3410911b1208ae38f672e5532">
                 <span>4. EMAP-SSN 配置 GUI（EMAPSSN_Config.py）</span>
             </div>
 
@@ -398,7 +399,7 @@
                     <li><strong>Embedding 输入（.h5）：</strong>可选，绑定由 <code>Generate_Embeddings.py</code>（或提取、注入和裁剪工具）写入的逐残基蛋白质语言模型 embedding 数据库，供分析每条序列 embedding 的查看器命令使用。下拉列表列出 <code>.h5</code> 文件，它们位于 <strong>Embedding 目录</strong>中（默认为项目的 <code>Embeddings/</code> 文件夹，与工具中相同）；留空表示不使用。当文件中含有该节点的序列标题，且清理后的序列相同时，该节点就有 embedding；逐残基数据保留在磁盘上，仅在命令需要时才读取。</li>
                     <li><strong>网络边输入（.h5）：</strong>绑定全对全的成对相似性、期望值或 EFI 比对得分矩阵。</li>
                     <li><strong>得分模式与归一化模式：</strong>指定得分的解读方式（<code>global (Needleman-Wunsch)</code> 即“全局（Needleman-Wunsch）”，<code>local (Smith-Waterman)</code> 即“局部（Smith-Waterman）”）以及得分的归一化方式（<code>Alignment Length</code> 即“比对长度”、<code>Shorter Sequence</code> 即“较短序列长度”、<code>Longer Sequence</code> 即“较长序列长度”、<code>Average Sequence</code> 即“平均序列长度”；<code>Alignment Length</code> 仅适用于全局得分）。</li>
-                    <li><strong>比对参考 ID 与偏移量：</strong>指定一个蛋白质，用其原生残基坐标锚定比对。该值会与网络中的序列标题匹配，优先精确匹配整个标题，其次匹配开头的标识符，再次是子串或通配符匹配；当 MSA 中含有解析出的标题时，比对即锚定在该标题上。随后，所有残基命令（例如 <code>color K188 red</code>）的编号都与这个参考蛋白质的原生残基坐标一一对应（1:1）。若没有任何匹配，或 MSA 中没有解析出的标题，查看器会在启动时发出警告，改用占有率（occupancy）编号，并忽略偏移量。</li>
+                    <li><strong>比对参考 ID 与偏移量：</strong>指定一个蛋白质，用其原生残基坐标锚定比对。该值会与网络中的序列标题匹配，优先精确匹配整个标题，其次匹配开头的标识符，再次是子串或通配符匹配；当 MSA 中含有解析出的标题时，比对即锚定在该标题上。随后，所有残基命令（例如 <code>style K188 red</code>）的编号都与这个参考蛋白质的原生残基坐标一一对应（1:1）。若没有任何匹配，或 MSA 中没有解析出的标题，查看器会在启动时发出警告，改用占有率（occupancy）编号，并忽略偏移量。</li>
                     <li><strong>布局方法：</strong>选择布局的计算方式，位于边过滤栏和<strong>最低占有率 %</strong>所在行的末尾。<code>SSN</code>（默认）运行力导向物理模拟（见“模拟与物理”选项卡）。<code>UMAP</code> 和 <code>PaCMAP</code> 则改为绘制非线性流形投影：UMAP 在首栏并排提供可调的 <code>UMAP Nearest Neighbors</code> 和 <code>Min Distance</code>（最小距离）；PaCMAP 提供 <code>PaCMAP Nearest Neighbors</code>（2 到 50），即每个节点最强的、保持靠近且由查看器绘制的边的数量。这些输入项取代 SSN 边过滤栏，而<strong>最低占有率 %</strong>始终保留在其右侧。</li>
                     <li><strong>最低占有率 %：</strong>比对列要在序列标识图、保守性等残基分析中被保留，所需的最低非空位（gap）字符百分比。默认为 10。</li>
                     <li><strong>相似性阈值 / 保留高分边 %：</strong>共用同一个 SSN 边过滤栏，通过右侧的切换按钮（<strong>改用高分边 %</strong> / <strong>改用阈值</strong>）在两种模式间切换：修剪低于给定相似性得分的边，或在整个网络中只保留得分最高的前 <i>X</i>% 的边以消除拓扑噪声。保存或运行时仅应用当前激活的模式；同一次会话中来回切换会保留各自输入的数值。在 BLAST 网络上，阈值使用网络自身的得分，即期望值的 -log10 或 EFI 比对得分；EFI 比对得分没有通用的阈值，请从较低的值开始，逐步提高，直到功能已知的序列彼此分开。</li>
@@ -502,13 +503,13 @@
 
                 <h3>4. 视觉效果与目录选项卡</h3>
                 <ul>
-                    <li><strong>视觉效果：</strong>设置默认的节点大小、边宽、边的 alpha 透明度、标签字号和默认颜色（初始节点、悬停、已连接的边）。<strong>边不透明度</strong>旁的<strong>自动</strong>开关让每条边的不透明度随其得分而变（得分越高越不透明：阈值处为 15%，最高得分处为 85%），而不是所有边同一个不透明度；它只适用于 SSN 布局方法，默认关闭。节点数达到 16,777,216 个或以上、或边没有得分时，查看器改为按“边不透明度”绘制所有边，并在控制台中提示一次。其下的四个<strong>低资源模式</strong>开关各自为较慢的硬件省去查看器的一类工作：<strong>移动时减少绘制的边</strong>、<strong>无缩放动画</strong>、<strong>松开鼠标后再更新颜色</strong>和<strong>松开鼠标后再更新网页</strong>；<strong>显示帧率（FPS）</strong>在查看器右上角显示每秒绘制的新画面数以及相邻两幅新画面之间最慢的间隔（重绘未变的画面不计）。默认全部关闭。</li>
+                    <li><strong>视觉效果：</strong>设置默认的节点大小、边宽、边的 alpha 透明度、标签字号和查看器颜色。六项颜色设置——<strong>背景色</strong>（<code>BACKGROUND_COLOR</code>）、<strong>文字颜色</strong>（<code>TEXT_COLOR</code>）、<strong>边颜色</strong>（<code>EDGE_COLOR</code>）、<strong>初始节点颜色</strong>（<code>INITIAL_NODE_COLOR</code>）、<strong>悬停颜色</strong>（<code>HOVER_COLOR</code>）和<strong>相连节点颜色</strong>（<code>CONNECTED_NODE_COLOR</code>）——默认为 <code>auto</code>（以浅色/深色对角双色块显示），可在浅色和深色模式间实时自适应，而显式指定的颜色在两种模式下均保持不变；<strong>节点边框颜色</strong>（<code>NODE_BOUNDARY_COLOR</code>）在两种模式下默认固定为深中性色（<code>#09090b</code>）。<strong>边不透明度</strong>旁的<strong>自动</strong>开关让每条边的不透明度随其得分而变（得分越高越不透明：阈值处为 15%，最高得分处为 85%），而不是所有边同一个不透明度；它只适用于 SSN 布局方法，默认关闭。节点数达到 16,777,216 个或以上、或边没有得分时，查看器改为按“边不透明度”绘制所有边，并在控制台中提示一次。其下的四个<strong>低资源模式</strong>开关各自为较慢的硬件省去查看器的一类工作：<strong>移动时减少绘制的边</strong>、<strong>无缩放动画</strong>、<strong>松开鼠标后再更新颜色</strong>和<strong>松开鼠标后再更新网页</strong>；<strong>显示帧率（FPS）</strong>在查看器右上角显示每秒绘制的新画面数以及相邻两幅新画面之间最慢的间隔（重绘未变的画面不计）。默认全部关闭。</li>
                     <li><strong>目录：</strong>配置文件系统的基础路径，包括<strong>数据库元数据目录</strong>（<code>DATABASE_METADATA_DIR</code>，默认为 <code>$cache_file$/Database_Metadata</code>，用于保存缓存的 UniProt/NCBI 注释和可选的本地 BLASTp 索引）。支持可移植的目录别名，如 <code>$input_file$</code>、<code>$cache_file$</code>、<code>$analysis_result$</code> 和 <code>$embedding$</code>，使配置可以在不同计算机之间无缝共享；节点元数据的编辑也会自动同步到同一布局缓存文件夹内共享的 <code>&lt;layout_cache_dir&gt;/metadata.h5</code>，供该文件夹下的各布局快照共用。</li>
                 </ul>
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="7f7df03c8993b90bc1940cfdc43589de620ececa2f6bdac827e053b6f07ae4b5">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="4beb1cd454070553948f21d2b6c7d8735af4b8146e37546a8f4a7cf041797ef0">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -535,7 +536,7 @@
 
                 <h3>1. OpenGL 画布与相机导航</h3>
                 <p>
-                    主视口是一个可平移、可缩放的 2D 画布。阈值滑块起始处的信息按钮会在画布上打开一张卡片。卡片显示会话信息（节点和边的数量，以及序列集、网络、布局缓存、比对和 embedding 文件，每个路径均以所属文件夹的别名写出），在可滚动的 5 行控件列表中列出这些鼠标和键盘操作，并链接到查看器命令参考。比对和 embedding 可通过卡片上各自旁边的按钮更改。其下的<strong>后台任务</strong>部分在三条并行队列中列出与命令同时运行的耗时任务，并给出各自的用时或排队位置：<code>print</code>、<code>label</code>、<code>logo</code> 和 <code>identity</code> 写入的文件在<em>文件</em>队列中依次进行；<code>esmfold</code> 折叠的结构在<em>折叠</em>队列中依次进行；通过<strong>从数据库获取</strong>或 <code>meta fetch</code> 发起的 UniProt/UniParc/NCBI 注释查询则在<em>数据库元数据</em>队列中依次进行。运行中的任务排在最前，其后是等待中的任务；没有任务时，以一行灰色文字说明。等待中的任务可以上移、下移或移除；运行中的任务可在确认后停止并移除：它会在下一步停止，在停止之前一直列为“正在停止”，正在写入的未完成文件会被删除。失败的任务会连同原因一直列出，若有日志还带有<em>打开日志</em>按钮，直到被清除。<code>jobs</code> 列出并取消的是同一批任务。<code>cluster</code> 这类耗时命令不是后台任务：这里不会列出它，<code>jobs</code> 也不会列出或取消它；它计算期间，可用 <code>undo</code>、Ctrl+Z（macOS 上为 Cmd+Z）或“撤销”按钮将其撤回。在对网络进行操作期间，卡片保持打开，只能通过其 × 或再次点击信息按钮关闭。<strong>图例</strong>按钮位于画布右上角按钮行的最左端（从左到右依次为：<strong>图例</strong>、SSN 模式下的<strong>播放 / 停止</strong>和<strong>重新排布</strong>，以及<strong>撤销</strong>和<strong>重做</strong>），会在该行下方打开一张卡片，说明节点颜色的含义，内容来自 Viewer 的颜色键：最新命令的分组在最前，每个类别一行，并给出其可见节点数；渐变（如 <code>spectrum</code>）显示一条带最小值与最大值的色条；颜色键未涵盖的颜色列在<strong>未标注的颜色</strong>之下。点击一行即选中其节点（Ctrl+点击（macOS 上为 Cmd+点击）为添加，点击恰为当前选择的那一行则清除选择），在色条上按下或拖动则选中数值在该范围内的节点；隐藏的节点永远不会被选中。该卡片外观与此卡片相同，底色为白色；在你操作网络时、以及本卡片同时打开时，它都保持打开，只能通过其 × 或再次点击图例按钮关闭。它不会自行打开，在尚未描述任何颜色时以一行文字说明，<code>print</code> 生成的图片中也不会出现它。
+                    主视口是一个可平移、可缩放的 2D 画布。阈值滑块起始处的信息按钮会在画布上打开一张卡片。卡片显示会话信息（节点和边的数量，以及序列集、网络、布局缓存、比对和 embedding 文件，每个路径均以所属文件夹的别名写出），在可滚动的 5 行控件列表中列出这些鼠标和键盘操作，并链接到查看器命令参考。比对和 embedding 可通过卡片上各自旁边的按钮更改。其下的<strong>后台任务</strong>部分在三条并行队列中列出与命令同时运行的耗时任务，并给出各自的用时或排队位置：<code>print</code>、<code>label</code>、<code>logo</code> 和 <code>identity</code> 写入的文件在<em>文件</em>队列中依次进行；<code>esmfold</code> 折叠的结构在<em>折叠</em>队列中依次进行；通过<strong>从数据库获取</strong>或 <code>meta fetch</code> 发起的 UniProt/UniParc/NCBI 注释查询则在<em>数据库元数据</em>队列中依次进行。运行中的任务排在最前，其后是等待中的任务；没有任务时，以一行灰色文字说明。等待中的任务可以上移、下移或移除；运行中的任务可在确认后停止并移除：它会在下一步停止，在停止之前一直列为“正在停止”，正在写入的未完成文件会被删除。失败的任务会连同原因一直列出，若有日志还带有<em>打开日志</em>按钮，直到被清除。<code>jobs</code> 列出并取消的是同一批任务。<code>cluster</code> 这类耗时命令不是后台任务：这里不会列出它，<code>jobs</code> 也不会列出或取消它；它计算期间，可用 <code>undo</code>、Ctrl+Z（macOS 上为 Cmd+Z）或“撤销”按钮将其撤回。在对网络进行操作期间，卡片保持打开，只能通过其 × 或再次点击信息按钮关闭。<strong>图例</strong>按钮位于画布右上角按钮行的最左端（从左到右依次为：<strong>图例</strong>、SSN 模式下的<strong>播放 / 停止</strong>和<strong>重新排布</strong>，以及<strong>撤销</strong>和<strong>重做</strong>），会在该行下方打开一张卡片，说明节点颜色的含义，内容来自 Viewer 的颜色键：最新命令的分组在最前，每个类别一行，并给出其可见节点数；渐变（如 <code>spectrum</code>）显示一条带最小值与最大值的色条；颜色键未涵盖的颜色列在<strong>未标注的颜色</strong>之下。点击一行即选中其节点（Ctrl+点击（macOS 上为 Cmd+点击）为添加，点击恰为当前选择的那一行则清除选择），在色条上按下或拖动则选中数值在该范围内的节点；隐藏的节点永远不会被选中。该卡片跟随当前浅色或深色 Studio 表面色；在你操作网络时、以及本卡片同时打开时，它都保持打开，只能通过其 × 或再次点击图例按钮关闭。它不会自行打开，在尚未描述任何颜色时以一行文字说明，<code>print</code> 生成的图片中也不会出现它。
                 </p>
                 <div class="table-responsive">
                     <table>
@@ -615,7 +616,7 @@
                             <tr>
                                 <td><strong>实时 SSN 模拟</strong></td>
                                 <td>画布右上角的<strong>播放 / 停止</strong>按钮（仅 SSN 模式，位于“图例 &rarr; 播放/停止 &rarr; 重新排布 &rarr; 撤销 &rarr; 重做”行中图例与重新排布之间）</td>
-                                <td>从当前绘制的坐标出发，在缓存加载的全部边上实时运行 SSN 力导向求解器（当底部滑块的闪电阈值开关开启时，则仅在达到或高于当前滑块阈值的边上运行——拖动滑块即可实时更新弹簧与连通分量，过滤至 0 条边时自动静默待机直至调低阈值）。独立连通分量隔离与时间步长稳定性保护保持开启，渐进退火、RMSD 收敛阈值与步数上限被忽略。模拟期间右上角按钮下方显示移动平均 RMSD；点击<strong>停止</strong>后会在控制台打印最终移动平均 RMSD，并将整次运行记录为一步撤销。模拟期间右键拖动选中节点会将其固定在指针处，同时未固定邻居实时响应弹簧与同分量斥力（按 <span class="kbd">Esc</span> 可将拖动节点复位并继续模拟）。模拟期间运行 <code>select</code>、<code>color</code>、<code>hide</code>、<code>save</code> 或 <code>print</code> 等命令会自动暂停模拟并在完成后保持动量无缝恢复；会更改节点位置的命令（如 <code>reset</code>、<code>undo</code> 或 <code>redo</code>）则会直接安全停止模拟。缺少物理参数的旧版 SSN 缓存仍可正常加载，但播放按钮会置灰禁用；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
+                                <td>从当前绘制的坐标出发，在缓存加载的全部边上实时运行 SSN 力导向求解器（当底部滑块的闪电阈值开关开启时，则仅在达到或高于当前滑块阈值的边上运行——拖动滑块即可实时更新弹簧与连通分量，过滤至 0 条边时自动静默待机直至调低阈值）。独立连通分量隔离与时间步长稳定性保护保持开启，渐进退火、RMSD 收敛阈值与步数上限被忽略。模拟期间右上角按钮下方显示移动平均 RMSD；点击<strong>停止</strong>后会在控制台打印最终移动平均 RMSD，并将整次运行记录为一步撤销。模拟期间右键拖动选中节点会将其固定在指针处，同时未固定邻居实时响应弹簧与同分量斥力（按 <span class="kbd">Esc</span> 可将拖动节点复位并继续模拟）。模拟期间运行 <code>select</code>、<code>style</code>、<code>hide</code>、<code>save</code> 或 <code>print</code> 等命令会自动暂停模拟并在完成后保持动量无缝恢复；会更改节点位置的命令（如 <code>reset</code>、<code>undo</code> 或 <code>redo</code>）则会直接安全停止模拟。缺少物理参数的旧版 SSN 缓存仍可正常加载，但播放按钮会置灰禁用；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
                             </tr>
                             <tr>
                                 <td><strong>重新排布布局</strong></td>
@@ -657,7 +658,7 @@
 
                 <div class="callout callout-tip">
                     <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>想要控制台命令的完整列表？</div>
-                    参阅配套文档：<a href="list_of_commands.html">EMAP-SSN 查看器命令参考</a>，了解 <code>color</code>、<code>cluster</code>、<code>logo</code>、<code>select</code>、<code>label</code>、<code>esmfold</code> 和 <code>print</code> 等命令的语法、参数和实用示例。
+                    参阅配套文档：<a href="list_of_commands.html">EMAP-SSN 查看器命令参考</a>，了解 <code>style</code>、<code>cluster</code>、<code>logo</code>、<code>select</code>、<code>label</code>、<code>esmfold</code> 和 <code>print</code> 等命令的语法、参数和实用示例。
                 </div>
 
                 <h3>4. 控制台按钮与内嵌 Web 工具</h3>
@@ -692,7 +693,7 @@
                     <div class="grid-card" style="grid-column: 1 / -1;">
                         <h4><svg class="icon" aria-hidden="true"><use href="#i-list-tree"/></svg><span>树视图：网络旁的树</span></h4>
                         <p style="font-size: 0.88rem;">
-                            点击<strong>树视图</strong>（或运行 <code>tree</code>）会在网络旁边打开一棵树。页面标题栏中的<strong>树</strong>列表提供三种：<strong>MSA Guide Tree</strong>，即 Embedding MSA 工具为已加载比对保存的引导树（根据比对的名称，在比对旁边的 <code>Guide_Trees</code> 文件夹中找到；有引导树时它最先打开）、网络阈值树（由查看器根据网络的边按单连接法构建，带有一条标出阈值并随滑块移动的线；不需要比对），以及你自己的树，可通过<strong>打开树文件...</strong>、拖放或粘贴打开（Newick、NEXUS、PhyloXML、NeXML 或 JSON）。你的树的叶节点，其名称等于网络节点的完整标题，或按查看器的标题规则处理后等于该标题时，即与该节点匹配；<strong>详细信息</strong>（工具栏右端的 <strong>i</strong> 按钮）统计叶节点的匹配情况，并列出不在网络中的叶节点。这些叶节点以淡色绘制；关闭<strong>概览</strong>旁边的<strong>未匹配的叶节点</strong>，即可像隐藏的节点一样把它们从树中省略。<strong>适合窗口</strong>和<strong>详细信息</strong>之间的相机按钮可把视图中的树保存为 PNG 或 SVG 图片，以浅色绘制，可选透明背景，下方附有比例尺和视图中叶节点的颜色；系统发育图还会在绘图底部显示比例尺。关于树与网络是否吻合的警告（例如这些叶节点，以及树中没有叶节点对应的节点）共用控件下方的一行；指针停在这一行上时，它会滚动以显示全部内容，行右端的<strong>显示详情</strong>按钮会列出这些警告所统计的叶节点和节点。你的树保存在查看器关闭之前，不会写入磁盘。有根的树以矩形布局打开；无根的树以无根布局打开，页面也可以把它画成环形。树会采用网络的颜色，树角落里的图例按视图的颜色键说明这些颜色的含义：每个给节点着色的命令各有一个带标题的分组（最新的在前），其中每个类别一行并标明叶节点数；渐变（例如 <code>spectrum</code>）则显示一条色条，并标出最小值和最大值。点击某一行会标出该行的叶节点，在色条上按下或拖动（或用方向键逐段移动）会标出数值落在该范围内的叶节点。图例可以滚动，因此每一行都在其中；颜色键未涵盖的叶节点按颜色列在<strong>未标注的颜色</strong>下。网络中选中的节点也会在树中显示。右键点击进化枝或叶节点可在网络中选中它，Shift+右键点击可切换它，在空白画布上右键点击可清除选择。按住右键拖动会画出一个选框，选中叶尖落在框内的叶节点（Shift+右键拖动会切换它们，Esc 取消选框）。指针停在进化枝上时，提示框会显示它的编号；<code>select #clade:17#</code>（或任何接受表达式的命令，例如 <code>color</code>）会对树视图所显示的树中该进化枝的叶节点所对应的网络节点起作用。在树上任意位置右键点击还会取消固定已固定的叶节点，并取消它在网络中的聚焦。
+                            点击<strong>树视图</strong>（或运行 <code>tree</code>）会在网络旁边打开一棵树。页面标题栏中的<strong>树</strong>列表提供三种：<strong>MSA Guide Tree</strong>，即 Embedding MSA 工具为已加载比对保存的引导树（根据比对的名称，在比对旁边的 <code>Guide_Trees</code> 文件夹中找到；有引导树时它最先打开）、网络阈值树（由查看器根据网络的边按单连接法构建，带有一条标出阈值并随滑块移动的线；不需要比对），以及你自己的树，可通过<strong>打开树文件...</strong>、拖放或粘贴打开（Newick、NEXUS、PhyloXML、NeXML 或 JSON）。你的树的叶节点，其名称等于网络节点的完整标题，或按查看器的标题规则处理后等于该标题时，即与该节点匹配；<strong>详细信息</strong>（工具栏右端的 <strong>i</strong> 按钮）统计叶节点的匹配情况，并列出不在网络中的叶节点。这些叶节点以淡色绘制；关闭<strong>概览</strong>旁边的<strong>未匹配的叶节点</strong>，即可像隐藏的节点一样把它们从树中省略。<strong>适合窗口</strong>和<strong>详细信息</strong>之间的相机按钮可把视图中的树保存为 PNG 或 SVG 图片，以浅色绘制，可选透明背景，下方附有比例尺和视图中叶节点的颜色；系统发育图还会在绘图底部显示比例尺。关于树与网络是否吻合的警告（例如这些叶节点，以及树中没有叶节点对应的节点）共用控件下方的一行；指针停在这一行上时，它会滚动以显示全部内容，行右端的<strong>显示详情</strong>按钮会列出这些警告所统计的叶节点和节点。你的树保存在查看器关闭之前，不会写入磁盘。有根的树以矩形布局打开；无根的树以无根布局打开，页面也可以把它画成环形。树会采用网络的颜色，树角落里的图例按视图的颜色键说明这些颜色的含义：每个给节点着色的命令各有一个带标题的分组（最新的在前），其中每个类别一行并标明叶节点数；渐变（例如 <code>spectrum</code>）则显示一条色条，并标出最小值和最大值。点击某一行会标出该行的叶节点，在色条上按下或拖动（或用方向键逐段移动）会标出数值落在该范围内的叶节点。图例可以滚动，因此每一行都在其中；颜色键未涵盖的叶节点按颜色列在<strong>未标注的颜色</strong>下。网络中选中的节点也会在树中显示。右键点击进化枝或叶节点可在网络中选中它，Shift+右键点击可切换它，在空白画布上右键点击可清除选择。按住右键拖动会画出一个选框，选中叶尖落在框内的叶节点（Shift+右键拖动会切换它们，Esc 取消选框）。指针停在进化枝上时，提示框会显示它的编号；<code>select #clade:17#</code>（或任何接受表达式的命令，例如 <code>style</code>）会对树视图所显示的树中该进化枝的叶节点所对应的网络节点起作用。在树上任意位置右键点击还会取消固定已固定的叶节点，并取消它在网络中的聚焦。
                         </p>
                     </div>
                 </div>
@@ -702,7 +703,7 @@
                     右下角显示实时状态信息：
                 </p>
                 <ul>
-                    <li><strong>缩放：</strong>阈值滑块旁的输入框显示当前缩放比例。100% 时，每个布局单位对应 4 个逻辑像素。输入百分比并按 Enter，或使用箭头或滚轮调整数值。缩放范围与 <code>zoom</code> 命令相同。手动缩放或平移后，放大窗口即可在相同缩放比例下查看更多网络区域。执行 <code>reset zoom</code> 可让整个网络重新适应窗口。</li>
+                    <li><strong>缩放：</strong>阈值滑块旁的输入框显示当前缩放比例。100% 时，每个布局单位对应 4 个逻辑像素。输入百分比并按 Enter，或使用箭头或滚轮调整数值。缩放范围与 <code>zoom</code> 命令相同。手动缩放或平移后，放大窗口即可在相同缩放比例下查看更多网络区域。执行 <code>zoom reset</code>（或 <code>reset zoom</code>）可让整个网络重新适应窗口。</li>
                     <li><strong>隐藏节点：</strong>在 <code>Hidden Nodes:</code> 左侧带有无边框隐藏眼睛图标，显示当前被选择过滤器或子网络命令隐藏的节点数。</li>
                     <li><strong>当前元数据：</strong>由 <code>meta show &lt;property&gt;</code> 启用的点击式元数据读数，以 <code>&lt;Property&gt;: &lt;Value&gt;</code> 形式显示当前点击或选中节点的属性值（<code>spectrum</code> 会在图例卡片中显示其色条或分类，也可能同时打开该点击节点 HUD）。</li>
                     <li><strong>任务状态：</strong>命令行旁的状态行会说明命令队列和后台任务正在做什么，例如一条命令正在运行而其他命令在等待，或某个文件任务已排队或已完成。有后台任务等待或运行时，右上角的角标会显示其数目，会话卡片则列出这些任务。</li>
@@ -710,7 +711,7 @@
             </div>
 
             <!-- SECTION 6: STEP-BY-STEP TUTORIAL -->
-            <div id="hands-on-tutorial" class="section-divider" data-source-sha256="9dbe0395c8515d768eb23764e6ef5aedde6ea8a62ac30b1c25a1c937ac42f69e">
+            <div id="hands-on-tutorial" class="section-divider" data-source-sha256="4e3656564a872fe3b926c9bbe7350d4872909c61018af536424bac9067df10da">
                 <span>6. 动手实践分步教程</span>
             </div>
 
@@ -797,7 +798,7 @@
                                 这将使用默认的 Leiden 算法（分辨率 1.0）将网络划分为模块化簇；小于 15 个节点的簇将成为噪声（noise）。
                             </li>
                             <li><strong>残基保守性映射：</strong>根据关键活性位点残基（例如参考蛋白质中的赖氨酸 188）的保守性为网络着色：
-                                <pre><code>color K188 red</code></pre>
+                                <pre><code>style K188 red</code></pre>
                                 位置 188 处为赖氨酸的节点变为红色；所有其他节点保持其当前颜色。
                             </li>
                             <li><strong>生成序列标识图：</strong>用右键在感兴趣的簇周围拖出一个框来选中它，然后运行：

@@ -1787,22 +1787,28 @@ def handle_tree_mismatch(viewer, request):
 # ---- The colours of the network ---------------------------------------------------------------------------------
 
 
-def _plain_color_bytes():
+def _resolved_viewer_color(name, viewer=None):
+    """Resolve Viewer color setting ``name`` via ``viewer._viewer_color`` or ``resolve_viewer_color``."""
+    import EMAPSSN_Config as cfg
+    from desktop.Viewer_Colors import resolve_viewer_color
+
+    if viewer is not None and callable(getattr(viewer, "_viewer_color", None)):
+        return viewer._viewer_color(name)
+    return resolve_viewer_color(name, cfg_module=cfg)
+
+
+def _plain_color_bytes(viewer=None):
     """The red, green, blue and alpha (0 to 255) a node has until something colours it: the Viewer's initial node colour."""
     from matplotlib import colors as mcolors
 
-    import EMAPSSN_Config as cfg
-
-    return [int(round(value * 255)) for value in mcolors.to_rgba(cfg.INITIAL_NODE_COLOR)]
+    return [int(round(value * 255)) for value in mcolors.to_rgba(_resolved_viewer_color("INITIAL_NODE_COLOR", viewer))]
 
 
-def _color_bytes(name):
+def _color_bytes(name, viewer=None):
     """The red, green, blue and alpha (0 to 255) of the Viewer's colour setting ``name``, read when asked."""
     from matplotlib import colors as mcolors
 
-    import EMAPSSN_Config as cfg
-
-    return [int(round(value * 255)) for value in mcolors.to_rgba(getattr(cfg, name))]
+    return [int(round(value * 255)) for value in mcolors.to_rgba(_resolved_viewer_color(name, viewer))]
 
 
 def connected_identification_on(viewer):
@@ -1826,8 +1832,8 @@ def marks_state(viewer):
     ``connected_on``, whether it outlines the neighbours at all (connected_identification_on).
     """
     return {
-        "selected": _color_bytes("HOVER_COLOR"),
-        "connected": _color_bytes("CONNECTED_NODE_COLOR"),
+        "selected": _color_bytes("HOVER_COLOR", viewer),
+        "connected": _color_bytes("CONNECTED_NODE_COLOR", viewer),
         "connected_on": connected_identification_on(viewer),
     }
 
@@ -1946,7 +1952,7 @@ def colors_state(viewer):
         "status": "ok",
         "version": found["version"],
         "count": found["count"],
-        "plain": _plain_color_bytes(),
+        "plain": _plain_color_bytes(viewer),
         "marks": found["marks"],
         "rgba": _packed(found["rgba"], "u1"),
         "hidden": _packed(found["hidden"], "u1"),

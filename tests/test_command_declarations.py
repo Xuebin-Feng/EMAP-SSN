@@ -73,7 +73,7 @@ class DeclaredCasesTests(unittest.TestCase):
             ("meta", [], SOURCES), ("meta", ["upload", "a.csv"], ()),
             ("agent", [], SOURCES), ("agent", ["off"], SOURCES), ("agent", ["Deactivate"], SOURCES),
             ("agent", ["<My", "Model>"], SOURCES), ("agent", ["hello", "there"], ()),
-            ("select", [], ()), ("color", ["red"], ()), ("cluster", [], ()), ("nosuchcommand", [], ()),
+            ("select", [], ()), ("style", ["red"], ()), ("cluster", [], ()), ("nosuchcommand", [], ()),
         ]
         for name, args, instant_from in cases:
             for source in SOURCES:
@@ -462,7 +462,7 @@ NOT_CENTRAL_FILES = frozenset({"Core_Commands.py"})
 # The names of commands that are ordinary words as well: nouns of the network and the alignment, and the verbs of what
 # is done to them. "help" is the word every command answers (the engine handles it for all of them, as it does -h,
 # --help and -?), so it counts only where a command is meant, even in the files that dispatch.
-AMBIGUOUS_NAMES = frozenset({"alignment", "embedding", "cluster", "group", "label", "play", "repack", "cutoff", "color", "hide", "offset", "reference",
+AMBIGUOUS_NAMES = frozenset({"alignment", "embedding", "cluster", "group", "label", "play", "repack", "cutoff", "style", "hide", "offset", "reference",
                              "select", "reset", "print", "save", "export", "query", "help"})
 # The calls that take a command's line, and those that take a command's name, as their first argument.
 LINE_CALLS = frozenset({"process_command", "execute_command", "agent_policy"})
@@ -551,9 +551,6 @@ ALLOWED = {
         ("handle_esmfold_job", "string", "run"): (2, "the 'run' field of the Fold View's messages: the id of a fold run"),
         ("handle_open_log", "string", "run"): (1, "the 'run' field of the Fold View's messages: the id of a fold run"),
         ("handle_structure_folded", "string", "run"): (1, "the 'run' field of the Fold View's messages: the id of a fold run"),
-    },
-    "src/web_ui/esmfold/residue_layers.py": {
-        ("plddt_layer", "table", "color, label"): (1, "the keys of a legend band (its colour and its label), nouns that are not commands"),
     },
 }
 
@@ -743,7 +740,7 @@ def command_words_in(source, names, strict=False, exempt=frozenset(), ambiguous=
 def central_findings(src_dir=SRC_DIR):
     """{relative path: the command_words_in of the file} for every central file, and the paths read, in order."""
     pairs = plugin_pairs()
-    # A command's aliases are its names too: central code may no more name "colour" than "color". They are ordinary
+    # A command's aliases are its names too: central code may no more name "dist" than "distribution". They are ordinary
     # words, so they count only where a command is meant (a line or a name handed to a call that takes one).
     aliases = declared_aliases()
     names = set(COMMAND_NAMES) | aliases
@@ -762,7 +759,7 @@ class CentralCodeNamesNoCommandTests(unittest.TestCase):
     """No file of central code names a command, imports one or holds a table of them (the rules above)."""
 
     NAMES = {"jobs", "zoom", "run", "undo", "agent", "redo", "meta", "esmfold", "select", "reset", "cluster", "group",
-             "label", "alignment", "offset", "hide", "color", "print", "save", "export", "help", "embedding"}
+             "label", "alignment", "offset", "hide", "style", "print", "save", "export", "help", "embedding"}
 
     def scan(self, source, **options):
         return command_words_in(source, self.NAMES, **options)
@@ -801,7 +798,7 @@ class CentralCodeNamesNoCommandTests(unittest.TestCase):
                   "        pass\n"
                   "    if cmd_name.lower() in ('hide', 'x'):\n"
                   "        pass\n"
-                  "    viewer.process_command('color red')\n"                # a line: its first word
+                  "    viewer.process_command('style red')\n"                # a line: its first word
                   "    viewer.process_command(f'group {words}')\n"
                   "    viewer.process_command('select ' + words)\n"
                   "    viewer.process_command(words)\n"
@@ -809,7 +806,7 @@ class CentralCodeNamesNoCommandTests(unittest.TestCase):
                   "    Command_Declarations.command_module('help')\n"
                   "    return agent_policy('Export 1')\n")
         self.assertEqual(self.scan(source), collections.Counter({
-            ("f", "string", "cluster"): 1, ("f", "string", "hide"): 1, ("f", "string", "color"): 1,
+            ("f", "string", "cluster"): 1, ("f", "string", "hide"): 1, ("f", "string", "style"): 1,
             ("f", "string", "group"): 1, ("f", "string", "select"): 1, ("f", "string", "print"): 1,
             ("f", "string", "help"): 1, ("f", "string", "export"): 1}))
         # In the files that dispatch, an ordinary word counts wherever it stands (but not "help", the generic word).
@@ -823,7 +820,7 @@ class CentralCodeNamesNoCommandTests(unittest.TestCase):
         source = ("A = {'alignment': 1, 'offset': 2}\n"
                   "B = ['cluster', 'group', 'other']\n"
                   "C = ('select', 'x')\n"
-                  "D = {'a': ('hide', 'x'), 'b': {'color', 'y'}}\n"           # the names are one level down
+                  "D = {'a': ('hide', 'x'), 'b': {'style', 'y'}}\n"           # the names are one level down
                   "E = [[['print', 'save']]]\n"                                # the inner literal is two levels deep
                   "F = dict(export=1, label=2, other=3)\n"
                   "G = {'meta': 1}\n"
@@ -831,7 +828,7 @@ class CentralCodeNamesNoCommandTests(unittest.TestCase):
                   "    return frozenset({'embedding', 'reset'})\n")
         self.assertEqual(self.scan(source), collections.Counter({
             ("<module>", "table", "alignment, offset"): 1, ("<module>", "table", "cluster, group"): 1,
-            ("<module>", "table", "color, hide"): 1, ("<module>", "table", "print, save"): 1,
+            ("<module>", "table", "hide, style"): 1, ("<module>", "table", "print, save"): 1,
             ("<module>", "table", "export, label"): 1, ("<module>", "string", "meta"): 1,
             ("f", "table", "embedding, reset"): 1}))
         # The names of a table are counted once, in it, not again as strings.
@@ -885,7 +882,7 @@ class CentralCodeNamesNoCommandTests(unittest.TestCase):
                      "src/web_ui/Web_Server.py", "src/mcp_server/viewer/Viewer_Operations.py",
                      "src/utilities/Localization.py", "src/Layout_Engine_SSN.py"):
             self.assertIn(path, expected)
-        for path in ("src/Core_Commands.py", "src/commands/color.py", "src/tools/Sanitize_FASTA.py", "src/resources/languages/Docs_Translation.py"):
+        for path in ("src/Core_Commands.py", "src/commands/style.py", "src/tools/Sanitize_FASTA.py", "src/resources/languages/Docs_Translation.py"):
             self.assertNotIn(path, expected)
         self.assertEqual(NOT_CENTRAL, ("commands", "tools", "resources"))
         self.assertTrue(set(DISPATCH_FILES) <= expected)

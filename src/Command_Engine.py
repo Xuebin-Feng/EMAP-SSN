@@ -1574,6 +1574,18 @@ def execute_reset(viewer, targets):
     return Core_Commands.execute_reset(viewer, targets)
 
 
+def run_reset_shortcut(viewer, args, default_targets, *, command_name, allowed_targets=None):
+    """Handle `<command> reset [subtargets]` by delegating directly to Core_Commands."""
+    import Core_Commands
+    return Core_Commands.run_reset_shortcut(
+        viewer,
+        args,
+        default_targets,
+        command_name=command_name,
+        allowed_targets=allowed_targets,
+    )
+
+
 # Shared command dispatch and explicit outcome reporting.
 # A typed command has no command-portal record to read its outcome from. A
 # caller that needs it, such as a typed run script, wraps the dispatch in

@@ -78,8 +78,9 @@ class FeedbackTests(PortalFixture, unittest.TestCase):
 
     def test_visual_summaries_and_no_matches(self):
         for command, expected in [
-            ('color "one" red', 'Applied: 1 node (red)'),
-            ('color "absent" red', 'No nodes matched'),
+            ('style "one" red', 'Applied: 1 node (red)'),
+            ('style "absent" red', 'No nodes matched'),
+            ('style presets', 'Listed 2 style presets'),
             ('select "one"', 'Selected 1'),
             ('hide "two"', 'Hidden 1'),
             ('group "one" example', "Groups Applied: 1 node -> 'example'"),
@@ -95,11 +96,13 @@ class FeedbackTests(PortalFixture, unittest.TestCase):
                 self.assertEqual(len(texts), len(set(texts)), record)
 
     def test_failures_never_append_success_messages(self):
-        for command in ('color', 'color reset', 'colour reset', 'cutoff reset', 'threshold reset',
-                        'hide reset', 'group reset', 'label reset',
+        for command in ('style', 'color', 'colour', 'style reset bogus', 'style presets extra',
+                        'cutoff reset extra', 'threshold reset extra', 'zoom reset extra',
+                        'hide reset oops', 'group reset extra', 'cluster reset extra', 'select reset extra',
+                        'label reset',
                         'select', 'select {Missing=1}', 'query', 'logo',
                         'label', 'run', 'alignment', 'embedding', 'reference absent', 'zoom invalid',
-                        'hide "one 1"', 'hide reset oops', 'hide single extra',
+                        'hide "one 1"', 'hide single extra',
                         'select add subtract "one"', 'select save my list.txt'):
             with self.subTest(command=command):
                 record = self.execute(command, 'failed')

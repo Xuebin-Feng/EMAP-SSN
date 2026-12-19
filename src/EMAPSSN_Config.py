@@ -61,6 +61,15 @@ from desktop.Viewer_State import (
     INPUT_PROFILE_DEFAULTS, VISUAL_PROFILE_DEFAULTS, DESKTOP_VISUAL_PROFILE_DEFAULTS, PHYSICS_PROFILE_DEFAULTS, DIRECTORY_PROFILE_DEFAULTS, LEGACY_DEFAULT_DIRECTORY_PATHS, PROFILE_ENUM_VALUES, PROFILE_RANGES,
     migrate_low_resource_mode,
 )
+from desktop.Viewer_Colors import (
+    AUTO_COLOR,
+    FIXED_DEFAULT_NODE_BOUNDARY_COLOR,
+    VIEWER_COLOR_SETTINGS,
+    auto_color_pair,
+    is_auto_color,
+    normalize_color_setting,
+    supports_auto_color,
+)
 os.environ["QT_LOGGING_RULES"] = "qt.qpa.window=false"
 
 # --- Placeholder Parameters ---
@@ -153,12 +162,13 @@ EDGE_ALPHA = 0.1
 AUTO_EDGE_ALPHA = False
 NODE_BOUNDARY_WIDTH = 0.5
 TEXT_SIZE = 8
-TEXT_COLOR = 'grey'
-INITIAL_NODE_COLOR = '#4488ff'
-HOVER_COLOR = '#ffaa00'
-CONNECTED_NODE_COLOR = '#ff0000'
-EDGE_COLOR = '#000000'
-NODE_BOUNDARY_COLOR = '#000000'
+BACKGROUND_COLOR = AUTO_COLOR
+TEXT_COLOR = AUTO_COLOR
+INITIAL_NODE_COLOR = AUTO_COLOR
+HOVER_COLOR = AUTO_COLOR
+CONNECTED_NODE_COLOR = AUTO_COLOR
+EDGE_COLOR = AUTO_COLOR
+NODE_BOUNDARY_COLOR = FIXED_DEFAULT_NODE_BOUNDARY_COLOR
 # Low Resource Mode, by category (desktop.Viewer_State.LOW_RESOURCE_DEFAULTS).
 FEWER_EDGES_WHILE_MOVING = False
 LOW_RESOURCE_ANIMATIONS = False
@@ -278,10 +288,6 @@ CONFIG_RUN_BUTTON_PAUSE_MS = 1000
 # How often, in ms, a shown window looks again for layout caches, so a cache
 # published after the inputs were checked shows by itself (_recheck_saved_caches).
 CONFIG_CACHE_RECHECK_MS = 1000
-# A colour swatch: its colour, framed by a hairline that shows on white and on dark colours.
-SWATCH_STYLESHEET = (
-    "background-color: {color}; border: 1px solid rgba(9, 9, 11, 0.16); border-radius: 5px;"
-)
 
 
 
@@ -482,6 +488,8 @@ def apply_viewer_settings(settings_dict):
                 if v == "None": v = None
                 elif str(v).replace('.', '', 1).isdigit():
                     v = float(v) if '.' in str(v) else int(v)
+            elif k in VIEWER_COLOR_SETTINGS and isinstance(v, str):
+                v = normalize_color_setting(v, key=k)
             globals()[k] = v
     _resolve_runtime_path_settings()
 
@@ -710,7 +718,6 @@ if __name__ == "__main__":
         import Hardware_Acceleration as Hardware_Utils
 
     os.environ["QT_API"] = "pyside6"
-    os.environ["QT_MAC_WANTS_LIGHT_THEME"] = "1"
     from PySide6.QtWidgets import (
         QStackedWidget,
         QApplication, QMainWindow, QWidget, QVBoxLayout,
@@ -721,6 +728,7 @@ if __name__ == "__main__":
         QSizePolicy, QFrame, QScrollArea,
     )
     from desktop.Desktop_App import (
+        AppearanceButton,
         ResponsiveFieldLayout,
         ResponsiveFlowLayout,
         ResponsiveSelectorLayout,
@@ -729,14 +737,19 @@ if __name__ == "__main__":
         SteadyPopupComboBox,
         ToggleSwitch,
         add_combo_options,
+        apply_color_swatch,
+        apply_window_titlebar_theme,
         clipped_button_text,
         combo_value,
         configure_qt_application_fonts,
+        configured_appearance_mode,
         fit_buttons_to_text,
         apply_saved_theme,
+        choose_appearance_mode,
         choose_high_contrast,
         choose_language,
         choose_theme_color,
+        install_appearance_watcher,
         install_translations,
         installed_language,
         instance_handover_message,
@@ -747,9 +760,11 @@ if __name__ == "__main__":
         mark_name_item,
         open_color_picker,
         qt_monospace_font,
+        redraw_in_appearance_mode,
         redraw_in_high_contrast,
         redraw_in_language,
         redraw_in_theme_color,
+        resolved_dark_mode,
         CONFIG_THEME_SETTING,
         HighContrastButton,
         ThemeColorButton,
@@ -767,6 +782,7 @@ if __name__ == "__main__":
         add_hint_icon,
         high_contrast,
         icon_button,
+        is_dark,
         prepare_tab_widget,
         set_role,
         status_color,
@@ -929,7 +945,18 @@ if __name__ == "__main__":
     def _current_color_note(field):
         """The live note of a colour field: a swatch of the colour now typed, and its name."""
         value = field.widget.text().strip()
-        if not value or not QColor(value).isValid():
+        if not value:
+            return None
+        pair = auto_color_pair(field.key) if field.key else None
+        if pair is not None and is_auto_color(value):
+            light_hex, dark_hex = pair
+            active_hex = dark_hex if is_dark() else light_hex
+            return LiveNote(
+                translate("Config", "Auto — Light: {light}, Dark: {dark}"),
+                {"light": Code(light_hex), "dark": Code(dark_hex)},
+                swatch=active_hex,
+            )
+        if not QColor(value).isValid():
             return None
         return LiveNote(
             translate("Config", "Current color: {value}"), {"value": Code(value)}, swatch=value
@@ -1589,12 +1616,23 @@ if __name__ == "__main__":
             self.language_selector.language_chosen.connect(lambda setting: choose_language(self, setting))
             # A language chosen in another window comes here when this one is next activated.
             self.language_follower = LanguageFollower(self)
+            self.appearance_switch = AppearanceButton(
+                mode=configured_appearance_mode(),
+                dark=is_dark(),
+            )
+            self.appearance_switch.appearance_changed.connect(
+                lambda mode: choose_appearance_mode(self, mode)
+            )
             self.theme_switch = ThemeColorButton(CONFIG_THEME_SETTING, color=theme_color())
             self.theme_switch.color_chosen.connect(lambda color: choose_theme_color(self, color))
             self.contrast_switch = HighContrastButton()
             self.contrast_switch.high_contrast_chosen.connect(lambda on: choose_high_contrast(self, on))
             self.right_layout.addLayout(language_selector_row(
-                self.language_selector, self.theme_switch, contrast_switch=self.contrast_switch))
+                self.language_selector,
+                self.theme_switch,
+                contrast_switch=self.contrast_switch,
+                appearance_switch=self.appearance_switch,
+            ))
             
             self.main_split.addWidget(self.right_panel)
             self.main_split.setStretchFactor(0, 6) 
@@ -1672,6 +1710,11 @@ if __name__ == "__main__":
             self._cache_recheck_timer.timeout.connect(self._recheck_saved_caches_while_shown)
             self._cache_recheck_timer.start()
             self.setup_tips()
+            install_appearance_watcher(self, self._on_system_appearance_changed)
+
+        def showEvent(self, event):
+            super().showEvent(event)
+            apply_window_titlebar_theme(self, is_dark())
 
         def _make_field_group(self, pairs, *, parent=None, name="", ratios=None, **options):
             group = parent if parent is not None else QWidget()
@@ -2016,15 +2059,16 @@ if __name__ == "__main__":
                     "NORM_MODE alignment_length is unavailable for local alignment scores"
                 ))
 
-            color_keys = {
-                "TEXT_COLOR", "INITIAL_NODE_COLOR", "HOVER_COLOR",
-                "CONNECTED_NODE_COLOR", "EDGE_COLOR", "NODE_BOUNDARY_COLOR",
-            }
-            for key in color_keys.intersection(normalized):
-                if not QColor(normalized[key]).isValid():
+            for key in set(VIEWER_COLOR_SETTINGS).intersection(normalized):
+                value = normalize_color_setting(normalized[key], key=key)
+                if supports_auto_color(key) and is_auto_color(value):
+                    normalized[key] = value
+                    continue
+                if not QColor(value).isValid():
                     raise ValueError(Message(
                         "invalid color value for {key}: {value}", key=key, value=normalized[key]
                     ))
+                normalized[key] = value
             return normalized
 
         def _custom_profile_data(self, tab_id):
@@ -2219,6 +2263,29 @@ if __name__ == "__main__":
                 return self
             carried = self.language_carry_over()
             return redraw_in_high_contrast(self, on, lambda: type(self)(carried=carried))
+
+        def switch_appearance_mode(self, mode):
+            """Redraw this window in appearance mode ("system", "light", or "dark"), keeping all it shows.
+
+            The new window carries over what a language redraw does, at this
+            one's place and view. Returns the window that shows the mode.
+            """
+            normalized = str(mode).strip().lower()
+            if normalized == self.appearance_switch.mode() and resolved_dark_mode(normalized) == is_dark():
+                return self
+            carried = self.language_carry_over()
+            return redraw_in_appearance_mode(self, normalized, lambda: type(self)(carried=carried))
+
+        def _on_system_appearance_changed(self, dark):
+            """Follow live OS Light/Dark transitions when APPEARANCE_MODE is 'system'."""
+            if bool(dark) == is_dark():
+                return self
+            carried = self.language_carry_over()
+            if resolved_dark_mode("system") == bool(dark):
+                return redraw_in_appearance_mode(self, "system", lambda: type(self)(carried=carried))
+            return redraw_in_appearance_mode(
+                self, "dark" if dark else "light", lambda: type(self)(carried=carried)
+            )
 
         def show_statistics(self, report):
             """Show report, what run_statistics found, in the statistics panel, in the window's language.
@@ -2613,26 +2680,41 @@ if __name__ == "__main__":
                     translate("Config", "Font size used for rendering cluster annotations, node labels, and sequence IDs in the visualizer."),
                     details=(translate("Config", "Adjust to ensure labels remain legible without obstructing structural network features."),),
                 ),
+                "BACKGROUND_COLOR": Tip(
+                    translate("Config", "Background color of the 2D viewer canvas."),
+                    details=(
+                        translate("Config", "Set to `auto` to adapt to Light Mode (`#ffffff`) and Dark Mode (`#111113`); any chosen color stays fixed in both modes."),
+                    ),
+                    live=_current_color_note,
+                ),
                 "TEXT_COLOR": Tip(
                     translate("Config", "Color of viewer HUD text and control labels."),
                     details=(
+                        translate("Config", "Set to `auto` to adapt to Light Mode (`#52525b`) and Dark Mode (`#a1a1aa`); any chosen color stays fixed in both modes."),
                         translate("Config", "A nonzero Hidden Nodes count is shown in a dark shade of the theme color instead."),
-                        translate("Config", "Can be specified as a standard color name or hex code (e.g. `grey`, `#333333`)."),
                     ),
                     live=_current_color_note,
                 ),
                 "INITIAL_NODE_COLOR": Tip(
                     translate("Config", "Baseline fill color applied to all nodes when the network is first loaded."),
-                    details=(translate("Config", "Serves as the default background color before custom cluster or metadata coloring is applied."),),
+                    details=(
+                        translate("Config", "Serves as the default fill color before custom cluster or metadata coloring is applied."),
+                        translate("Config", "Set to `auto` to adapt to Light Mode (`#4488ff`) and Dark Mode (`#60a5fa`); any chosen color stays fixed in both modes."),
+                    ),
                     live=_current_color_note,
                 ),
                 "HOVER_COLOR": Tip(
                     translate("Config", "Highlight color applied to a node and its adjacent connections on hover or selection."),
-                    details=(translate("Config", "Provides high-contrast interactive visual feedback in the viewer."),),
+                    details=(
+                        translate("Config", "Set to `auto` to adapt to Light Mode (`#ffaa00`) and Dark Mode (`#fbbf24`); any chosen color stays fixed in both modes."),
+                    ),
                     live=_current_color_note,
                 ),
                 "CONNECTED_NODE_COLOR": Tip(
                     translate("Config", "Border highlight color applied to neighboring nodes directly connected to the currently selected node."),
+                    details=(
+                        translate("Config", "Set to `auto` to adapt to Light Mode (`#ff0000`) and Dark Mode (`#f87171`); any chosen color stays fixed in both modes."),
+                    ),
                     notes=(
                         TipNote("info", translate("Config", "Set it to the same rendered RGBA color as Node Boundary Color to disable connected-node identification, border highlighting, and render promotion.")),
                     ),
@@ -2640,12 +2722,16 @@ if __name__ == "__main__":
                 ),
                 "EDGE_COLOR": Tip(
                     translate("Config", "Color of connection lines (edges) drawn between similar nodes in the network."),
-                    details=(translate("Config", "Lighter or neutral colors reduce edge dominance in dense network clusters."),),
+                    details=(
+                        translate("Config", "Set to `auto` to adapt to Light Mode (`#000000`) and Dark Mode (`#d4d4d8`); any chosen color stays fixed in both modes."),
+                    ),
                     live=_current_color_note,
                 ),
                 "NODE_BOUNDARY_COLOR": Tip(
                     translate("Config", "Color of the outer border ring outline drawn around each sequence node."),
-                    details=(translate("Config", "Provides visual contrast to cleanly separate adjacent and overlapping nodes."),),
+                    details=(
+                        translate("Config", "Defaults to `#09090b` (Zinc-950), a fixed dark neutral outline that stays constant across Light and Dark modes to separate adjacent and overlapping nodes."),
+                    ),
                     live=_current_color_note,
                 ),
                 "NODE_BOUNDARY_WIDTH": Tip(
@@ -4377,6 +4463,7 @@ if __name__ == "__main__":
 
             # 2. Colors Setup
             color_labels = {
+                "BACKGROUND_COLOR": translate("Config", "Background Color:"),
                 "TEXT_COLOR": translate("Config", "Text Color:"),
                 "INITIAL_NODE_COLOR": translate("Config", "Initial Node Color:"),
                 "HOVER_COLOR": translate("Config", "Highlight Color:"),
@@ -4390,40 +4477,42 @@ if __name__ == "__main__":
             color_row_start = visual_row
 
             for index, key in enumerate(color_keys):
-                
+
                 color_container = QWidget()
                 color_container.setObjectName("wrapper")
                 h_layout = QHBoxLayout(color_container)
                 h_layout.setContentsMargins(0, 0, 0, 0)
-                
+
                 val = globals().get(key, self.visual_defaults[key])
-                
+                pair = auto_color_pair(key)
+                allow_auto = supports_auto_color(key)
+
                 swatch = QLabel()
                 swatch.setFixedSize(20, 20)
-                swatch.setStyleSheet(SWATCH_STYLESHEET.format(color=val))
-                
+                apply_color_swatch(swatch, val, auto_colors=pair, size=20)
+
                 le = QLineEdit("" if val in [None, "None"] else str(val))
 
-                def update_color_swatch(value, color_swatch=swatch):
-                    color = QColor(str(value).strip())
-                    if color.isValid():
-                        color_swatch.setStyleSheet(SWATCH_STYLESHEET.format(color=color.name()))
+                def update_color_swatch(value, color_swatch=swatch, auto_pair=pair):
+                    apply_color_swatch(color_swatch, value, auto_colors=auto_pair, size=20)
 
                 le.textChanged.connect(update_color_swatch)
-                
+
                 btn = set_role(QPushButton(translate("Config", "Pick")), "compact")
                 fit_buttons_to_text(btn)
-                
-                def pick_color(checked, line_edit=le, button=btn):
+
+                def pick_color(checked, line_edit=le, button=btn, auto=allow_auto, auto_pair=pair):
                     # The field, and so its swatch, follows the picker at once.
-                    self.color_picker = open_color_picker(button, line_edit)
-                
+                    self.color_picker = open_color_picker(
+                        button, line_edit, allow_auto=auto, auto_colors=auto_pair
+                    )
+
                 btn.clicked.connect(pick_color)
-                
+
                 h_layout.addWidget(swatch)
                 h_layout.addWidget(le)
                 h_layout.addWidget(btn)
-                
+
                 lbl = QLabel(color_labels[key])
                 row = color_row_start + index // 2
                 column = 0 if index % 2 == 0 else 3
@@ -4434,6 +4523,17 @@ if __name__ == "__main__":
                 self.color_swatches[key] = swatch
 
             visual_rows = self._responsive_grid_rows(visual_grid, "visual")
+            # Keep the single-column final color row (NODE_BOUNDARY_COLOR) aligned to the first
+            # column of the two-column color rows above when wide, and full-width when stacked.
+            first_color_row = self.labels["BACKGROUND_COLOR"].parentWidget().layout()
+            last_color_row = self.labels["NODE_BOUNDARY_COLOR"].parentWidget().layout()
+            if len(last_color_row.pairs) == 1 and len(first_color_row.pairs) == 2:
+                last_color_row.column_width_provider = (
+                    lambda width, ref=first_color_row: (
+                        ref._wide_width() if width is None else ref.column_widths(width)[:1]
+                    )
+                )
+                last_color_row.invalidate()
             main_layout.addLayout(visual_rows)
 
             # Low Resource Mode, under a line like the saved-config row's: a
@@ -4488,7 +4588,7 @@ if __name__ == "__main__":
             when the page is too narrow for two.
 
             The section's columns start where the colour grid's do: the first
-            column's labels with Text Color's, the second's with Initial Node
+            column's labels with Background Color's, the second's with Text
             Color's, at every width, because the section asks the colour row
             for its column widths (ResponsiveFieldLayout.column_widths). It
             stacks together with the colour rows. Each column's labels are as
@@ -4503,7 +4603,7 @@ if __name__ == "__main__":
             section_layout = QVBoxLayout(section)
             section_layout.setContentsMargins(0, 0, 0, 0)
             section_layout.setSpacing(CONFIG_TAB_ROW_SPACING)
-            reference = self.labels["INITIAL_NODE_COLOR"].parentWidget().layout()
+            reference = self.labels["BACKGROUND_COLOR"].parentWidget().layout()
             rows = [[self._low_resource_switch(key) for key in keys]
                     for keys in LOW_RESOURCE_SWITCH_ROWS]
             column_widths = [
@@ -5118,6 +5218,8 @@ if __name__ == "__main__":
                     val = widget.isChecked()
                 elif isinstance(widget, QLineEdit):
                     val = widget.text()
+                    if key in VIEWER_COLOR_SETTINGS and supports_auto_color(key) and is_auto_color(val):
+                        val = AUTO_COLOR
                 else: 
                     val = str(widget)
                 
@@ -5162,6 +5264,8 @@ if __name__ == "__main__":
                 value = str(widget.value())
             elif isinstance(widget, QLineEdit):
                 value = widget.text()
+                if key in VIEWER_COLOR_SETTINGS and supports_auto_color(key) and is_auto_color(value):
+                    value = AUTO_COLOR
             elif hasattr(widget, "isChecked"):
                 value = widget.isChecked()
             else:
@@ -5595,4 +5699,5 @@ if __name__ == "__main__":
             lambda active_window=window: show_window_in_front(active_window)
         )
     show_window_in_front(window)
+    apply_window_titlebar_theme(window, is_dark())
     sys.exit(app.exec())

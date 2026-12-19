@@ -2250,5 +2250,156 @@ class ProcessHandOffTests(unittest.TestCase):
                              purple)
 
 
+    def test_the_shot_renders_dark_mode_from_cli_flag_and_saved_appearance_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Path(directory) / "app_settings.json"
+            settings.write_text(json.dumps({"APPEARANCE_MODE": "dark", "CONFIG_THEME_COLOR": "teal"}), encoding="utf-8")
+
+            def shot(*options, saved=None):
+                target = Path(directory) / f"dark_{len(list(Path(directory).glob('dark_*.png')))}.png"
+                process = self.run_splash(
+                    "--kind", "config", "--language", "en", "--status", "Loading PyTorch…",
+                    "--fraction", "0.5", *options, "--shot", str(target), directory=directory, settings=saved,
+                )
+                out, err = process.communicate(timeout=60)
+                self.assertEqual(process.returncode, 0, err)
+                return QImage(str(target))
+
+            from_settings = shot("--theme-setting", "CONFIG_THEME_COLOR", saved=settings)
+            self.assertEqual(from_settings.pixelColor(20, 200).name(), "#18181b")
+            self.assertEqual(
+                from_settings.pixelColor(int(Splash.TEXT_X) + 20, int(Splash.BAR_Y) + 1).name(),
+                theme_tokens("teal", dark=True)["accent"],
+            )
+            # --light overrides APPEARANCE_MODE="dark", and --dark forces dark mode without a setting.
+            forced_light = shot("--theme-setting", "CONFIG_THEME_COLOR", "--light", saved=settings)
+            self.assertEqual(forced_light.pixelColor(20, 200).name(), "#ffffff")
+            forced_dark = shot("--dark", saved=Path(directory) / "missing.json")
+            self.assertEqual(forced_dark.pixelColor(20, 200).name(), "#18181b")
+            self.assertEqual(
+                forced_dark.pixelColor(int(Splash.TEXT_X) + 20, int(Splash.BAR_Y) + 1).name(),
+                theme_tokens("purple", dark=True)["accent"],
+            )
+
+
+class DarkModeTests(WindowCase):
+    """Splash appearance mode resolution and dark-mode colours, controls, and contrast."""
+
+    def test_saved_appearance_mode_reads_and_falls_back_silently(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "app_settings.json"
+            env = {"SSN_APP_SETTINGS_PATH": str(path)}
+            self.assertEqual(Splash.saved_appearance_mode(env), "system")
+            for raw, expected in (
+                ("dark", "dark"), ("LIGHT", "light"), (" system ", "system"),
+                ("sepia", "system"), ("", "system"), (7, "system"), (None, "system"),
+            ):
+                path.write_text(json.dumps({"APPEARANCE_MODE": raw}), encoding="utf-8")
+                with self.subTest(raw=raw):
+                    self.assertEqual(Splash.saved_appearance_mode(env), expected)
+            path.write_text("{not json", encoding="utf-8")
+            self.assertEqual(Splash.saved_appearance_mode(env), "system")
+
+    def test_splash_dark_mode_resolves_explicit_and_system_modes(self):
+        class FakeHints:
+            def __init__(self, scheme):
+                self._scheme = scheme
+
+            def colorScheme(self):
+                return self._scheme
+
+        class FakeApp:
+            def __init__(self, scheme):
+                self._hints = FakeHints(scheme)
+
+            def styleHints(self):
+                return self._hints
+
+        dark_os = FakeApp(Qt.ColorScheme.Dark)
+        light_os = FakeApp(Qt.ColorScheme.Light)
+        unknown_os = FakeApp(Qt.ColorScheme.Unknown)
+
+        self.assertTrue(Splash.splash_dark_mode("dark", light_os))
+        self.assertFalse(Splash.splash_dark_mode("light", dark_os))
+        self.assertTrue(Splash.splash_dark_mode("system", dark_os))
+        self.assertFalse(Splash.splash_dark_mode("system", light_os))
+        self.assertFalse(Splash.splash_dark_mode("system", unknown_os))
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "app_settings.json"
+            env = {"SSN_APP_SETTINGS_PATH": str(path)}
+            path.write_text(json.dumps({"APPEARANCE_MODE": "dark"}), encoding="utf-8")
+            self.assertTrue(Splash.splash_dark_mode(None, light_os, env))
+            path.write_text(json.dumps({"APPEARANCE_MODE": "light"}), encoding="utf-8")
+            self.assertFalse(Splash.splash_dark_mode(None, dark_os, env))
+            path.write_text(json.dumps({"APPEARANCE_MODE": "system"}), encoding="utf-8")
+            self.assertTrue(Splash.splash_dark_mode(None, dark_os, env))
+
+    def test_dark_scheme_matches_dark_shade_set_and_keeps_contrast_in_every_family(self):
+        for color in THEME_COLORS:
+            scheme = Splash.scheme_for(color, dark=True)
+            tokens = theme_tokens(color, dark=True)
+            with self.subTest(color=color):
+                self.assertEqual(scheme["surface"], "#18181b")
+                self.assertEqual(scheme["panel"], "#111113")
+                self.assertEqual(scheme["border"], "#27272a")
+                self.assertEqual(scheme["accent"], tokens["accent"])
+                self.assertEqual(scheme["accent_soft"], tokens["accent_soft"])
+                self.assertEqual(scheme["danger"], "#f87171")
+                self.assertEqual(scheme["warning"], "#fbbf24")
+                self.assertGreaterEqual(contrast(scheme["accent"], scheme["surface"]), 4.5)
+                self.assertGreaterEqual(contrast(scheme["accent"], scheme["accent_soft"]), 4.0)
+                self.assertGreaterEqual(contrast(scheme["text"], scheme["surface"]), 12.0)
+                self.assertGreaterEqual(contrast(scheme["text_soft"], scheme["panel"]), 10.0)
+                self.assertGreaterEqual(contrast(scheme["danger"], scheme["panel"]), 4.5)
+                self.assertGreaterEqual(contrast(scheme["warning"], scheme["panel"]), 4.5)
+
+    def test_dark_splash_window_draws_dark_surface_controls_and_details(self):
+        window = self.splash(theme_color="teal", dark=True)
+        window.set_fraction(0.5)
+        window.shown_fraction = 0.5
+        window.follow_log("C:/logs/application.log")
+        window.set_details_open(True)
+        flush(self.app, 2)
+
+        self.assertTrue(window.dark)
+        scheme = Splash.scheme_for("teal", dark=True)
+        self.assertEqual(window.scheme, scheme)
+        image = window.grab().toImage()
+        ratio = window.devicePixelRatioF()
+        pixel = lambda x, y: QColor(image.pixel(int(x * ratio), int(y * ratio))).name()  # noqa: E731
+        self.assertEqual(pixel(20, 200), "#18181b")
+        self.assertEqual(pixel(Splash.TEXT_X + 20, Splash.BAR_Y + Splash.BAR_HEIGHT / 2), scheme["accent"])
+        self.assertEqual(pixel(Splash.TEXT_X + Splash.TEXT_WIDTH - 20, Splash.BAR_Y + 1), scheme["track"])
+
+        # Close button uses dark danger-ghost hover/pressed backgrounds and dark danger icon on hover.
+        close_sheet = window.title_close_button.styleSheet()
+        self.assertIn(f"background: {Splash.DANGER_GHOST_HOVER_DARK};", close_sheet)
+        self.assertIn(f"background: {Splash.DANGER_GHOST_PRESSED_DARK};", close_sheet)
+        center = QPointF(window.title_close_button.rect().center())
+        global_center = QPointF(window.title_close_button.mapToGlobal(window.title_close_button.rect().center()))
+        self.app.sendEvent(window.title_close_button, QEnterEvent(center, center, global_center))
+        self.assertEqual(CloseTests.icon_colours(window.title_close_button.icon(), 16), {scheme["danger"]})
+        self.app.sendEvent(window.title_close_button, QEvent(QEvent.Type.Leave))
+        self.assertEqual(CloseTests.icon_colours(window.title_close_button.icon(), 16), {scheme["muted"]})
+
+        # Non-danger buttons use hover + field_border pressed in dark mode.
+        self.assertIn(f"background: {scheme['hover']};", window.minimize_button.styleSheet())
+        self.assertIn(f"background: {scheme['field_border']};", window.minimize_button.styleSheet())
+        # DetailsView uses recessed #111113 panel and dark semantic formats.
+        self.assertIn("background: #111113;", window.details.styleSheet())
+        self.assertEqual(window.details.formats["warning"].foreground().color().name(), "#fbbf24")
+        self.assertEqual(window.details.formats["error"].foreground().color().name(), "#f87171")
+
+        # Auto-detection from app_settings.json when dark=None.
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "app_settings.json"
+            path.write_text(json.dumps({"APPEARANCE_MODE": "dark"}), encoding="utf-8")
+            with mock.patch.dict(os.environ, {"SSN_APP_SETTINGS_PATH": str(path)}):
+                auto_dark = self.splash()
+            self.assertTrue(auto_dark.dark)
+            self.assertEqual(auto_dark.scheme["surface"], "#18181b")
+
+
 if __name__ == "__main__":
     unittest.main()

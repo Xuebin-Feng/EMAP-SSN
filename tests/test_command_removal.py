@@ -120,7 +120,7 @@ class RemovingAnyOneCommandTests(unittest.TestCase):
             [
                 "alpha", "cluster", "color", "cutoff", "group", "hidden", "hide", "layer",
                 "network", "opacity", "order", "select", "selection", "shape", "size",
-                "threshold", "view", "zoom",
+                "style", "threshold", "view", "zoom",
             ],
         )
 
@@ -178,7 +178,7 @@ class RemovingAnyOneCommandTests(unittest.TestCase):
         self.assertLess(seconds["total"], BLOW_UP)
 
 
-REAL_COPIES = ("meta", "alignment", "color", "agent", "esmfold", "label", "print")
+REAL_COPIES = ("meta", "alignment", "style", "agent", "esmfold", "label", "print")
 
 
 def renamed(name):
@@ -211,7 +211,7 @@ class RenamedCommandTests(unittest.TestCase):
 
     def test_the_review_policy_follows_the_name(self):
         lines = {"meta": ["meta", "meta upload a.csv", "meta show x"], "agent": ["agent", "agent hello", "agent off"],
-                 "label": ["label", "label clusters"], "print": ["print"], "color": ["color red"],
+                 "label": ["label", "label clusters"], "print": ["print"], "style": ["style red"],
                  "esmfold": ["esmfold", "esmfold stop"]}
         with scratch_commands(copies()):
             for name, commands in lines.items():
@@ -227,15 +227,15 @@ class RenamedCommandTests(unittest.TestCase):
         from web_ui.agent.agent_prompt import render_system_prompt
 
         template = (SRC_DIR / "resources" / "agent" / "system_prompt.md").read_text(encoding="utf-8")
-        with scratch_commands(copies(("meta", "color", "label"))):
+        with scratch_commands(copies(("meta", "style", "label"))):
             items = {item.name: item for item in Command_Metadata.agent_prompt_items()}
             text = render_system_prompt(template)
-        for name in ("meta", "color", "label"):
+        for name in ("meta", "style", "label"):
             with self.subTest(command=name):
                 real = Command_Metadata.declarations(name)
                 self.assertEqual((items[renamed(name)].text, items[renamed(name)].order), (real.agent_prompt, real.agent_prompt_order))
                 self.assertIn(items[renamed(name)].text.strip().splitlines()[0], text)
-        self.assertTrue({"zz_meta", "zz_color", "zz_label"} <= set(items))
+        self.assertTrue({"zz_meta", "zz_style", "zz_label"} <= set(items))
 
     def test_the_dispatch_declarations_follow_the_name(self):
         import Command_Engine as engine
@@ -262,9 +262,11 @@ class RenamedCommandTests(unittest.TestCase):
         import Core_Commands
         reset = Core_Commands.get_command("reset")
 
-        with only_commands(copies(("color",))):
+        with only_commands(copies(("style",))):
             owners = reset.declared_targets()
-            self.assertEqual([module.__name__ for module in owners["color"]], ["commands.zz_color"])
+            for target in ("style", "color", "alpha", "opacity", "size", "shape"):
+                self.assertEqual([module.__name__ for module in owners[target]], ["commands.zz_style"])
+            self.assertIn("styles", reset.usage())
             self.assertIn("colors", reset.usage())
             self.assertIn("\n      colors\n          Restores all node colors to the configured default color.", reset.targets_help())
             viewer = one_node_viewer()
@@ -275,10 +277,12 @@ class RenamedCommandTests(unittest.TestCase):
             succeeded.assert_called_once_with(viewer, "Reset successful: colors.")
             self.assertFalse(np.allclose(viewer.current_colors, [[0.9, 0.9, 0.9, 1.0]]))
             viewer._save_state.assert_called_once()
-        # With no module that declares it, "color" is no target.
+        # With no module that declares style targets, none of the 6 style targets exist in Core_Commands.
         with only_commands({}):
-            self.assertNotIn("color", reset.target_names())
-            self.assertNotIn("colors", reset.usage())
+            for target in ("style", "color", "alpha", "opacity", "size", "shape"):
+                self.assertNotIn(target, reset.target_names())
+            for word in ("styles", "colors", "alpha", "opacity", "sizes", "shapes"):
+                self.assertNotIn(word, reset.usage())
 
     def test_help_lists_a_renamed_command_under_its_new_name(self):
         import Core_Commands

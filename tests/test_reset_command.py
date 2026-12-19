@@ -32,9 +32,14 @@ if SRC_DIR not in sys.path:
 import Command_Engine
 import Core_Commands
 import EMAPSSN_Config as cfg
+from desktop.Viewer_Colors import resolve_viewer_color
 from tests.command_fixtures import one_node_viewer, reported_outcomes, scratch_commands
 
 reset_command = Core_Commands.get_command("reset")
+
+
+def _default_rgba():
+    return mcolors.to_rgba(resolve_viewer_color("INITIAL_NODE_COLOR", cfg_module=cfg))
 
 
 ORIGINAL_COLORS = one_node_viewer().current_colors.copy()
@@ -115,7 +120,7 @@ class ResetCommandTests(unittest.TestCase):
         viewer, succeeded, failed = self.run_reset(["Colors", "shape"])
 
         np.testing.assert_allclose(
-            viewer.current_colors, [mcolors.to_rgba(cfg.INITIAL_NODE_COLOR)]
+            viewer.current_colors, [_default_rgba()]
         )
         np.testing.assert_array_equal(viewer.current_shapes, ["disc"])
         viewer._save_state.assert_called_once_with()
@@ -125,6 +130,9 @@ class ResetCommandTests(unittest.TestCase):
 
     def test_a_target_named_twice_is_reported_once(self):
         for arguments, expected in (
+            (["styles", "style"], "Reset successful: styles."),
+            (["style", "color", "alpha", "size", "shape"], "Reset successful: styles."),
+            (["color", "style"], "Reset successful: styles."),
             (["colors", "colors"], "Reset successful: colors."),
             (["Colors", "color", "sizes"], "Reset successful: colors, sizes."),
             (["alpha", "opacity", "opacities"], "Reset successful: alpha."),
@@ -142,7 +150,7 @@ class ResetCommandTests(unittest.TestCase):
     def test_reset_saves_undo_state_only_when_something_changes(self):
         def at_defaults():
             viewer = self.make_viewer()
-            viewer.current_colors[:] = mcolors.to_rgba(cfg.INITIAL_NODE_COLOR)
+            viewer.current_colors[:] = _default_rgba()
             viewer.current_sizes.fill(cfg.NODE_SIZE)
             viewer.current_shapes[:] = "disc"
             viewer.cluster_labels = None
@@ -157,11 +165,11 @@ class ResetCommandTests(unittest.TestCase):
             return viewer
 
         everything = [
-            "colors", "alpha", "opacity", "sizes", "shapes", "clusters", "groups",
+            "styles", "colors", "alpha", "opacity", "sizes", "shapes", "clusters", "groups",
             "hide", "selection", "select", "network", "order", "layer",
             "cutoff", "threshold", "zoom", "view",
         ]
-        for arguments in (everything, ["hidden"], ["hide", "hidden"], ["alpha"], ["selection"], ["cutoff"], ["zoom"]):
+        for arguments in (everything, ["styles"], ["hidden"], ["hide", "hidden"], ["alpha"], ["selection"], ["cutoff"], ["zoom"]):
             with self.subTest(nothing_to_reset=arguments):
                 viewer = at_defaults()
                 with reported_outcomes(), redirect_stdout(io.StringIO()):
@@ -171,6 +179,7 @@ class ResetCommandTests(unittest.TestCase):
 
         # Each undoable target alone, and then with a no-op target beside it.
         changes = {
+            "styles": lambda v: v.current_shapes.__setitem__(0, "star"),
             "colors": lambda v: v.current_colors.__setitem__(0, [1, 0, 0, 1]),
             "alpha": lambda v: v.current_colors.__setitem__((0, 3), 0.4),
             "opacity": lambda v: v.current_colors.__setitem__((0, 3), 0.4),
@@ -259,6 +268,7 @@ class ResetCommandTests(unittest.TestCase):
         # match the targets it handles; a name only in the first would be
         # accepted and then silently do nothing.
         reported = {
+            "style": "styles",
             "color": "colors", "alpha": "alpha", "opacity": "alpha",
             "size": "sizes", "shape": "shapes",
             "cluster": "clusters", "group": "groups", "hide": "hidden",
@@ -278,7 +288,7 @@ class ResetCommandTests(unittest.TestCase):
 
 # --- What each module declares, and that the engine holds no reset code ---------------
 N = 5
-DEFAULT_RGBA = np.asarray(mcolors.to_rgba(cfg.INITIAL_NODE_COLOR), dtype=np.float32)
+DEFAULT_RGBA = np.asarray(_default_rgba(), dtype=np.float32)
 ORIGINAL_POS = np.arange(N * 2, dtype=np.float32).reshape(N, 2)
 # The groups of full_viewer() that the subcluster command generated; the lookalikes are custom groups.
 GENERATED = {"subcluster_1_1", "subcluster_1_2", "subcluster_2_1"}
@@ -369,7 +379,13 @@ def _opaque_colors(state):
 
 # For each target: (reported word, saves undo state, calls update_nodes, calls update_edges via execute_reset/cutoff,
 # calls update_selection_visual, state transformer). Everything else has to be left as it was.
+STYLE_SUBTARGETS = frozenset({"color", "alpha", "opacity", "size", "shape"})
 RESTORED = {
+    "style": ("styles", True, True, False, False, lambda state: {
+        "current_colors": np.tile(DEFAULT_RGBA, (N, 1)).tolist(),
+        "current_sizes": np.full(N, cfg.NODE_SIZE, dtype=np.float32).tolist(),
+        "current_shapes": ["disc"] * N,
+    }),
     "color": ("colors", True, True, False, False, lambda state: {"current_colors": np.tile(DEFAULT_RGBA, (N, 1)).tolist()}),
     "alpha": ("alpha", True, True, False, False, _opaque_colors),
     "opacity": ("alpha", True, True, False, False, _opaque_colors),
@@ -403,9 +419,10 @@ def expected_reply(targets):
     """The reply for these targets on full_viewer(): the words in order, once each, and notes in requested order.
 
     The subcluster note is there when a cluster target comes before any group target, as the group reset leaves no
-    generated group for the cluster reset to remove.
+    generated group for the cluster reset to remove. Composite 'style' subsumes its four sub-targets.
     """
-    words = ", ".join(dict.fromkeys(RESTORED[target][0] for target in targets))
+    effective = [t for t in targets if not ("style" in targets and t in STYLE_SUBTARGETS)]
+    words = ", ".join(dict.fromkeys(RESTORED[target][0] for target in effective))
     emptied_by_group = "group" in targets and ("cluster" not in targets or targets.index("group") < targets.index("cluster"))
     notes = []
     seen = set()
@@ -447,8 +464,9 @@ class ResetDeclarationTests(unittest.TestCase):
         owners = {name: [module.__name__.rpartition(".")[2] for module in modules]
                   for name, modules in reset_command.declared_targets().items()}
         self.assertEqual(owners, {
-            "color": ["color"], "cluster": ["cluster"], "group": ["group"], "hide": ["hide"], "hidden": ["hide"],
-            "alpha": ["reset"], "opacity": ["reset"], "size": ["reset"], "shape": ["reset"],
+            "style": ["style"], "color": ["style"], "alpha": ["style"], "opacity": ["style"],
+            "size": ["style"], "shape": ["style"],
+            "cluster": ["cluster"], "group": ["group"], "hide": ["hide"], "hidden": ["hide"],
             "selection": ["reset"], "select": ["reset"], "network": ["reset"], "order": ["reset"], "layer": ["reset"],
             "cutoff": ["reset"], "threshold": ["reset"], "zoom": ["reset"], "view": ["reset"],
         })
@@ -499,8 +517,14 @@ class ResetDeclarationTests(unittest.TestCase):
         self.assertEqual(viewer.calls.count("save_state"), 1)
         self.assertEqual(viewer.calls.count("update_nodes"), 1)
         self.assertEqual(viewer.calls.count("update_selection_visual"), 1)
-        self.assertEqual(message, "Reset successful: colors, alpha, sizes, shapes, clusters, groups, hidden, "
+        self.assertEqual(message, "Reset successful: styles, clusters, groups, hidden, "
                                   "selection, network, node order, cutoff, zoom." + SUBCLUSTER_NOTE + CUTOFF_NOTE)
+
+        without_style = [t for t in every if t != "style"]
+        viewer2, before2, after2, message2 = self.reset(without_style)
+        self.assertEqual(after2, self.expected_state(before2, without_style))
+        self.assertEqual(message2, "Reset successful: colors, alpha, sizes, shapes, clusters, groups, hidden, "
+                                   "selection, network, node order, cutoff, zoom." + SUBCLUSTER_NOTE + CUTOFF_NOTE)
 
     def test_every_pair_of_targets_is_the_two_resets_in_one_step(self):
         for pair in itertools.permutations(RESTORED, 2):
@@ -579,9 +603,10 @@ class ResetDeclarationTests(unittest.TestCase):
         functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}
         self.assertNotIn("_reset_changes_state", functions)
         # A docstring, the import of Core_Commands, and the call that passes it on.
-        self.assertEqual([type(statement).__name__ for statement in functions["execute_reset"].body],
-                         ["Expr", "Import", "Return"])
-        words = {"size", "sizes", "shape", "shapes", "network", "order", "layer", "hidden", "node order", "colors"}
+        for fn_name in ("execute_reset", "run_reset_shortcut"):
+            self.assertEqual([type(statement).__name__ for statement in functions[fn_name].body],
+                             ["Expr", "Import", "Return"])
+        words = {"size", "sizes", "shape", "shapes", "network", "order", "layer", "hidden", "node order", "colors", "styles"}
         docstrings = {id(node.body[0].value) for node in ast.walk(tree)
                       if isinstance(node, (ast.Module, ast.FunctionDef, ast.ClassDef)) and node.body
                       and isinstance(node.body[0], ast.Expr) and isinstance(node.body[0].value, ast.Constant)}
@@ -688,7 +713,7 @@ class ResetPluginTests(unittest.TestCase):
         self.assertEqual(
             reset_command.target_names() - {"zzplain", "zzquiet", "zzstatus", "zzmixed", "zzcalm", "zznone"},
             {
-                "color", "alpha", "opacity", "cluster", "group", "hide", "hidden",
+                "style", "color", "alpha", "opacity", "cluster", "group", "hide", "hidden",
                 "selection", "select", "size", "shape", "network", "order", "layer",
                 "cutoff", "threshold", "zoom", "view",
             },
@@ -743,7 +768,7 @@ class ResetPluginTests(unittest.TestCase):
         succeeded, failed = self.run_reset(["colors"])
 
         failed.assert_not_called()
-        np.testing.assert_allclose(self.viewer.current_colors, [mcolors.to_rgba(cfg.INITIAL_NODE_COLOR)])
+        np.testing.assert_allclose(self.viewer.current_colors, [_default_rgba()])
         self.assertEqual(self.viewer.plugin_log, [("zzreset_color", "color")])
         self.assertEqual(succeeded.call_args.args[1], "Reset successful: colors.")
         self.viewer._save_state.assert_called_once_with()
@@ -815,6 +840,7 @@ class ResetPluginFolderTests(unittest.TestCase):
 HELP_HEAD = ("\n    Network Reset Tool\n    ==================\n    Usage:\n      reset <TARGET_1> [TARGET_2] ...\n"
              "      reset help\n\n    Targets:")
 TODAYS_TARGETS = (
+    "\n      styles\n          Restores all node styles (colors, 100% opacity, default sizes, and disc shapes)."
     "\n      colors\n          Restores all node colors to the configured default color."
     "\n      alpha, opacity\n          Restores all node opacities to 100% while keeping node colors."
     "\n      sizes\n          Restores all node sizes to the configured default size."
@@ -831,11 +857,12 @@ TODAYS_TARGETS = (
     "\n      zoom, view\n          Resets the camera zoom and pan to fit the whole network.")
 HELP_TAIL = ("\n\n    Notes:\n      Multiple targets may be reset in one command. Singular and plural target\n"
              "      names are accepted. State-changing targets are stored as one undoable\n"
-             "      action; selection, cutoff, and zoom do not create undo steps. An unknown\n"
-             "      or unavailable target aborts the command, and nothing is reset.\n\n    Examples:\n"
-             "      reset network hide\n      reset colors sizes shapes\n      reset alpha\n      reset cutoff zoom\n    ")
+             "      action; selection, cutoff, and zoom do not create undo steps. Compatible\n"
+             "      commands also accept '<command> reset'. An unknown or unavailable target\n"
+             "      aborts the command, and nothing is reset.\n\n    Examples:\n"
+             "      reset styles\n      reset network hide\n      reset colors sizes shapes\n      reset alpha\n      reset cutoff zoom\n    ")
 TODAYS_USAGE = (
-    "Usage: reset [colors | alpha | opacity | sizes | shapes | clusters | groups | hide | "
+    "Usage: reset [styles | colors | alpha | opacity | sizes | shapes | clusters | groups | hide | "
     "selection | select | network | order | layer | cutoff | threshold | zoom | view]"
 )
 
@@ -848,7 +875,7 @@ def declares(targets, help_text=None, extra=""):
 
 HELP_PLUGINS = {
     # Described, with a rank that puts it before every target of the program, and over two lines.
-    "zzhelp_first": declares(("zzfirst",), "{'zzfirst': (5, 'Does the first thing.\\nOn two lines.')}"),
+    "zzhelp_first": declares(("zzfirst",), "{'zzfirst': (1, 'Does the first thing.\\nOn two lines.')}"),
     # Described, with no rank: after the described targets of the program that have one.
     "zzhelp_unranked": declares(("zzunranked",), "{'zzunranked': 'Does the unranked thing.'}"),
     # A rank that is a float, between the program's own; a plural as typed for the singular target it resets.
@@ -911,7 +938,7 @@ class ResetHelpTests(unittest.TestCase):
 
     def test_the_program_lists_its_targets_by_the_ranks_its_modules_declare(self):
         self.assertEqual([words for words, _description in reset_command.listed_targets()],
-                         [["colors"], ["alpha", "opacity"], ["sizes"], ["shapes"], ["clusters"], ["groups"], ["hide"],
+                         [["styles"], ["colors"], ["alpha", "opacity"], ["sizes"], ["shapes"], ["clusters"], ["groups"], ["hide"],
                           ["selection", "select"], ["network"], ["order", "layer"], ["cutoff", "threshold"],
                           ["zoom", "view"]])
         for words, description in reset_command.listed_targets():
@@ -932,7 +959,7 @@ class ResetHelpTests(unittest.TestCase):
                 + "\n      zzbare")
             self.assertEqual(reset_command.targets_help(), expected)
             self.assertEqual(self.printed_help(), HELP_HEAD + expected + HELP_TAIL + "\n")
-            usage = ("Usage: reset [zzfirst | colors | alpha | opacity | sizes | shapes | clusters | zzthings | groups | "
+            usage = ("Usage: reset [zzfirst | styles | colors | alpha | opacity | sizes | shapes | clusters | zzthings | groups | "
                      "hide | selection | select | network | order | layer | cutoff | threshold | zoom | view | "
                      "zzone | zztwo | zzunranked | zzbare]")
             self.assertEqual(reset_command.usage(), usage)
@@ -964,7 +991,7 @@ class ResetHelpTests(unittest.TestCase):
             self.assertNotIn("Takes the description", reset_command.targets_help())
             self.assertNotIn("Mixed", reset_command.targets_help())
             self.assertIn(
-                "Usage: reset [colors | alpha | opacity | sizes | shapes | clusters | groups | hide | "
+                "Usage: reset [styles | colors | alpha | opacity | sizes | shapes | clusters | groups | hide | "
                 "selection | select | network | order | layer | cutoff | threshold | zoom | view | zzbool",
                 reset_command.usage(),
             )

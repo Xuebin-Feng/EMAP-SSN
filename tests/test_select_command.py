@@ -388,6 +388,31 @@ class SelectModeTests(unittest.TestCase):
                 self.assertIn(message, str(failed.call_args.args[1]))
                 self.assertEqual(viewer.selected_indices, [1])
 
+    def test_select_reset_clears_selection_and_rejects_extra_arguments(self):
+        for token in ("reset", "RESET"):
+            with self.subTest(token=token):
+                viewer = self.three_nodes(visible=(True, True, True), selected=[0, 2])
+                viewer.selected_node_idx = 0
+                viewer.left_click_highlight_indices = [0, 1]
+                viewer.tooltip = mock.Mock(text="node 0")
+                with mock.patch.object(select.Command_Engine, "command_succeeded") as succeeded, \
+                        mock.patch.object(select.Command_Engine, "command_failed") as failed:
+                    select.run(viewer, [token])
+                failed.assert_not_called()
+                succeeded.assert_called_once_with(viewer, "Reset successful: selection.")
+                self.assertEqual(viewer.selected_indices, [])
+                self.assertIsNone(viewer.selected_node_idx)
+                self.assertIsNone(viewer.left_click_highlight_indices)
+
+        viewer = self.three_nodes(visible=(True, True, True), selected=[1])
+        with mock.patch.object(select.Command_Engine, "command_succeeded") as succeeded, \
+                mock.patch.object(select.Command_Engine, "command_failed") as failed:
+            select.run(viewer, ["reset", "extra"])
+        succeeded.assert_not_called()
+        failed.assert_called_once()
+        self.assertIn("takes no extra arguments", str(failed.call_args.args[1]))
+        self.assertEqual(viewer.selected_indices, [1])
+
 
 if __name__ == "__main__":
     unittest.main()

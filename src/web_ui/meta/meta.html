@@ -1332,6 +1332,10 @@
             let theme = null;
             try { theme = localStorage.getItem("ssn_theme"); } catch (error) {}
             if (theme !== "dark" && theme !== "light") {
+                const seed = document.querySelector('meta[name="ssn-default-theme"]');
+                theme = seed ? seed.getAttribute("content") : null;
+            }
+            if (theme !== "dark" && theme !== "light") {
                 theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
             }
             document.documentElement.setAttribute("data-theme", theme);
@@ -2015,11 +2019,15 @@
             updateThemeBtn(theme);
         }
 
-        // Until a theme is chosen, the page follows the system's, also while it is open.
+        // Until a theme is chosen, the page follows the system's (unless seeded by desktop APPEARANCE_MODE), also while it is open.
         window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
             let chosen = null;
             try { chosen = localStorage.getItem("ssn_theme"); } catch (error) {}
-            if (chosen !== "dark" && chosen !== "light") applyTheme(event.matches ? "dark" : "light");
+            const seed = document.querySelector('meta[name="ssn-default-theme"]');
+            const seeded = seed ? seed.getAttribute("content") : null;
+            if (chosen !== "dark" && chosen !== "light" && seeded !== "dark" && seeded !== "light") {
+                applyTheme(event.matches ? "dark" : "light");
+            }
         });
 
         function updateThemeBtn(theme) {

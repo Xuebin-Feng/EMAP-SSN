@@ -102,6 +102,25 @@ HIGH_CONTRAST_TINTS = {
     "scroll_hover": (0.552, 0.045),
 }
 
+# The greys of Tools' help pane in dark mode, tinted in the theme colour's hue
+# at the OKLab lightness of the dark zinc greys they replace.
+TINTED_SHADES_DARK = {
+    "surface_muted": (0.274, 0.018),
+    "border": (0.274, 0.022),
+    "text": (0.985, 0.008),
+    "text_soft": (0.871, 0.018),
+    "text_muted": (0.712, 0.028),
+    "text_subtle": (0.649, 0.028),
+    "text_disabled": (0.442, 0.028),
+    "scroll": (0.370, 0.026),
+    "scroll_hover": (0.442, 0.028),
+}
+
+HIGH_CONTRAST_TINTS_DARK = {
+    "scroll": (0.552, 0.032),
+    "scroll_hover": (0.712, 0.028),
+}
+
 GEOMETRY = {
     "radius": 8,                 # controls
     "radius_card": 12,           # cards
@@ -111,13 +130,14 @@ GEOMETRY = {
 
 
 @lru_cache(maxsize=None)
-def _tokens(color, high_contrast=False):
-    return {**shade_set("light", color, high_contrast=high_contrast), **GEOMETRY}
+def _tokens(color, high_contrast=False, dark=False):
+    kind = "dark" if dark else "light"
+    return {**shade_set(kind, color, high_contrast=high_contrast), **GEOMETRY}
 
 
-def theme_tokens(color=DEFAULT_THEME_COLOR, *, high_contrast=False):
-    """The windows' tokens (as TOKENS holds them) in the theme colour named ``color``, in high contrast mode or not."""
-    return dict(_tokens(color, bool(high_contrast)))
+def theme_tokens(color=DEFAULT_THEME_COLOR, *, high_contrast=False, dark=False):
+    """The windows' tokens (as TOKENS holds them) in ``color``, light or dark, in high contrast mode or not."""
+    return dict(_tokens(color, bool(high_contrast), bool(dark)))
 
 
 def page_tokens(color=DEFAULT_THEME_COLOR, *, dark=False, high_contrast=False):
@@ -131,6 +151,7 @@ def page_tokens(color=DEFAULT_THEME_COLOR, *, dark=False, high_contrast=False):
 TOKENS = theme_tokens()
 _current_theme_color = DEFAULT_THEME_COLOR
 _current_high_contrast = False
+_current_dark = False
 
 
 def theme_color():
@@ -143,36 +164,46 @@ def high_contrast():
     return _current_high_contrast
 
 
-def set_theme_color(color, *, high_contrast=None):
+def is_dark():
+    """Whether TOKENS holds the dark desktop shade set."""
+    return _current_dark
+
+
+def set_theme_color(color, *, high_contrast=None, dark=None):
     """Put the theme colour named ``color`` (a THEME_COLORS name) in TOKENS.
 
-    high_contrast turns high contrast mode on or off with it; None keeps it
-    as it is. TOKENS changes in place, so every module that imported it sees
-    the new colours. What was built before keeps its colours:
-    apply_studio_theme restyles the application, and a window redraws itself
-    for the rest.
+    high_contrast turns high contrast mode on or off, and dark switches between
+    the light and dark desktop shade sets; None keeps each as it is. TOKENS
+    changes in place, so every module that imported it sees the new colours.
+    What was built before keeps its colours: apply_studio_theme restyles the
+    application, and a window redraws itself for the rest.
     """
-    global _current_theme_color, _current_high_contrast
+    global _current_theme_color, _current_high_contrast, _current_dark
     contrast = _current_high_contrast if high_contrast is None else bool(high_contrast)
-    tokens = theme_tokens(color, high_contrast=contrast)
+    dark_mode = _current_dark if dark is None else bool(dark)
+    tokens = theme_tokens(color, high_contrast=contrast, dark=dark_mode)
     TOKENS.clear()
     TOKENS.update(tokens)
     _current_theme_color = color
     _current_high_contrast = contrast
+    _current_dark = dark_mode
 
 
-def tinted_tokens(color=None):
-    """TOKENS in ``color`` (TOKENS' own by default), their greys tinted in its hue (TINTED_SHADES).
+def tinted_tokens(color=None, *, dark=None):
+    """TOKENS in ``color`` (TOKENS' own by default), their greys tinted in its hue (TINTED_SHADES / TINTED_SHADES_DARK).
 
-    Tools' help pane takes these, in high contrast mode when TOKENS is. Black
-    has no hue, so its greys stay grey.
+    Tools' help pane takes these, in high contrast mode and dark mode when
+    TOKENS is (unless ``dark`` is given). Black has no hue, so its greys stay grey.
     """
     color = color or theme_color()
     contrast = high_contrast()
-    tokens = theme_tokens(color, high_contrast=contrast)
+    use_dark = is_dark() if dark is None else bool(dark)
+    tokens = theme_tokens(color, high_contrast=contrast, dark=use_dark)
     hue = THEME_COLORS[color]
     if hue is not None:
-        shades = {**TINTED_SHADES, **(HIGH_CONTRAST_TINTS if contrast else {})}
+        base = TINTED_SHADES_DARK if use_dark else TINTED_SHADES
+        hc = HIGH_CONTRAST_TINTS_DARK if use_dark else HIGH_CONTRAST_TINTS
+        shades = {**base, **(hc if contrast else {})}
         tokens.update({name: oklch_hex(*shade, hue) for name, shade in shades.items()})
     return tokens
 
@@ -245,6 +276,9 @@ def studio_stylesheet(t=None):
     right = _qss_url("chevron-right", "text_subtle", t)
     left_disabled = _qss_url("chevron-left", "text_disabled", t)
     right_disabled = _qss_url("chevron-right", "text_disabled", t)
+    primary_disabled_text = (
+        t["text_muted"] if QColor(t["primary_disabled"]).lightness() < 128 else t["primary_text"]
+    )
     return f"""
 QMainWindow, QDialog {{ background: {t['window']}; }}
 QWidget {{ color: {t['text']}; }}
@@ -401,7 +435,7 @@ QPushButton[role="primary"]:hover {{ background: {t['primary_hover']}; border-co
 QPushButton[role="primary"]:pressed {{ background: {t['primary_pressed']}; }}
 QPushButton[role="primary"]:focus {{ border: 2px solid {t['primary_focus']}; padding: 2px 12px; }}
 QPushButton[role="primary"]:disabled {{
-    background: {t['primary_disabled']}; border-color: {t['primary_disabled']}; color: {t['primary_text']};
+    background: {t['primary_disabled']}; border-color: {t['primary_disabled']}; color: {primary_disabled_text};
 }}
 QPushButton[role="muted"] {{
     background: {t['tint']}; color: {t['text']}; border: 1px solid {t['tint']};
@@ -501,8 +535,10 @@ def key_cap_qss(t=None):
 def studio_palette(t=None):
     """The palette matching the tokens (TOKENS by default), for the parts Qt draws natively."""
     t = TOKENS if t is None else t
-    palette = QPalette()
-    for role, value in (
+    # Derive native bevel shades (Light, Midlight, Mid, Dark, Shadow) from the card and window surfaces
+    # so Fusion draws dark frames/separators in dark mode instead of light-mode greys.
+    palette = QPalette(QColor(t["surface"]), QColor(t["window"]))
+    roles = [
         (QPalette.ColorRole.Window, t["window"]),
         (QPalette.ColorRole.WindowText, t["text"]),
         (QPalette.ColorRole.Base, t["field"]),
@@ -513,11 +549,14 @@ def studio_palette(t=None):
         (QPalette.ColorRole.BrightText, t["danger"]),
         (QPalette.ColorRole.Link, t["accent"]),
         (QPalette.ColorRole.Highlight, t["accent"]),
-        (QPalette.ColorRole.HighlightedText, "#ffffff"),
+        (QPalette.ColorRole.HighlightedText, t["primary_text"]),
         (QPalette.ColorRole.PlaceholderText, t["text_subtle"]),
         (QPalette.ColorRole.ToolTipBase, t["tooltip"]),
         (QPalette.ColorRole.ToolTipText, t["tooltip_text"]),
-    ):
+    ]
+    if hasattr(QPalette.ColorRole, "Accent"):
+        roles.append((QPalette.ColorRole.Accent, t["accent"]))
+    for role, value in roles:
         palette.setColor(role, QColor(value))
     disabled = QPalette.ColorGroup.Disabled
     for role in (
@@ -532,17 +571,21 @@ def studio_palette(t=None):
     return palette
 
 
-def apply_studio_theme(app, color=None, *, high_contrast=None):
+def apply_studio_theme(app, color=None, *, high_contrast=None, dark=None):
     """Give a Qt application the Studio look: Fusion, the palette and the stylesheet.
 
-    color names the theme colour to set first (set_theme_color), and
-    high_contrast turns high contrast mode on or off; None keeps what TOKENS
-    holds. Call it before the first window is built: the layouts measure
-    their controls with the stylesheet's padding. The fonts stay as they were
-    (widget_class_fonts).
+    color names the theme colour to set first (set_theme_color), high_contrast
+    turns high contrast mode on or off, and dark selects the light or dark
+    desktop shade set; None keeps what TOKENS holds. Call it before the first
+    window is built: the layouts measure their controls with the stylesheet's
+    padding. The fonts stay as they were (widget_class_fonts).
     """
-    if color is not None or high_contrast is not None:
-        set_theme_color(theme_color() if color is None else color, high_contrast=high_contrast)
+    if color is not None or high_contrast is not None or dark is not None:
+        set_theme_color(
+            theme_color() if color is None else color,
+            high_contrast=high_contrast,
+            dark=dark,
+        )
     fonts = widget_class_fonts()
     app.setStyle("Fusion")
     app.setPalette(studio_palette())
@@ -906,7 +949,7 @@ def paint_switch(button):
     knob = QRectF(x + (SWITCH_WIDTH - 2.0 - diameter if on else 2.0), y + 2.0, diameter, diameter)
     painter.setBrush(QColor(0, 0, 0, 28))  # a soft contact shadow
     painter.drawEllipse(knob.adjusted(0, 0.8, 0, 0.8))
-    painter.setBrush(QColor("#ffffff"))
+    painter.setBrush(QColor(TOKENS["primary_text"] if on else "#ffffff"))
     painter.drawEllipse(knob)
     painter.end()
 
@@ -1062,6 +1105,7 @@ __all__ = [
     "KEY_CAP_RADIUS",
     "HIGH_CONTRAST_SHADES",
     "HIGH_CONTRAST_TINTS",
+    "HIGH_CONTRAST_TINTS_DARK",
     "NEUTRAL_SHADES",
     "LUCIDE_DIR",
     "QSS_ICON_DIR",
@@ -1072,6 +1116,7 @@ __all__ = [
     "SwitchFocusRing",
     "THEME_COLORS",
     "TINTED_SHADES",
+    "TINTED_SHADES_DARK",
     "TOKENS",
     "WEB_PAGE_PROPERTIES",
     "WIDGET_FONT_CLASSES",
@@ -1097,6 +1142,7 @@ __all__ = [
     "switch_label",
     "switch_track_rect",
     "high_contrast",
+    "is_dark",
     "theme_color",
     "theme_tokens",
     "tinted_tokens",

@@ -127,22 +127,23 @@ CORE_COMMANDS = {
         'ALIASES': ('threshold',),
         'AGENT_POLICY': 'run',
         'CATALOG_ENTRY': entry(
-            'Inspect or set the effective similarity/top-% edge cutoff (SSN mode only).',
+            'Inspect, set, or reset the effective similarity/top-% edge cutoff (SSN mode only).',
             argument(
                 'value',
                 'Omit to report the current cutoff, active edge count, and Effective Cutoff state; '
                 'give a numeric score (e.g. 0.85) or top percentage of possible node pairs ending with % (e.g. 5%) '
-                'to set the slider and automatically turn Effective Cutoff ON. Use reset cutoff to turn Effective Cutoff '
-                'OFF and restore the baseline cutoff.',
+                'to set the slider and automatically turn Effective Cutoff ON; or pass reset to turn Effective Cutoff '
+                'OFF and restore the baseline cutoff (same as reset cutoff).',
+                choice('reset'),
             ),
         ),
         'AGENT_PROMPT_ORDER': 56,
         'AGENT_PROMPT': """
-`cutoff [<SCORE|PERCENT%>]`
-- Inspects or sets the effective similarity/top-% edge cutoff (`threshold` is an alias). Available in SSN (physics) mode only; UMAP and PaCMAP layouts have no similarity cutoff.
+`cutoff [<SCORE|PERCENT%> | reset]`
+- Inspects, sets, or resets the effective similarity/top-% edge cutoff (`threshold` is an alias). Available in SSN (physics) mode only; UMAP and PaCMAP layouts have no similarity cutoff.
 - `cutoff` (no value) reports the current score cutoff, equivalent top-% of all possible node pairs, edge counts, and whether Effective Cutoff is ON or OFF.
 - `cutoff <SCORE|PERCENT%>` updates the cutoff slider and automatically turns Effective Cutoff ON (`cutoff 0.85` or `cutoff 5%`).
-- Use `reset cutoff` (or `reset threshold`) to turn Effective Cutoff OFF and restore the layout's baseline cutoff.
+- `cutoff reset` (or `threshold reset`, same as `reset cutoff`) turns Effective Cutoff OFF and restores the layout's baseline cutoff.
 """,
     },
     'undo': {
@@ -185,19 +186,21 @@ CORE_COMMANDS = {
     'zoom': {
         'AGENT_POLICY': 'run',
         'CATALOG_ENTRY': entry(
-            'Set the camera zoom, a percentage, while retaining its center and canvas aspect ratio.',
+            'Set the camera zoom, a percentage, while retaining its center and canvas aspect ratio, or reset to fit the network.',
             argument(
                 'percent',
                 'Zoom as a percentage with an optional % sign: zoom 200 and zoom 200% both mean 200%, and a space '
                 'may come before the sign. 100% is 4 logical pixels per layout unit. At 200% the spacing doubles. '
                 'Resizing keeps the chosen scale and center. The range runs from the zoom that fits every node, '
-                'hidden ones too, rounded down to two significant figures, up to 60000%. Omit to print help.',
+                'hidden ones too, rounded down to two significant figures, up to 60000%. Use reset to fit the whole '
+                'network (same as reset zoom). Omit to print help.',
+                choice('reset'),
             ),
         ),
         'AGENT_PROMPT_ORDER': 50,
         'AGENT_PROMPT': """
-`zoom <PERCENT>`
-- Sets the camera zoom while preserving the current center and the canvas aspect ratio. The `%` sign is optional (`zoom 200` and `zoom 200%` are the same). 100% is 4 logical pixels per layout unit. At 200% the distance between node centers doubles. Resizing preserves manual zoom and center. Use `reset zoom` to fit the network.
+`zoom <PERCENT> | zoom reset`
+- Sets the camera zoom while preserving the current center and the canvas aspect ratio. The `%` sign is optional (`zoom 200` and `zoom 200%` are the same). 100% is 4 logical pixels per layout unit. At 200% the distance between node centers doubles. Resizing preserves manual zoom and center. Use `zoom reset` or `reset zoom` to fit the network.
 - PERCENT ranges from the zoom that fits every node, hidden ones too, rounded down to two significant figures, up to 60000%. The lower limit depends on the node positions and window dimensions. A percentage outside those limits is refused with both limits named. The mouse wheel stops at the same limits.
 """,
     },
@@ -219,13 +222,15 @@ CORE_COMMANDS = {
             'Restore selected network or view properties; state-changing targets share one undoable step.',
             argument(
                 'targets',
-                'One or more targets: reset colors/sizes to configured defaults, alpha/opacity to 100% '
+                'One or more targets: reset styles (all node visual attributes: colors, opacity, sizes, and shapes), '
+                'colors/sizes to configured defaults, alpha/opacity to 100% '
                 '(keeping RGB colors and the legend), shapes to discs, clear clusters/groups '
                 '(clearing clusters also removes the generated subcluster_N_M groups), unhide nodes, '
                 'clear the current selection, restore original/last-saved positions, reset render order, '
                 'turn Effective Cutoff OFF and restore baseline cutoff (SSN mode only), or reset camera '
                 'zoom/pan to fit the whole network. Keywords are case-insensitive; an unknown or '
                 'unavailable target fails the whole command without resetting anything.',
+                choice('styles', 'style'),
                 choice('colors', 'color'),
                 choice('alpha', 'alphas', 'opacity', 'opacities'),
                 choice('sizes', 'size'),
@@ -243,11 +248,11 @@ CORE_COMMANDS = {
         'AGENT_PROMPT_ORDER': 40,
         'AGENT_PROMPT': """
 `reset <TARGET_1> [TARGET_2 ...]`
-- Resets any requested combination of `colors`, `alpha`/`opacity`, `sizes`, `shapes`, `clusters`, `groups`, `hide`/`hidden`, `selection`/`select`, `network`, `order`/`layer`, `cutoff`/`threshold`, and `zoom`/`view`; singular and plural target names are accepted. An unknown or unavailable target fails the whole command atomically, and nothing is reset.
-- `colors` restores configured default colors and full opacity (clearing the legend); `alpha`/`opacity` restores 100% opacity while keeping RGB colors and the legend; `sizes` and `shapes` restore configured default size and disc shapes.
+- Resets any requested combination of declared targets (including `styles`, `colors`, `alpha`/`opacity`, `sizes`, `shapes`, `clusters`, `groups`, `hide`/`hidden`, `selection`/`select`, `network`, `order`/`layer`, `cutoff`/`threshold`, and `zoom`/`view`); singular and plural target names are accepted. An unknown or unavailable target fails the whole command atomically, and nothing is reset.
+- `styles` restores all node visual attributes together (configured default colors, 100% opacity, default sizes, and disc shapes, clearing the legend); `colors` restores configured default colors and full opacity (clearing the legend); `alpha`/`opacity` restores 100% opacity while keeping RGB colors and the legend; `sizes` and `shapes` restore configured default size and disc shapes.
 - `clusters` and `groups` clear those labels (`clusters` also removes generated `subcluster_N_M` groups); `hide`/`hidden` restores visibility; `selection`/`select` clears the current node selection; `network` restores layout positions to the original or most recently saved baseline; `order`/`layer` restores node rendering to index order.
 - `cutoff`/`threshold` turns Effective Cutoff OFF and restores the baseline cutoff slider (SSN mode only; unavailable in UMAP/PaCMAP); `zoom`/`view` resets camera zoom and pan to fit the whole network (when combined with `network`, positions are restored before fitting).
-- `selection`, `cutoff`, and `zoom` do not create undo snapshots. Never emit `<COMMAND> reset` shortcuts (`color reset`, `cutoff reset`, `hide reset`, `group reset`, `label reset` are not supported); always use `reset <TARGET>`.
+- `selection`, `cutoff`, and `zoom` do not create undo snapshots. `reset <TARGET>` works for all targets (and can combine multiple targets in one step); compatible commands also accept `<COMMAND> reset` shortcuts (for example, `cutoff reset` or `zoom reset`).
 """,
     },
     'save': {
@@ -1256,6 +1261,11 @@ class CutoffSetPlan:
     heavy = False
 
 
+@dataclass(frozen=True)
+class CutoffResetPlan:
+    heavy = False
+
+
 def _print_help_cutoff():
     print("""
     Cutoff / Threshold (Effective Edge Cutoff)
@@ -1263,27 +1273,29 @@ def _print_help_cutoff():
     Usage:
       cutoff
       cutoff <score|percent%>
+      cutoff reset
       cutoff help
 
     Alias:
       threshold  (runs cutoff with the same arguments)
 
     Description:
-      Inspects or sets the SSN edge cutoff. With no value, reports the current
-      cutoff score, equivalent top-% of all possible node pairs, edge counts,
-      and Effective Cutoff state. Passing a raw score (e.g. 0.85) or top
+      Inspects, sets, or resets the SSN edge cutoff. With no value, reports the
+      current cutoff score, equivalent top-% of all possible node pairs, edge
+      counts, and Effective Cutoff state. Passing a raw score (e.g. 0.85) or top
       percentage of all possible node pairs (e.g. 5%) updates the cutoff slider
       and automatically enables Effective Cutoff (ON) so live simulation,
       repack, cluster, subcluster, hide single/free, and connected-node
-      highlighting use only edges at or above the cutoff. Use 'reset cutoff'
-      (or 'reset threshold') to disable Effective Cutoff (OFF) and restore the
-      layout's baseline cutoff.
+      highlighting use only edges at or above the cutoff. Use 'cutoff reset'
+      (or 'threshold reset', same as 'reset cutoff') to disable Effective Cutoff
+      (OFF) and restore the layout's baseline cutoff.
 
     Examples:
       cutoff
       cutoff 0.85
       cutoff 5%
       threshold 0.90
+      cutoff reset
     """)
 
 
@@ -1298,11 +1310,10 @@ def _plan_cutoff(viewer, args):
         return None
 
     if head == 'reset':
-        _fail(
-            viewer,
-            Message("Error: 'cutoff reset' is not supported. Use 'reset cutoff' instead."),
-        )
-        return None
+        if len(args) > 1:
+            Command_Engine.run_reset_shortcut(viewer, args, ("cutoff",), command_name="cutoff")
+            return None
+        return CutoffResetPlan()
 
     # Support optional space before '%', e.g. 'cutoff 10 %' as well as 'cutoff 10%'.
     if len(args) == 2 and str(args[1]).strip() == '%':
@@ -1625,6 +1636,9 @@ def _start_cutoff(viewer, cutoff_plan):
     if isinstance(cutoff_plan, CutoffSetPlan):
         _run_cutoff_set(viewer, cutoff_plan)
         return None
+    if isinstance(cutoff_plan, CutoffResetPlan):
+        Command_Engine.run_reset_shortcut(viewer, ["reset"], ("cutoff",), command_name="cutoff")
+        return None
     _fail(viewer, Message("Error: Unsupported cutoff plan."))
     return None
 
@@ -1782,21 +1796,25 @@ def _run_zoom(viewer, args):
 
     if not args or args[0].lower() in _HELP_WORDS:
         msg = JoinedMessage([
-            Message("Usage: {syntax}", syntax="zoom <percent>"),
+            Message("Usage: {syntax}", syntax="zoom <percent> | zoom reset"),
             "Description: Sets the camera zoom to exactly <percent> while keeping the current "
             "center point and canvas aspect ratio. "
             f"100% is {vz.pixels_per_unit(100):g} logical pixels per layout unit. "
-            "Resizing preserves your chosen zoom and center. Use 'reset zoom' to fit the network. "
+            "Resizing preserves your chosen zoom and center. Use 'zoom reset' or 'reset zoom' to fit the network. "
             "The % sign is optional, and a space may come before it. The zoom must be at most "
             f"{vz.format_percent(vz.MAX_ZOOM_PERCENT)}% and at least the zoom that shows every node, "
             f"hidden ones too, rounded down to {vz.ZOOM_LIMIT_DIGITS} significant figures. "
             "The mouse wheel stops at the same limits.\n"
             "Examples:\n"
             f"  zoom 200   ({vz.pixels_per_unit(200):g} logical pixels per layout unit)\n"
-            f"  zoom 50%   ({vz.pixels_per_unit(50):g} logical pixels per layout unit)",
+            f"  zoom 50%   ({vz.pixels_per_unit(50):g} logical pixels per layout unit)\n"
+            "  zoom reset (fit the whole network)",
         ], separator="\n")
         Command_Engine.print_help(viewer, msg, report_message=False)
         Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
+        return
+
+    if Command_Engine.run_reset_shortcut(viewer, args, ("zoom",), command_name="zoom"):
         return
 
     text = args[0] + args[1] if len(args) == 2 and args[1] == "%" else " ".join(args)
@@ -1831,7 +1849,7 @@ def _print_help_help():
       running the command. The summaries are the ones the MCP server's command
       catalog gives. A command name is not case-sensitive, and a word that is no
       command fails. A command's aliases, which the listing shows beside its
-      name, work in its place: help colour is help color.
+      name, work in its place: help threshold is help cutoff.
 
     Examples:
       help
@@ -1923,8 +1941,6 @@ def _run_help(viewer, args):
 # =====================================================================
 
 RESET_TARGETS = (
-    "alpha", "opacity",
-    "size", "shape",
     "selection", "select",
     "network",
     "order", "layer",
@@ -1932,16 +1948,12 @@ RESET_TARGETS = (
     "zoom", "view",
 )
 RESET_ALIASES = {
-    "opacity": "alpha",
     "select": "selection",
     "layer": "order",
     "threshold": "cutoff",
     "view": "zoom",
 }
 RESET_HELP = {
-    "alpha, opacity": (15, "Restores all node opacities to 100% while keeping node colors."),
-    "sizes": (20, "Restores all node sizes to the configured default size."),
-    "shapes": (30, "Restores all node shapes to discs."),
     "selection, select": (65, "Clears the current node selection."),
     "network": (70, "Restores node positions to the original or last saved layout."),
     "order, layer": (80, "Restores persistent node rendering to internal-index order."),
@@ -1972,10 +1984,12 @@ def _print_help_reset():
     Notes:
       Multiple targets may be reset in one command. Singular and plural target
       names are accepted. State-changing targets are stored as one undoable
-      action; selection, cutoff, and zoom do not create undo steps. An unknown
-      or unavailable target aborts the command, and nothing is reset.
+      action; selection, cutoff, and zoom do not create undo steps. Compatible
+      commands also accept '<command> reset'. An unknown or unavailable target
+      aborts the command, and nothing is reset.
 
     Examples:
+      reset styles
       reset network hide
       reset colors sizes shapes
       reset alpha
@@ -2094,9 +2108,31 @@ def _canonical_target(module, name):
     return name
 
 
+def _included_targets(module, canonical):
+    """Canonical sub-targets of ``module`` subsumed when ``canonical`` is reset."""
+    includes = getattr(module, "RESET_INCLUDES", None)
+    if not isinstance(includes, dict):
+        return ()
+    subtargets = includes.get(canonical)
+    if not isinstance(subtargets, (tuple, list, set, frozenset)):
+        return ()
+    return tuple(
+        resolved
+        for sub in subtargets
+        if isinstance(sub, str) and sub
+        for resolved in (_canonical_target(module, sub.lower()),)
+        if resolved != canonical
+    )
+
+
 def _deduplicated_reset_actions(names, owners):
-    """Return unique ``(index, canonical_name, module)`` actions in requested order."""
-    actions = []
+    """Return unique ``(index, canonical_name, module)`` actions in requested order.
+
+    A module declaring ``RESET_INCLUDES = {composite: (sub_1, sub_2, ...)}``
+    subsumes its own sub-targets whenever ``composite`` is also requested,
+    avoiding double execution and redundant reporting.
+    """
+    raw = []
     seen = set()
     for name in names:
         for module in owners[name]:
@@ -2105,7 +2141,20 @@ def _deduplicated_reset_actions(names, owners):
             if key in seen:
                 continue
             seen.add(key)
-            actions.append((len(actions), canonical, module))
+            raw.append((canonical, module))
+
+    subsumed = set()
+    for canonical, module in raw:
+        if (module, canonical) in subsumed:
+            continue
+        for sub in _included_targets(module, canonical):
+            subsumed.add((module, sub))
+
+    actions = []
+    for canonical, module in raw:
+        if (module, canonical) in subsumed:
+            continue
+        actions.append((len(actions), canonical, module))
     return actions
 
 
@@ -2187,22 +2236,6 @@ def _reset_validate(viewer, target):
 
 def _reset_changes_state(viewer, target):
     """Core reset targets: False only when resetting leaves everything an undo step saves as it is."""
-    if target in ("alpha", "opacity"):
-        from desktop.Node_Colors import key_has_non_opaque_alpha
-
-        colors = getattr(viewer, 'current_colors', None)
-        colors_changed = False
-        if colors is not None and len(colors) > 0:
-            colors_arr = np.asarray(colors)
-            if colors_arr.ndim == 2 and colors_arr.shape[1] >= 4:
-                colors_changed = bool(np.any(colors_arr[:, 3] != np.asarray(1.0, dtype=colors_arr.dtype)))
-        return colors_changed or key_has_non_opaque_alpha(viewer)
-    if target == "size":
-        sizes = getattr(viewer, 'current_sizes', None)
-        return sizes is not None and bool(np.any(sizes != np.asarray(cfg.NODE_SIZE, dtype=sizes.dtype)))
-    if target == "shape":
-        shapes = getattr(viewer, 'current_shapes', None)
-        return shapes is not None and bool(np.any(shapes != 'disc'))
     if target in ("selection", "select", "cutoff", "threshold", "zoom", "view"):
         return False
     if target == "network":
@@ -2285,23 +2318,7 @@ def _reset_zoom(viewer):
 
 
 def _reset_own_target(viewer, target):
-    """Reset one of reset's own targets."""
-    if target in ("alpha", "opacity"):
-        from desktop.Node_Colors import reset_key_alpha
-
-        colors = getattr(viewer, 'current_colors', None)
-        if colors is not None:
-            colors[:, 3] = 1.0
-        reset_key_alpha(viewer)
-        return ResetOutcome("alpha", nodes=True)
-    if target == "size":
-        if hasattr(viewer, 'current_sizes'):
-            viewer.current_sizes.fill(cfg.NODE_SIZE)
-        return ResetOutcome("sizes", nodes=True)
-    if target == "shape":
-        if hasattr(viewer, 'current_shapes'):
-            viewer.current_shapes.fill('disc')
-        return ResetOutcome("shapes", nodes=True)
+    """Reset one of reset's own built-in viewer targets."""
     if target in ("selection", "select"):
         return _reset_selection(viewer)
     if target == "network":
@@ -2365,6 +2382,59 @@ def execute_reset(viewer, targets):
         viewer.update_console_background()
 
     return str(msg)
+
+
+def run_reset_shortcut(viewer, args, default_targets, *, command_name, allowed_targets=None):
+    """Handle ``<command> reset [subtargets]`` by delegating directly to internal ``reset``.
+
+    Returns ``False`` when ``args`` does not start with ``reset`` (case-insensitive).
+    Otherwise validates any extra arguments against ``allowed_targets`` (refusing extra
+    words when ``allowed_targets`` is ``None``), delegates to ``Command_Engine.execute_reset``,
+    reports success or failure cleanly, and returns ``True``.
+    """
+    if not args or str(args[0]).lower() != "reset":
+        return False
+
+    if len(args) == 1:
+        targets = list(default_targets)
+    else:
+        extra = [str(token) for token in args[1:]]
+        if allowed_targets is None:
+            msg = Message(
+                "Error: '{command} reset' takes no extra arguments (got '{argument}').",
+                command=command_name,
+                argument=extra[0],
+            )
+            Command_Engine.command_failed(viewer, msg)
+            Command_Engine.print_help(viewer, msg, report_message=False)
+            return True
+        owners = declared_targets()
+        allowed_resolved = {target_name(str(item), owners) for item in allowed_targets}
+        invalid = [
+            token for token in extra
+            if not (target_name(token, owners) in owners and target_name(token, owners) in allowed_resolved)
+        ]
+        if invalid:
+            msg = Message(
+                "Error: Invalid target(s) for '{command} reset': {targets}. Nothing was reset.",
+                command=command_name,
+                targets=", ".join(invalid),
+            )
+            Command_Engine.command_failed(viewer, msg)
+            Command_Engine.print_help(viewer, msg, report_message=False)
+            return True
+        targets = extra
+
+    try:
+        msg = Command_Engine.execute_reset(viewer, targets)
+    except ValueError as error:
+        err_msg = Message("Error: {error}", error=error)
+        Command_Engine.command_failed(viewer, err_msg)
+        Command_Engine.print_help(viewer, err_msg, report_message=False)
+        return True
+
+    Command_Engine.command_succeeded(viewer, msg)
+    return True
 
 
 def _run_reset(viewer, args):
@@ -3105,6 +3175,7 @@ _CORE_REGISTRY = {
         extra={
             'CutoffStatusPlan': CutoffStatusPlan,
             'CutoffSetPlan': CutoffSetPlan,
+            'CutoffResetPlan': CutoffResetPlan,
         },
     ),
     'undo': CoreCommand(
@@ -3156,6 +3227,7 @@ _CORE_REGISTRY = {
             'target_name': target_name,
             'check_targets': check_targets,
             'execute_reset': execute_reset,
+            'run_reset_shortcut': run_reset_shortcut,
             'reset_node_render_order': reset_node_render_order,
         },
     ),
@@ -3213,6 +3285,7 @@ def core_command_names():
 __all__ = [
     'CORE_COMMANDS',
     'CoreCommand',
+    'CutoffResetPlan',
     'CutoffSetPlan',
     'CutoffStatusPlan',
     'DEFAULT_PLAY_UNTIL_MAX_STEPS',
@@ -3222,6 +3295,7 @@ __all__ = [
     'ResetOutcome',
     'core_command_names',
     'execute_reset',
+    'run_reset_shortcut',
     'get_command',
     'is_core_command',
 ]

@@ -89,19 +89,21 @@ def _check_plain_svg(path):
 
 
 def _variants():
-    """(path, text) of every coloured copy, once each; theme colours may share one."""
+    """(path, text) of every coloured copy, once each; theme colours and modes may share one."""
     from desktop.Studio_Theme import (
         QSS_ICON_VARIANTS, THEME_COLORS, coloured_svg, qss_icon_path, theme_tokens,
     )
 
     made = {}
-    for color in THEME_COLORS:
-        tokens = theme_tokens(color)
-        for name, token in QSS_ICON_VARIANTS:
-            path = qss_icon_path(name, token, tokens)
-            if path not in made:
-                original = (ICONS_DIR / "lucide" / f"{name}.svg").read_text(encoding="utf-8")
-                made[path] = coloured_svg(original, tokens[token])
+    for dark in (False, True):
+        for high_contrast in (False, True):
+            for color in THEME_COLORS:
+                tokens = theme_tokens(color, high_contrast=high_contrast, dark=dark)
+                for name, token in QSS_ICON_VARIANTS:
+                    path = qss_icon_path(name, token, tokens)
+                    if path not in made:
+                        original = (ICONS_DIR / "lucide" / f"{name}.svg").read_text(encoding="utf-8")
+                        made[path] = coloured_svg(original, tokens[token])
     return made.items()
 
 

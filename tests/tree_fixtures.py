@@ -150,8 +150,10 @@ def node_colors(count, painted=None):
     from matplotlib import colors as mcolors
 
     import EMAPSSN_Config as cfg
+    from desktop.Viewer_Colors import resolve_viewer_color
 
-    colors = np.tile(mcolors.to_rgba(cfg.INITIAL_NODE_COLOR), (count, 1)).astype(np.float32)
+    initial = resolve_viewer_color("INITIAL_NODE_COLOR", cfg_module=cfg)
+    colors = np.tile(mcolors.to_rgba(initial), (count, 1)).astype(np.float32)
     for node, color in (painted or {}).items():
         colors[node] = mcolors.to_rgba(color)
     return colors

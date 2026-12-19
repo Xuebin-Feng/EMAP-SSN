@@ -233,6 +233,20 @@ class JobRowWidget(QFrame):
             tip = display_text(self.row.error) if self.row.state == "failed" else None
             self.state.set_full_text(text, tip)
 
+    def refresh_theme(self):
+        """Re-color this row's Lucide icons and repaint elided labels for the active theme."""
+        if self.log_button is not None:
+            self.log_button.setIcon(studio_icon("file-text", TOKENS["accent_text"]))
+        if self.up is not None:
+            self.up.setIcon(studio_icon("chevron-up"))
+        if self.down is not None:
+            self.down.setIcon(studio_icon("chevron-down"))
+        if self.remove is not None:
+            self.remove.setIcon(studio_icon("x"))
+        self.lead.update()
+        self.state.update()
+        self.update()
+
 
 def section_qss(tokens):
     """The stylesheet of the section's labels, for the card's own to hold."""
@@ -378,6 +392,12 @@ class JobsSection(QWidget):
         now = self.now()
         for widget in self.rows.values():
             widget.refresh_state(now)
+
+    def refresh_theme(self):
+        """Refresh all rendered job rows and labels for the active Studio theme."""
+        for widget in self.rows.values():
+            widget.refresh_theme()
+        self.update()
 
     # ---- what the buttons do ----
 

@@ -15,12 +15,21 @@
 
 import math
 import re
+from typing import NamedTuple, Optional
 
 import numpy as np
 import matplotlib.colors as mcolors
 import EMAPSSN_Config as cfg
 import Command_Engine
-from desktop.Node_Colors import clear_key, declare_categories
+from desktop.Node_Colors import (
+    NOISE_COLOR,
+    clear_key,
+    declare_categories,
+    key_has_non_opaque_alpha,
+    key_state,
+    reset_key_alpha,
+)
+from desktop.Viewer_Colors import resolve_viewer_color
 from utilities.Localization import JoinedMessage, Message
 from desktop.Command_Metadata import argument, choice, entry, plain_choices, EXPRESSION
 
@@ -28,13 +37,14 @@ from desktop.Command_Metadata import argument, choice, entry, plain_choices, EXP
 # Changes only the view.
 AGENT_POLICY = 'run'
 
-# Other names that run this command (Command_Declarations.canonical_command).
-ALIASES = ('colour',)
-
-CATALOG_ENTRY = entry('Apply color, alpha, scale, or shape assignments to visible nodes.',
+CATALOG_ENTRY = entry('Apply color, alpha, scale, shape, or preset styling to visible nodes, or reset node styles.',
+    argument('action', 'Optional subcommand: presets prints the available built-in style presets and their exact values; reset restores all four node style attributes (color, alpha, size, and shape) or only the specified style sub-targets (color, alpha/opacity, size, shape).',
+        choice('presets'), choice('reset')),
     argument('expression', EXPRESSION + ' Omission targets the selected nodes, and is allowed only when the command has one target; with several targets every target needs its expression ($sele$ for the selected nodes).'),
-    argument('attributes', 'The attributes of one target as a set, written with literal angle brackets: <ITEM,ITEM,...> or <ITEM ITEM ...>, 1 to 4 items in any order, at most one color, one alpha, one scale and one shape. Separate the items all with commas (spaces around the commas are ignored) or all with spaces, never both. An attribute left out stays as each node has it. A set follows its expression as a word of its own or glued to it (#cluster_1# <red,50%> or #cluster_1#<red 50%>); with no expression it targets the selected nodes (only as the one target of a command). Nothing in a set is read as an expression, so <C53> is a color. An empty set, a set never closed, a mixed-separator set, two items of one kind, an unknown item and a set beside loose attributes for one target are refused and nothing changes.'),
-    argument('color', 'Optional Matplotlib color name or hex color; at least one visual attribute is needed. A color alone keeps each node\'s alpha. An 8-digit hex such as #ff000080 sets the color and the alpha. Outside a set, a valid selection expression takes precedence, so C53 selects cysteine 53 and x2 selects residue X at position 2.'),
+    argument('attributes', 'The attributes of one target as a set, written with literal angle brackets: <ITEM,ITEM,...> or <ITEM ITEM ...>, holding 1 to 5 items in any order: at most one preset, one color, one alpha, one scale and one shape. Separate the items all with commas (spaces around the commas are ignored) or all with spaces, never both. An attribute left out stays as each node has it. A preset supplies base values and any explicit attribute on the same target cleanly overrides that field. A set follows its expression as a word of its own or glued to it (#cluster_1# <red,50%> or #cluster_1#<red 50%>); with no expression it targets the selected nodes (only as the one target of a command). Nothing in a set is read as an expression, so <C53> is a color. An empty set, a set never closed, a mixed-separator set, two presets, two explicit items of one kind, an unknown item and a set beside loose attributes for one target are refused and nothing changes.'),
+    argument('preset', 'Optional reserved style preset supplying base visual attributes. Explicit attributes on the same target override the corresponding preset fields (in any order). noise applies cluster-noise translucent gray (#cccccc, 40% opacity) while leaving size and shape unchanged; default restores the live configured default color, 100% opacity, 1x size, and disc shape.',
+        choice('noise'), choice('default')),
+    argument('color', 'Optional Matplotlib color name or hex color; at least one visual attribute or preset is needed. A color alone keeps each node\'s alpha. An 8-digit hex such as #ff000080 sets the color and the alpha. Outside a set, a valid selection expression takes precedence, so C53 selects cysteine 53 and x2 selects residue X at position 2.'),
     argument('alpha', 'Optional opacity: a number from 0 to 100 followed by %, e.g. 50%, 12.5% or 0%. An alpha alone keeps each node\'s color; 100% makes translucent nodes opaque again. A bare number such as 0.5 is not an alpha: it is read as a gray color. Not combinable with an 8-digit hex color for one target.'),
     argument('scale', 'Optional multiplier of the configured node size: a finite, non-negative number followed by x, e.g. 2x, 0.5x or 0x.'),
     argument('shape', 'Optional VisPy marker token; circle and triangle are explicit parser aliases. Symbols such as * and + are shapes, not wildcards.',
@@ -46,39 +56,174 @@ CATALOG_ENTRY = entry('Apply color, alpha, scale, or shape assignments to visibl
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
 AGENT_PROMPT_ORDER = 10
 AGENT_PROMPT = """
-`color [EXPRESSION] <ATTRIBUTES> [EXPRESSION <ATTRIBUTES> ...]`
-- `<ATTRIBUTES>` is typed with its angle brackets: 1 to 4 items, at most one each of COLOR, ALPHA, SCALEx and SHAPE, in any order, all comma-separated (`<red,50%,star>`) or all space-separated (`<red 50% star>`), never mixed. It follows its expression, spaced or glued (`#cluster_1#<red,50%>`); alone it targets the current mouse selection, but only when it is the command's one target; with several targets every target needs its expression (`$sele$` for the selection).
+`style [EXPRESSION] <ATTRIBUTES> [EXPRESSION <ATTRIBUTES> ...] | style presets | style reset [SUBTARGET ...]`
+- `<ATTRIBUTES>` is typed with its angle brackets: 1 to 5 items, at most one each of PRESET, COLOR, ALPHA, SCALEx and SHAPE, in any order, all comma-separated (`<red,50%,star>`) or all space-separated (`<red 50% star>`), never mixed. It follows its expression, spaced or glued (`#cluster_1#<red,50%>`); alone it targets the current mouse selection, but only when it is the command's one target; with several targets every target needs its expression (`$sele$` for the selection).
+- Built-in PRESET names: `noise` (translucent gray `#cccccc` at `40%` opacity, leaving size and shape unchanged — ideal for fading background or non-target nodes) and `default` (live configured default node color at `100%` opacity, `1x` size, and `disc` shape). Explicit attributes alongside a preset on the same target cleanly override those fields in any order (`<noise,20%>`, `<default,1.5x>`). `style presets` lists all presets in the Console.
 - COLOR is a color name or hexadecimal (8 digits also set alpha); ALPHA is `0%` to `100%`, and a color alone keeps each node's alpha; SCALEx sets node size to SCALE times the default node size (not cumulative); SHAPE accepts `circle`, `square`, `triangle`, `diamond`, `star`, `cross`, `x`, `hbar`, or `vbar`.
-- Each target needs at least one attribute; add none unrequested. Loose attributes without a set (`#cluster_1# red 50% star`) also work (one item of each kind per target), never beside a set for one target; there complete valid selection expressions take precedence over colors and, in `spectrum`, colormap names (`C53` is a residue selection, `x2` residue X at position 2, never a scale).
-- A scale must be finite and non-negative (`-2x`, `nanx`, `infx` fail). `0x` makes the targeted nodes zero-sized, visually absent but not hidden, and `reset sizes` restores them; use `hide` when the user asks to hide nodes.
+- Each target needs at least one attribute or preset; add none unrequested. Loose attributes without a set (`#cluster_1# red 50% star`, `!#cluster_1# noise`) also work (one preset and at most one explicit item of each kind per target), never beside a set for one target; there complete valid selection expressions take precedence over colors and, in `spectrum`, colormap names (`C53` is a residue selection, `x2` residue X at position 2, never a scale).
+- A scale must be finite and non-negative (`-2x`, `nanx`, `infx` fail). `0x` makes the targeted nodes zero-sized, visually absent but not hidden, and `reset sizes` (or `style reset size`) restores them; use `hide` when the user asks to hide nodes.
+- `style reset` restores all four node style attributes (`color`, `alpha`, `size`, `shape`) in one undoable step (same as `reset style`). `style reset <color|alpha|opacity|size|shape ...>` resets only those style sub-targets.
 """
+
+
+# The five kinds of item that set a node's look.
+_PRESET, _COLOR, _ALPHA, _SCALE, _SHAPE = 'preset', 'color', 'alpha', 'scale', 'shape'
+
+_SHAPE_SYMBOLS = ['disc', 'arrow', 'ring', 'clobber', 'square', 'x', 'diamond', 'vbar', 'hbar',
+                  'cross', 'tailed_arrow', 'triangle_up', 'triangle_down', 'star', 'cross_lines',
+                  'o', '+', '++', 's', '-', '|', '->', '>', '^', 'v', '*']
+
+_SHAPE_ALIASES = {
+    'circle': 'disc',
+    'triangle': 'triangle_up',
+}
+
+# Subcommands accepted as the first word of `style`.
+_STYLE_SUBCOMMANDS = ('reset', 'help', 'presets')
+
+# Allowed targets for `style reset [subtargets...]`.
+_STYLE_RESET_TARGETS = (
+    'style', 'styles',
+    'color', 'colors',
+    'alpha', 'alphas', 'opacity', 'opacities',
+    'size', 'sizes',
+    'shape', 'shapes',
+)
+
+
+class _StylePreset(NamedTuple):
+    """Named bundle of base visual attributes; None fields leave the node's current value."""
+    name: str
+    description: str
+    rgb: Optional[tuple] = None
+    alpha: Optional[float] = None
+    scale: Optional[float] = None
+    shape: Optional[str] = None
+    dynamic_color: Optional[str] = None
+
+
+_STYLE_PRESETS = {
+    'noise': _StylePreset(
+        name='noise',
+        description='Translucent gray matching cluster noise (keeps size & shape).',
+        rgb=(float(NOISE_COLOR[0]), float(NOISE_COLOR[1]), float(NOISE_COLOR[2])),
+        alpha=float(NOISE_COLOR[3]),
+    ),
+    'default': _StylePreset(
+        name='default',
+        description='Configured default node style (live default color, 100%, 1x, disc).',
+        alpha=1.0,
+        scale=1.0,
+        shape='disc',
+        dynamic_color='INITIAL_NODE_COLOR',
+    ),
+}
+
+# A color Matplotlib reads with its own alpha: #RGBA and #RRGGBBAA, and "none".
+_COLOR_WITH_ALPHA = re.compile(r'#(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{8})\Z')
+
+# Where an expression's own delimiters end: a header text, a file, a label, metadata.
+_DELIMITER_ENDS = {'"': '"', '@': '@', '#': '#', '{': '}'}
+
+
+def _resolved_default_rgba():
+    """Live RGBA of INITIAL_NODE_COLOR resolved for the current Studio Light/Dark mode."""
+    color_spec = resolve_viewer_color('INITIAL_NODE_COLOR', cfg_module=cfg)
+    return mcolors.to_rgba(color_spec)
+
+
+def _preset_rgb(preset):
+    """Resolve ``preset``'s RGB tuple at execution time, or None when unchanged."""
+    if preset.dynamic_color is not None:
+        color_spec = resolve_viewer_color(preset.dynamic_color, cfg_module=cfg)
+        return tuple(float(channel) for channel in mcolors.to_rgba(color_spec)[:3])
+    return preset.rgb
+
+
+def _format_preset_fields(preset):
+    """Return ``(color_hex, alpha_str, scale_str, shape_str)`` for display in help and tables."""
+    rgb = _preset_rgb(preset)
+    color_str = mcolors.to_hex(rgb) if rgb is not None else '-'
+    alpha_str = f"{preset.alpha * 100:g}%" if preset.alpha is not None else '-'
+    scale_str = f"{preset.scale:g}x" if preset.scale is not None else '-'
+    shape_str = preset.shape if preset.shape is not None else '-'
+    return color_str, alpha_str, scale_str, shape_str
+
+
+def _presets_help_lines():
+    """Generate the Style Presets lines inserted into ``print_help()``."""
+    lines = []
+    for preset in _STYLE_PRESETS.values():
+        color_str, alpha_str, scale_str, shape_str = _format_preset_fields(preset)
+        parts = []
+        if color_str != '-':
+            parts.append(f"{color_str} (live)" if preset.dynamic_color else color_str)
+        if alpha_str != '-':
+            parts.append(alpha_str)
+        if scale_str != '-':
+            parts.append(scale_str)
+        if shape_str != '-':
+            parts.append(shape_str)
+        summary = ', '.join(parts)
+        lines.append(f"\n      {preset.name:<10} {summary}")
+        lines.append(f"\n                 {preset.description}")
+    return ''.join(lines)
+
+
+def _print_presets_table(viewer):
+    """Print the formatted preset table to the Console (`style presets`)."""
+    rule = '=' * 90
+    print(f"\n{rule}")
+    print("--- Available Style Presets ---")
+    print(rule)
+    print(f"| {'Preset':<10} | {'Color':<9} | {'Alpha':>6} | {'Scale':>6} | {'Shape':<6} | Description")
+    print(f"|{'-' * 12}+{'-' * 11}+{'-' * 8}+{'-' * 8}+{'-' * 8}+{'-' * 37}")
+    for preset in _STYLE_PRESETS.values():
+        color_str, alpha_str, scale_str, shape_str = _format_preset_fields(preset)
+        print(
+            f"| {preset.name:<10} | {color_str:<9} | {alpha_str:>6} | "
+            f"{scale_str:>6} | {shape_str:<6} | {preset.description}"
+        )
+    print(rule)
+    print("Note: '-' leaves that attribute unchanged. Explicit attributes override preset fields,")
+    print("      e.g. style !#cluster_1# <noise, 20%> or style #cluster_2# <default, 1.5x>.\n")
+
+    msg = Message("Listed %n style preset(s) in console.", n=len(_STYLE_PRESETS))
+    if hasattr(viewer, 'console_text'):
+        Command_Engine.show_status(viewer, msg)
+    Command_Engine.command_succeeded(viewer, msg)
+
 
 def print_help():
     print("""
-    Advanced Coloring & Highlighting Tool
-    =====================================
-    Usage: color [EXPR] <ATTRIBUTES> [EXPR <ATTRIBUTES> ...]
-           color [EXPR] COLOR ALPHA SCALE SHAPE     (loose shorthand, see below)
-           color help
+    Node Styling Tool
+    =================
+    Usage: style [EXPR] <ATTRIBUTES> [EXPR <ATTRIBUTES> ...]
+           style [EXPR] COLOR ALPHA SCALE SHAPE     (loose shorthand, see below)
+           style presets
+           style reset [style | color | alpha | opacity | size | shape ...]
+           style help
 
     Description:
-      Colors, makes translucent, scales, and changes the shapes of nodes. You can
-      target nodes using complex boolean expressions.
+      Colors, makes translucent, scales, changes the shapes of, or applies
+      presets to visible nodes using complex boolean expressions.
 
       * QUICK USE: If no expression is provided, the command automatically targets
         the nodes currently selected in the viewer using your mouse. That works only
         for a command with one target; with several targets, every target needs its
         expression (write $sele$ for the selected nodes).
 
-      * To restore defaults, use 'reset color' (colors and alpha), 'reset alpha'
-        (opacity only, keeping RGB colors), 'reset size', or 'reset shape'.
+      * To restore defaults, use 'style reset' / 'reset style' (all four style
+        attributes), or target specific attributes with 'style reset color',
+        'style reset alpha', 'style reset size', 'style reset shape' (or the
+        corresponding 'reset <target>' commands).
 
     Attribute sets:
       The attributes of one target go in a set: <ITEM,ITEM,...> or <ITEM ITEM ...>,
-      written literally with the angle brackets. A set holds 1 to 4 items, in any
-      order, at most one of each kind. Separate the items all with commas (spaces
-      around the commas are ignored) or all with spaces, never with both. An
-      attribute left out stays as each node has it.
+      written literally with the angle brackets. A set holds 1 to 5 items, in any
+      order, at most one preset and one explicit item of each kind. Separate the
+      items all with commas (spaces around the commas are ignored) or all with
+      spaces, never with both. An attribute left out stays as each node has it.
         1. Color: Name (red, blue) or Hex (#ff0000). An 8-digit hex (#ff000080)
            also sets the alpha. A color alone keeps each node's alpha.
         2. Alpha: A number from 0 to 100 suffixed with % (50%, 12.5%, 0%). An alpha
@@ -91,19 +236,26 @@ def print_help():
            (The shapes > and -> end a word, so in a set written with spaces
            name them arrow and tailed_arrow.) Symbols such as * and + are shapes
            (VisPy markers), not wildcards.
+        5. Preset: A built-in preset name (see Style Presets below). Explicit
+           attributes on the same target override the preset's matching fields
+           in any order (e.g., <noise, 20%> or <20%, noise>).
       A set follows its expression as a word of its own (#cluster_1# <red,50%>)
       or glued to it (#cluster_1#<red 50%>). With no expression before it, a set
       targets the selected nodes, if it is the command's one target. Give a target
       one set, and start the next target with an expression. Inside a set no
       expression is read, so C53 is a color.
 
+    Style Presets:
+      <registered style presets>
+      Run 'style presets' to print the full preset table.
+
     Loose shorthand:
       Without a set, the items of a target may follow its expression directly
-      (#cluster_1# red 50% 2x star). Valid selection expressions take precedence
-      over colors and other modifiers there. A target takes at most one color, one
-      alpha, one scale and one shape; a second item of a kind is refused, so
-      write 0.5 as 50% (a bare number is a gray color). A target uses either a set
-      or loose items, never both.
+      (#cluster_1# red 50% 2x star, or !#cluster_1# noise 20%). Valid selection
+      expressions take precedence over colors and other modifiers there. A target
+      takes at most one preset and one explicit item of each kind; a second item
+      of a kind is refused, so write 0.5 as 50% (a bare number is a gray color).
+      A target uses either a set or loose items, never both.
 
     Expression Targets (Do NOT use spaces inside expressions!):
       1. AA Position:  [AA][Pos] (e.g., P106, _100 for gap), or ([AA...])[Pos]
@@ -127,38 +279,25 @@ def print_help():
       applied. A valid expression may match zero nodes.
 
     Examples:
-      color <red,2x,triangle>                    (Modifies currently selected nodes)
-      color <80%,square>                         (Makes selected nodes 80% opaque squares)
-      color P106 <red>                           (Colors nodes with Proline at pos 106 red)
-      color (RHK)71 <blue 50%>                   (Colors nodes with R, H, or K at pos 71 blue, half opaque)
-      color "ATA"&#cluster_2# <blue,1.5x> #noise# <20%>
+      style <red,2x,triangle>                    (Modifies currently selected nodes)
+      style <80%,square>                         (Makes selected nodes 80% opaque squares)
+      style !#cluster_1# <noise>                 (Fades non-cluster_1 nodes with noise preset)
+      style !#cluster_1# <noise,20%>             (Uses noise gray with 20% opacity override)
+      style #cluster_2# <default,1.5x>           (Restores default style at 1.5x size)
+      style P106 <red>                           (Colors nodes with Proline at pos 106 red)
+      style (RHK)71 <blue 50%>                   (Colors nodes with R, H, or K at pos 71 blue, half opaque)
+      style "ATA"&#cluster_2# <blue,1.5x> #noise# <20%>
                                                  (Colors "ATA" matches inside Cluster 2, then fades the noise)
-      color {Organism=*coli*}<green>             (Colors nodes where Organism matches *coli* green)
-      color #cluster_1# red 2x #noise# 0x        (Loose shorthand, chaining several targets)
-    """)
-
-
-# The four kinds of item that set a node's look.
-_COLOR, _ALPHA, _SCALE, _SHAPE = 'color', 'alpha', 'scale', 'shape'
-
-_SHAPE_SYMBOLS = ['disc', 'arrow', 'ring', 'clobber', 'square', 'x', 'diamond', 'vbar', 'hbar',
-                  'cross', 'tailed_arrow', 'triangle_up', 'triangle_down', 'star', 'cross_lines',
-                  'o', '+', '++', 's', '-', '|', '->', '>', '^', 'v', '*']
-
-_SHAPE_ALIASES = {
-    'circle': 'disc',
-    'triangle': 'triangle_up'
-}
-
-# A color Matplotlib reads with its own alpha: #RGBA and #RRGGBBAA, and "none".
-_COLOR_WITH_ALPHA = re.compile(r'#(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{8})\Z')
-
-# Where an expression's own delimiters end: a header text, a file, a label, metadata.
-_DELIMITER_ENDS = {'"': '"', '@': '@', '#': '#', '{': '}'}
+      style {Organism=*coli*}<green>             (Colors nodes where Organism matches *coli* green)
+      style #cluster_1# red 2x #noise# 0x        (Loose shorthand, chaining several targets)
+      style presets                              (Lists built-in style presets)
+      style reset                                (Restores default colors, alpha, sizes, and shapes)
+      style reset color alpha                    (Restores default colors and 100% opacity only)
+    """.replace("\n      <registered style presets>", _presets_help_lines()))
 
 
 class _Refusal(Exception):
-    """A color command that cannot be read: nothing has been changed, and this says why.
+    """A style command that cannot be read: nothing has been changed, and this says why.
 
     The message is the one to report. An expression the engine found malformed
     is reported with its own error instead.
@@ -173,27 +312,39 @@ class _Refusal(Exception):
 
     def report(self, viewer):
         if self.error is not None:
-            Command_Engine.report_selection_error(viewer, self.expression, self.error, Message("Color"))
+            Command_Engine.report_selection_error(viewer, self.expression, self.error, Message("Style"))
             return
         Command_Engine.print_help(viewer, self.message, report_message=self.report_message)
         Command_Engine.command_failed(viewer, self.message)
 
 
+class _ResolvedAttributes(NamedTuple):
+    """Final effective attribute values for one target after expanding any preset."""
+    rgb: Optional[tuple]
+    alpha: Optional[float]
+    scale: Optional[float]
+    shape: Optional[str]
+    legend_label: Optional[str]
+    feedback_labels: list
+
+
 class _Attributes:
-    """The look one target's items give: a color, an alpha, a scale and a shape, each optional."""
+    """The look one target's items give: an optional preset plus explicit color, alpha, scale, shape."""
 
     def __init__(self):
-        self.color = None         # as written, for the report
-        self.rgb = None           # the color's red, green and blue
-        self.alpha = None         # 0 to 1
-        self.alpha_label = None   # the N% as written; None when a color gave the alpha
-        self.alpha_source = None  # the item that gave the alpha: an N% or a color that carries one
-        self.scale = None
-        self.shape = None
+        self.preset = None        # _StylePreset, if a preset was given
+        self.preset_text = None   # preset name as written
+        self.color = None         # explicit color as written, for reports/legend
+        self.rgb = None           # explicit color's red, green and blue
+        self.alpha = None         # explicit alpha (0 to 1)
+        self.alpha_label = None   # explicit N% as written; None when a color gave the alpha
+        self.alpha_source = None  # explicit item that gave the alpha: an N% or a color that carries one
+        self.scale = None         # explicit scale
+        self.shape = None         # explicit shape
         self.loose = None         # the first item written outside a set
 
     def __bool__(self):
-        return (self.color is not None or self.alpha is not None
+        return (self.preset is not None or self.color is not None or self.alpha is not None
                 or self.scale is not None or self.shape is not None)
 
     def _give_alpha(self, source, alpha, label):
@@ -207,7 +358,10 @@ class _Attributes:
 
     def add(self, kind, text, value):
         """Take the item `text` of this kind, whose value _read_item gave."""
-        if kind == _COLOR:
+        if kind == _PRESET:
+            self.preset = value
+            self.preset_text = text
+        elif kind == _COLOR:
             self.color, self.rgb = text, tuple(value[:3])
             if _COLOR_WITH_ALPHA.match(text) or text.lower() == 'none':
                 self._give_alpha(text, value[3], None)
@@ -217,6 +371,51 @@ class _Attributes:
             self.scale = value
         else:
             self.shape = value
+
+    def resolve(self):
+        """Expand any preset and apply explicit overrides to obtain effective node properties."""
+        base_rgb = base_alpha = base_scale = base_shape = None
+        if self.preset is not None:
+            base_rgb = _preset_rgb(self.preset)
+            base_alpha = self.preset.alpha
+            base_scale = self.preset.scale
+            base_shape = self.preset.shape
+
+        eff_rgb = self.rgb if self.rgb is not None else base_rgb
+        eff_alpha = self.alpha if self.alpha is not None else base_alpha
+        eff_scale = self.scale if self.scale is not None else base_scale
+        eff_shape = self.shape if self.shape is not None else base_shape
+
+        legend_label = None
+        if eff_rgb is not None:
+            if self.color is not None:
+                legend_label = self.color
+            elif self.preset is not None:
+                if self.alpha_label is not None:
+                    legend_label = f"{self.preset.name} ({self.alpha_label})"
+                else:
+                    legend_label = self.preset.name
+
+        feedback_labels = []
+        if self.preset is not None:
+            feedback_labels.append(self.preset.name)
+        if self.color is not None:
+            feedback_labels.append(self.color)
+        if self.alpha_label is not None:
+            feedback_labels.append(self.alpha_label)
+        if self.scale is not None:
+            feedback_labels.append(f"{self.scale}x")
+        if self.shape is not None:
+            feedback_labels.append(self.shape)
+
+        return _ResolvedAttributes(
+            rgb=eff_rgb,
+            alpha=eff_alpha,
+            scale=eff_scale,
+            shape=eff_shape,
+            legend_label=legend_label,
+            feedback_labels=feedback_labels,
+        )
 
 
 class _Target:
@@ -294,10 +493,10 @@ def _is_gray_level(text):
 
 
 def _read_item(text):
-    """What attribute `text` is, as (kind, value), or None when it is none of the four.
+    """What attribute `text` is, as (kind, value), or None when it is none of the five.
 
-    The value is the color's RGBA, the alpha's percent, the scale, or the
-    shape's VisPy name. Raises _Refusal for a scale or alpha that cannot be used.
+    The value is the _StylePreset, the color's RGBA, the alpha's percent, the scale,
+    or the shape's VisPy name. Raises _Refusal for a scale or alpha that cannot be used.
     """
     scale = _read_scale(text)
     if scale is not None:
@@ -309,6 +508,9 @@ def _read_item(text):
     shape = _SHAPE_ALIASES.get(lowered, lowered)
     if shape in _SHAPE_SYMBOLS:
         return _SHAPE, shape
+    preset = _STYLE_PRESETS.get(lowered)
+    if preset is not None:
+        return _PRESET, preset
     try:
         return _COLOR, mcolors.to_rgba(text)
     except (TypeError, ValueError):
@@ -381,7 +583,7 @@ def _read_set(text):
     inner = text[1:-1].strip()
     if not inner:
         raise _Refusal(Message(
-            "Error: The attribute set '{set}' is empty. A set holds 1 to 4 attributes, "
+            "Error: The attribute set '{set}' is empty. A set holds 1 to 5 attributes, "
             "e.g. <red,50%,star> or <red 50% star>.",
             set=text,
         ))
@@ -404,11 +606,17 @@ def _read_set(text):
         if read is None:
             raise _Refusal(Message(
                 "Error: Unknown attribute '{item}' in the set '{set}'. Expected a color, "
-                "an alpha such as 50%, a scale such as 2x, or a shape.",
+                "an alpha such as 50%, a scale such as 2x, a shape, or a preset.",
                 item=item, set=text,
             ))
         kind, value = read
         if kind in seen:
+            if kind == _PRESET:
+                raise _Refusal(Message(
+                    "Error: The attribute set '{set}' has two presets, '{first}' and '{second}'. "
+                    "A target takes at most one preset.",
+                    set=text, first=seen[kind], second=item,
+                ))
             if kind == _COLOR:
                 # An alpha written without its % (0.5) is read as a gray level, so it clashes with the color.
                 bare = next((one for one in (seen[kind], item) if _is_gray_level(one)), None)
@@ -450,7 +658,7 @@ def _read_arguments(args):
         if target.expression and target.attributes:
             assignments.append((target.expression, target.attributes))
         elif target.expression:
-            print(f"Warning: Skipping '{target.expression}' (No valid color, alpha, scale, or shape provided)")
+            print(f"Warning: Skipping '{target.expression}' (No valid color, alpha, scale, shape, or preset provided)")
             skipped_expressions.append(target.expression)
         target = _Target()
 
@@ -463,6 +671,18 @@ def _read_arguments(args):
         ))
 
     def refuse_clash(target, held, arg, kind):
+        if kind == _PRESET:
+            if target.expression:
+                raise _Refusal(Message(
+                    "Error: '{expression}' gets two presets, '{first}' and '{second}'. "
+                    "A target takes at most one preset; start the next target with an expression.",
+                    expression=target.expression, first=held, second=arg,
+                ))
+            raise _Refusal(Message(
+                "Error: The selected nodes get two presets, '{first}' and '{second}'. "
+                "A target takes at most one preset; start the next target with an expression.",
+                first=held, second=arg,
+            ))
         # A scale, shape or color already given: the second item has no target to start.
         if kind == _COLOR:
             bare = next((one for one in (held, arg) if _is_gray_level(one)), None)
@@ -528,9 +748,9 @@ def _read_arguments(args):
                     set=arg,
                 ))
             raise _Refusal(Message(
-                "Error: Unrecognized color argument '{argument}'. Expected a Boolean "
+                "Error: Unrecognized style argument '{argument}'. Expected a Boolean "
                 "expression, color, alpha with trailing %, scale with trailing x, shape, "
-                "or attribute set <...>.",
+                "preset, or attribute set <...>.",
                 argument=arg,
             ))
         if target.set_text is not None:
@@ -549,27 +769,27 @@ def _read_arguments(args):
     if unscoped and len(assignments) + len(skipped_expressions) > 1:
         raise _Refusal(Message(
             "Error: With several targets, every target needs its own expression, but '{words}' has none. "
-            "Write $sele$ for the selected nodes, e.g. color $sele$ red #noise# 20%.",
+            "Write $sele$ for the selected nodes, e.g. style $sele$ red #noise# 20%.",
             words=unscoped[0],
         ))
     return assignments, skipped_expressions
 
 
 def run(viewer, args):
-    if args and args[0].lower() == 'reset':
-        msg = Message(
-            "Error: 'color reset' is not supported. Use 'reset color' instead "
-            "(or 'reset alpha', 'reset size', 'reset shape')."
-        )
-        Command_Engine.command_failed(viewer, msg)
-        Command_Engine.print_help(viewer, msg, report_message=False)
+    if Command_Engine.run_reset_shortcut(
+        viewer,
+        args,
+        ("style",),
+        command_name="style",
+        allowed_targets=_STYLE_RESET_TARGETS,
+    ):
         return
 
     if not args:
         # The console line shows the first line; the usage is for the terminal.
         msg = JoinedMessage([
-            Message("Error: Color command requires at least one property (color, alpha, scale, or shape) or expression."),
-            "Usage: color [EXPR] <ATTRIBUTES> [EXPR <ATTRIBUTES> ...]",
+            Message("Error: Style command requires at least one property (color, alpha, scale, shape, or preset) or expression."),
+            "Usage: style [EXPR] <ATTRIBUTES> [EXPR <ATTRIBUTES> ...]",
         ], separator="\n")
         Command_Engine.command_failed(viewer, msg)
         Command_Engine.print_help(viewer, msg)
@@ -580,6 +800,18 @@ def run(viewer, args):
         if hasattr(viewer, 'console_text'):
             Command_Engine.show_status(viewer, Message("Help information printed to the Console"))
         Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
+        return
+
+    if args[0].lower() == 'presets':
+        if len(args) > 1:
+            msg = JoinedMessage([
+                Message("Error: 'style presets' takes no extra arguments (got '{argument}').", argument=args[1]),
+                "Usage: style presets",
+            ], separator="\n")
+            Command_Engine.command_failed(viewer, msg)
+            Command_Engine.print_help(viewer, msg, report_message=False)
+            return
+        _print_presets_table(viewer)
         return
 
     try:
@@ -598,9 +830,9 @@ def run(viewer, args):
 
     total_modified = 0
     stats = []
-    state_saved = False  # <--- NEW FLAG
+    state_saved = False
     modified_nodes = np.zeros(viewer.n_nodes, dtype=bool)
-    key_pairs = []  # ("expression → color as typed", RGBA) of each pair that set a color: its color key category
+    key_pairs = []  # ("expression → color/preset", RGBA) of each pair that set a color: its color key category
     key_slots = np.full(viewer.n_nodes, -1, dtype=np.int32)  # each node's last such pair
 
     evaluated_assignments = []
@@ -619,7 +851,7 @@ def run(viewer, args):
                 viewer=viewer,
             )
         except Exception as e:
-            Command_Engine.report_selection_error(viewer, expr, e, Message("Color"))
+            Command_Engine.report_selection_error(viewer, expr, e, Message("Style"))
             return
 
         # Hidden nodes are outside the command's target domain, even when the
@@ -642,30 +874,27 @@ def run(viewer, args):
             viewer._save_state()
             state_saved = True
 
+        resolved = attributes.resolve()
+
         # The color and the alpha are independent: a color keeps each node's
         # alpha, and an alpha keeps each node's color.
-        if attributes.rgb is not None:
-            viewer.current_colors[mask, :3] = attributes.rgb
-            swatch = (*attributes.rgb, 1.0 if attributes.alpha is None else attributes.alpha)
-            key_pairs.append((f"{expr} → {attributes.color}", swatch))
+        if resolved.rgb is not None:
+            viewer.current_colors[mask, :3] = resolved.rgb
+            swatch = (*resolved.rgb, 1.0 if resolved.alpha is None else resolved.alpha)
+            key_pairs.append((f"{expr} → {resolved.legend_label}", swatch))
             key_slots[mask] = len(key_pairs) - 1
-        if attributes.alpha is not None:
-            viewer.current_colors[mask, 3] = attributes.alpha
+        if resolved.alpha is not None:
+            viewer.current_colors[mask, 3] = resolved.alpha
 
-        if attributes.scale is not None:
-            viewer.current_sizes[mask] = cfg.NODE_SIZE * attributes.scale
-        if attributes.shape: viewer.current_shapes[mask] = attributes.shape
+        if resolved.scale is not None:
+            viewer.current_sizes[mask] = cfg.NODE_SIZE * resolved.scale
+        if resolved.shape:
+            viewer.current_shapes[mask] = resolved.shape
 
         modified_nodes |= mask
         total_modified += count
 
-        labels = []
-        if attributes.color: labels.append(attributes.color)
-        if attributes.alpha_label: labels.append(attributes.alpha_label)
-        if attributes.scale is not None:
-            labels.append(f"{attributes.scale}x")
-        if attributes.shape: labels.append(attributes.shape)
-        stats.append(Message("%n node(s) ({properties})", n=count, properties=', '.join(labels)))
+        stats.append(Message("%n node(s) ({properties})", n=count, properties=', '.join(resolved.feedback_labels)))
 
     if key_pairs:
         painted = key_slots >= 0
@@ -677,11 +906,11 @@ def run(viewer, args):
     else:
         msg = Message("No nodes matched criteria.")
     if skipped_expressions:
-        # An expression given no color, alpha, scale or shape is left out; the rest was applied.
+        # An expression given no color, alpha, scale, shape or preset is left out; the rest was applied.
         msg = JoinedMessage([
             msg,
             Message(
-                "Skipped %n expression(s) with no color, alpha, scale or shape: {skipped}.",
+                "Skipped %n expression(s) with no color, alpha, scale, shape or preset: {skipped}.",
                 n=len(skipped_expressions), skipped=', '.join(skipped_expressions),
             ),
         ])
@@ -693,24 +922,98 @@ def run(viewer, args):
     Command_Engine.command_succeeded(viewer, msg)
 
 
-# What "reset colors" restores: Core_Commands.py asks each command module for its targets.
-RESET_TARGETS = ('color',)
-RESET_HELP = {'colors': (10, 'Restores all node colors to the configured default color.')}
+# What "reset styles|colors|alpha|opacity|sizes|shapes" restores:
+# Core_Commands.py discovers these declarations dynamically.
+RESET_TARGETS = ('style', 'color', 'alpha', 'opacity', 'size', 'shape')
+RESET_ALIASES = {'opacity': 'alpha'}
+RESET_INCLUDES = {'style': ('color', 'alpha', 'size', 'shape')}
+RESET_HELP = {
+    'styles': (5, 'Restores all node styles (colors, 100% opacity, default sizes, and disc shapes).'),
+    'colors': (10, 'Restores all node colors to the configured default color.'),
+    'alpha, opacity': (15, 'Restores all node opacities to 100% while keeping node colors.'),
+    'sizes': (20, 'Restores all node sizes to the configured default size.'),
+    'shapes': (30, 'Restores all node shapes to discs.'),
+}
 
 
-def reset_changes_state(viewer, target):
-    """False when every node already has the default colour."""
+def _color_changes_state(viewer):
     colors = getattr(viewer, 'current_colors', None)
     if colors is None:
         return False
-    initial = np.asarray(mcolors.to_rgba(cfg.INITIAL_NODE_COLOR), dtype=colors.dtype)
-    return not np.all(colors == initial)
+    initial = np.asarray(_resolved_default_rgba(), dtype=colors.dtype)
+    return bool(not np.all(colors == initial)) or key_state(viewer) is not None
+
+
+def _alpha_changes_state(viewer):
+    colors = getattr(viewer, 'current_colors', None)
+    colors_changed = False
+    if colors is not None and len(colors) > 0:
+        colors_arr = np.asarray(colors)
+        if colors_arr.ndim == 2 and colors_arr.shape[1] >= 4:
+            colors_changed = bool(np.any(colors_arr[:, 3] != np.asarray(1.0, dtype=colors_arr.dtype)))
+    return colors_changed or key_has_non_opaque_alpha(viewer)
+
+
+def _size_changes_state(viewer):
+    sizes = getattr(viewer, 'current_sizes', None)
+    return sizes is not None and bool(np.any(sizes != np.asarray(cfg.NODE_SIZE, dtype=sizes.dtype)))
+
+
+def _shape_changes_state(viewer):
+    shapes = getattr(viewer, 'current_shapes', None)
+    return shapes is not None and bool(np.any(shapes != 'disc'))
+
+
+def reset_changes_state(viewer, target):
+    """False when every node already holds the default value for ``target``."""
+    if target == 'style':
+        return (
+            _color_changes_state(viewer)
+            or _alpha_changes_state(viewer)
+            or _size_changes_state(viewer)
+            or _shape_changes_state(viewer)
+        )
+    if target == 'color':
+        return _color_changes_state(viewer)
+    if target in ('alpha', 'opacity'):
+        return _alpha_changes_state(viewer)
+    if target == 'size':
+        return _size_changes_state(viewer)
+    if target == 'shape':
+        return _shape_changes_state(viewer)
+    return False
 
 
 def reset(viewer, target):
-    """Give every node the default colour."""
+    """Restore node visual attributes for ``target``."""
     from Core_Commands import ResetOutcome
-    if hasattr(viewer, 'current_colors'):
-        viewer.current_colors[:] = mcolors.to_rgba(cfg.INITIAL_NODE_COLOR)
-    clear_key(viewer)
-    return ResetOutcome("colors", nodes=True)
+
+    if target == 'style':
+        if hasattr(viewer, 'current_colors'):
+            viewer.current_colors[:] = _resolved_default_rgba()
+        clear_key(viewer)
+        if hasattr(viewer, 'current_sizes'):
+            viewer.current_sizes.fill(cfg.NODE_SIZE)
+        if hasattr(viewer, 'current_shapes'):
+            viewer.current_shapes.fill('disc')
+        return ResetOutcome("styles", nodes=True)
+    if target == 'color':
+        if hasattr(viewer, 'current_colors'):
+            viewer.current_colors[:] = _resolved_default_rgba()
+        clear_key(viewer)
+        return ResetOutcome("colors", nodes=True)
+    if target in ('alpha', 'opacity'):
+        colors = getattr(viewer, 'current_colors', None)
+        if colors is not None:
+            colors[:, 3] = 1.0
+        reset_key_alpha(viewer)
+        return ResetOutcome("alpha", nodes=True)
+    if target == 'size':
+        if hasattr(viewer, 'current_sizes'):
+            viewer.current_sizes.fill(cfg.NODE_SIZE)
+        return ResetOutcome("sizes", nodes=True)
+    if target == 'shape':
+        if hasattr(viewer, 'current_shapes'):
+            viewer.current_shapes.fill('disc')
+        return ResetOutcome("shapes", nodes=True)
+    return None

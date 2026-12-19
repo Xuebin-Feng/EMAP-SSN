@@ -83,11 +83,11 @@ class QueueTestCase(unittest.TestCase):
 
 class OrderTests(QueueTestCase):
     def test_commands_given_while_a_cluster_computes_run_after_it_on_its_result(self):
-        """cluster, select #cluster_1#, color red typed fast: as if typed one by one."""
+        """cluster, select #cluster_1#, style red typed fast: as if typed one by one."""
         viewer = self.viewer
         viewer.type(CLUSTER)
         viewer.type("select #cluster_1#")
-        viewer.type("color red")
+        viewer.type("style red")
         self.settle()
         self.assertEqual([job.status for job in viewer.queue.pending()], ['running', 'queued', 'queued'])
         self.assertIsNone(viewer.cluster_labels)
@@ -95,7 +95,7 @@ class OrderTests(QueueTestCase):
         self.assertEqual(self.red_nodes(), [])
         # The commands that wait are named by their line: a command in the queue has no number.
         self.assertIn("select #cluster_1#: waiting for cluster jaccard 0.5 3.", self.output.getvalue())
-        self.assertIn("color red: waiting for select #cluster_1#.", self.output.getvalue())
+        self.assertIn("style red: waiting for select #cluster_1#.", self.output.getvalue())
 
         self.finish_compute()
 
@@ -108,7 +108,7 @@ class OrderTests(QueueTestCase):
 
     def test_with_nothing_waiting_a_light_command_runs_at_once_and_is_no_job(self):
         self.viewer.select_by_hand([8])
-        self.viewer.type("color red")
+        self.viewer.type("style red")
         self.assertEqual(self.red_nodes(), [8])
         self.assertEqual(list(self.viewer.queue.finished), [])
 
@@ -158,9 +158,9 @@ class OrderTests(QueueTestCase):
 
     def test_help_runs_at_once_while_commands_wait(self):
         self.viewer.type(CLUSTER)
-        self.viewer.type("color help")
+        self.viewer.type("style help")
         self.assertEqual(len(self.viewer.queue.pending()), 1)
-        self.assertIn("Advanced Coloring & Highlighting Tool", self.output.getvalue())
+        self.assertIn("Node Styling Tool", self.output.getvalue())
 
     def test_a_command_module_with_a_waiting_job_is_not_reloaded(self):
         self.viewer.type(CLUSTER)
@@ -177,7 +177,7 @@ class SelectionTimelineTests(QueueTestCase):
         viewer = self.viewer
         viewer.type(CLUSTER)
         viewer.select_by_hand([8, 9])
-        viewer.type("color red")
+        viewer.type("style red")
         self.finish_compute()
         self.assertEqual(self.red_nodes(), [8, 9])
         self.assertEqual(viewer.selected_indices, [8, 9])
@@ -186,11 +186,11 @@ class SelectionTimelineTests(QueueTestCase):
         viewer = self.viewer
         viewer.type(CLUSTER)
         viewer.type("select #cluster_1#")
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.select_by_hand([9])
-        viewer.type("color 2x")
+        viewer.type("style 2x")
         self.finish_compute()
-        # color red used the select's nodes; the select did not replace the newer hand selection.
+        # style red used the select's nodes; the select did not replace the newer hand selection.
         self.assertEqual(self.red_nodes(), [0, 1, 2, 3])
         self.assertEqual(viewer.selected_indices, [9])
         self.assertEqual([i for i in range(10) if viewer.current_sizes[i] != 1], [9])
@@ -201,7 +201,7 @@ class SelectionTimelineTests(QueueTestCase):
         viewer.type(CLUSTER)
         viewer.type("select add #cluster_2#")
         viewer.select_by_hand([0])
-        viewer.type("color red")
+        viewer.type("style red")
         self.finish_compute()
         # select add added cluster_2 to [8], the selection it was given, not to the newer [0].
         job = viewer.queue.finished[1]
@@ -214,7 +214,7 @@ class SelectionTimelineTests(QueueTestCase):
         viewer.select_by_hand([8, 9])
         viewer.type(CLUSTER)
         viewer.type("hide")
-        viewer.type("color red")
+        viewer.type("style red")
         self.finish_compute()
         self.assertFalse(viewer.visible_mask[8] or viewer.visible_mask[9])
         self.assertEqual(viewer.selected_indices, [])
@@ -234,7 +234,7 @@ class SelectionTimelineTests(QueueTestCase):
         viewer.select_by_hand([9])
         viewer.type(CLUSTER)
         viewer.type("select #cluster_1#")
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.queue.cancel(viewer.queue.pending()[1])
         self.finish_compute()
         self.assertEqual(self.red_nodes(), [9])
@@ -254,9 +254,9 @@ class CancelAndUndoTests(QueueTestCase):
         viewer = self.viewer
         viewer.type(CLUSTER)
         viewer.type("select #cluster_1#")
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.type("undo")
-        self.assertIn("Undo: cancelled 1 command that had not finished: color red.", self.output.getvalue())
+        self.assertIn("Undo: cancelled 1 command that had not finished: style red.", self.output.getvalue())
         self.finish_compute()
         self.assertEqual(self.red_nodes(), [])
         self.assertEqual(sorted(viewer.selected_indices), [0, 1, 2, 3])
@@ -265,20 +265,20 @@ class CancelAndUndoTests(QueueTestCase):
     def test_undo_cancels_a_running_compute_and_throws_its_result_away(self):
         viewer = self.viewer
         viewer.type(CLUSTER)
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.type("undo 2")
         # The command after it went on at once; the compute's result, when it comes, is dropped.
         self.settle()
         self.assertEqual(viewer.queue.pending(), [])
         self.finish_compute()
         self.assertIsNone(viewer.cluster_labels)
-        self.assertEqual(viewer.saved, 0)  # color red matched nothing: no selection
+        self.assertEqual(viewer.saved, 0)  # style red matched nothing: no selection
         self.assertEqual([job.status for job in viewer.queue.finished], ['cancelled', 'cancelled'])
 
     def test_jobs_cancel_does_not_reach_a_waiting_or_running_command(self):
         viewer = self.viewer
         viewer.type(CLUSTER)
-        viewer.type("color red")
+        viewer.type("style red")
         for command in ("jobs cancel", "jobs cancel all"):
             with self.subTest(command=command):
                 viewer.type(command)
@@ -288,7 +288,7 @@ class CancelAndUndoTests(QueueTestCase):
     def test_a_number_names_no_command_even_where_one_would_have_had_it(self):
         viewer = self.viewer
         viewer.type(CLUSTER)
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.type("jobs cancel 1 2")
         self.assertEqual(len(viewer.queue.pending()), 2)
         self.assertIn("Error: No background job #1 waits or runs; nothing was cancelled.", self.output.getvalue())
@@ -297,7 +297,7 @@ class CancelAndUndoTests(QueueTestCase):
     def test_jobs_lists_no_command_of_the_queue(self):
         viewer = self.viewer
         viewer.type(CLUSTER)
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.type("jobs")
         listing = self.output.getvalue()
         self.assertNotIn(CLUSTER + "  (", listing)
@@ -309,10 +309,10 @@ class CancelAndUndoTests(QueueTestCase):
     def test_undo_by_hand_cancels_the_newest_waiting_command_then_undoes(self):
         viewer = self.viewer
         viewer.type(CLUSTER)
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.type("undo")
         self.assertEqual([job.line for job in viewer.queue.pending()], [CLUSTER])
-        self.assertIn("Undo: cancelled 1 command that had not finished: color red.", self.output.getvalue())
+        self.assertIn("Undo: cancelled 1 command that had not finished: style red.", self.output.getvalue())
         viewer.type("undo")
         self.assertEqual(viewer.queue.pending(), [])
         self.assertEqual(viewer.undone, 0)
@@ -324,7 +324,7 @@ class CancelAndUndoTests(QueueTestCase):
     def test_undo_n_cancels_what_waits_and_undoes_the_rest(self):
         viewer = self.viewer
         viewer.type(CLUSTER)
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.type("undo 3")
         self.assertEqual(viewer.queue.pending(), [])
         self.assertEqual(viewer.undone, 1)
@@ -336,7 +336,7 @@ class CancelAndUndoTests(QueueTestCase):
         viewer.undo_by_hand = types.MethodType(MainViewer.undo_by_hand, viewer)
         viewer.redo_by_hand = types.MethodType(MainViewer.redo_by_hand, viewer)
         viewer.type(CLUSTER)
-        viewer.type("color red")
+        viewer.type("style red")
         self.assertTrue(viewer.undo_by_hand())
         self.assertEqual(len(viewer.queue.pending()), 1)
         self.assertTrue(meta_backend.handle_metadata_undo(viewer, {}))
@@ -376,13 +376,13 @@ class FailureTests(QueueTestCase):
         viewer = self.viewer
         viewer.type(CLUSTER)
         viewer.type("subcluster cluster_9")
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.type("hide")
         self.finish_compute()
         statuses = [(job.line, job.status) for job in viewer.queue.finished]
         self.assertEqual(statuses, [(CLUSTER, 'succeeded'), ("subcluster cluster_9", 'failed'),
-                                    ("color red", 'cancelled'), ("hide", 'cancelled')])
-        self.assertIn("Cancelled 2 commands given after subcluster cluster_9, which failed: color red, hide.",
+                                    ("style red", 'cancelled'), ("hide", 'cancelled')])
+        self.assertIn("Cancelled 2 commands given after subcluster cluster_9, which failed: style red, hide.",
                       self.output.getvalue())
         self.assertEqual(viewer.saved, 1)
 
@@ -391,7 +391,7 @@ class FailureTests(QueueTestCase):
         run_command = Core_Commands.get_command("run")
         viewer = self.viewer
         viewer.type(CLUSTER)
-        run_command.run_script_lines(viewer, ["select #cluster_7#", "color red"])
+        run_command.run_script_lines(viewer, ["select #cluster_7#", "style red"])
         self.assertIn("Batch given: 2 commands. Waiting their turn: 2", self.output.getvalue())
         self.finish_compute()
         self.assertEqual([job.status for job in viewer.queue.finished], ['succeeded', 'failed', 'cancelled'])
@@ -399,7 +399,7 @@ class FailureTests(QueueTestCase):
     def test_a_compute_that_raises_fails_its_command(self):
         viewer = self.viewer
         viewer.type(CLUSTER)
-        viewer.type("color red")
+        viewer.type("style red")
         with mock.patch("utilities.Network_Kernels.jaccard_partition", side_effect=RuntimeError("kernel broke")):
             self.finish_compute()
         self.assertEqual([job.status for job in viewer.queue.finished], ['failed', 'cancelled'])
@@ -506,7 +506,7 @@ class FileJobTests(QueueTestCase):
 
     def test_cancel_all_takes_in_the_file_being_written_and_the_ones_waiting_but_no_command(self):
         self.viewer.type(CLUSTER)
-        self.viewer.type("color red")
+        self.viewer.type("style red")
         self.enqueue("first")  # job 1
         self.assertTrue(self.started.wait(10))
         self.enqueue("second")  # job 2
@@ -515,7 +515,7 @@ class FileJobTests(QueueTestCase):
         # The waiting one is cancelled; the one being written is told to stop, which is not the same.
         self.assertIn("Cancelled 1 job: #2 logo -> second.svg.", text)
         self.assertIn("Told 1 running job to stop: #1 logo -> first.svg.", text)
-        self.assertEqual([job.line for job in self.viewer.queue.pending()], [CLUSTER, "color red"],
+        self.assertEqual([job.line for job in self.viewer.queue.pending()], [CLUSTER, "style red"],
                          "the commands in the queue were not cancelled")
         self.release.set()
         self.assertTrue(self.wait_for(lambda: len(self.cancelled) == 2))
@@ -525,7 +525,7 @@ class FileJobTests(QueueTestCase):
 
     def test_jobs_lists_the_background_jobs_and_no_command_of_the_queue(self):
         self.viewer.type(CLUSTER)
-        self.viewer.type("color red")
+        self.viewer.type("style red")
         self.enqueue("first")
         self.assertTrue(self.started.wait(10))
         self.enqueue("second")
@@ -533,7 +533,7 @@ class FileJobTests(QueueTestCase):
         listing = self.output.getvalue()
         self.assertRegex(listing, r"#1\s+running\s+logo -> first\.svg\s+\(files\)")
         self.assertRegex(listing, r"#2\s+waiting\s+logo -> second\.svg\s+\(files\)")
-        self.assertNotIn("color red  (", listing)
+        self.assertNotIn("style red  (", listing)
         self.assertNotIn(CLUSTER + "  (", listing)
         self.assertNotIn("Finished lately", listing)
         self.assertEqual(self.viewer.console_text.text, "2 jobs waiting or running; the list is in the Console.")
@@ -541,7 +541,7 @@ class FileJobTests(QueueTestCase):
 
     def test_a_bare_cancel_cancels_the_newest_background_job_and_no_command(self):
         self.viewer.type(CLUSTER)
-        self.viewer.type("color red")
+        self.viewer.type("style red")
         self.enqueue("first")  # job 1
         self.assertTrue(self.started.wait(10))
         self.enqueue("second")  # job 2
@@ -558,7 +558,7 @@ class FileJobTests(QueueTestCase):
     def test_background_jobs_are_numbered_from_one_whatever_commands_ran_or_waited(self):
         self.viewer.type(CLUSTER)
         self.viewer.type("subcluster cluster_1 jaccard 0.5 3")
-        self.viewer.type("color red")
+        self.viewer.type("style red")
         self.assertEqual(self.enqueue("first"), 1)
         self.finish_compute()
         self.finish_compute()
@@ -572,7 +572,7 @@ class FileJobTests(QueueTestCase):
 
     def test_a_command_in_the_queue_has_no_job_number(self):
         self.viewer.type(CLUSTER)
-        self.viewer.type("color red")
+        self.viewer.type("style red")
         for job in self.viewer.queue.pending():
             self.assertFalse(hasattr(job, "job_id"))
         self.assertNotRegex(self.output.getvalue(), r"#[0-9]")
@@ -581,7 +581,7 @@ class FileJobTests(QueueTestCase):
 
     def test_undo_still_cancels_a_waiting_command_beside_background_jobs(self):
         self.viewer.type(CLUSTER)
-        self.viewer.type("color red")
+        self.viewer.type("style red")
         self.enqueue("first")
         self.assertTrue(self.started.wait(10))
         self.viewer.type("undo")
@@ -655,8 +655,8 @@ class TurnTests(QueueTestCase):
                 self.addCleanup(viewer.command_queue.shutdown)
                 viewer.select_by_hand([0, 1])
                 begin(viewer)
-                viewer.type("color red")
-                viewer.type("color green")
+                viewer.type("style red")
+                viewer.type("style green")
                 for _ in range(10):
                     self.app.processEvents()
                 self.assertEqual([job.status for job in viewer.queue.pending()], ['queued', 'queued'])
@@ -676,7 +676,7 @@ class TurnTests(QueueTestCase):
     def test_a_command_given_with_no_gesture_runs_at_once(self):
         viewer = self.viewer
         viewer.select_by_hand([0, 1])
-        viewer.type("color red")
+        viewer.type("style red")
         self.assertEqual(viewer.queue.pending(), [])
         self.assertEqual(self.red_nodes(), [0, 1])
         self.assertEqual(viewer.saved, 1)
@@ -693,7 +693,7 @@ class TurnTests(QueueTestCase):
     def test_closing_cancels_every_job(self):
         viewer = self.viewer
         viewer.type(CLUSTER)
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.queue.shutdown()
         self.assertEqual(viewer.queue.pending(), [])
         self.assertEqual([job.status for job in viewer.queue.finished], ['cancelled', 'cancelled'])
@@ -1063,7 +1063,7 @@ class PortalMappingTests(QueueTestCase):
 
     def test_a_portal_command_behind_a_typed_one_says_where_it_waits(self):
         self.viewer.type(CLUSTER)
-        request = self.portal.submit('s2', ["color red"])
+        request = self.portal.submit('s2', ["style red"])
         for _ in range(20):
             self.app.processEvents()
         command = self.portal.get(request['request_id'])['commands'][0]
@@ -1074,7 +1074,7 @@ class PortalMappingTests(QueueTestCase):
 
     def test_a_failure_skips_the_rest_of_its_request_and_leaves_typed_commands_alone(self):
         self.viewer.type(CLUSTER)
-        request = self.portal.submit('s3', ["subcluster cluster_9", "color red"])
+        request = self.portal.submit('s3', ["subcluster cluster_9", "style red"])
         for _ in range(20):
             self.app.processEvents()
         self.viewer.type("select #cluster_2#")
@@ -1085,7 +1085,7 @@ class PortalMappingTests(QueueTestCase):
         self.assertEqual(sorted(self.viewer.selected_indices), [4, 5, 6, 7])
 
     def test_a_command_cancelled_by_undo_by_hand_ends_its_request_cancelled(self):
-        request = self.portal.submit('s4', [CLUSTER, "color red"])
+        request = self.portal.submit('s4', [CLUSTER, "style red"])
         for _ in range(20):
             self.app.processEvents()
         self.viewer.type("undo")  # typed in the Viewer: it takes back the command that computes
@@ -1098,7 +1098,7 @@ class PortalMappingTests(QueueTestCase):
         self.assertIsNone(self.viewer.cluster_labels, "the result of a cancelled command is thrown away")
 
     def test_a_jobs_request_runs_ahead_and_lists_no_command_of_the_queue(self):
-        request = self.portal.submit('s5', [CLUSTER, "color red"])
+        request = self.portal.submit('s5', [CLUSTER, "style red"])
         for _ in range(20):
             self.app.processEvents()
         listing = self.portal.submit('s6', ["jobs"])
@@ -1367,7 +1367,7 @@ class FailureOnTheStatusLineTests(QueueTestCase):
         viewer = self.viewer
         viewer.type(CLUSTER)
         viewer.type("subcluster cluster_9")
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.console_mode = True
         viewer.console_text.text = "Cmd: colo"
         self.finish_compute()
@@ -1379,7 +1379,7 @@ class FailureOnTheStatusLineTests(QueueTestCase):
     def test_a_job_that_failed_after_computing_shows_its_reason_before_the_queue_text(self):
         viewer = self.viewer
         viewer.type(CLUSTER)
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.console_mode = True
         viewer.console_text.text = "Cmd: colo"
         with mock.patch("utilities.Network_Kernels.jaccard_partition", side_effect=RuntimeError("kernel broke")):

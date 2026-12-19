@@ -37,32 +37,50 @@ from PySide6.QtWidgets import QApplication, QComboBox, QFrame, QTextBrowser, QVB
 
 from desktop import Desktop_App  # noqa: E402
 from desktop.Desktop_App import (  # noqa: E402
+    APPEARANCE_MODES,
+    APPEARANCE_MODE_SETTING,
     CONFIG_THEME_SETTING,
+    DEFAULT_APPEARANCE_MODE,
     HIGH_CONTRAST_SETTING,
     TOOLS_THEME_SETTING,
+    AppearanceButton,
+    AppearancePopup,
     HighContrastButton,
     ThemeColorButton,
     ThemeColorPalette,
     apply_saved_theme,
+    apply_window_titlebar_theme,
+    choose_appearance_mode,
     choose_high_contrast,
     choose_theme_color,
+    configured_appearance_mode,
     configured_high_contrast,
     configured_theme_color,
+    install_appearance_watcher,
+    redraw_in_appearance_mode,
     redraw_in_high_contrast,
     redraw_in_theme_color,
+    resolved_dark_mode,
+    sync_app_color_scheme,
+    system_prefers_dark,
     theme_color_name,
+    theme_swatch,
 )
 from desktop.Studio_Theme import (  # noqa: E402
     ACCENT_SHADES,
+    BLACK_ACCENTS,
     HIGH_CONTRAST_SHADES,
     HIGH_CONTRAST_TINTS,
+    HIGH_CONTRAST_TINTS_DARK,
     NEUTRAL_SHADES,
+    TINTED_SHADES_DARK,
     DEFAULT_THEME_COLOR,
     THEME_COLORS,
     TOKENS,
     apply_studio_theme,
     high_contrast,
     icon_svg,
+    is_dark,
     page_tokens,
     qss_icon_path,
     set_theme_color,
@@ -841,6 +859,396 @@ class WindowHighContrastTests(unittest.TestCase):
         self.assertTrue(window.isVisible())
         self.assertFalse(high_contrast())
         self.assertNotIn(HIGH_CONTRAST_SHADES["light"]["field_border"], self.app.styleSheet())
+
+
+class DarkDesktopThemeShadeTests(unittest.TestCase):
+    """The first-class dark desktop shade set: key parity, WCAG contrast, tints, and QSS arrows."""
+
+    def setUp(self):
+        self.addCleanup(set_theme_color, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+
+    def test_dark_shade_sets_match_light_keys_exactly(self):
+        self.assertEqual(set(NEUTRAL_SHADES["dark"]), set(NEUTRAL_SHADES["light"]))
+        self.assertEqual(set(HIGH_CONTRAST_SHADES["dark"]), set(HIGH_CONTRAST_SHADES["light"]))
+        self.assertEqual(set(ACCENT_SHADES["dark"]), set(ACCENT_SHADES["light"]))
+        self.assertEqual(set(BLACK_ACCENTS["dark"]), set(BLACK_ACCENTS["light"]))
+        for color in THEME_COLORS:
+            with self.subTest(color=color):
+                self.assertEqual(theme_tokens(color, dark=True).keys(), theme_tokens(color, dark=False).keys())
+                self.assertEqual(
+                    theme_tokens(color, high_contrast=True, dark=True).keys(),
+                    theme_tokens(color, dark=True).keys(),
+                )
+
+    def test_dark_desktop_tokens_meet_wcag_contrast_in_every_colour(self):
+        for color in THEME_COLORS:
+            tokens = theme_tokens(color, dark=True)
+            hc = theme_tokens(color, high_contrast=True, dark=True)
+            with self.subTest(color=color):
+                self.assertGreaterEqual(contrast(tokens["primary"], tokens["primary_text"]), 4.5)
+                self.assertGreaterEqual(contrast(tokens["accent"], tokens["surface"]), 4.5)
+                self.assertGreaterEqual(contrast(tokens["text"], tokens["surface"]), 15)
+                self.assertGreaterEqual(contrast(tokens["text_subtle"], tokens["surface"]), 4.5)
+                self.assertGreaterEqual(contrast(tokens["text_muted"], tokens["surface_muted"]), 4.5)
+                self.assertGreaterEqual(contrast(tokens["accent_text"], tokens["surface"]), 7)
+                self.assertGreaterEqual(contrast(tokens["danger"], tokens["surface"]), 4.5)
+                # High-contrast dark: 3:1+ borders, off switches, scroll handles, and stronger hover.
+                for background in (hc["surface"], hc["window"], hc["surface_muted"], hc["field"]):
+                    self.assertGreaterEqual(contrast(hc["field_border"], background), 3)
+                self.assertGreaterEqual(contrast(hc["switch_off"], hc["surface"]), 3)
+                self.assertGreaterEqual(contrast(hc["switch_off"], "#ffffff"), 3)
+                self.assertGreaterEqual(contrast(hc["scroll"], hc["surface"]), 3)
+                self.assertGreaterEqual(contrast(hc["scroll"], hc["window"]), 3)
+                self.assertGreaterEqual(contrast(hc["danger"], hc["surface"]), 4.5)
+                for rest, hover in (("field_border", "field_border_hover"),
+                                    ("switch_off", "switch_off_hover"),
+                                    ("scroll", "scroll_hover")):
+                    self.assertGreater(contrast(hc[hover], hc["surface"]),
+                                       contrast(hc[rest], hc["surface"]))
+
+    def test_dark_black_is_achromatic_and_chromatic_families_share_lightness(self):
+        black = theme_tokens("black", dark=True)
+        for key, value in black.items():
+            if isinstance(value, str) and value.startswith("#") and key not in ("success", "warning", "danger"):
+                channels = [int(value[index:index + 2], 16) for index in (1, 3, 5)]
+                self.assertLessEqual(max(channels) - min(channels), 12, f"{key}={value}")
+        purple, teal = theme_tokens("purple", dark=True), theme_tokens("teal", dark=True)
+        for token in ("primary", "primary_focus", "accent", "accent_soft", "switch_on",
+                      "track", "tint", "separator", "accent_text"):
+            with self.subTest(token=token):
+                self.assertNotEqual(purple[token], teal[token])
+                self.assertAlmostEqual(oklab_lightness(purple[token]), oklab_lightness(teal[token]), delta=0.005)
+
+    def test_dark_tinted_tokens_and_high_contrast_tints(self):
+        self.assertEqual(set(HIGH_CONTRAST_TINTS_DARK), {"scroll", "scroll_hover"})
+        self.assertEqual(set(TINTED_SHADES_DARK), {
+            "surface_muted", "border", "text", "text_soft", "text_muted",
+            "text_subtle", "text_disabled", "scroll", "scroll_hover",
+        })
+        for color in THEME_COLORS:
+            with self.subTest(color=color):
+                set_theme_color(color, high_contrast=False, dark=True)
+                self.assertTrue(is_dark())
+                normal = tinted_tokens()
+                self.assertEqual(normal["scroll_hover"], normal["text_disabled"])
+                self.assertGreaterEqual(contrast(normal["text"], normal["surface"]), 15)
+                self.assertGreaterEqual(contrast(normal["text_muted"], normal["surface_muted"]), 4.5)
+                set_theme_color(color, high_contrast=True, dark=True)
+                hc = tinted_tokens()
+                self.assertGreaterEqual(contrast(hc["scroll"], hc["surface"]), 3)
+                self.assertGreater(contrast(hc["scroll"], hc["surface"]),
+                                   contrast(normal["scroll"], normal["surface"]))
+                self.assertGreater(contrast(hc["scroll_hover"], hc["surface"]),
+                                   contrast(hc["scroll"], hc["surface"]))
+                # Explicit dark=False override works even when TOKENS is dark.
+                self.assertEqual(tinted_tokens(color, dark=False)["surface"], "#ffffff")
+
+    def test_dark_mode_state_persists_across_colour_and_contrast_changes(self):
+        set_theme_color("teal", high_contrast=False, dark=True)
+        self.assertTrue(is_dark())
+        self.assertEqual(TOKENS, theme_tokens("teal", high_contrast=False, dark=True))
+        set_theme_color("green")
+        self.assertTrue(is_dark())
+        self.assertEqual(TOKENS, theme_tokens("green", high_contrast=False, dark=True))
+        set_theme_color("green", high_contrast=True)
+        self.assertTrue(is_dark())
+        self.assertEqual(TOKENS, theme_tokens("green", high_contrast=True, dark=True))
+        self.assertEqual(theme_swatch("black").name(), "#fafafa")
+        set_theme_color("green", dark=False)
+        self.assertFalse(is_dark())
+        self.assertEqual(theme_swatch("black").name(), "#18181b")
+
+    def test_every_dark_colour_has_pre_generated_qss_arrows(self):
+        for color in THEME_COLORS:
+            tokens = theme_tokens(color, dark=True)
+            for name in ("chevron-up", "chevron-down", "chevron-left", "chevron-right"):
+                for token in ("text_subtle", "text_disabled"):
+                    with self.subTest(color=color, name=name, token=token):
+                        self.assertTrue(qss_icon_path(name, token, tokens).is_file())
+
+
+class AppearanceModeTests(unittest.TestCase):
+    """APPEARANCE_MODE setting, OS scheme resolution, live watcher, Windows titlebar, and AppearanceButton."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        apply_theme_for_class(cls, cls.app)
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.settings = Path(folder.name) / "app_settings.json"
+        patcher = mock.patch.dict(os.environ, {"SSN_APP_SETTINGS_PATH": str(self.settings)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(apply_studio_theme, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        self.host = QWidget()
+        self.addCleanup(self.host.deleteLater)
+        self.host.setGeometry(300, 300, 400, 200)
+
+    def test_configured_appearance_mode_reads_and_validates(self):
+        self.assertEqual(APPEARANCE_MODES, ("system", "light", "dark"))
+        self.assertEqual(DEFAULT_APPEARANCE_MODE, "system")
+        self.assertEqual(configured_appearance_mode(), "system")
+        self.assertEqual(configured_appearance_mode({APPEARANCE_MODE_SETTING: "dark"}), "dark")
+        self.assertEqual(configured_appearance_mode({APPEARANCE_MODE_SETTING: "LIGHT"}), "light")
+        self.assertEqual(configured_appearance_mode({APPEARANCE_MODE_SETTING: " system "}), "system")
+        with mock.patch.object(Desktop_App, "_warn_once") as warn:
+            self.assertEqual(configured_appearance_mode({APPEARANCE_MODE_SETTING: "sepia"}), "system")
+        warn.assert_called_once()
+        self.settings.write_text("{not json", encoding="utf-8")
+        with mock.patch.object(Desktop_App, "_warn_once") as warn:
+            self.assertEqual(configured_appearance_mode(), "system")
+        warn.assert_called_once()
+
+    def test_system_prefers_dark_and_resolved_dark_mode_and_sync(self):
+        class FakeHints:
+            def __init__(self, scheme):
+                self._scheme = scheme
+                self.set_calls = []
+
+            def colorScheme(self):
+                return self._scheme
+
+            def setColorScheme(self, scheme):
+                self.set_calls.append(scheme)
+                self._scheme = scheme
+
+        class FakeApp:
+            def __init__(self, scheme):
+                self._hints = FakeHints(scheme)
+
+            def styleHints(self):
+                return self._hints
+
+        dark_os = FakeApp(Qt.ColorScheme.Dark)
+        light_os = FakeApp(Qt.ColorScheme.Light)
+        unknown_os = FakeApp(Qt.ColorScheme.Unknown)
+        self.assertTrue(system_prefers_dark(dark_os))
+        self.assertFalse(system_prefers_dark(light_os))
+        self.assertFalse(system_prefers_dark(unknown_os))
+
+        self.assertTrue(resolved_dark_mode("dark", light_os))
+        self.assertFalse(resolved_dark_mode("light", dark_os))
+        self.assertTrue(resolved_dark_mode("system", dark_os))
+        self.assertFalse(resolved_dark_mode("system", light_os))
+        self.assertTrue(resolved_dark_mode(None, light_os, {APPEARANCE_MODE_SETTING: "dark"}))
+
+        sync_app_color_scheme(light_os, "dark")
+        sync_app_color_scheme(light_os, "light")
+        sync_app_color_scheme(light_os, "system")
+        self.assertEqual(
+            light_os._hints.set_calls,
+            [Qt.ColorScheme.Dark, Qt.ColorScheme.Light, Qt.ColorScheme.Unknown],
+        )
+
+    def test_apply_saved_theme_reads_once_and_applies_appearance_mode(self):
+        with mock.patch.object(
+            Desktop_App, "read_app_settings",
+            return_value={
+                "CONFIG_THEME_COLOR": "blue",
+                "HIGH_CONTRAST": True,
+                APPEARANCE_MODE_SETTING: "dark",
+            },
+        ) as read:
+            result = apply_saved_theme(self.app, CONFIG_THEME_SETTING)
+        self.assertIsNone(result)
+        read.assert_called_once_with()
+        self.assertEqual((theme_color(), high_contrast(), is_dark()), ("blue", True, True))
+        self.assertIn(NEUTRAL_SHADES["dark"]["window"], self.app.styleSheet())
+        self.assertIn(HIGH_CONTRAST_SHADES["dark"]["field_border"], self.app.styleSheet())
+
+        apply_saved_theme(self.app, CONFIG_THEME_SETTING, {APPEARANCE_MODE_SETTING: "light"})
+        self.assertEqual((theme_color(), high_contrast(), is_dark()), (DEFAULT_THEME_COLOR, False, False))
+
+    def test_install_appearance_watcher_follows_os_only_in_system_mode_and_cleans_up(self):
+        from PySide6.QtCore import QObject, Signal
+
+        class FakeHints(QObject):
+            colorSchemeChanged = Signal(object)
+
+            def __init__(self):
+                super().__init__()
+                self._scheme = Qt.ColorScheme.Light
+
+            def colorScheme(self):
+                return self._scheme
+
+            def setColorScheme(self, scheme):
+                self._scheme = scheme
+                self.colorSchemeChanged.emit(scheme)
+
+        class FakeApp:
+            def __init__(self):
+                self._hints = FakeHints()
+
+            def styleHints(self):
+                return self._hints
+
+        fake_app = FakeApp()
+        widget = QWidget()
+        events = []
+        watcher = install_appearance_watcher(widget, events.append, app=fake_app)
+
+        # In "system" mode, flipping to dark then light invokes on_change once per transition.
+        fake_app._hints.colorSchemeChanged.emit(Qt.ColorScheme.Dark)
+        fake_app._hints.colorSchemeChanged.emit(Qt.ColorScheme.Dark)  # duplicate ignored
+        fake_app._hints.colorSchemeChanged.emit(Qt.ColorScheme.Light)
+        self.assertEqual(events, [True, False])
+
+        # Programmatic sync_app_color_scheme does not re-trigger watcher.
+        sync_app_color_scheme(fake_app, "dark")
+        self.assertEqual(events, [True, False])
+
+        # Forced "light" mode ignores OS scheme changes.
+        self.settings.write_text('{"APPEARANCE_MODE": "light"}', encoding="utf-8")
+        fake_app._hints.colorSchemeChanged.emit(Qt.ColorScheme.Dark)
+        self.assertEqual(events, [True, False])
+
+        # Switching back to "system" resumes watching, and disconnecting/destroying stops it.
+        self.settings.write_text('{"APPEARANCE_MODE": "system"}', encoding="utf-8")
+        fake_app._hints.colorSchemeChanged.emit(Qt.ColorScheme.Dark)
+        self.assertEqual(events, [True, False, True])
+
+        watcher.disconnect_watcher()
+        fake_app._hints.colorSchemeChanged.emit(Qt.ColorScheme.Light)
+        self.assertEqual(events, [True, False, True])
+        widget.deleteLater()
+
+    def test_apply_window_titlebar_theme_noop_offscreen_and_uses_dwm_on_windows(self):
+        self.host.show()
+        flush(self.app)
+        # On offscreen Qt platform, returns False safely without invoking DWM.
+        self.assertFalse(apply_window_titlebar_theme(self.host, True))
+
+        # Verify Windows DWM attribute 20 and fallback to 19 with mocked platform & dwmapi.
+        dwm_calls = []
+
+        def fake_dwm(hwnd, attr, val_ptr, size):
+            dwm_calls.append((attr.value, val_ptr._obj.value))
+            return 1 if attr.value == 20 else 0
+
+        fake_dwmapi = mock.Mock()
+        fake_dwmapi.DwmSetWindowAttribute.side_effect = fake_dwm
+        fake_ctypes = mock.MagicMock()
+        import ctypes as real_ctypes
+        fake_ctypes.c_int = real_ctypes.c_int
+        fake_ctypes.c_uint = real_ctypes.c_uint
+        fake_ctypes.c_void_p = real_ctypes.c_void_p
+        fake_ctypes.byref = real_ctypes.byref
+        fake_ctypes.sizeof = real_ctypes.sizeof
+        fake_ctypes.windll.dwmapi = fake_dwmapi
+
+        with mock.patch.object(sys, "platform", "win32"), \
+             mock.patch.object(Desktop_App.QGuiApplication, "platformName", return_value="windows"), \
+             mock.patch.dict(sys.modules, {"ctypes": fake_ctypes}):
+            self.assertTrue(apply_window_titlebar_theme(self.host, True))
+        self.assertEqual(dwm_calls, [(20, 1), (19, 1)])
+
+    def test_appearance_button_icons_tooltips_and_popup_selection(self):
+        btn_sys_light = AppearanceButton(self.host, mode="system", dark=False)
+        self.assertEqual(btn_sys_light.mode(), "system")
+        self.assertEqual(btn_sys_light.icon_name(), "sun")
+        self.assertEqual(btn_sys_light.toolTip(), "Appearance: System (Light)")
+
+        btn_sys_dark = AppearanceButton(self.host, mode="system", dark=True)
+        self.assertEqual(btn_sys_dark.icon_name(), "moon")
+        self.assertEqual(btn_sys_dark.toolTip(), "Appearance: System (Dark)")
+
+        btn_light = AppearanceButton(self.host, mode="light")
+        self.assertEqual(btn_light.icon_name(), "sun")
+        self.assertEqual(btn_light.toolTip(), "Appearance: Light")
+
+        btn_dark = AppearanceButton(self.host, mode="dark")
+        self.assertEqual(btn_dark.icon_name(), "moon")
+        self.assertEqual(btn_dark.toolTip(), "Appearance: Dark")
+
+        btn_sys_light.move(300, 150)
+        self.host.show()
+        flush(self.app)
+        chosen = []
+        btn_sys_light.appearance_changed.connect(chosen.append)
+
+        # Keyboard navigation: Down -> Light, Down -> Dark, Return chooses Dark.
+        popup = btn_sys_light.open_menu()
+        flush(self.app)
+        self.assertIsInstance(popup, AppearancePopup)
+        self.assertTrue(popup.isVisible())
+        QTest.keyClick(popup, Qt.Key.Key_Down)
+        QTest.keyClick(popup, Qt.Key.Key_Down)
+        QTest.keyClick(popup, Qt.Key.Key_Return)
+        self.assertEqual(chosen, ["dark"])
+        self.assertFalse(popup.isVisible())
+
+        # Escape closes without emitting.
+        popup = btn_sys_light.open_menu()
+        flush(self.app)
+        QTest.keyClick(popup, Qt.Key.Key_Escape)
+        self.assertFalse(popup.isVisible())
+        self.assertEqual(chosen, ["dark"])
+
+        # Mouse click on Light row chooses "light".
+        popup = btn_sys_light.open_menu()
+        flush(self.app)
+        QTest.mouseClick(popup, Qt.MouseButton.LeftButton, pos=popup.row_rect(1).center().toPoint())
+        self.assertEqual(chosen, ["dark", "light"])
+
+    def test_language_selector_row_places_appearance_button_before_contrast_and_circle(self):
+        selector = Desktop_App.LanguageSelector(self.host)
+        appearance = AppearanceButton(self.host)
+        contrast_btn = HighContrastButton(self.host)
+        circle = ThemeColorButton(CONFIG_THEME_SETTING, self.host)
+        row = Desktop_App.language_selector_row(
+            selector, circle, contrast_switch=contrast_btn, appearance_switch=appearance
+        )
+        widgets = [row.itemAt(i).widget() for i in range(row.count())]
+        widgets = [w for w in widgets if w is not None]
+        self.assertEqual(widgets[-4:], [selector, appearance, contrast_btn, circle])
+
+    def test_choose_and_redraw_in_appearance_mode_and_rollback(self):
+        class MiniWindow(QWidget):
+            def __init__(self, mode="system"):
+                super().__init__()
+                self.appearance_switch = AppearanceButton(self, mode=mode)
+                self.switched = []
+
+            def switch_appearance_mode(self, mode):
+                self.switched.append(mode)
+                return redraw_in_appearance_mode(self, mode, lambda: MiniWindow(mode))
+
+        window = MiniWindow()
+        self.addCleanup(window.deleteLater)
+        window.show()
+        flush(self.app)
+
+        # Save + redraw into dark mode.
+        replacement = choose_appearance_mode(window, "dark")
+        self.addCleanup(replacement.deleteLater)
+        self.addCleanup(replacement.close)
+        self.assertIsNot(replacement, window)
+        self.assertEqual(read_app_settings()[APPEARANCE_MODE_SETTING], "dark")
+        self.assertTrue(is_dark())
+        self.assertEqual(replacement.appearance_switch.mode(), "dark")
+        self.assertIn(NEUTRAL_SHADES["dark"]["window"], self.app.styleSheet())
+
+        # Failed build restores dark mode without closing replacement.
+        def broken():
+            raise RuntimeError("boom")
+
+        with self.assertRaisesRegex(RuntimeError, "boom"):
+            redraw_in_appearance_mode(replacement, "light", broken)
+        self.assertTrue(is_dark())
+        self.assertTrue(replacement.isVisible())
+
+        # Unwritable settings shows critical dialog and leaves mode and button unchanged.
+        self.settings.write_text("{not json", encoding="utf-8")
+        with mock.patch.object(Desktop_App.QMessageBox, "critical") as critical:
+            self.assertIs(choose_appearance_mode(replacement, "light"), replacement)
+        critical.assert_called_once()
+        self.assertTrue(is_dark())
+        self.assertEqual(replacement.appearance_switch.mode(), "dark")
+
 
 if __name__ == "__main__":
     unittest.main()

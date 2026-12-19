@@ -28,7 +28,7 @@ for folder in (PROJECT_ROOT / "src", PROJECT_ROOT):
         sys.path.insert(0, str(folder))
 
 import Command_Engine  # noqa: E402
-from commands import color, select  # noqa: E402
+from commands import style, select  # noqa: E402
 from desktop.Viewer_Inspection import ViewerInspectionError  # noqa: E402
 from tests.command_fixtures import reported_outcomes  # noqa: E402
 from tests.tree_fixtures import (  # noqa: E402
@@ -731,7 +731,7 @@ class LiveCladeTests(CladeLabelCase):
         self.assertEqual(np.flatnonzero(self.evaluate(viewer, "#clade:7# & #Cluster_1#")).tolist(), [2, 3, 4])
         self.assertEqual(np.flatnonzero(self.evaluate(viewer, "#clade:9# & !#clade:7#")).tolist(), [0, 1, 5])
 
-    def test_color_takes_a_clade_label_too(self):
+    def test_style_takes_a_clade_label_too(self):
         viewer = self.viewer("uploaded")
         count = len(HEADERS)
         viewer.current_colors = np.ones((count, 4))
@@ -744,7 +744,7 @@ class LiveCladeTests(CladeLabelCase):
         told = []
         with reported_outcomes() as (succeeded, failed), contextlib.redirect_stdout(io.StringIO()), \
                 mock.patch("Viewer_Command_Portal.report", side_effect=lambda *a, **k: told.append(str(k.get("message")))):
-            color.run(viewer, ["#clade:2#", "red"])
+            style.run(viewer, ["#clade:2#", "red"])
         failed.assert_not_called()
         self.assertEqual(np.flatnonzero(viewer.current_colors[:, 1] == 0).tolist(), [0, 1])
         self.assertIn("Clade 2 of the tree file small.nwk.", told)

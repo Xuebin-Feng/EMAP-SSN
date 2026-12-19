@@ -634,7 +634,7 @@ class QuickStartChangesTests(TemporaryPages, unittest.TestCase):
                 self.assertEqual(self.check().stale, [section])
 
     def test_a_changed_code_snippet_is_stale_and_unmatched(self):
-        self.edit(self.english, "<code>color K188 red</code>", "<code>color K188 blue</code>", count=3)
+        self.edit(self.english, "<code>style K188 red</code>", "<code>style K188 blue</code>", count=3)
         report = self.check()
         self.assertEqual(report.stale, ["overview", "gui-config", "hands-on-tutorial"])
         self.assertIn("never translated", "\n".join(report.problems))
@@ -662,7 +662,7 @@ class QuickStartChangesTests(TemporaryPages, unittest.TestCase):
         self.assertIn("has sections the English page lacks: next-steps", self.problems())
 
     def test_a_translated_command_in_a_snippet_is_noticed_in_its_section(self):
-        self.edit(self.chinese, "<code>color K188 red</code>", "<code>颜色 K188 red</code>", count=3)
+        self.edit(self.chinese, "<code>style K188 red</code>", "<code>样式 K188 red</code>", count=3)
         problems = self.problems()
         for section in ("overview", "gui-config", "hands-on-tutorial"):
             self.assertIn("Section '%s'" % section, problems)

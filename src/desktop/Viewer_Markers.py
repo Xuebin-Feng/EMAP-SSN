@@ -245,8 +245,14 @@ class HoverMarkers:
         import EMAPSSN_Config as cfg
         import matplotlib.colors as mcolors
         from vispy.color import ColorArray
+        from desktop.Viewer_Colors import resolve_viewer_color
         data = self._data
         vbo = viewer.markers._vbo
+        hover_color = (
+            viewer._viewer_color("HOVER_COLOR")
+            if callable(getattr(viewer, "_viewer_color", None))
+            else resolve_viewer_color("HOVER_COLOR", cfg_module=cfg)
+        )
         for node in {left, reached} - {None}:
             slots = np.flatnonzero(self.marker_node_order == node)
             if len(slots) == 0:
@@ -256,7 +262,7 @@ class HoverMarkers:
             # opacity on a click ring.
             rows = np.repeat(viewer.current_colors[node:node + 1], len(slots), axis=0)
             if node == reached:
-                rows[:] = mcolors.to_rgba(cfg.HOVER_COLOR)
+                rows[:] = mcolors.to_rgba(hover_color)
             rows[self.marker_ring_mask[slots], 3] *= 0.5
             data['a_bg_color'][slots] = ColorArray(rows).rgba
             # A click ring sits right before its node, so the slots run on.

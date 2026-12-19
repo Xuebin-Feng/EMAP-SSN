@@ -43,7 +43,7 @@ How its work is split for the command queue (Command_Queue):
         all optional; a module without plan() runs whole, at its turn.
 
 What it is also called (desktop.Command_Metadata.alias_map, which reads the literal from the source, without importing):
-    ALIASES = ('colour',)
+    ALIASES = ('dist',)
         other names that run this command: a tuple of different lower-case names (identifiers that do not start with "_"
         and are not help words). The program resolves a typed alias to the command's own name in one place
         (Command_Declarations.canonical_command), so everything declared here, and the Agent policy, applies to it. A

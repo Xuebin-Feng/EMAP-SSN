@@ -46,8 +46,9 @@ class ResponsiveConfigTests(unittest.TestCase):
 
     def resize_panel(self, width, window=None):
         window = self.window if window is None else window
-        window.resize(width + 360, 850)
-        window.main_split.setSizes([width + 4, 326])
+        right_min = max(326, window.right_panel.minimumSizeHint().width())
+        window.resize(width + right_min + 34, 850)
+        window.main_split.setSizes([width + 4, right_min])
         self.flush()
         delta = width - window.tabs.currentWidget().width()
         left, right = window.main_split.sizes()
@@ -999,12 +1000,12 @@ class ResponsiveConfigTests(unittest.TestCase):
 
         class LongLabel(QLabel):
             def __init__(self, text="", *args, **kwargs):
-                if text == "Connected Node Color:":
+                if text == "Highlight Color:":
                     text = f"{text} {'~' * 30}"
                 super().__init__(text, *args, **kwargs)
 
         window = self.open_window_with(QLabel=LongLabel)
-        longest = window.labels["CONNECTED_NODE_COLOR"]
+        longest = window.labels["HOVER_COLOR"]
         self.assertEqual(window.label_column_width, self.natural_width(longest))
         self.assertGreater(window.label_column_width, self.window.label_column_width)
         for width in (1600, 700):
@@ -1032,7 +1033,7 @@ class ResponsiveConfigTests(unittest.TestCase):
                       for key in self.namespace["LOW_RESOURCE_SWITCH_LABELS"])
         self.assertGreater(longest, self.window.label_column_width + 100)
         self.assertEqual(window.label_column_width, self.window.label_column_width)
-        for key in ("INITIAL_NODE_COLOR", "CONNECTED_NODE_COLOR", "NODE_BOUNDARY_COLOR"):
+        for key in ("TEXT_COLOR", "HOVER_COLOR", "EDGE_COLOR"):
             self.assertEqual(window.labels[key].width(), self.window.labels[key].width(), key)
         for width in (1600, 700):
             self.resize_panel(width, window)

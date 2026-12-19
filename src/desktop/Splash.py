@@ -145,9 +145,10 @@ def register_kind(kind, subtitle, logo, taskbar=None):
         TASKBARS[kind] = taskbar
 
 
-# The splash's colours by role, and the token of the Studio theme's light set (the windows' own) each one is: the greys,
-# the text and the warning and danger colours are the same in every theme colour, and "accent" and "accent_soft" are
-# the family's shades (desktop/Theme_Colors.py), so the splash has the colours Config or Tools draw in the same family.
+# The splash's colours by role, and the token of the Studio theme's light or dark set (the windows' own) each one is:
+# the greys, the text and the warning and danger colours are the same in every theme colour, and "accent" and
+# "accent_soft" are the family's shades (desktop/Theme_Colors.py), so the splash has the colours Config or Tools draw
+# in the same family and appearance mode.
 SCHEME_TOKENS = {
     "surface": "surface", "panel": "surface_muted", "border": "border", "text": "text", "text_soft": "text_soft",
     "muted": "text_muted", "subtle": "text_subtle", "disabled": "text_disabled", "track": "border",
@@ -157,13 +158,17 @@ SCHEME_TOKENS = {
 }
 
 
-def scheme_for(color=DEFAULT_THEME_COLOR):
+def scheme_for(color=DEFAULT_THEME_COLOR, *, dark=False):
     """The splash's colours (SCHEME_TOKENS' roles, as #rrggbb) for the theme colour family ``color``.
 
-    An unknown name is a ValueError: saved_theme_color is what turns whatever the settings hold into a family.
+    ``dark`` selects the dark desktop shade set (default False, light). An unknown name is a ValueError:
+    saved_theme_color is what turns whatever the settings hold into a family.
     """
-    shades = shade_set("light", color)
-    return {role: shades[token] for role, token in SCHEME_TOKENS.items()}
+    shades = shade_set("dark" if dark else "light", color)
+    scheme = {role: shades[token] for role, token in SCHEME_TOKENS.items()}
+    if dark:
+        scheme["panel"] = shades["field"]  # recessed #111113 details view inside #18181b card, clear of #27272a border
+    return scheme
 
 
 # The default (purple) scheme: what a part drawn without a window of its own takes, and what the tests compare.
@@ -190,6 +195,10 @@ WINDOW_CONTROL_MARGIN = 10
 WINDOW_CONTROL_GAP = 4
 DANGER_GHOST_HOVER = "#fee2e2"
 DANGER_GHOST_PRESSED = "#fecaca"
+DANGER_GHOST_HOVER_DARK = "#3f1d20"
+DANGER_GHOST_PRESSED_DARK = "#5c2329"
+APPEARANCE_MODES = ("system", "light", "dark")
+DEFAULT_APPEARANCE_MODE = "system"
 # The art is a square at the right, centred between the top and the bottom edge, ART_RIGHT_MARGIN from the right one.
 # Its drawn content keeps at least ART_CLEARANCE from the text and the bar (tests/test_splash.py measures it).
 ART_SIZE = 270
@@ -256,6 +265,39 @@ def saved_theme_color(setting, environment=None):
         return DEFAULT_THEME_COLOR
     value = saved_setting(setting, environment)
     return value if isinstance(value, str) and value in THEME_COLORS else DEFAULT_THEME_COLOR
+
+
+def saved_appearance_mode(environment=None):
+    """The APPEARANCE_MODE setting of app_settings.json: "system", "light", or "dark" ("system" when unset or unreadable)."""
+    value = saved_setting("APPEARANCE_MODE", environment)
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in APPEARANCE_MODES:
+            return normalized
+    return DEFAULT_APPEARANCE_MODE
+
+
+def splash_dark_mode(mode=None, app=None, environment=None):
+    """Whether the splash draws in dark mode for ``mode`` ("system", "light", or "dark").
+
+    When ``mode`` is None, reads APPEARANCE_MODE from app_settings.json. In "system" mode,
+    follows QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark.
+    """
+    if mode is None:
+        mode = saved_appearance_mode(environment)
+    elif isinstance(mode, str):
+        mode = mode.strip().lower()
+    if mode == "dark":
+        return True
+    if mode == "light":
+        return False
+    if app is not None:
+        hints = app.styleHints() if hasattr(app, "styleHints") else None
+    else:
+        hints = QGuiApplication.styleHints() if QGuiApplication.instance() is not None else None
+    if hints is None or not hasattr(hints, "colorScheme"):
+        return False
+    return hints.colorScheme() == Qt.ColorScheme.Dark
 
 
 def catalog_path(code, languages_dir=LANGUAGES):
@@ -715,12 +757,13 @@ class DetailsView(QPlainTextEdit):
 
 class SplashWindow(QWidget):
     """The splash. ``kind`` is "config", "tools" or "viewer" (or a registered one); ``language`` a code or None;
-    ``theme_color`` the name of the theme colour family its accents take (None: the default, purple)."""
+    ``theme_color`` the name of the theme colour family its accents take (None: the default, purple); ``dark``
+    forces dark or light shades (None: follows APPEARANCE_MODE / the OS colour scheme)."""
 
     cancel_requested = Signal()  # user close during startup, before closed
     closed = Signal()
 
-    def __init__(self, kind="config", language=None, status_file=None, theme_color=None):
+    def __init__(self, kind="config", language=None, status_file=None, theme_color=None, dark=None):
         # A top-level window like the others, only frameless: it goes behind other windows, has a taskbar button
         # that the window it waits for takes over, and comes forward when it is clicked. (A Qt splash-screen window
         # is a tool window on Windows, with no button, and a desktop may keep a splash-type window above the rest.)
@@ -739,7 +782,8 @@ class SplashWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setFixedSize(WIDTH, HEIGHT)
         self.theme_color = DEFAULT_THEME_COLOR if theme_color is None else theme_color
-        self.scheme = scheme_for(self.theme_color)
+        self.dark = splash_dark_mode() if dark is None else bool(dark)
+        self.scheme = scheme_for(self.theme_color, dark=self.dark)
         self.colors = {name: QColor(value) for name, value in self.scheme.items()}
         self.logo = QPixmap(str(LOGOS / LOGO_FILES[kind]))  # a 512 px copy: the shipped art decodes to 75 MB
         self.status = tr(Status.STARTING)
@@ -985,10 +1029,12 @@ class SplashWindow(QWidget):
         disabled_icon = _window_control_icon(kind, self.scheme["disabled"], size=icon_size)
         if danger:
             active_icon = _window_control_icon(kind, self.scheme["danger"], size=icon_size)
-            hover_bg, pressed_bg = DANGER_GHOST_HOVER, DANGER_GHOST_PRESSED
+            hover_bg = DANGER_GHOST_HOVER_DARK if self.dark else DANGER_GHOST_HOVER
+            pressed_bg = DANGER_GHOST_PRESSED_DARK if self.dark else DANGER_GHOST_PRESSED
         else:
             active_icon = _window_control_icon(kind, self.scheme["text"], size=icon_size)
-            hover_bg, pressed_bg = self.scheme["hover"], self.scheme["border"]
+            hover_bg = self.scheme["hover"]
+            pressed_bg = self.scheme["field_border"] if self.dark else self.scheme["border"]
         button = _WindowControlButton(
             self, rest_icon, active_icon, hover_bg=hover_bg, pressed_bg=pressed_bg,
             disabled_icon=disabled_icon, icon_size=icon_size, radius=radius,
@@ -1198,7 +1244,9 @@ def render(window, scheme_background=None):
     """The window as it looks on the page behind it, as an image (a translucent window shows nothing alone)."""
     pixmap = window.grab()
     image = QImage(pixmap.size(), QImage.Format.Format_ARGB32_Premultiplied)
-    image.fill(QColor(scheme_background or SCHEME["panel"]))
+    if scheme_background is None:
+        scheme_background = "#09090b" if getattr(window, "dark", False) else SCHEME["panel"]
+    image.fill(QColor(scheme_background))
     image.setDevicePixelRatio(pixmap.devicePixelRatio())
     painter = QPainter(image)
     painter.drawPixmap(0, 0, pixmap)
@@ -1224,6 +1272,8 @@ def main(argv=None):
     parser.add_argument("--details", action="store_true", help="start with the section open")
     parser.add_argument("--tail", default=None, metavar="FILE", help="follow this log file in the section")
     parser.add_argument("--ready", action="store_true", help="show the Ready state (with --details)")
+    parser.add_argument("--dark", action="store_true", default=None, help="draw in dark mode (auto-detected by default)")
+    parser.add_argument("--light", action="store_true", default=None, help="draw in light mode (auto-detected by default)")
     args = parser.parse_args(argv)
     application = QApplication(sys.argv[:1])
     language = splash_language(args.language if args.language else None)
@@ -1231,7 +1281,13 @@ def main(argv=None):
         language = None
     load_fonts(language)
     translator = install_catalog(language)  # noqa: F841 (kept alive)
-    window = SplashWindow(args.kind, language, args.status_file, saved_theme_color(args.theme_setting))
+    if args.dark:
+        dark = True
+    elif args.light:
+        dark = False
+    else:
+        dark = splash_dark_mode()
+    window = SplashWindow(args.kind, language, args.status_file, saved_theme_color(args.theme_setting), dark=dark)
     if args.status:
         window.set_status(args.status, args.fraction, **dict(item.split("=", 1) for item in args.value if "=" in item))
         if args.fraction is not None:

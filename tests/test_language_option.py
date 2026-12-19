@@ -421,7 +421,7 @@ class ConfigWindowCase(LanguageTestCase):
         select = self.namespace["select_combo_value"]
         window.resize(1234, 777)
         window.move(40, 60)
-        window.main_split.setSizes([700, 500])
+        window.main_split.setSizes([640, 560])
         window.left_split.setSizes([500, 220])
         select(window.profile_selectors["visual_effects"], "(default)")
         select(window.profile_selectors["simulation_physics"], "(new)")
@@ -847,12 +847,12 @@ class ToolsLanguageTests(ToolsWindowCase):
     def test_a_redraw_keeps_everything_the_window_shows_and_never_rereads_the_file(self):
         window = self.open_window()
         window.single_instance = Controller()
-        window.resize(1300, 820)
+        window.resize(1360, 820)
         window.move(30, 50)
         # The help panel is wide enough for its bottom row in both languages:
         # Exit and the language dropdown show their whole text, so they set the
         # panel's narrowest width, and the pseudo-language's texts are the longer.
-        window.splitter.setSizes([650, 620])
+        window.splitter.setSizes([650, 680])
         window.tabs.setCurrentIndex(1)
         edited = 0
         for data in window.script_data.values():

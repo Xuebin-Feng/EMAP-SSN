@@ -789,6 +789,27 @@ class HelpPanelPageTests(unittest.TestCase):
                 self.assertEqual(html, EMAPSSN_Tools.ResponsiveTextBrowser.page_html("<p>帮助</p>", language))
                 self.assertEqual(Path(base_url.toLocalFile()), Path(EMAPSSN_Tools._SRC_DIR) / "resources")
 
+    def test_the_panel_adapts_its_page_colours_to_dark_mode(self):
+        import EMAPSSN_Tools
+        from desktop.Studio_Theme import (
+            THEME_COLORS, TINTED_SHADES_DARK, TOKENS, is_dark, oklch_hex, set_theme_color, theme_color, tinted_tokens,
+        )
+
+        self.addCleanup(set_theme_color, theme_color(), dark=is_dark())
+        for color, hue in THEME_COLORS.items():
+            with self.subTest(color=color):
+                set_theme_color(color, dark=True)
+                shown = EMAPSSN_Tools.ResponsiveTextBrowser.page_html("<h3>Input</h3><pre><code>x</code></pre>", None)
+                tinted = tinted_tokens()
+                for name, shade in TINTED_SHADES_DARK.items():
+                    self.assertEqual(tinted[name], TOKENS[name] if hue is None else oklch_hex(*shade, hue))
+                self.assertIn("color-scheme: dark;", shown)
+                self.assertIn(f"background: {tinted['surface']};", shown)
+                self.assertIn(f"background-color: {tinted['window']};", shown)
+                self.assertIn(f"color: {tinted['text_soft']};", shown)
+                self.assertIn(f"color: {TOKENS['text_subtle']};", shown)
+                self.assertNotIn("__", shown)
+
 
 if __name__ == "__main__":
     unittest.main()

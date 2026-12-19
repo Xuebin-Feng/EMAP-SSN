@@ -525,7 +525,7 @@ class CoreMetadataAndParsingTests(_BaseLayoutTest):
         self.assertIs(cutoff_entry["opens_interface"], False)
         self.assertIs(cutoff_entry["background_work"], False)
         self.assertIn("cutoff <score|percent%>", cutoff_entry["syntax"])
-        self.assertNotIn("cutoff reset", cutoff_entry["syntax"])
+        self.assertIn("cutoff reset", cutoff_entry["syntax"])
         self.assertEqual(command_catalog("threshold")["commands"][0]["command"], "cutoff")
 
         for source in ("typed", "script", "portal"):
@@ -593,9 +593,8 @@ class CoreMetadataAndParsingTests(_BaseLayoutTest):
             "cutoff nan%",
             "cutoff nan",
             "cutoff inf",
-            "cutoff reset",
             "cutoff reset extra",
-            "threshold reset",
+            "threshold reset extra",
             "cutoff 0.8 extra",
             "threshold 0.8 extra",
         ]
@@ -1021,24 +1020,43 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
         self.assertIn("exceeds the loaded network", out_pct_hi)
         self.assertEqual(viewer.current_slider_threshold, prev_thr)
 
-        # 6. `cutoff reset` / `threshold reset` are refused and leave active cutoff untouched.
-        for shortcut in ("cutoff reset", "threshold reset", "CUTOFF RESET extra"):
+        # 6. `cutoff reset extra` / `threshold reset extra` are refused and leave active cutoff untouched.
+        for shortcut in ("CUTOFF RESET extra", "threshold reset extra"):
             with self.subTest(shortcut=shortcut):
                 status_sc, out_sc = self.run_direct(viewer, shortcut)
                 self.assertEqual(status_sc, "failed")
-                self.assertIn("reset cutoff", out_sc)
+                self.assertIn("takes no extra arguments", out_sc)
                 self.assertTrue(viewer.slider_cutoff_active)
                 self.assertEqual(viewer.current_slider_threshold, prev_thr)
 
-        # 7. `reset cutoff` turns Effective Cutoff OFF, restores baseline, and pushes no undo step.
-        history_before = len(viewer.position_history)
-        out_reset = self.run_via_engine(viewer, "reset cutoff")
-        self.assertFalse(viewer.slider_cutoff_active)
-        self.assertFalse(viewer.cutoff_mode_button.isChecked())
-        self.assertAlmostEqual(viewer.current_slider_threshold, viewer.min_threshold, places=5)
-        self.assertIn("Reset successful: cutoff.", out_reset)
-        self.assertIn("Effective Cutoff: OFF", out_reset)
-        self.assertEqual(len(viewer.position_history), history_before)
+        # 7. `cutoff reset`, `threshold reset`, and `reset cutoff` turn Effective Cutoff OFF,
+        #    restore baseline, and push no undo step.
+        for reset_cmd in ("cutoff reset", "threshold reset", "reset cutoff"):
+            with self.subTest(reset_cmd=reset_cmd):
+                self.run_via_engine(viewer, "cutoff 0.80")
+                self.assertTrue(viewer.slider_cutoff_active)
+                history_before = len(viewer.position_history)
+                out_reset = self.run_via_engine(viewer, reset_cmd)
+                self.assertFalse(viewer.slider_cutoff_active)
+                self.assertFalse(viewer.cutoff_mode_button.isChecked())
+                self.assertAlmostEqual(viewer.current_slider_threshold, viewer.min_threshold, places=5)
+                self.assertIn("Reset successful: cutoff.", out_reset)
+                self.assertIn("Effective Cutoff: OFF", out_reset)
+                self.assertEqual(len(viewer.position_history), history_before)
+
+    def test_zoom_reset_shortcut_fits_network_and_rejects_extra_args(self):
+        from desktop.Viewer_Zoom import opening_view
+
+        viewer = self.make_viewer(headless=False)
+        viewer.view = SimpleNamespace(camera=SimpleNamespace(rect=(0.0, 0.0, 10.0, 10.0)))
+        status_bad, out_bad = self.run_direct(viewer, "zoom reset extra")
+        self.assertEqual(status_bad, "failed")
+        self.assertIn("takes no extra arguments", out_bad)
+        self.assertEqual(viewer.view.camera.rect, (0.0, 0.0, 10.0, 10.0))
+
+        out_ok = self.run_via_engine(viewer, "zoom reset")
+        self.assertIn("Reset successful: zoom.", out_ok)
+        self.assertEqual(tuple(viewer.view.camera.rect), opening_view(viewer.pos))
 
     def test_cutoff_top_percent_slider_mode_score_and_reset(self):
         n_nodes = 20

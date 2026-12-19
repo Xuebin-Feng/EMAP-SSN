@@ -1691,6 +1691,85 @@ class FolderDropdownTests(unittest.TestCase):
                 with self.subTest(tab=window.tabs.tabText(index)):
                     self.assertEqual(page.horizontalScrollBar().maximum(), 0)
 
+    def test_tools_appearance_switch_and_live_dark_mode_redraw(self):
+        from PySide6.QtGui import QPalette
+        from desktop import Desktop_App
+        from desktop.Studio_Theme import (
+            DEFAULT_THEME_COLOR, apply_studio_theme, high_contrast, is_dark, set_theme_color, theme_color,
+        )
+        from utilities.App_Settings import read_app_settings
+
+        source = (SRC_DIR / "EMAPSSN_Tools.py").read_text(encoding="utf-8")
+        self.assertNotIn("QT_MAC_WANTS_LIGHT_THEME", source)
+
+        settings_path = self.root / "app_settings.json"
+        env_patch = mock.patch.dict(os.environ, {"SSN_APP_SETTINGS_PATH": str(settings_path)})
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+        prev_style, prev_palette, prev_sheet = (
+            self.app.style().name(), QPalette(self.app.palette()), self.app.styleSheet()
+        )
+        prev_color, prev_contrast, prev_dark = theme_color(), high_contrast(), is_dark()
+
+        def restore_theme():
+            from PySide6.QtCore import QCoreApplication, QEvent
+
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.app.processEvents()
+            set_theme_color(prev_color, high_contrast=prev_contrast, dark=prev_dark)
+            self.app.setStyleSheet(prev_sheet)
+            self.app.setStyle(prev_style)
+            self.app.setPalette(prev_palette)
+            self.app.processEvents()
+
+        self.addCleanup(restore_theme)
+        apply_studio_theme(self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+
+        window = self.open_tools()
+        window.show()
+        self.app.processEvents()
+        self.assertIsInstance(window.appearance_switch, Desktop_App.AppearanceButton)
+        self.assertEqual(window.appearance_switch.mode(), "system")
+        self.assertEqual(window.appearance_switch.icon_name(), "sun")
+        left = lambda widget: widget.mapTo(window, QPoint(0, 0)).x()  # noqa: E731
+        self.assertGreater(left(window.appearance_switch), left(window.language_selector) + window.language_selector.width())
+        self.assertGreater(left(window.contrast_switch), left(window.appearance_switch) + window.appearance_switch.width())
+
+        # Choosing "dark" saves APPEARANCE_MODE and redraws ToolsGUI in Dark Mode.
+        import EMAPSSN_Tools
+        from PySide6.QtWidgets import QTextBrowser
+
+        with mock.patch.object(EMAPSSN_Tools, "ResponsiveTextBrowser", QTextBrowser):
+            window.appearance_switch.appearance_changed.emit("dark")
+            self.app.processEvents()
+            dark_window = Desktop_App._redrawn_windows[-1]
+            self.addCleanup(dark_window.deleteLater)
+            self.addCleanup(dark_window.close)
+            self.assertIsNot(dark_window, window)
+            self.assertEqual(read_app_settings()[Desktop_App.APPEARANCE_MODE_SETTING], "dark")
+            self.assertTrue(is_dark())
+            self.assertEqual(dark_window.appearance_switch.mode(), "dark")
+            self.assertEqual(dark_window.appearance_switch.icon_name(), "moon")
+            self.assertIs(dark_window.switch_appearance_mode("dark"), dark_window)
+
+            # Switching back to "system" (light in offscreen) redraws back to Light Mode.
+            dark_window.appearance_switch.appearance_changed.emit("system")
+            self.app.processEvents()
+            system_window = Desktop_App._redrawn_windows[-1]
+            self.addCleanup(system_window.deleteLater)
+            self.addCleanup(system_window.close)
+            self.assertFalse(is_dark())
+            self.assertEqual(system_window.appearance_switch.mode(), "system")
+
+            # Live OS dark-mode flip redraws when APPEARANCE_MODE is "system".
+            live_dark = system_window._on_system_appearance_changed(True)
+            self.addCleanup(live_dark.deleteLater)
+            self.addCleanup(live_dark.close)
+            self.assertIsNot(live_dark, system_window)
+            self.assertTrue(is_dark())
+            self.assertEqual(live_dark.appearance_switch.mode(), "system")
+            self.assertEqual(live_dark.appearance_switch.icon_name(), "moon")
+
 
 if __name__ == "__main__":
     unittest.main()

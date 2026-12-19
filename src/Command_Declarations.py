@@ -82,7 +82,7 @@ script typed there (run), 'portal' for MCP and the Agent page.
   ``RESET_HELP = {'clusters': (40, 'what it restores')}``, are not read here: Core_Commands.py
   imports the modules that mention RESET_TARGETS, and its reset helpers say what each means.
 
-* Other names for the command, ALIASES = ('colour',): a literal tuple that is read from the module's source by
+* Other names for the command, ALIASES = ('threshold',): a literal tuple that is read from the module's source by
   desktop.Command_Metadata.alias_map and resolved in one place, canonical_command(name), which each function below
   and every other reader of a command's name calls first. A name that is no alias is returned as it is.
 
@@ -117,7 +117,7 @@ _UNUSABLE = object()
 def canonical_command(name):
     """The name of the command that ``name`` stands for, in lower case: the command itself, or the one that declares it as an alias.
 
-    A command declares aliases with ``ALIASES = ('colour',)`` (read from the source of the commands folders by
+    A command declares aliases with ``ALIASES = ('threshold',)`` (read from the source of the commands folders by
     desktop.Command_Metadata.alias_map, never by importing a module), and its own name always wins over an alias.
     This is the one place a typed name is turned into the command's, and everything that goes by a command's name
     (its module, its declarations, its policy in an Agent reply, its queue kind, a script's `run` line) asks here

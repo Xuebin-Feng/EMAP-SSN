@@ -77,8 +77,8 @@ class HistoryButton(QPushButton):
 
     def __init__(self, parent, object_name, icon_name, text, clicked):
         super().__init__(parent)
+        self._icon_name = icon_name
         self.setObjectName(object_name)
-        self.setIcon(studio_icon(icon_name, TOKENS["text_muted"]))
         self.setIconSize(QSize(ICON_SIZE, ICON_SIZE))
         self.setFixedSize(HISTORY_BUTTON_SIZE, HISTORY_BUTTON_SIZE)
         self.setToolTip(text)
@@ -86,7 +86,14 @@ class HistoryButton(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         # The canvas keeps the keyboard: [ENTER] opens the command line, and typing goes on in it.
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.refresh_theme()
+        self.clicked.connect(lambda _checked=False: clicked())
+
+    def refresh_theme(self):
+        """Re-apply the active Studio theme tokens and icon tint."""
         t = TOKENS
+        object_name = self.objectName()
+        self.setIcon(studio_icon(self._icon_name, t["text_muted"]))
         self.setStyleSheet(f"""
             QPushButton#{object_name} {{
                 background: {t['tint']}; border: 1px solid {t['tint']};
@@ -105,7 +112,7 @@ class HistoryButton(QPushButton):
                 background: {t['field_disabled']}; border-color: {t['border']};
             }}
         """)
-        self.clicked.connect(lambda _checked=False: clicked())
+        self.update()
 
     def show_checked(self, checked):
         """Show the checked look (a toggle button whose action is open), changing nothing else."""
@@ -246,6 +253,20 @@ class HistoryButtons:
             self.repack.setToolTip(text)
             self.repack.setAccessibleName(text)
             self.repack.show_enabled(False)
+
+    def refresh_theme(self):
+        """Re-apply the active Studio theme tokens and icons to every button in this bar."""
+        t = TOKENS
+        for button in self.buttons():
+            button.refresh_theme()
+        if self.simulate is not None:
+            self._play_icon = studio_icon("play", t["text_muted"])
+            self._stop_icon = studio_icon("square", t["accent"])
+            self.simulate.setIcon(self._stop_icon if self._simulating else self._play_icon)
+        if self.repack is not None:
+            self._repack_icon = studio_icon("layout-grid", t["text_muted"])
+            self._repack_busy_icon = studio_icon("loader-circle", t["accent"])
+            self.repack.setIcon(self._repack_busy_icon if self._repack_busy else self._repack_icon)
 
     def show_state(self, can_undo, can_redo):
         """Enable each button as its action can be done; neither moves."""

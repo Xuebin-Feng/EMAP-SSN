@@ -827,6 +827,10 @@
             let theme = null;
             try { theme = localStorage.getItem("ssn_theme"); } catch (error) {}
             if (theme !== "dark" && theme !== "light") {
+                const seed = document.querySelector('meta[name="ssn-default-theme"]');
+                theme = seed ? seed.getAttribute("content") : null;
+            }
+            if (theme !== "dark" && theme !== "light") {
                 theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
             }
             document.documentElement.setAttribute("data-theme", theme);

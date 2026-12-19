@@ -266,7 +266,7 @@ class ConfigWindowTests(TextSizedTestCase):
         for window, text in ((self.window, "Pick"), (longer, "Pick a colour")):
             picks = [button for button in window.findChildren(QPushButton)
                      if button.text() == text]
-            self.assertEqual(len(picks), 6)
+            self.assertEqual(len(picks), 7)
             for button in picks:
                 self.assertEqual(
                     button.width(),

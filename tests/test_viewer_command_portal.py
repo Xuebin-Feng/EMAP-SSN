@@ -77,9 +77,9 @@ def worker_tracker(context, root):
 
 class PortalTests(PortalFixture, unittest.TestCase):
 
-    def test_manual_and_portal_selection_color_hide(self):
+    def test_manual_and_portal_selection_style_hide(self):
         manual = Viewer(self.directory.name)
-        commands = ['select "one"', 'color "one" red', 'hide "two"']
+        commands = ['select "one"', 'style "one" red', 'hide "two"']
         for command in commands: manual.process_command(command)
         request = self.portal.submit('equivalence', commands)
         result = self.finish(request['request_id'])
@@ -471,7 +471,7 @@ class PortalLimitTests(PortalFixture, unittest.TestCase):
     def test_one_string_is_one_command_so_a_backslash_continues_nothing(self):
         # MCP's execute_commands, and the Agent page's reply, hand over single-line commands: a string that
         # holds a line break is refused, and a trailing backslash is kept as given, not joined to another command.
-        figure = ['color #A# red \\', '#B# blue']
+        figure = ['style #A# red \\', '#B# blue']
         for label, commands in (('one string of two lines', ['\n'.join(figure)]),
                                 ('two lines of CRLF', ['\r\n'.join(figure)]),
                                 ('a string of two lines', '\n'.join(figure))):
@@ -594,7 +594,7 @@ class AgentReviewTests(PortalFixture, unittest.TestCase):
         return request
 
     def test_view_commands_run_at_once(self):
-        r = self.portal.submit('view', ['select "one"', 'color "one" red'], source='web_agent')
+        r = self.portal.submit('view', ['select "one"', 'style "one" red'], source='web_agent')
         result = self.finish(r['request_id'])
         self.assertEqual(result['status'], 'succeeded', result)
         self.assertEqual(self.viewer.selected_indices, [0])

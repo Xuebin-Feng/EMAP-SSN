@@ -24,7 +24,6 @@ modules = [
     "test_alignment_offset",
     "test_alignment_profiles",
     "test_cluster_command",
-    "test_color_command",
     "test_distribution_command",
     "test_command_catalog",
     "test_command_declarations",
@@ -62,6 +61,7 @@ modules = [
     "test_selection_adjacency_index",
     "test_selection_expressions",
     "test_spectrum_command",
+    "test_style_command",
     "test_subcluster_command",
     "test_viewer_undo_redo",
     "test_viewer_undo_snapshots",
@@ -111,6 +111,7 @@ modules = [
     "test_console_view_window",
     "test_viewer_caret",
     "test_viewer_command_portal",
+    "test_viewer_dark_mode",
     "test_viewer_history_buttons",
     "test_viewer_inspection",
     "test_viewer_inspection_http",
@@ -402,6 +403,7 @@ modules = [
     "test_statistics_report",
     "test_tip_panel_config_window",
     "test_tip_panel_widget",
+    "test_viewer_colors",
 ]
 
 [sections.tools]

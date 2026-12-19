@@ -526,7 +526,7 @@ class JobsBesideCommandsTests(ScheduledJobsCase):
 
     def test_the_lists_hold_no_command_and_the_first_job_is_number_one(self):
         self.queue_viewer.type(CLUSTER)
-        self.queue_viewer.type("color red")
+        self.queue_viewer.type("style red")
         self.assertEqual(len(self.queue_viewer.command_queue.pending()), 2)
         self.assertEqual((self.jobs.lanes(), job_lines(self.scheduler)), ([], []))
         first, entered = self.hold("a")

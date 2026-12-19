@@ -362,7 +362,7 @@ class ConnectedTests(AppearanceCase):
     def test_with_identification_off_the_viewer_outlines_none_and_so_does_the_tree(self):
         import EMAPSSN_Config as cfg
 
-        with mock.patch.object(cfg, "NODE_BOUNDARY_COLOR", cfg.CONNECTED_NODE_COLOR):
+        with mock.patch.object(cfg, "CONNECTED_NODE_COLOR", cfg.NODE_BOUNDARY_COLOR):
             self.open_tree(edges=self.EDGES)
             self.select([0])
             self.pump(0.5)
@@ -406,7 +406,7 @@ class ConnectedTests(AppearanceCase):
 
         self.open_tree(edges=self.EDGES)
         self.select([0], neighbours=2)
-        with mock.patch.object(cfg, "NODE_BOUNDARY_COLOR", cfg.CONNECTED_NODE_COLOR):
+        with mock.patch.object(cfg, "CONNECTED_NODE_COLOR", cfg.NODE_BOUNDARY_COLOR):
             for listener in self.viewer.node_update_listeners:
                 listener()
             self.wait_for("TreeView.state.marks.connectedOn === false")

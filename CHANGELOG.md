@@ -8,12 +8,43 @@ still change before version 1.0.0.
 
 ### Added
 
+- **OS-linked Light / Dark Mode & adaptive Viewer `"auto"` colors.** Added a shared
+  `APPEARANCE_MODE` setting (`system`, `light`, `dark`; default `system`, synced live
+  with the OS Light/Dark color scheme via Qt `colorSchemeChanged`) across the Config,
+  VR Config, Tools, Console, Splash, and 2D Viewer windows plus all Viewer web pages
+  (Agent, Meta Data, Fold View, Tree View). Added a dedicated **Appearance** switcher
+  button (`System` / `Light` / `Dark`) in desktop headers alongside Language, High
+  Contrast, and Theme Color. Six 2D Viewer color settings — **Background Color**
+  (`BACKGROUND_COLOR`), `TEXT_COLOR`, `EDGE_COLOR`, `INITIAL_NODE_COLOR`,
+  `HOVER_COLOR`, and `CONNECTED_NODE_COLOR` — now default to `"auto"` (displayed with a
+  diagonal Light/Dark split swatch in Config and resolved live per active appearance
+  mode, with WYSIWYG PNG/SVG exports), while explicit colors remain fixed in both modes
+  and `NODE_BOUNDARY_COLOR` defaults to fixed `#09090b`.
+- **Style presets & `style presets` table.** Built-in presets (`noise`: `#cccccc` at
+  `40%` opacity keeping size and shape; `default`: live configured default node color at
+  `100%` opacity, `1x` size, and `disc` shape) work in both attribute sets
+  (`<noise,20%>`, `<default,1.5x>`) and loose shorthand (`style !#cluster_1# noise`),
+  with explicit attributes cleanly overriding matching preset fields in any order.
+  `style presets` prints the available presets and their live resolved values in the
+  Console.
+- **Modular `<command> reset` shortcuts & `reset style`.** Added `reset style` /
+  `reset styles` to reset all four node style attributes (`color`, `alpha`, `size`,
+  `shape`) in one undo step, and restored modular `<command> reset` shortcuts across
+  `style reset [color|alpha|opacity|size|shape ...]`, `cutoff reset` / `threshold reset`,
+  `zoom reset`, `cluster reset`, `group reset`, `hide reset`, and `select reset`, each
+  delegating through the shared `Core_Commands` reset engine (`label reset` remains
+  unsupported and points to `reset cluster` / `cluster reset`).
 - **Start-up controls.** Minimize the splash to continue loading in the
-  background, or close it to cancel the launch. Closing the splash after
-  the application is ready leaves the application running.
+  background, or close it to cancel the launch (using crisp Lucide window-control icons
+  with Light/Dark hover states). Closing the splash after the application is ready
+  leaves the application running.
 
 ### Changed
 
+- **Renamed `color` command to `style` (removing `colour` alias).** `src/commands/color.py`
+  is replaced by `src/commands/style.py`, reflecting that the command styles color,
+  alpha, size, shape, and presets together; update scripts and Agent workflows from
+  `color` / `colour` to `style`.
 - **Desktop Viewer zoom and image exports.** At 100% zoom, one layout unit spans
   4 logical pixels, matching the previous scale in a 1200-pixel-wide window.
   Resizing preserves a manually chosen zoom and center. Opening a network or

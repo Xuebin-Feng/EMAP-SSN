@@ -16,6 +16,12 @@ from pathlib import Path
 import numpy as np
 
 import Cache_Manifest as cache_manifest
+from desktop.Viewer_Colors import (
+    AUTO_COLOR,
+    FIXED_DEFAULT_NODE_BOUNDARY_COLOR,
+    is_valid_viewer_color,
+    normalize_color_setting,
+)
 
 # =====================================================================
 # 1. Aliases & Profile Defaults
@@ -53,12 +59,13 @@ VISUAL_PROFILE_DEFAULTS = {
     "NODE_BOUNDARY_WIDTH": 0.5,
     "EDGE_ALPHA": 0.1,
     "TEXT_SIZE": 8,
-    "TEXT_COLOR": "grey",
-    "INITIAL_NODE_COLOR": "#4488ff",
-    "HOVER_COLOR": "#ffaa00",
-    "CONNECTED_NODE_COLOR": "#ff0000",
-    "EDGE_COLOR": "#000000",
-    "NODE_BOUNDARY_COLOR": "#000000",
+    "BACKGROUND_COLOR": AUTO_COLOR,
+    "TEXT_COLOR": AUTO_COLOR,
+    "INITIAL_NODE_COLOR": AUTO_COLOR,
+    "HOVER_COLOR": AUTO_COLOR,
+    "CONNECTED_NODE_COLOR": AUTO_COLOR,
+    "EDGE_COLOR": AUTO_COLOR,
+    "NODE_BOUNDARY_COLOR": FIXED_DEFAULT_NODE_BOUNDARY_COLOR,
 }
 
 # The Visual Effects tab's Low Resource Mode: a switch per category of work
@@ -260,6 +267,8 @@ OPTIONAL_DOCUMENT_KEYS = {
         "EMBED_FILE": INPUT_PROFILE_DEFAULTS["EMBED_FILE"],
         "EMBED_DIR": DIRECTORY_PROFILE_DEFAULTS["EMBED_DIR"],
         "DATABASE_METADATA_DIR": DIRECTORY_PROFILE_DEFAULTS["DATABASE_METADATA_DIR"],
+        # BACKGROUND_COLOR was introduced with OS-linked Light/Dark "auto" colors.
+        "BACKGROUND_COLOR": VISUAL_PROFILE_DEFAULTS["BACKGROUND_COLOR"],
         # The Low Resource Mode categories and Show Frame Rate (FPS) came after
         # LOW_RESOURCE_MODE, which a document may hold instead
         # (migrate_low_resource_mode).
@@ -819,10 +828,12 @@ def normalize_viewer_settings(document, project_root, *, require_cache=True):
         except (TypeError, ValueError, OverflowError) as error:
             raise ViewerSettingsError(f"{key}: {error}") from error
         result[key] = value
-    from matplotlib.colors import is_color_like
     for key in VISUAL_PROFILE_DEFAULTS:
-        if key.endswith("COLOR") and not is_color_like(result[key]):
-            raise ViewerSettingsError(f"{key}: invalid color.")
+        if key.endswith("COLOR"):
+            normalized_color = normalize_color_setting(result[key], key=key)
+            if not is_valid_viewer_color(normalized_color, key=key):
+                raise ViewerSettingsError(f"{key}: invalid color.")
+            result[key] = normalized_color
     if result["TARGET_CACHE_MODE"] != "existing":
         raise ViewerSettingsError("TARGET_CACHE_MODE: generate the cache before launching the Viewer.")
     if result["UMAP_MODE"]:

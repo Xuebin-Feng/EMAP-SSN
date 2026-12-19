@@ -28,7 +28,7 @@ COMMANDS = sorted(
 
 # The commands that have an item, in the order of their numbers. The order is each module's AGENT_PROMPT_ORDER; a
 # command added later may come between them, so the test keeps the relative order of these.
-ITEM_ORDER = ['color', 'select', 'hide', 'reset', 'zoom', 'play', 'repack', 'cutoff', 'undo', 'redo', 'save', 'run', 'reference', 'offset', 'alignment',
+ITEM_ORDER = ['style', 'select', 'hide', 'reset', 'zoom', 'play', 'repack', 'cutoff', 'undo', 'redo', 'save', 'run', 'reference', 'offset', 'alignment',
               'embedding', 'query', 'distribution', 'cluster', 'subcluster', 'spectrum', 'meta', 'group', 'export', 'label', 'identity', 'logo', 'print',
               'esmfold', 'tree', 'jobs']
 
@@ -55,7 +55,7 @@ def prompt():
 
 
 def item_names(text):
-    """The commands that have a numbered item, in order: `1. `color [...]``."""
+    """The commands that have a numbered item, in order: `1. `style [...]``."""
     return re.findall(r'^(\d+)\. `([a-z_]+)', text, re.MULTILINE)
 
 
@@ -392,7 +392,7 @@ class WhatThePromptSaysTests(unittest.TestCase):
 
     def test_zoom_keeps_the_numbers_the_command_uses(self):
         # test_zoom_command checks the numbers; this keeps the item itself from being trimmed away.
-        self.assertRegex(prompt(), r'(?m)^5\. `zoom <PERCENT>`')
+        self.assertRegex(prompt(), r'(?m)^5\. `zoom <PERCENT> \| zoom reset`')
 
 
 class AgentLoadsTheRenderedPromptTests(unittest.TestCase):

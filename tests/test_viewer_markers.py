@@ -843,7 +843,8 @@ _PICK_SCRIPT = textwrap.dedent(
         v.n_nodes = n
         v.pos = (rng.normal(0, 1, (n, 2)) * 6).astype(np.float32)
         v.edges = np.array([[5, 6], [9, 10]], dtype=np.int32)
-        v.current_colors = np.tile(mcolors.to_rgba(cfg.INITIAL_NODE_COLOR), (n, 1)).astype(np.float32)
+        from desktop.Viewer_Colors import resolve_viewer_color
+        v.current_colors = np.tile(mcolors.to_rgba(resolve_viewer_color("INITIAL_NODE_COLOR", cfg_module=cfg)), (n, 1)).astype(np.float32)
         if kind == "mixed":
             v.current_sizes = rng.choice([6.0, 10.0, 15.0, 22.0, 30.0], n).astype(np.float32)
             v.current_shapes = np.array([shapes[i % len(shapes)] if i % 3 else "disc" for i in range(n)], dtype=object)
@@ -975,7 +976,8 @@ _DRAG_SCRIPT = textwrap.dedent(
     v.pos[7] = (0.0, 0.0)
     v.edges = np.zeros((0, 2), dtype=np.int32)
     v.edge_layer = None
-    v.current_colors = np.tile(mcolors.to_rgba(cfg.INITIAL_NODE_COLOR), (n, 1)).astype(np.float32)
+    from desktop.Viewer_Colors import resolve_viewer_color
+    v.current_colors = np.tile(mcolors.to_rgba(resolve_viewer_color("INITIAL_NODE_COLOR", cfg_module=cfg)), (n, 1)).astype(np.float32)
     v.current_sizes = np.full(n, 15.0, dtype=np.float32)
     v.current_shapes = np.full(n, "disc", dtype=object)
     v.visible_mask = np.ones(n, dtype=bool)

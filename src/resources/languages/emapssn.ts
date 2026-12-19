@@ -465,13 +465,62 @@
     </message>
 </context>
 <context>
+    <name>AppearanceSwitch</name>
+    <message>
+        <source>System</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>System ({mode})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance: System ({mode})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance: {mode}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Appearance Mode Not Saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The appearance mode could not be saved, so it stays as it was.
+
+{error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ColorPicker</name>
+    <message>
+        <source>Auto (Light: {light}, Dark: {dark})</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>Select Color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Color code</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -667,6 +716,10 @@
     <message>
         <source>Percentage</source>
         <comment>statistics column</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto — Light: {light}, Dark: {dark}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1073,7 +1126,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Background color of the 2D viewer canvas.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set to `auto` to adapt to Light Mode (`#ffffff`) and Dark Mode (`#111113`); any chosen color stays fixed in both modes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Color of viewer HUD text and control labels.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set to `auto` to adapt to Light Mode (`#52525b`) and Dark Mode (`#a1a1aa`); any chosen color stays fixed in both modes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1081,15 +1146,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Can be specified as a standard color name or hex code (e.g. `grey`, `#333333`).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Baseline fill color applied to all nodes when the network is first loaded.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Serves as the default background color before custom cluster or metadata coloring is applied.</source>
+        <source>Serves as the default fill color before custom cluster or metadata coloring is applied.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set to `auto` to adapt to Light Mode (`#4488ff`) and Dark Mode (`#60a5fa`); any chosen color stays fixed in both modes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1097,11 +1162,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Provides high-contrast interactive visual feedback in the viewer.</source>
+        <source>Set to `auto` to adapt to Light Mode (`#ffaa00`) and Dark Mode (`#fbbf24`); any chosen color stays fixed in both modes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Border highlight color applied to neighboring nodes directly connected to the currently selected node.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Set to `auto` to adapt to Light Mode (`#ff0000`) and Dark Mode (`#f87171`); any chosen color stays fixed in both modes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1113,7 +1182,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Lighter or neutral colors reduce edge dominance in dense network clusters.</source>
+        <source>Set to `auto` to adapt to Light Mode (`#000000`) and Dark Mode (`#d4d4d8`); any chosen color stays fixed in both modes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1121,7 +1190,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Provides visual contrast to cleanly separate adjacent and overlapping nodes.</source>
+        <source>Defaults to `#09090b` (Zinc-950), a fixed dark neutral outline that stays constant across Light and Dark modes to separate adjacent and overlapping nodes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1682,6 +1751,10 @@
     </message>
     <message>
         <source>Edge Opacity:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Background Color:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3723,118 +3796,6 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <source>Color</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: &apos;{first}&apos; and &apos;{second}&apos; both set the alpha of one target. Give the alpha once, either in an 8-digit hex color or as N%.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Invalid scale &apos;{scale}&apos;. A scale is a finite, non-negative number followed by x, e.g. 2x, 0.5x or 0x.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Scale &apos;{scale}&apos; is too large to make a valid node size.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Invalid alpha &apos;{alpha}&apos;. An alpha is a number from 0 to 100 followed by %, e.g. 50%, 12.5% or 0%.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Malformed attribute set &apos;{set}&apos;. A set is &lt;ITEM,ITEM,...&gt; or &lt;ITEM ITEM ...&gt;: opened by &lt;, closed by &gt; and holding no empty item and no other &lt;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: The attribute set &apos;{set}&apos; is empty. A set holds 1 to 4 attributes, e.g. &lt;red,50%,star&gt; or &lt;red 50% star&gt;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: The attribute set &apos;{set}&apos; mixes commas and spaces between its items. Separate them all with commas (&lt;red,50%,star&gt;) or all with spaces (&lt;red 50% star&gt;).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unknown attribute &apos;{item}&apos; in the set &apos;{set}&apos;. Expected a color, an alpha such as 50%, a scale such as 2x, or a shape.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: &apos;{bare}&apos; in the set &apos;{set}&apos; is read as a color (a gray level), so the set has two colors, &apos;{other}&apos; and &apos;{bare}&apos;. Write an alpha as a percent, e.g. 50%.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: The attribute set &apos;{set}&apos; has two items of one kind, &apos;{first}&apos; and &apos;{second}&apos;. A set holds at most one color, one alpha, one scale and one shape.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: &apos;{loose}&apos; and the attribute set &apos;{set}&apos; are given for one target. Give a target its attributes either all loose (red 50% star) or all in one set (&lt;red,50%,star&gt;).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: &apos;{bare}&apos; is read as a color (a gray level), so &apos;{expression}&apos; gets two colors, &apos;{other}&apos; and &apos;{bare}&apos;. Write an alpha as a percent, e.g. 50%.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: &apos;{bare}&apos; is read as a color (a gray level), so the selected nodes get two colors, &apos;{other}&apos; and &apos;{bare}&apos;. Write an alpha as a percent, e.g. 50%.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: &apos;{expression}&apos; gets two items of one kind, &apos;{first}&apos; and &apos;{second}&apos;. A target takes at most one color, one alpha, one scale and one shape; start the next target with an expression.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: The selected nodes get two items of one kind, &apos;{first}&apos; and &apos;{second}&apos;. A target takes at most one color, one alpha, one scale and one shape; start the next target with an expression.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: The attribute sets &apos;{first}&apos; and &apos;{second}&apos; are given for one target. Give a target one set, and start the next target with an expression.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Unrecognized color argument &apos;{argument}&apos;. Expected a Boolean expression, color, alpha with trailing %, scale with trailing x, shape, or attribute set &lt;...&gt;.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: With several targets, every target needs its own expression, but &apos;{words}&apos; has none. Write $sele$ for the selected nodes, e.g. color $sele$ red #noise# 20%.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: &apos;color reset&apos; is not supported. Use &apos;reset color&apos; instead (or &apos;reset alpha&apos;, &apos;reset size&apos;, &apos;reset shape&apos;).</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: Color command requires at least one property (color, alpha, scale, or shape) or expression.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: No valid assignments found.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>%n node(s) ({properties})</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Colors</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Applied: {stats}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No nodes matched criteria.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Skipped %n expression(s) with no color, alpha, scale or shape: {skipped}.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
         <source>Error: distribution takes only one alignment position, such as [120] or [END]; a list, a range or a frequency comparison is not allowed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4237,10 +4198,6 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <source>Error: &apos;group reset&apos; is not supported. Use &apos;reset group&apos; instead.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>No groups are currently defined.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4318,10 +4275,6 @@ Command-line usage:
     </message>
     <message>
         <source>No nodes matched criteria for grouping.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: &apos;hide reset&apos; is not supported. Use &apos;reset hide&apos; instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4567,7 +4520,7 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>&apos;label reset&apos; is not supported. Use &apos;reset cluster&apos; instead.</source>
+        <source>&apos;label reset&apos; is not supported. Use &apos;reset cluster&apos; or &apos;cluster reset&apos; instead.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4991,7 +4944,7 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <source>Error: Select command requires an expression or invert/save action.</source>
+        <source>Error: Select command requires an expression or invert/reset/save action.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5272,6 +5225,136 @@ Command-line usage:
         <source>The selected node is {color} ({hex}); {missing} node(s) with no score to it get the noise color and are left out of the range.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>Listed %n style preset(s) in console.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Style</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;{first}&apos; and &apos;{second}&apos; both set the alpha of one target. Give the alpha once, either in an 8-digit hex color or as N%.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Invalid scale &apos;{scale}&apos;. A scale is a finite, non-negative number followed by x, e.g. 2x, 0.5x or 0x.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Scale &apos;{scale}&apos; is too large to make a valid node size.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Invalid alpha &apos;{alpha}&apos;. An alpha is a number from 0 to 100 followed by %, e.g. 50%, 12.5% or 0%.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Malformed attribute set &apos;{set}&apos;. A set is &lt;ITEM,ITEM,...&gt; or &lt;ITEM ITEM ...&gt;: opened by &lt;, closed by &gt; and holding no empty item and no other &lt;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: The attribute set &apos;{set}&apos; is empty. A set holds 1 to 5 attributes, e.g. &lt;red,50%,star&gt; or &lt;red 50% star&gt;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: The attribute set &apos;{set}&apos; mixes commas and spaces between its items. Separate them all with commas (&lt;red,50%,star&gt;) or all with spaces (&lt;red 50% star&gt;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unknown attribute &apos;{item}&apos; in the set &apos;{set}&apos;. Expected a color, an alpha such as 50%, a scale such as 2x, a shape, or a preset.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: The attribute set &apos;{set}&apos; has two presets, &apos;{first}&apos; and &apos;{second}&apos;. A target takes at most one preset.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;{bare}&apos; in the set &apos;{set}&apos; is read as a color (a gray level), so the set has two colors, &apos;{other}&apos; and &apos;{bare}&apos;. Write an alpha as a percent, e.g. 50%.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: The attribute set &apos;{set}&apos; has two items of one kind, &apos;{first}&apos; and &apos;{second}&apos;. A set holds at most one color, one alpha, one scale and one shape.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;{loose}&apos; and the attribute set &apos;{set}&apos; are given for one target. Give a target its attributes either all loose (red 50% star) or all in one set (&lt;red,50%,star&gt;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;{expression}&apos; gets two presets, &apos;{first}&apos; and &apos;{second}&apos;. A target takes at most one preset; start the next target with an expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: The selected nodes get two presets, &apos;{first}&apos; and &apos;{second}&apos;. A target takes at most one preset; start the next target with an expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;{bare}&apos; is read as a color (a gray level), so &apos;{expression}&apos; gets two colors, &apos;{other}&apos; and &apos;{bare}&apos;. Write an alpha as a percent, e.g. 50%.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;{bare}&apos; is read as a color (a gray level), so the selected nodes get two colors, &apos;{other}&apos; and &apos;{bare}&apos;. Write an alpha as a percent, e.g. 50%.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;{expression}&apos; gets two items of one kind, &apos;{first}&apos; and &apos;{second}&apos;. A target takes at most one color, one alpha, one scale and one shape; start the next target with an expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: The selected nodes get two items of one kind, &apos;{first}&apos; and &apos;{second}&apos;. A target takes at most one color, one alpha, one scale and one shape; start the next target with an expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: The attribute sets &apos;{first}&apos; and &apos;{second}&apos; are given for one target. Give a target one set, and start the next target with an expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unrecognized style argument &apos;{argument}&apos;. Expected a Boolean expression, color, alpha with trailing %, scale with trailing x, shape, preset, or attribute set &lt;...&gt;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: With several targets, every target needs its own expression, but &apos;{words}&apos; has none. Write $sele$ for the selected nodes, e.g. style $sele$ red #noise# 20%.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Style command requires at least one property (color, alpha, scale, shape, or preset) or expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;style presets&apos; takes no extra arguments (got &apos;{argument}&apos;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: No valid assignments found.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n node(s) ({properties})</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Colors</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Applied: {stats}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No nodes matched criteria.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Skipped %n expression(s) with no color, alpha, scale, shape or preset: {skipped}.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
     <message>
         <source>Error: Unrecognized subcluster argument &apos;{argument}&apos;.</source>
         <translation type="unfinished"></translation>
@@ -5523,10 +5606,6 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Error: &apos;cutoff reset&apos; is not supported. Use &apos;reset cutoff&apos; instead.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;cutoff&apos;.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5662,6 +5741,14 @@ Command-line usage:
     </message>
     <message>
         <source>Reset successful: {targets}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: &apos;{command} reset&apos; takes no extra arguments (got &apos;{argument}&apos;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Invalid target(s) for &apos;{command} reset&apos;: {targets}. Nothing was reset.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -8384,10 +8471,6 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Minimize</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8397,6 +8480,10 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>Show details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Close</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

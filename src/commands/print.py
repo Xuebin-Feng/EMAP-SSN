@@ -200,7 +200,7 @@ def print_help():
     """)
 
 # The marker names a node's shape can hold: vispy's own aliases, which the
-# color command stores as typed, and the extra spellings the export draws.
+# style command stores as typed, and the extra spellings the export draws.
 # Each maps to the canonical name the drawing code below is written for.
 _SHAPE_ALIASES = {
     'o': 'disc', 'circle': 'disc',
@@ -711,7 +711,7 @@ def _svg_snapshot(viewer, zoom=None):
         return None
 
     # Nodes go in the order the screen draws them, the later covering the
-    # earlier, so those the color command or a selection raised stay on top.
+    # earlier, so those the style command or a selection raised stay on top.
     # Indexing copies, so later changes to the viewer leave the snapshot alone.
     render_order = getattr(viewer, 'visible_node_render_order', None)
     visible = render_order() if callable(render_order) else vis
@@ -724,8 +724,14 @@ def _svg_snapshot(viewer, zoom=None):
         outline_colors = np.array(np.asarray(outline_colors)[visible], dtype=np.float64)
         outline_widths = np.array(np.asarray(outline_widths)[visible], dtype=np.float64)
     else:
+        from desktop.Viewer_Colors import resolve_viewer_color
         count = len(np.asarray(viewer.pos)[visible])
-        boundary = mcolors.to_rgba(getattr(cfg, 'NODE_BOUNDARY_COLOR', '#000000'))
+        boundary_color = (
+            viewer._viewer_color('NODE_BOUNDARY_COLOR')
+            if callable(getattr(viewer, '_viewer_color', None))
+            else resolve_viewer_color('NODE_BOUNDARY_COLOR', cfg_module=cfg)
+        )
+        boundary = mcolors.to_rgba(boundary_color)
         outline_colors = np.tile(np.asarray(boundary, dtype=np.float64), (count, 1))
         outline_widths = np.full(count, float(getattr(cfg, 'NODE_BOUNDARY_WIDTH', 0.5)))
 
@@ -741,6 +747,12 @@ def _svg_snapshot(viewer, zoom=None):
         viewer.current_sizes[visible], outline_widths, 1.0, antialias,
         point_limit() if callable(point_limit) else None,
     )
+    from desktop.Viewer_Colors import resolve_viewer_color
+    resolved_edge_color = (
+        viewer._viewer_color('EDGE_COLOR')
+        if callable(getattr(viewer, '_viewer_color', None))
+        else resolve_viewer_color('EDGE_COLOR', cfg_module=cfg)
+    )
     return _SvgSnapshot(
         pos=viewer.pos[visible],
         colors=viewer.current_colors[visible],
@@ -751,7 +763,7 @@ def _svg_snapshot(viewer, zoom=None):
         # Node sizes are screen pixels; the SVG is in scene units.
         unit=_scene_units_per_pixel(viewer, zoom),
         background=np.array(viewer.canvas.bgcolor.rgba),
-        edge_color=getattr(cfg, 'EDGE_COLOR', '#000000'),
+        edge_color=resolved_edge_color,
         edge_alpha=getattr(cfg, 'EDGE_ALPHA', 0.2),
         edge_width=getattr(cfg, 'EDGE_WIDTH', 0.5),
         outline_colors=outline_colors,
@@ -848,7 +860,7 @@ def _write_svg(snapshot, filepath):
     # chunk at a time into a partial file, which replaces the target only once
     # it is complete, so a failure leaves any earlier file of that name alone.
     bg_color = snapshot.background
-    bg_color_str = f"rgb({int(bg_color[0]*255)},{int(bg_color[1]*255)},{int(bg_color[2]*255)})"
+    bg_color_str = f"rgb({round(float(bg_color[0])*255)},{round(float(bg_color[1])*255)},{round(float(bg_color[2])*255)})"
     header = [
         '<?xml version="1.0" encoding="UTF-8" standalone="no"?>',
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:.3f} {height:.3f}" width="{width:.3f}" height="{height:.3f}">',

@@ -19,17 +19,23 @@ import warnings
 import weakref
 
 from PySide6 import QtCore, QtNetwork
-from PySide6.QtCore import QEvent, QRect, QRectF, QSize, Qt, QTimer
+import shiboken6
+from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
     QFont,
     QFontMetrics,
     QFontMetricsF,
+    QGuiApplication,
+    QIcon,
+    QIconEngine,
     QLinearGradient,
     QPainter,
     QPainterPath,
     QPalette,
     QPen,
+    QPixmap,
+    QPolygonF,
     QTextCursor,
     QTextLength,
     QTextTable,
@@ -77,7 +83,9 @@ from desktop.Studio_Theme import (
     coloured_svg,
     high_contrast,
     icon_svg,
+    is_dark,
     paint_switch,
+    set_role,
     switch_label,
     theme_color,
     theme_tokens,
@@ -360,6 +368,7 @@ def _activate_and_signal(window):
 def show_window_in_front(window):
     """Show a main window and make best-effort foreground requests at startup."""
     window.show()
+    apply_window_titlebar_theme(window)
     QtCore.QTimer.singleShot(
         0, lambda active_window=window: _activate_window(active_window)
     )
@@ -2198,8 +2207,9 @@ class LanguageFollower(QtCore.QObject):
         return shown
 
 
-def language_selector_row(selector, theme_switch=None, leading=None, contrast_switch=None):
-    """A row that ends in the Language dropdown, after a globe, then contrast_switch and theme_switch if given.
+def language_selector_row(selector, theme_switch=None, leading=None, contrast_switch=None,
+                          appearance_switch=None):
+    """A row that ends in the Language dropdown, after a globe, then appearance, contrast and theme controls if given.
 
     leading, if given, starts the row and takes all the room the rest leaves.
     """
@@ -2214,13 +2224,11 @@ def language_selector_row(selector, theme_switch=None, leading=None, contrast_sw
     globe.setBuddy(selector)
     row.addWidget(globe)
     row.addWidget(selector)
-    if contrast_switch is not None:
-        row.addSpacing(8)
-        row.addWidget(contrast_switch)
-    if theme_switch is not None:
-        # Beside the contrast button, the two round controls read as a pair.
-        row.addSpacing(4 if contrast_switch is not None else 8)
-        row.addWidget(theme_switch)
+    trailing = [widget for widget in (appearance_switch, contrast_switch, theme_switch) if widget is not None]
+    for index, widget in enumerate(trailing):
+        # 8 px after the dropdown, then 4 px between compact icon controls so they read as a group.
+        row.addSpacing(8 if index == 0 else 4)
+        row.addWidget(widget)
     return row
 
 
@@ -2271,12 +2279,16 @@ def configured_theme_color(setting, settings=None):
 
 
 def theme_swatch(color):
-    """The colour of a theme colour's circle: its primary button's."""
-    return QColor(theme_tokens(color)["primary"])
+    """The colour of a theme colour's circle: its primary button's (light or dark, matching TOKENS)."""
+    return QColor(theme_tokens(color, dark=is_dark())["primary"])
+
+
+def _swatch_border_color(alpha_light=40, alpha_dark=45):
+    return QColor(255, 255, 255, alpha_dark) if is_dark() else QColor(0, 0, 0, alpha_light)
 
 
 def _paint_swatch(painter, rect, color):
-    painter.setPen(QPen(QColor(0, 0, 0, 28), 1.0))
+    painter.setPen(QPen(_swatch_border_color(28, 36), 1.0))
     painter.setBrush(theme_swatch(color))
     painter.drawEllipse(rect)
 
@@ -2503,19 +2515,46 @@ def redraw_in_high_contrast(window, on, build):
     return _redraw_in_theme(window, build, contrast=bool(on))
 
 
-def _redraw_in_theme(window, build, color=None, contrast=None):
+def redraw_in_appearance_mode(window, mode, build):
+    """Replace window with a copy in appearance ``mode`` ("system", "light", or "dark").
+
+    Syncs Qt's color scheme before resolving dark mode so "system" reads the true
+    OS setting. If build() fails, restores the previous Studio theme and scheme.
+    """
     app = QApplication.instance()
-    previous = (theme_color(), high_contrast())
+    normalized = _normalize_appearance_mode(mode)
+    hints = app.styleHints() if app is not None and hasattr(app, "styleHints") else None
+    previous_scheme = hints.colorScheme() if hints is not None and hasattr(hints, "colorScheme") else None
+    sync_app_color_scheme(app, normalized)
+    dark = resolved_dark_mode(normalized, app)
+    try:
+        return _redraw_in_theme(window, build, dark=dark)
+    except BaseException:
+        if previous_scheme is not None:
+            restore_mode = {
+                Qt.ColorScheme.Dark: "dark",
+                Qt.ColorScheme.Light: "light",
+            }.get(previous_scheme, DEFAULT_APPEARANCE_MODE)
+            sync_app_color_scheme(app, restore_mode)
+        raise
+
+
+def _redraw_in_theme(window, build, color=None, contrast=None, dark=None):
+    app = QApplication.instance()
+    previous = (theme_color(), high_contrast(), is_dark())
     installed = _installed_translations
-    apply_studio_theme(app, color, high_contrast=contrast)
+    apply_studio_theme(app, color, high_contrast=contrast, dark=dark)
     try:
         if installed is None:
-            return redraw_in_language(window, None, build)
-        return redraw_in_language(window, installed.language, build,
-                                  installed.catalog_dir, installed.extra_catalogs)
+            replacement = redraw_in_language(window, None, build)
+        else:
+            replacement = redraw_in_language(window, installed.language, build,
+                                             installed.catalog_dir, installed.extra_catalogs)
     except BaseException:
-        apply_studio_theme(app, previous[0], high_contrast=previous[1])
+        apply_studio_theme(app, previous[0], high_contrast=previous[1], dark=previous[2])
         raise
+    apply_window_titlebar_theme(replacement, is_dark())
+    return replacement
 
 
 _SIZE_STATES = Qt.WindowState.WindowMaximized | Qt.WindowState.WindowFullScreen
@@ -2594,6 +2633,7 @@ def redraw_in_language(window, language, build, catalog_dir=LANGUAGES_DIR, extra
         raise
     restore_view(replacement, view)
     replacement.show()
+    apply_window_titlebar_theme(replacement, is_dark())
     for _ in range(3):
         app.processEvents()
     restore_view_positions(replacement, view)
@@ -2604,6 +2644,9 @@ def redraw_in_language(window, language, build, catalog_dir=LANGUAGES_DIR, extra
     replacement.raise_()
     replacement.activateWindow()
     _redrawn_windows[:] = [kept for kept in _redrawn_windows if kept is not window] + [replacement]
+    old_watcher = getattr(window, "_appearance_watcher", None)
+    if old_watcher is not None and hasattr(old_watcher, "disconnect_watcher"):
+        old_watcher.disconnect_watcher()
     window.hide()
     window.close()
     window.deleteLater()
@@ -2642,10 +2685,10 @@ def configured_high_contrast(settings=None):
 
 
 def apply_saved_theme(app, theme_setting, settings=None):
-    """Give app the Studio look in the window's saved theme colour and the saved high contrast mode.
+    """Give app the Studio look in the window's saved theme colour, high contrast mode and appearance mode.
 
     theme_setting names the window's colour setting (CONFIG_THEME_SETTING and
-    so on); app_settings.json is read once for both, or settings stands in for it.
+    so on); app_settings.json is read once for all three, or settings stands in for it.
     """
     if settings is None:
         try:
@@ -2653,8 +2696,15 @@ def apply_saved_theme(app, theme_setting, settings=None):
         except AppSettingsError as error:
             _warn_once(f"{error} The windows take the default theme colour, without high contrast mode.")
             settings = {}
-    apply_studio_theme(app, configured_theme_color(theme_setting, settings),
-                       high_contrast=configured_high_contrast(settings))
+    mode = configured_appearance_mode(settings)
+    sync_app_color_scheme(app, mode)
+    dark = resolved_dark_mode(mode, app, settings)
+    apply_studio_theme(
+        app,
+        configured_theme_color(theme_setting, settings),
+        high_contrast=configured_high_contrast(settings),
+        dark=dark,
+    )
 
 
 class HighContrastButton(QPushButton):
@@ -2745,6 +2795,539 @@ def choose_high_contrast(window, on):
 
 
 # =====================================================================
+# 10B. Appearance Mode (System / Light / Dark) & Native Title Bar
+# =====================================================================
+
+APPEARANCE_MODE_SETTING = "APPEARANCE_MODE"
+APPEARANCE_MODES = ("system", "light", "dark")
+DEFAULT_APPEARANCE_MODE = "system"
+
+_syncing_color_scheme = False
+
+
+def _is_qt_valid(obj):
+    if obj is None:
+        return False
+    if isinstance(obj, QtCore.QObject):
+        return shiboken6.isValid(obj)
+    return True
+
+
+def _normalize_appearance_mode(mode):
+    if isinstance(mode, str):
+        normalized = mode.strip().lower()
+        if normalized in APPEARANCE_MODES:
+            return normalized
+    raise ValueError(
+        f"There is no appearance mode named {mode!r}; the modes are {', '.join(APPEARANCE_MODES)}."
+    )
+
+
+def appearance_mode_name(mode):
+    """An appearance mode's label in the window's language."""
+    names = {
+        "system": QtCore.QCoreApplication.translate("AppearanceSwitch", "System"),
+        "light": QtCore.QCoreApplication.translate("AppearanceSwitch", "Light"),
+        "dark": QtCore.QCoreApplication.translate("AppearanceSwitch", "Dark"),
+    }
+    return names.get(mode, mode)
+
+
+def configured_appearance_mode(settings=None):
+    """The saved APPEARANCE_MODE setting ("system", "light", or "dark"), defaulting to "system".
+
+    settings stands in for app_settings.json. An unreadable file or unknown
+    value warns once and falls back to DEFAULT_APPEARANCE_MODE.
+    """
+    if settings is None:
+        try:
+            settings = read_app_settings()
+        except AppSettingsError as error:
+            _warn_once(f"{error} The windows follow the system appearance.")
+            settings = {}
+    value = settings.get(APPEARANCE_MODE_SETTING)
+    if value is None:
+        return DEFAULT_APPEARANCE_MODE
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in APPEARANCE_MODES:
+            return normalized
+    _warn_once(
+        f"The {APPEARANCE_MODE_SETTING} setting {value!r} is not one of "
+        f"{', '.join(APPEARANCE_MODES)}; the windows follow the system appearance."
+    )
+    return DEFAULT_APPEARANCE_MODE
+
+
+def system_prefers_dark(app=None):
+    """Whether the operating system currently prefers dark mode via Qt's QStyleHints."""
+    if app is None:
+        app = QGuiApplication.instance()
+    if app is None:
+        return False
+    hints = app.styleHints() if hasattr(app, "styleHints") else None
+    if hints is None or not hasattr(hints, "colorScheme"):
+        return False
+    return hints.colorScheme() == Qt.ColorScheme.Dark
+
+
+def resolved_dark_mode(mode=None, app=None, settings=None):
+    """Whether windows should draw in dark mode for ``mode`` ("system", "light", or "dark").
+
+    When ``mode`` is None, reads APPEARANCE_MODE from ``settings`` (or app_settings.json).
+    """
+    if mode is None:
+        mode = configured_appearance_mode(settings)
+    elif isinstance(mode, str):
+        mode = mode.strip().lower()
+    if mode == "dark":
+        return True
+    if mode == "light":
+        return False
+    return system_prefers_dark(app)
+
+
+def sync_app_color_scheme(app, mode):
+    """Sync Qt's QStyleHints colorScheme with ``mode`` ("dark", "light", or "system" -> Unknown)."""
+    global _syncing_color_scheme
+    if app is None:
+        app = QGuiApplication.instance()
+    hints = app.styleHints() if app is not None and hasattr(app, "styleHints") else None
+    if hints is None or not hasattr(hints, "setColorScheme"):
+        return
+    normalized = mode.strip().lower() if isinstance(mode, str) else DEFAULT_APPEARANCE_MODE
+    scheme = {
+        "dark": Qt.ColorScheme.Dark,
+        "light": Qt.ColorScheme.Light,
+    }.get(normalized, Qt.ColorScheme.Unknown)
+    previous = _syncing_color_scheme
+    _syncing_color_scheme = True
+    try:
+        hints.setColorScheme(scheme)
+    finally:
+        _syncing_color_scheme = previous
+
+
+def apply_window_titlebar_theme(window, dark=None):
+    """Set the native Windows titlebar dark/light DWM attribute on a shown window.
+
+    No-op on non-Windows platforms, offscreen/minimal Qt platforms, or unshown windows.
+    Returns True if DwmSetWindowAttribute succeeded, False otherwise.
+    """
+    if sys.platform != "win32" or window is None:
+        return False
+    if QGuiApplication.platformName() in ("offscreen", "minimal"):
+        return False
+    try:
+        if not window.isVisible():
+            return False
+        hwnd = int(window.winId())
+        if not hwnd:
+            return False
+        import ctypes
+
+        use_dark = is_dark() if dark is None else bool(dark)
+        value = ctypes.c_int(1 if use_dark else 0)
+        dwmapi = ctypes.windll.dwmapi
+        # DWMWA_USE_IMMERSIVE_DARK_MODE: 20 on Windows 10 20H1+ / Windows 11, 19 on older builds.
+        for attribute in (20, 19):
+            result = dwmapi.DwmSetWindowAttribute(
+                ctypes.c_void_p(hwnd),
+                ctypes.c_uint(attribute),
+                ctypes.byref(value),
+                ctypes.sizeof(value),
+            )
+            if result == 0:
+                return True
+    except (AttributeError, OSError, TypeError, ValueError):
+        pass
+    return False
+
+
+class AppearanceWatcher(QtCore.QObject):
+    """Watches Qt's live OS colorSchemeChanged signal for a window when APPEARANCE_MODE is 'system'."""
+
+    def __init__(self, window, on_change, app=None):
+        super().__init__(window if isinstance(window, QtCore.QObject) else None)
+        self._window_ref = weakref.ref(window)
+        self._on_change = on_change
+        self._last_dark = is_dark()
+        self._hints = None
+        target_app = app if app is not None else QGuiApplication.instance()
+        hints = target_app.styleHints() if target_app is not None and hasattr(target_app, "styleHints") else None
+        if hints is not None and hasattr(hints, "colorSchemeChanged"):
+            self._hints = hints
+            hints.colorSchemeChanged.connect(self._handle_scheme_changed)
+            if hasattr(window, "destroyed"):
+                window.destroyed.connect(self.disconnect_watcher)
+
+    def sync_state(self, dark=None):
+        """Record the window's current dark-mode state so duplicate signals are ignored."""
+        self._last_dark = is_dark() if dark is None else bool(dark)
+
+    def _handle_scheme_changed(self, scheme):
+        if _syncing_color_scheme:
+            return
+        window = self._window_ref()
+        if window is None or not _is_qt_valid(window):
+            self.disconnect_watcher()
+            return
+        if configured_appearance_mode() != "system":
+            return
+        new_dark = (scheme == Qt.ColorScheme.Dark)
+        if new_dark == self._last_dark:
+            return
+        self._last_dark = new_dark
+        apply_window_titlebar_theme(window, new_dark)
+        self._on_change(new_dark)
+
+    def disconnect_watcher(self, *_args):
+        hints = self._hints
+        self._hints = None
+        if hints is not None and _is_qt_valid(hints):
+            try:
+                hints.colorSchemeChanged.disconnect(self._handle_scheme_changed)
+            except (RuntimeError, TypeError):
+                pass
+
+
+def install_appearance_watcher(window, on_change, *, app=None):
+    """Connect ``window`` to live OS Light/Dark changes via QStyleHints.colorSchemeChanged.
+
+    When APPEARANCE_MODE is "system" and the resolved dark boolean flips,
+    updates the window's native Windows titlebar and calls ``on_change(is_dark)``.
+    Cleans up safely when ``window`` is destroyed.
+    """
+    watcher = AppearanceWatcher(window, on_change, app=app)
+    try:
+        window._appearance_watcher = watcher
+    except AttributeError:
+        pass
+    return watcher
+
+
+class AppearancePopup(QWidget):
+    """Studio-styled popup card listing System, Light, and Dark appearance options."""
+
+    chosen = QtCore.Signal(str)
+
+    PAD = 6
+    ROW_HEIGHT = 30
+    ROW_PAD_X = 10
+    ICON = 15
+    CHECK = 14
+    GAP = 8
+    RADIUS = 10
+    ROW_RADIUS = 6
+    SHADOW = 8
+
+    def __init__(self, current, system_dark, parent=None):
+        super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
+                         | Qt.WindowType.NoDropShadowWindowHint)
+        self._translucent = (sys.platform in ("win32", "darwin")
+                             or QApplication.platformName() in ("wayland", "offscreen"))
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, self._translucent)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName(QtCore.QCoreApplication.translate("AppearanceSwitch", "Appearance"))
+        self.modes = list(APPEARANCE_MODES)
+        self.current = current if current in self.modes else DEFAULT_APPEARANCE_MODE
+        self._system_dark = bool(system_dark)
+        self.hovered = self.modes.index(self.current)
+        self._renderers = {}
+        self._labels = self._build_labels()
+        metrics = self.fontMetrics()
+        max_label = max(metrics.horizontalAdvance(label) for label in self._labels)
+        row_width = self.ROW_PAD_X + self.ICON + self.GAP + max_label + self.GAP + self.CHECK + self.ROW_PAD_X
+        margin = self.SHADOW if self._translucent else 0
+        self._card_size = QSize(
+            2 * self.PAD + max(row_width, 132),
+            2 * self.PAD + len(self.modes) * self.ROW_HEIGHT,
+        )
+        self.setFixedSize(self._card_size.width() + 2 * margin, self._card_size.height() + 2 * margin)
+
+    def _build_labels(self):
+        resolved_name = appearance_mode_name("dark" if self._system_dark else "light")
+        system_label = QtCore.QCoreApplication.translate(
+            "AppearanceSwitch", "System ({mode})"
+        ).format(mode=resolved_name)
+        return [
+            system_label,
+            appearance_mode_name("light"),
+            appearance_mode_name("dark"),
+        ]
+
+    def _row_icon_name(self, mode):
+        if mode == "dark":
+            return "moon"
+        if mode == "light":
+            return "sun"
+        return "moon" if self._system_dark else "sun"
+
+    def _renderer(self, name, color):
+        key = (name, color)
+        renderer = self._renderers.get(key)
+        if renderer is None:
+            data = coloured_svg(icon_svg(name), color).encode("utf-8")
+            renderer = self._renderers[key] = QSvgRenderer(QtCore.QByteArray(data))
+        return renderer
+
+    def card_rect(self):
+        """Where the card is, inside the shadow's margin when there is one."""
+        margin = self.SHADOW if self._translucent else 0
+        top = margin - 2 if self._translucent else 0
+        return QRectF(margin, top, self._card_size.width(), self._card_size.height())
+
+    def row_rect(self, index):
+        card = self.card_rect()
+        return QRectF(
+            card.x() + self.PAD,
+            card.y() + self.PAD + index * self.ROW_HEIGHT,
+            card.width() - 2 * self.PAD,
+            self.ROW_HEIGHT,
+        )
+
+    def index_at(self, position):
+        for index in range(len(self.modes)):
+            if self.row_rect(index).contains(position):
+                return index
+        return None
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        card = self.card_rect()
+        radius = self.RADIUS if self._translucent else 0
+        if self._translucent:
+            painter.setPen(Qt.PenStyle.NoPen)
+            for grow, alpha in ((7.0, 4), (5.0, 6), (3.0, 9), (1.5, 12)):
+                painter.setBrush(QColor(9, 9, 11, alpha))
+                painter.drawRoundedRect(card.adjusted(-grow, -grow + 2, grow, grow + 2),
+                                        radius + grow, radius + grow)
+        painter.setPen(QPen(QColor(TOKENS["border"]), 1.0))
+        painter.setBrush(QColor(TOKENS["surface"]))
+        painter.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
+
+        for index, (mode, label) in enumerate(zip(self.modes, self._labels)):
+            row = self.row_rect(index)
+            selected = (mode == self.current)
+            if index == self.hovered:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(TOKENS["surface_muted"]))
+                painter.drawRoundedRect(row, self.ROW_RADIUS, self.ROW_RADIUS)
+            icon_color = TOKENS["accent"] if selected else TOKENS["text_subtle"]
+            icon_y = row.y() + (row.height() - self.ICON) / 2
+            self._renderer(self._row_icon_name(mode), icon_color).render(
+                painter, QRectF(row.x() + self.ROW_PAD_X, icon_y, self.ICON, self.ICON)
+            )
+            text_left = row.x() + self.ROW_PAD_X + self.ICON + self.GAP
+            text_right = row.right() - self.ROW_PAD_X - self.CHECK - self.GAP
+            painter.setPen(QColor(TOKENS["text"]))
+            painter.drawText(
+                QRectF(text_left, row.y(), max(0.0, text_right - text_left), row.height()),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                label,
+            )
+            if selected:
+                check_y = row.y() + (row.height() - self.CHECK) / 2
+                self._renderer("check", TOKENS["accent"]).render(
+                    painter, QRectF(row.right() - self.ROW_PAD_X - self.CHECK, check_y, self.CHECK, self.CHECK)
+                )
+        painter.end()
+
+    def mouseMoveEvent(self, event):
+        index = self.index_at(event.position())
+        if index is not None and index != self.hovered:
+            self.hovered = index
+            self.update()
+        self.setCursor(Qt.CursorShape.PointingHandCursor if index is not None else Qt.CursorShape.ArrowCursor)
+
+    def mousePressEvent(self, event):
+        position = event.position()
+        if not self.card_rect().contains(position):
+            if self.rect().contains(position.toPoint()):
+                self.close()
+            else:
+                super().mousePressEvent(event)
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            index = self.index_at(event.position())
+            if index is not None:
+                self._choose(index)
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        parent = self.parentWidget()
+        if parent is not None and _is_qt_valid(parent):
+            parent.update()
+
+    def keyPressEvent(self, event):
+        key = event.key()
+        if key in (Qt.Key.Key_Up, Qt.Key.Key_Down):
+            self.hovered = (self.hovered + (1 if key == Qt.Key.Key_Down else -1)) % len(self.modes)
+            self.update()
+        elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self._choose(self.hovered)
+        elif key == Qt.Key.Key_Escape:
+            self.close()
+        else:
+            super().keyPressEvent(event)
+
+    def _choose(self, index):
+        self.close()
+        self.chosen.emit(self.modes[index])
+
+
+class AppearanceButton(QPushButton):
+    """A window's 3-state appearance switch (System / Light / Dark); a click opens the popup card.
+
+    Shows Lucide's sun (Light) or moon (Dark / dark-resolved System) icon and
+    emits appearance_changed(mode) when the user picks an option.
+    """
+
+    appearance_changed = QtCore.Signal(str)
+    SIZE = 28
+    ICON = 16
+    RADIUS = 7
+
+    def __init__(self, parent=None, *, mode=None, dark=None):
+        super().__init__(parent)
+        self.setObjectName("appearanceButton")
+        self._renderers = {}
+        self.menu_popup = None
+        self._mode = DEFAULT_APPEARANCE_MODE
+        self._dark = False
+        self.setFixedSize(self.SIZE, self.SIZE)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setStyleSheet("QPushButton { background: transparent; border: none; padding: 0px; }")
+        self.set_mode(configured_appearance_mode() if mode is None else mode, dark=dark)
+        self.clicked.connect(self.open_menu)
+
+    def mode(self):
+        """The appearance mode currently shown ("system", "light", or "dark")."""
+        return self._mode
+
+    def icon_name(self):
+        """The Lucide icon name shown on the button ("sun" or "moon")."""
+        return "moon" if self._dark else "sun"
+
+    def _effective_dark(self, mode, dark=None):
+        if mode == "dark":
+            return True
+        if mode == "light":
+            return False
+        if dark is not None:
+            return bool(dark)
+        app = QGuiApplication.instance()
+        hints = app.styleHints() if app is not None and hasattr(app, "styleHints") else None
+        if hints is not None and hasattr(hints, "colorScheme"):
+            scheme = hints.colorScheme()
+            if scheme == Qt.ColorScheme.Dark:
+                return True
+            if scheme == Qt.ColorScheme.Light:
+                return False
+        return is_dark()
+
+    def set_mode(self, mode, *, dark=None):
+        """Show ``mode`` ("system", "light", or "dark") without emitting appearance_changed."""
+        normalized = mode.strip().lower() if isinstance(mode, str) else DEFAULT_APPEARANCE_MODE
+        if normalized not in APPEARANCE_MODES:
+            normalized = DEFAULT_APPEARANCE_MODE
+        self._mode = normalized
+        self._dark = self._effective_dark(normalized, dark=dark)
+        if normalized == "system":
+            resolved_label = appearance_mode_name("dark" if self._dark else "light")
+            text = QtCore.QCoreApplication.translate(
+                "AppearanceSwitch", "Appearance: System ({mode})"
+            ).format(mode=resolved_label)
+        else:
+            text = QtCore.QCoreApplication.translate(
+                "AppearanceSwitch", "Appearance: {mode}"
+            ).format(mode=appearance_mode_name(normalized))
+        self.setToolTip(text)
+        self.setAccessibleName(text)
+        self.update()
+
+    def _renderer(self, name, color):
+        key = (name, color)
+        renderer = self._renderers.get(key)
+        if renderer is None:
+            data = coloured_svg(icon_svg(name), color).encode("utf-8")
+            renderer = self._renderers[key] = QSvgRenderer(QtCore.QByteArray(data))
+        return renderer
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        if not self.isEnabled():
+            painter.setOpacity(0.45)
+        box = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        popup_open = (self.menu_popup is not None and _is_qt_valid(self.menu_popup)
+                      and self.menu_popup.isVisible())
+        if popup_open or (self.underMouse() and self.isEnabled()):
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(TOKENS["accent_soft" if popup_open else "surface_muted"]))
+            painter.drawRoundedRect(box, self.RADIUS, self.RADIUS)
+        if self.hasFocus():
+            pen = QPen(QColor(TOKENS["accent"]))
+            pen.setWidthF(2.0)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(box, self.RADIUS, self.RADIUS)
+        offset = (self.SIZE - self.ICON) / 2
+        icon_color = TOKENS["accent"] if popup_open else TOKENS["text_subtle"]
+        self._renderer(self.icon_name(), icon_color).render(
+            painter, QRectF(offset, offset, self.ICON, self.ICON)
+        )
+        painter.end()
+
+    def open_menu(self):
+        """Show the appearance popup above (or below) the button, right-aligned; returns it."""
+        system_dark = self._effective_dark("system")
+        popup = AppearancePopup(self._mode, system_dark, self)
+        popup.chosen.connect(self.appearance_changed)
+        popup.destroyed.connect(lambda *_args: self.update() if _is_qt_valid(self) else None)
+        card = popup.card_rect()
+        corner = self.mapToGlobal(QtCore.QPoint(self.width(), 0))
+        x = corner.x() - round(card.right())
+        y = corner.y() - 4 - round(card.bottom())
+        screen = self.screen().availableGeometry()
+        if y + card.top() < screen.top():
+            y = corner.y() + self.height() + 4 - round(card.top())
+        popup.move(max(screen.left(), min(x, screen.right() - popup.width())), y)
+        popup.show()
+        popup.setFocus()
+        self.menu_popup = popup
+        self.update()
+        return popup
+
+
+def choose_appearance_mode(window, mode):
+    """Save appearance mode ("system", "light", or "dark") for every window, then redraw window in it.
+
+    window has an optional appearance_switch (an AppearanceButton) and a
+    switch_appearance_mode(mode) method. If the setting can't be saved, a message
+    says why and nothing changes. Returns the window that shows the mode.
+    """
+    normalized = _normalize_appearance_mode(mode)
+    try:
+        save_app_setting(APPEARANCE_MODE_SETTING, normalized)
+    except (AppSettingsError, OSError) as error:
+        QMessageBox.critical(
+            window,
+            QtCore.QCoreApplication.translate("AppearanceSwitch", "Appearance Mode Not Saved"),
+            QtCore.QCoreApplication.translate(
+                "AppearanceSwitch", "The appearance mode could not be saved, so it stays as it was.\n\n{error}"
+            ).format(error=error),
+        )
+        return window
+    return window.switch_appearance_mode(normalized)
+
+
+# =====================================================================
 # 11. The Colour Picker
 # =====================================================================
 
@@ -2765,17 +3348,122 @@ def color_from_text(text):
     return QColor.fromString(text) if text else QColor()
 
 
+def _paint_split_swatch_rect(painter, rect, light_hex, dark_hex, radius=4.0):
+    """Draw a diagonal split swatch (top-left: light_hex, bottom-right: dark_hex) inside ``rect``."""
+    inner = rect.adjusted(0.5, 0.5, -0.5, -0.5)
+    clip = QPainterPath()
+    clip.addRoundedRect(inner, radius, radius)
+    painter.save()
+    painter.setClipPath(clip)
+    painter.setPen(Qt.PenStyle.NoPen)
+    top_left = QPolygonF([inner.topLeft(), inner.topRight(), inner.bottomLeft()])
+    bottom_right = QPolygonF([inner.topRight(), inner.bottomRight(), inner.bottomLeft()])
+    painter.setBrush(QColor(light_hex))
+    painter.drawPolygon(top_left)
+    painter.setBrush(QColor(dark_hex))
+    painter.drawPolygon(bottom_right)
+    painter.restore()
+    painter.setPen(QPen(QColor(TOKENS["field_border"]), 1.0))
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawRoundedRect(inner, radius, radius)
+
+
+class _SplitSwatchIconEngine(QIconEngine):
+    """Renders a crisp diagonal split swatch (top-left light, bottom-right dark) at any pixel ratio."""
+
+    def __init__(self, light_hex, dark_hex, radius=4.0):
+        super().__init__()
+        self._light_hex = light_hex
+        self._dark_hex = dark_hex
+        self._radius = float(radius)
+
+    def paint(self, painter, rect, mode, state):
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        if mode == QIcon.Mode.Disabled:
+            painter.setOpacity(0.45)
+        _paint_split_swatch_rect(painter, QRectF(rect), self._light_hex, self._dark_hex, self._radius)
+        painter.restore()
+
+    def scaledPixmap(self, size, mode, state, scale):
+        width = max(1, round(size.width() * scale))
+        height = max(1, round(size.height() * scale))
+        pixmap = QPixmap(width, height)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        pixmap.setDevicePixelRatio(scale)
+        painter = QPainter(pixmap)
+        self.paint(painter, QRect(0, 0, max(1, size.width()), max(1, size.height())), mode, state)
+        painter.end()
+        return pixmap
+
+    def pixmap(self, size, mode, state):
+        return self.scaledPixmap(size, mode, state, 1.0)
+
+    def clone(self):
+        return _SplitSwatchIconEngine(self._light_hex, self._dark_hex, self._radius)
+
+    def key(self):
+        return "studio-split-swatch"
+
+
+def paint_split_color_swatch(light_hex, dark_hex, size=20, *, radius=4):
+    """Return a QIcon showing a diagonal split swatch (top-left light_hex, bottom-right dark_hex)."""
+    return QIcon(_SplitSwatchIconEngine(light_hex, dark_hex, radius=radius))
+
+
+def apply_color_swatch(widget, value, *, auto_colors=None, size=20):
+    """Display ``value`` on a swatch QLabel or QPushButton: split swatch for "auto", solid swatch for a colour.
+
+    Returns True when ``widget`` was updated, False when ``value`` is empty or invalid.
+    """
+    text = "" if value is None else str(value).strip()
+    if auto_colors is not None and text.lower() == "auto":
+        light_hex, dark_hex = auto_colors
+        icon = paint_split_color_swatch(light_hex, dark_hex, size=size)
+        if isinstance(widget, QLabel):
+            widget.setStyleSheet("background: transparent; border: none;")
+            widget.setPixmap(icon.pixmap(QSize(size, size)))
+        else:
+            widget.setStyleSheet("QPushButton { background: transparent; border: none; padding: 0px; }")
+            widget.setIcon(icon)
+            widget.setIconSize(QSize(size, size))
+        widget.setToolTip(
+            QtCore.QCoreApplication.translate(
+                "ColorPicker", "Auto (Light: {light}, Dark: {dark})"
+            ).format(light=light_hex, dark=dark_hex)
+        )
+        return True
+    color = color_from_text(text)
+    if not color.isValid():
+        return False
+    hex_code = color.name()
+    border = TOKENS["field_border"]
+    if isinstance(widget, QLabel):
+        widget.setPixmap(QPixmap())
+        widget.setStyleSheet(f"background-color: {hex_code}; border: 1px solid {border}; border-radius: 4px;")
+    else:
+        widget.setIcon(QIcon())
+        widget.setStyleSheet(
+            f"QPushButton {{ background-color: {hex_code}; border: 1px solid {border}; border-radius: 4px; padding: 0px; }}"
+        )
+    widget.setToolTip(hex_code)
+    return True
+
+
 class ColorPicker(QWidget):
     """A colour picker on a card that pops up, as the theme palette does.
 
     A square in the colour's hue, saturation across and brightness down; a
     hue strip; the colour beside its hex code, which takes typing; and preset
     colours, the one shown ringed. Every change emits color_changed at once.
-    Enter, or a click outside the card, closes it; Esc closes it and emits
-    cancelled, for the colour it opened with to come back.
+    When ``allow_auto`` is True, an Auto button lets the user pick "auto"
+    (emitting auto_selected and closing). Enter, or a click outside the card,
+    closes it; Esc closes it and emits cancelled, for the colour it opened
+    with to come back.
     """
 
     color_changed = QtCore.Signal(QColor)
+    auto_selected = QtCore.Signal()
     cancelled = QtCore.Signal()
 
     PAD = 12            # inside the card
@@ -2792,7 +3480,7 @@ class ColorPicker(QWidget):
     # The hue strip stops short of 360 degrees, which is red again, at its left.
     MAX_HUE = 359.99 / 360
 
-    def __init__(self, color, parent=None):
+    def __init__(self, color, parent=None, *, allow_auto=False, auto_colors=None):
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint
                          | Qt.WindowType.NoDropShadowWindowHint)
         self._translucent = (sys.platform in ("win32", "darwin")
@@ -2800,6 +3488,9 @@ class ColorPicker(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, self._translucent)
         self.setMouseTracking(True)
         self.setAccessibleName(QtCore.QCoreApplication.translate("ColorPicker", "Select Color"))
+        self._allow_auto = bool(allow_auto)
+        self._auto_colors = tuple(auto_colors) if auto_colors is not None else None
+        self._is_auto = False
         self.hovered = None     # the preset under the mouse
         self._dragging = None   # "area" or "hue", while the mouse drags in it
         self._hue = self._saturation = self._value = 0.0
@@ -2807,7 +3498,9 @@ class ColorPicker(QWidget):
         self.hex_field = QLineEdit(self)
         self.hex_field.setAccessibleName(QtCore.QCoreApplication.translate("ColorPicker", "Color code"))
         self.hex_field.textEdited.connect(self._hex_edited)
-        self.hex_field.editingFinished.connect(lambda: self.hex_field.setText(self._color.name()))
+        self.hex_field.editingFinished.connect(
+            lambda: self.hex_field.setText("auto" if self._is_auto else self._color.name())
+        )
         self.hex_field.returnPressed.connect(self.close)
         self._field_height = self.hex_field.sizeHint().height()
         rows = math.ceil(len(COLOR_PRESETS) / self.PER_ROW)
@@ -2819,13 +3512,48 @@ class ColorPicker(QWidget):
         margin = self.SHADOW if self._translucent else 0
         self.setFixedSize(self._card_size.width() + 2 * margin, self._card_size.height() + 2 * margin)
         field = self.color_swatch_rect()
-        self.hex_field.setGeometry(round(field.right() + 8), round(field.y()), self.FIELD_WIDTH, self._field_height)
-        color = QColor(color)
-        self._set_color(color if color.isValid() else QColor("#ffffff"), emit=False)
+        hex_x = round(field.right() + 8)
+        self.hex_field.setGeometry(hex_x, round(field.y()), self.FIELD_WIDTH, self._field_height)
+        self.auto_button = None
+        if self._allow_auto:
+            self.auto_button = set_role(
+                QPushButton(QtCore.QCoreApplication.translate("ColorPicker", "Auto"), self),
+                "compact",
+            )
+            self.auto_button.setObjectName("colorPickerAutoButton")
+            self.auto_button.setCursor(Qt.CursorShape.PointingHandCursor)
+            if self._auto_colors is not None:
+                light_hex, dark_hex = self._auto_colors
+                self.auto_button.setToolTip(
+                    QtCore.QCoreApplication.translate(
+                        "ColorPicker", "Auto (Light: {light}, Dark: {dark})"
+                    ).format(light=light_hex, dark=dark_hex)
+                )
+            area = self.area_rect()
+            available = max(48, round(area.right()) - (hex_x + self.FIELD_WIDTH + 8))
+            btn_w = max(56, min(available, self.auto_button.sizeHint().width() + 4))
+            self.auto_button.setGeometry(round(area.right()) - btn_w, round(field.y()), btn_w, self._field_height)
+            self.auto_button.clicked.connect(lambda _checked=False: self._select_auto(close=True))
+        if self._allow_auto and isinstance(color, str) and color.strip().lower() == "auto":
+            self._is_auto = True
+            seed = (
+                color_from_text(self._auto_colors[1 if is_dark() else 0])
+                if self._auto_colors is not None
+                else QColor("#ffffff")
+            )
+            self._set_hsv_from_color(seed if seed.isValid() else QColor("#ffffff"))
+            self.hex_field.setText("auto")
+        else:
+            parsed = color_from_text(color) if isinstance(color, str) else QColor(color)
+            self._set_color(parsed if parsed.isValid() else QColor("#ffffff"), emit=False)
 
     def color(self):
         """The colour the picker shows."""
         return QColor(self._color)
+
+    def is_auto(self):
+        """Whether the picker is currently in the theme-adaptive "auto" state."""
+        return self._is_auto
 
     # --- Where its parts are ---
 
@@ -2864,6 +3592,14 @@ class ColorPicker(QWidget):
 
     # --- The colour ---
 
+    def _set_hsv_from_color(self, color):
+        hue = color.hsvHueF()
+        if hue >= 0:
+            self._hue = min(hue, self.MAX_HUE)
+        self._saturation = max(0.0, color.hsvSaturationF())
+        self._value = color.valueF()
+        self._color = QColor(color.name())
+
     def _set_color(self, color, *, emit=True, keep_field=False):
         """Show color as it is; a grey keeps the hue the strip shows."""
         hue = color.hsvHueF()
@@ -2877,7 +3613,8 @@ class ColorPicker(QWidget):
         self._show(QColor(QColor.fromHsvF(self._hue, self._saturation, self._value).name()), True, False)
 
     def _show(self, color, emit, keep_field):
-        changed = color.name() != self._color.name()
+        changed = self._is_auto or (color.name() != self._color.name())
+        self._is_auto = False
         self._color = color
         if not keep_field:
             self.hex_field.setText(color.name())
@@ -2885,7 +3622,23 @@ class ColorPicker(QWidget):
         if emit and changed:
             self.color_changed.emit(QColor(color))
 
+    def _select_auto(self, *, close=True, keep_field=False):
+        self._is_auto = True
+        if self._auto_colors is not None:
+            seed = color_from_text(self._auto_colors[1 if is_dark() else 0])
+            if seed.isValid():
+                self._set_hsv_from_color(seed)
+        if not keep_field:
+            self.hex_field.setText("auto")
+        self.update()
+        self.auto_selected.emit()
+        if close:
+            self.close()
+
     def _hex_edited(self, text):
+        if self._allow_auto and text.strip().lower() == "auto":
+            self._select_auto(close=False, keep_field=True)
+            return
         color = color_from_text(text)
         if color.isValid():
             self._set_color(color, keep_field=True)
@@ -2935,17 +3688,22 @@ class ColorPicker(QWidget):
         self._paint_handle(painter, QtCore.QPointF(bar.x() + self._hue * bar.width(), bar.center().y()),
                            QColor.fromHsvF(self._hue, 1, 1))
 
-        painter.setPen(QPen(QColor(0, 0, 0, 40), 1.0))
-        painter.setBrush(self._color)
-        painter.drawRoundedRect(self.color_swatch_rect().adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+        swatch_border = _swatch_border_color(40, 45)
+        if self._is_auto and self._auto_colors is not None:
+            _paint_split_swatch_rect(painter, self.color_swatch_rect(),
+                                     self._auto_colors[0], self._auto_colors[1], radius=6.0)
+        else:
+            painter.setPen(QPen(swatch_border, 1.0))
+            painter.setBrush(self._color)
+            painter.drawRoundedRect(self.color_swatch_rect().adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
 
         for index, preset in enumerate(COLOR_PRESETS):
             rect = self.preset_rect(index)
-            if preset == self._color.name():
+            if not self._is_auto and preset == self._color.name():
                 _paint_ring(painter, rect, TOKENS["accent"])
             elif index == self.hovered:
                 _paint_ring(painter, rect, TOKENS["field_border_hover"])
-            painter.setPen(QPen(QColor(0, 0, 0, 40), 1.0))
+            painter.setPen(QPen(swatch_border, 1.0))
             painter.setBrush(QColor(preset))
             painter.drawEllipse(rect)
         painter.end()
@@ -3024,18 +3782,23 @@ class ColorPicker(QWidget):
             super().keyPressEvent(event)
 
 
-def open_color_picker(button, field):
+def open_color_picker(button, field, *, allow_auto=False, auto_colors=None):
     """Open a ColorPicker under button for the colour field (a QLineEdit) holds; return it.
 
     The card's right edge lines up with the button's, below it, or above it
     where the screen has no room below. Each colour picked goes into field
-    at once, as #rrggbb; Esc puts back the text field held. A field with no
-    colour opens at white.
+    at once, as #rrggbb; when ``allow_auto`` is True, clicking Auto puts
+    "auto" into field and closes. Esc puts back the text field held (even if
+    it was "auto"). A field with no colour opens at white.
     """
     original = field.text()
-    picker = ColorPicker(color_from_text(original), button)
+    is_auto = allow_auto and original.strip().lower() == "auto"
+    initial = "auto" if is_auto else color_from_text(original)
+    picker = ColorPicker(initial, button, allow_auto=allow_auto, auto_colors=auto_colors)
     picker.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
     picker.color_changed.connect(lambda color: field.setText(color.name()))
+    if allow_auto:
+        picker.auto_selected.connect(lambda: field.setText("auto"))
     picker.cancelled.connect(lambda: field.setText(original))
     card = picker.card_rect()
     top_left = button.mapToGlobal(QtCore.QPoint(0, 0))
@@ -3160,6 +3923,21 @@ __all__ = [
     "choose_high_contrast",
     "configured_high_contrast",
     "redraw_in_high_contrast",
+    "APPEARANCE_MODE_SETTING",
+    "APPEARANCE_MODES",
+    "DEFAULT_APPEARANCE_MODE",
+    "appearance_mode_name",
+    "configured_appearance_mode",
+    "system_prefers_dark",
+    "resolved_dark_mode",
+    "sync_app_color_scheme",
+    "apply_window_titlebar_theme",
+    "AppearanceWatcher",
+    "install_appearance_watcher",
+    "AppearancePopup",
+    "AppearanceButton",
+    "choose_appearance_mode",
+    "redraw_in_appearance_mode",
     "choose_language",
     "LanguageFollower",
     "language_selector_row",
@@ -3171,4 +3949,6 @@ __all__ = [
     "ColorPicker",
     "color_from_text",
     "open_color_picker",
+    "paint_split_color_swatch",
+    "apply_color_swatch",
 ]

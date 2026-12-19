@@ -28,7 +28,7 @@ import Command_Engine
 import EMAPSSN_Config as cfg
 from EMAPSSN_Viewer import MainViewer
 from desktop.Viewer_Markers import MarkerPicker, symbol_codes_of
-from commands import color as color_command
+from commands import style as style_command
 from commands import spectrum as spectrum_command
 from tests.timer_fixtures import FakeTimer
 
@@ -495,12 +495,12 @@ class CommandPromotionTests(unittest.TestCase):
             update_nodes=mock.Mock(),
         )
 
-    def test_color_promotes_one_union_for_color_size_and_shape(self):
+    def test_style_promotes_one_union_for_color_size_and_shape(self):
         viewer = self.make_viewer()
         with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
             cfg, "HEADER_LIST_DIR", temp_dir
         ):
-            color_command.run(viewer, ["red", "2x", "triangle"])
+            style_command.run(viewer, ["red", "2x", "triangle"])
 
         viewer._save_state.assert_called_once_with()
         viewer.promote_nodes.assert_called_once()
@@ -509,27 +509,27 @@ class CommandPromotionTests(unittest.TestCase):
         )
         viewer.update_nodes.assert_called_once_with()
 
-    def test_chained_color_assignments_promote_one_combined_group(self):
+    def test_chained_style_assignments_promote_one_combined_group(self):
         viewer = self.make_viewer()
         viewer.selected_indices = []
         with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
             cfg, "HEADER_LIST_DIR", temp_dir
         ):
-            color_command.run(viewer, ['"A"', "red", '"C"', "blue"])
+            style_command.run(viewer, ['"A"', "red", '"C"', "blue"])
 
         viewer.promote_nodes.assert_called_once()
         np.testing.assert_array_equal(
             viewer.promote_nodes.call_args.args[0], [True, False, True]
         )
 
-    def test_color_excludes_hidden_nodes_from_every_assignment(self):
+    def test_style_excludes_hidden_nodes_from_every_assignment(self):
         viewer = self.make_viewer()
         viewer.visible_mask = np.array([False, True, False])
         viewer.selected_indices = []
         with tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
             cfg, "HEADER_LIST_DIR", temp_dir
         ):
-            color_command.run(
+            style_command.run(
                 viewer,
                 ['"A"|"B"|"C"', "red", "2x", "triangle"],
             )

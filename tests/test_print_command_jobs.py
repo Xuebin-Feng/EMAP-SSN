@@ -472,8 +472,12 @@ class PrintTransientMarksTests(unittest.TestCase):
     def setUp(self):
         import matplotlib.colors as mcolors
         import EMAPSSN_Config
+        from desktop.Viewer_Colors import resolve_viewer_color
 
-        self.hover_rgba = np.array(mcolors.to_rgba(EMAPSSN_Config.HOVER_COLOR), dtype=np.float32)
+        self.hover_rgba = np.array(
+            mcolors.to_rgba(resolve_viewer_color("HOVER_COLOR", cfg_module=EMAPSSN_Config)),
+            dtype=np.float32,
+        )
         patcher = mock.patch.multiple(
             EMAPSSN_Config, CONNECTED_NODE_COLOR="red", NODE_BOUNDARY_COLOR="black",
         )

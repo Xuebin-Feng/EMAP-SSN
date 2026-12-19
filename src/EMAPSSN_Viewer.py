@@ -188,6 +188,9 @@ from desktop.Desktop_App import (
     configure_linux_qt_desktop_identity,
     configure_qt_application_fonts,
     apply_saved_theme,
+    apply_window_titlebar_theme,
+    configured_appearance_mode,
+    install_appearance_watcher,
     install_translations,
     installed_language,
     register_vispy_application_fonts,
@@ -199,7 +202,8 @@ from desktop.Desktop_App import (
     vispy_points_at_reference_dpi,
     vispy_points_for_logical_pixels,
 )
-from desktop.Studio_Theme import TOKENS
+from desktop.Studio_Theme import TOKENS, is_dark
+from desktop.Viewer_Colors import is_auto_color, resolve_viewer_color
 from desktop.Viewer_Zoom import SmoothWheelZoom
 from desktop.Viewer_Widgets import (
     PERCENT_READOUT_SAMPLES,
@@ -210,7 +214,9 @@ from desktop.Viewer_Widgets import (
     ThresholdDragReadout,
     ThresholdSpinBox,
     ZoomBox,
+    apply_viewer_studio_theme,
     format_edge_percent,
+    refresh_viewer_overlays_theme,
     score_readout_samples,
     score_scale_decimals,
 )
@@ -991,6 +997,14 @@ def _finalize_viewer_repack(viewer, *, snap_camera=True):
     return False
 
 
+def _resolve_for_viewer(viewer, key, raw_value=None, *, dark=None):
+    """Resolve Viewer color setting ``key`` for ``viewer`` (or a test stub without ``_viewer_color``)."""
+    helper = getattr(viewer, "_viewer_color", None)
+    if callable(helper):
+        return helper(key, raw_value, dark=dark)
+    return resolve_viewer_color(key, raw_value, cfg_module=cfg, dark=dark)
+
+
 # Fix High-DPI scaling
 class HUDDisplay:
     def __init__(self, viewer, name, pos_fn, anchor_x='right', anchor_y='bottom'):
@@ -1005,6 +1019,7 @@ class HUDDisplay:
     def show(self, text):
         w, h = self.viewer.canvas.size
         pos = self.pos_fn((w, h))
+        text_color = _resolve_for_viewer(self.viewer, "TEXT_COLOR")
 
         if self.text_visual is None:
             self.text_visual = scene.visuals.Text(
@@ -1012,7 +1027,7 @@ class HUDDisplay:
                 bold=True,
                 face=self.viewer.vispy_ui_face,
                 font_size=self.viewer._hud_font_size_points(),
-                color=cfg.TEXT_COLOR,
+                color=text_color,
                 pos=pos,
                 anchor_x=self.anchor_x,
                 anchor_y=self.anchor_y,
@@ -1021,6 +1036,7 @@ class HUDDisplay:
         else:
             self.text_visual.text = text
             self.text_visual.pos = pos
+            self.text_visual.color = text_color
             self.text_visual.visible = True
         self.visible = True
 
@@ -1227,7 +1243,7 @@ class MainViewer:
             keys=None,
             show=False,
             title=f"{VIEWER_DISPLAY_NAME} (Live)",
-            bgcolor='white',
+            bgcolor=self._viewer_color("BACKGROUND_COLOR"),
             # The canvas's own format; the window's swap interval, which paces the screen, is set
             # in _build_main_window (desktop.Viewer_Vsync; SSN_VIEWER_VSYNC=0 turns it off).
             vsync=vsync_enabled(),
@@ -1374,6 +1390,7 @@ class MainViewer:
                 self._color_command_box()
                 self._color_selection_box()
                 self._color_hidden_count()
+                self._sync_viewer_theme_visuals(dark=is_dark())
             except Exception as e:
                 print(f"Warning: Could not apply the window theme: {e}")
             
@@ -1425,6 +1442,7 @@ class MainViewer:
         if self.window_mode == NORMAL:
             Startup_Status.report(Startup_Status.OPENING_WINDOW, 0.9)
             self.window_control.open()
+            apply_window_titlebar_theme(self._theme_window(), self._is_dark_theme())
             # Once it is on screen, tell the launcher that started this Viewer (it closes its splash).
             QtCore.QTimer.singleShot(150, lambda: signal_launcher_ready(self.main_window))
         if self.window_mode != HEADLESS:
@@ -1744,16 +1762,7 @@ class MainViewer:
         overlay_layout.addWidget(self.slider)
 
         # The slider and the box take the window theme, the box in the Zoom box's font.
-        self.slider_overlay.setStyleSheet("""
-            QWidget#sliderOverlay {
-                background: transparent;
-            }
-            QDoubleSpinBox#thresholdBox { font-family: %(font)s; font-size: 12pt; }
-            QDoubleSpinBox#thresholdBox[cutoffActive="true"],
-            QDoubleSpinBox#thresholdBox[cutoffActive="true"]:hover {
-                border-color: %(accent)s;
-            }
-        """ % {"font": UI_QSS_FONT_STACK, "accent": TOKENS["accent"]})
+        self._style_slider_overlay()
         self._update_threshold_box_cutoff_style()
         if restored_active or saved_slider is not None:
             if getattr(self, 'edge_layer', None) is not None:
@@ -1784,11 +1793,12 @@ class MainViewer:
         # right; a borderless magnifier icon precedes the "Zoom:" label and
         # spin box, and the icon and labels keep the HUD's text colour.
         from desktop.Viewer_Zoom import ZOOM_100_PIXELS_PER_UNIT
+        zoom_text_color = self._viewer_color("TEXT_COLOR")
         self.zoom_box = ZoomBox(
             translate("Viewer", "Zoom: {zoom}%"),
             self.canvas.native,
             icon="search",
-            icon_color=cfg.TEXT_COLOR,
+            icon_color=zoom_text_color,
             accessible_name=translate("Viewer", "Zoom"),
         )
         self.zoom_box.setToolTip(translate(
@@ -1796,17 +1806,7 @@ class MainViewer:
             "A bigger zoom is closer. 100% is {scale} logical pixels per layout unit. "
             "Type a percentage, or use the arrows or the mouse wheel over the box.",
         ).format(scale=f"{ZOOM_100_PIXELS_PER_UNIT:g}"))
-        self.zoom_box.setStyleSheet("""
-            QWidget#zoomBox { background: transparent; border: none; }
-            QWidget#zoomBox QLabel {
-                font-family: %(font)s;
-                font-size: 12pt;
-                color: %(text_color)s;
-                background: transparent;
-                border: none;
-            }
-            QWidget#zoomBox QDoubleSpinBox { font-family: %(font)s; font-size: 12pt; }
-        """ % {"font": UI_QSS_FONT_STACK, "text_color": cfg.TEXT_COLOR})
+        self._style_zoom_box(text_color=zoom_text_color)
         spin_box = self.zoom_box.spin_box
         spin_box.valueChanged.connect(self._zoom_to_box)
         spin_box.editingFinished.connect(self._return_keyboard_to_canvas)
@@ -1908,6 +1908,165 @@ class MainViewer:
             fallback_reason=getattr(self, 'window_fallback_reason', None))
         # The slider row is built first: the window keeps the room it needs.
         self._update_window_minimum_width()
+        self._install_appearance_tracking()
+
+    def _is_dark_theme(self):
+        """Return whether the Viewer is currently using the dark Studio appearance."""
+        return bool(is_dark())
+
+    def _viewer_color(self, key, raw_value=None, *, dark=None):
+        """Resolve a Viewer color setting through Viewer_Colors for the active appearance."""
+        use_dark = self._is_dark_theme() if dark is None else bool(dark)
+        return resolve_viewer_color(key, raw_value, cfg_module=cfg, dark=use_dark)
+
+    def _resolved_edge_rgba(self, *, dark=None):
+        """Return the resolved (r, g, b, alpha) tuple for network edges."""
+        import matplotlib.colors as mcolors
+        edge_rgba = list(mcolors.to_rgba(self._viewer_color("EDGE_COLOR", dark=dark)))
+        edge_rgba[3] = float(getattr(cfg, "EDGE_ALPHA", 0.1))
+        return tuple(float(channel) for channel in edge_rgba)
+
+    def _theme_window(self):
+        """Return the top-level Qt window owning this Viewer's titlebar, or canvas.native."""
+        main_window = getattr(self, "main_window", None)
+        if main_window is not None:
+            return main_window
+        native = getattr(getattr(self, "canvas", None), "native", None)
+        if native is None:
+            return None
+        top = native.window() if callable(getattr(native, "window", None)) else native
+        return top or native
+
+    def _install_appearance_tracking(self):
+        """Subscribe this Viewer window to live OS Light/Dark transitions and sync its titlebar."""
+        target = self._theme_window()
+        if target is None:
+            return
+        self._appearance_watcher = install_appearance_watcher(
+            target, self._on_system_appearance_changed
+        )
+        apply_window_titlebar_theme(target, self._is_dark_theme())
+
+    def _on_system_appearance_changed(self, dark):
+        """Follow live OS Light/Dark transitions when APPEARANCE_MODE is 'system'."""
+        if configured_appearance_mode() != "system":
+            return
+        self.apply_theme(dark=bool(dark))
+
+    def _style_slider_overlay(self):
+        """Apply the active Studio theme stylesheet to the bottom slider overlay."""
+        overlay = getattr(self, "slider_overlay", None)
+        if overlay is None:
+            return
+        overlay.setStyleSheet("""
+            QWidget#sliderOverlay {
+                background: transparent;
+            }
+            QDoubleSpinBox#thresholdBox { font-family: %(font)s; font-size: 12pt; }
+            QDoubleSpinBox#thresholdBox[cutoffActive="true"],
+            QDoubleSpinBox#thresholdBox[cutoffActive="true"]:hover {
+                border-color: %(accent)s;
+            }
+        """ % {"font": UI_QSS_FONT_STACK, "accent": TOKENS["accent"]})
+
+    def _style_zoom_box(self, *, text_color=None):
+        """Apply the active HUD text color to the Zoom box labels and magnifier icon."""
+        box = getattr(self, "zoom_box", None)
+        if box is None:
+            return
+        resolved = self._viewer_color("TEXT_COLOR") if text_color is None else text_color
+        if callable(getattr(box, "set_icon_color", None)):
+            box.set_icon_color(resolved)
+        elif getattr(box, "icon_label", None) is not None:
+            box.icon_label.set_icon(box.icon_label.icon_name, resolved)
+        box.setStyleSheet("""
+            QWidget#zoomBox { background: transparent; border: none; }
+            QWidget#zoomBox QLabel {
+                font-family: %(font)s;
+                font-size: 12pt;
+                color: %(text_color)s;
+                background: transparent;
+                border: none;
+            }
+            QWidget#zoomBox QDoubleSpinBox { font-family: %(font)s; font-size: 12pt; }
+        """ % {"font": UI_QSS_FONT_STACK, "text_color": resolved})
+
+    def _refresh_auto_initial_node_colors(self, *, dark=None):
+        """Update unmodified auto-colored default nodes on Light/Dark switch, preserving alpha."""
+        if not is_auto_color(getattr(cfg, "INITIAL_NODE_COLOR", None)):
+            return False
+        import matplotlib.colors as mcolors
+        new_rgb = np.asarray(
+            mcolors.to_rgba(self._viewer_color("INITIAL_NODE_COLOR", dark=dark))[:3],
+            dtype=np.float32,
+        )
+        prev_rgb = getattr(self, "_resolved_initial_node_rgb", None)
+        self._resolved_initial_node_rgb = new_rgb
+        colors = getattr(self, "current_colors", None)
+        if prev_rgb is None or colors is None or len(colors) == 0:
+            return False
+        prev_rgb = np.asarray(prev_rgb, dtype=np.float32)
+        if np.allclose(prev_rgb, new_rgb, atol=1e-5):
+            return False
+        matches = np.all(np.abs(colors[:, :3] - prev_rgb) <= 1e-5, axis=1)
+        if not np.any(matches):
+            return False
+        colors[matches, :3] = new_rgb
+        return True
+
+    def _sync_viewer_theme_visuals(self, *, dark=None):
+        """Re-resolve canvas background, default nodes, edges, markers, HUD, and Zoom box."""
+        use_dark = self._is_dark_theme() if dark is None else bool(dark)
+        canvas = getattr(self, "canvas", None)
+        if canvas is not None:
+            canvas.bgcolor = self._viewer_color("BACKGROUND_COLOR", dark=use_dark)
+
+        self._refresh_auto_initial_node_colors(dark=use_dark)
+
+        if getattr(self, "edge_layer", None) is not None:
+            self.update_edges()
+
+        if getattr(self, "markers", None) is not None and hasattr(self, "current_colors"):
+            self.update_nodes()
+
+        self._color_command_box()
+        self._color_selection_box()
+
+        text_color = self._viewer_color("TEXT_COLOR", dark=use_dark)
+        for attr in ("console_text", "background_job_status_text", "tooltip"):
+            visual = getattr(self, attr, None)
+            if visual is not None:
+                visual.color = text_color
+
+        for display in getattr(self, "hud_displays", {}).values():
+            visual = getattr(display, "text_visual", None)
+            if visual is not None:
+                visual.color = text_color
+
+        if hasattr(self, "hidden_text") and hasattr(self, "visible_mask"):
+            self._color_hidden_count()
+
+        if getattr(self, "slider_overlay", None) is not None:
+            self._style_slider_overlay()
+        if getattr(self, "zoom_box", None) is not None:
+            self._style_zoom_box(text_color=text_color)
+
+    def apply_theme(self, dark=None):
+        """Switch this open Viewer live between Light and Dark Studio appearance."""
+        use_dark = self._is_dark_theme() if dark is None else bool(dark)
+        qapp = QtWidgets.QApplication.instance()
+        apply_viewer_studio_theme(qapp, dark=use_dark)
+        watcher = getattr(self, "_appearance_watcher", None)
+        if watcher is not None:
+            watcher.sync_state(use_dark)
+        target_window = self._theme_window()
+        if target_window is not None:
+            apply_window_titlebar_theme(target_window, use_dark)
+        self._sync_viewer_theme_visuals(dark=use_dark)
+        refresh_viewer_overlays_theme(self)
+        canvas = getattr(self, "canvas", None)
+        if canvas is not None:
+            canvas.update()
 
     def _command_line_message(self, command=None):
         """The command being typed (command, if given), as the console line shows it.
@@ -2500,9 +2659,10 @@ class MainViewer:
     def _init_colors(self):
         import matplotlib.colors as mcolors
         
+        n_rgba = mcolors.to_rgba(self._viewer_color("INITIAL_NODE_COLOR"))
+        self._resolved_initial_node_rgb = np.asarray(n_rgba[:3], dtype=np.float32)
         # Only initialize if they weren't loaded from the cache
         if not hasattr(self, 'current_colors'):
-            n_rgba = mcolors.to_rgba(cfg.INITIAL_NODE_COLOR)
             self.current_colors = np.tile(n_rgba, (self.n_nodes, 1)).astype(np.float32)
         if not hasattr(self, 'current_sizes'): self.current_sizes = np.full(self.n_nodes, cfg.NODE_SIZE, dtype=np.float32)
         if not hasattr(self, 'current_shapes'): self.current_shapes = np.full(self.n_nodes, 'disc', dtype=object)
@@ -2909,17 +3069,15 @@ class MainViewer:
 
     def draw_network(self):
         if len(self.edges) > 0:
-            import matplotlib.colors as mcolors
-            # Fetch custom edge color, fallback to black
-            edge_rgba = list(mcolors.to_rgba(getattr(cfg, 'EDGE_COLOR', '#000000')))
-            edge_rgba[3] = cfg.EDGE_ALPHA # Apply transparency
+            edge_rgba = self._resolved_edge_rgba()
 
             # Sorts the edges by score once; update_edges draws them.
             self.edge_layer = ViewerEdges(
                 self.view.scene, self.edges, getattr(self, 'edge_scores', None),
-                self.pos, color=tuple(edge_rgba), width=cfg.EDGE_WIDTH,
+                self.pos, color=edge_rgba, width=cfg.EDGE_WIDTH,
                 motion=MotionDetail(setting=fewer_edges_while_moving(cfg)),
             )
+            self.edge_layer._applied_color = edge_rgba
         else:
             self.edge_layer = None
 
@@ -2933,7 +3091,7 @@ class MainViewer:
         # --- MODIFIED: Parent changed to canvas.scene ---
         self.tooltip = scene.visuals.Text(
             text="",
-            color=cfg.TEXT_COLOR,
+            color=self._viewer_color("TEXT_COLOR"),
             pos=(0, 0),
             anchor_x='left',
             face=self.vispy_ui_face,
@@ -3283,6 +3441,16 @@ class MainViewer:
         if edge_layer is None:
             self._refresh_session_card()
             return
+        edge_rgba = self._resolved_edge_rgba()
+        visual = getattr(edge_layer, 'visual', None)
+        if visual is not None:
+            if hasattr(visual, 'set_color'):
+                if getattr(visual, '_color', None) != edge_rgba:
+                    visual.set_color(edge_rgba)
+            elif hasattr(visual, 'set_data'):
+                if getattr(edge_layer, '_applied_color', None) != edge_rgba:
+                    visual.set_data(color=edge_rgba)
+                    edge_layer._applied_color = edge_rgba
         # The edge layer re-sends only what changed: the node positions (a
         # small texture), the visible edges, or the selection's edge list. A
         # threshold change only changes how many score-sorted edges it draws,
@@ -3375,13 +3543,9 @@ class MainViewer:
         import matplotlib.colors as mcolors
 
         if boundary_rgba is None:
-            boundary_rgba = mcolors.to_rgba(
-                getattr(cfg, 'NODE_BOUNDARY_COLOR', '#000000')
-            )
+            boundary_rgba = mcolors.to_rgba(_resolve_for_viewer(self, "NODE_BOUNDARY_COLOR"))
         if connected_rgba is None:
-            connected_rgba = mcolors.to_rgba(
-                getattr(cfg, 'CONNECTED_NODE_COLOR', '#ff0000')
-            )
+            connected_rgba = mcolors.to_rgba(_resolve_for_viewer(self, "CONNECTED_NODE_COLOR"))
         return tuple(boundary_rgba) != tuple(connected_rgba)
 
     def _ranked_adjacency_index(self):
@@ -3510,8 +3674,8 @@ class MainViewer:
         update_nodes draws these, and print's SVG copies them.
         """
         import matplotlib.colors as mcolors
-        bound_rgba = mcolors.to_rgba(getattr(cfg, 'NODE_BOUNDARY_COLOR', '#000000'))
-        conn_rgba = mcolors.to_rgba(getattr(cfg, 'CONNECTED_NODE_COLOR', '#ff0000'))
+        bound_rgba = mcolors.to_rgba(_resolve_for_viewer(self, "NODE_BOUNDARY_COLOR"))
+        conn_rgba = mcolors.to_rgba(_resolve_for_viewer(self, "CONNECTED_NODE_COLOR"))
         if identify_connected is None:
             identify_connected = self._connected_node_identification_enabled(
                 bound_rgba, conn_rgba
@@ -3525,7 +3689,7 @@ class MainViewer:
         edge_widths = np.full(self.n_nodes, b_width, dtype=np.float32)
 
         if getattr(self, 'selected_indices', None) is not None and len(self.selected_indices) > 0:
-            hover_rgba = mcolors.to_rgba(cfg.HOVER_COLOR)
+            hover_rgba = mcolors.to_rgba(_resolve_for_viewer(self, "HOVER_COLOR"))
             # Converted once: indexing with the list itself converts it again.
             selected = self._selected_node_indices()
 
@@ -3598,7 +3762,7 @@ class MainViewer:
         # stops: the hover and click state stays, so they return when it is cleared.
         transient_marks = not getattr(self, 'transient_marks_hidden', False)
         if transient_marks and getattr(self, 'hovered_node_idx', None) is not None:
-            colors[self.hovered_node_idx] = mcolors.to_rgba(cfg.HOVER_COLOR)
+            colors[self.hovered_node_idx] = mcolors.to_rgba(_resolve_for_viewer(self, "HOVER_COLOR"))
             
         sizes = getattr(self, 'current_sizes', cfg.NODE_SIZE)
         shapes = getattr(self, 'current_shapes', np.full(self.n_nodes, 'disc', dtype=object))
@@ -3737,13 +3901,14 @@ class MainViewer:
         self.console_bg.visible = False
 
         self._console_logical_text = ""
+        text_color = self._viewer_color("TEXT_COLOR")
         self._console_rendered_text = ""
         self.console_text = scene.visuals.Text(
             text="", 
             bold=True, 
             face=self.vispy_monospace_face,
             font_size=hud_font_size,
-            color=cfg.TEXT_COLOR, 
+            color=text_color, 
             pos=(cfg_hud["console_text_x"], cfg_hud["console_text_y"]), 
             anchor_y=cfg_hud["console_text_anchor_y"], 
             anchor_x=cfg_hud["console_text_anchor_x"], 
@@ -3757,7 +3922,7 @@ class MainViewer:
             bold=True,
             face=self.vispy_monospace_face,
             font_size=hud_font_size,
-            color=cfg.TEXT_COLOR,
+            color=text_color,
             pos=(cfg_hud["console_text_x"], cfg_hud["console_text_y"]),
             anchor_y=cfg_hud["console_text_anchor_y"],
             anchor_x=cfg_hud["console_text_anchor_x"],
@@ -3773,7 +3938,7 @@ class MainViewer:
         if isinstance(native, QtWidgets.QWidget):
             self.hidden_text = HiddenNodesOverlay(
                 native,
-                color=cfg.TEXT_COLOR,
+                color=text_color,
                 pos=self._status_hud_position(0),
                 font_size=hud_font_size,
             )
@@ -3784,7 +3949,7 @@ class MainViewer:
                 bold=False,
                 face=self.vispy_ui_face,
                 font_size=hud_font_size,
-                color=cfg.TEXT_COLOR,
+                color=text_color,
                 pos=self._status_hud_position(0),
                 anchor_y=cfg_hud["status_anchor_y"],
                 anchor_x=cfg_hud["status_anchor_x"],
@@ -4299,9 +4464,9 @@ class MainViewer:
     
     def _color_hidden_count(self):
         """Colour the hidden-node count, and return it: the HUD's text colour
-        at 0, otherwise a dark shade of the theme colour, readable on white."""
+        at 0, otherwise the active theme accent text colour."""
         hidden_count = int(np.sum(~self.visible_mask))
-        self.hidden_text.color = TOKENS["accent_text"] if hidden_count else cfg.TEXT_COLOR
+        self.hidden_text.color = TOKENS["accent_text"] if hidden_count else _resolve_for_viewer(self, "TEXT_COLOR")
         return hidden_count
 
     def _update_hud_elements(self, event=None):
@@ -4496,8 +4661,9 @@ class MainViewer:
         # pixel-anchored text follows the window instead of waiting for a
         # Qt-backed timer, which can be starved during interactive window
         # resizing.
-        from desktop.Viewer_Zoom import resize_zoom
-        resize_zoom(self)
+        if hasattr(self, 'canvas'):
+            from desktop.Viewer_Zoom import resize_zoom
+            resize_zoom(self)
         if hasattr(self, 'slider_overlay'):
             self.position_slider_overlay()
         if hasattr(self, 'reposition_expand_btn'):
@@ -5671,7 +5837,7 @@ class MainViewer:
                 import matplotlib.colors as mcolors
                 if recolor_hovered_markers(
                     self.markers, order, ring_mask,
-                    self.current_colors, mcolors.to_rgba(cfg.HOVER_COLOR),
+                    self.current_colors, mcolors.to_rgba(_resolve_for_viewer(self, "HOVER_COLOR")),
                     previous, self.hovered_node_idx,
                 ):
                     self._submitted_marker_data = None

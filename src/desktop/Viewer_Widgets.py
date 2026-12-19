@@ -81,12 +81,26 @@ from PySide6.QtWidgets import (
 from Command_Declarations import session_file_pickers
 from desktop.Desktop_App import (
     BUTTON_ICON_SPACING,
+    CONFIG_THEME_SETTING,
     UI_QSS_FONT_STACK,
+    configured_high_contrast,
+    configured_theme_color,
     fit_buttons_to_text,
     installed_language,
     qt_monospace_font,
 )
-from desktop.Studio_Theme import IconLabel, TOKENS, icon_button, key_cap_qss, studio_icon
+from desktop.Studio_Theme import (
+    IconLabel,
+    TOKENS,
+    apply_studio_theme,
+    high_contrast,
+    icon_button,
+    is_dark,
+    key_cap_qss,
+    set_theme_color,
+    studio_icon,
+    theme_color,
+)
 from desktop.Viewer_Jobs_Card import JobsSection, section_qss
 from desktop.Viewer_State import alias_form
 from desktop.Viewer_Zoom import MAX_ZOOM_PERCENT
@@ -374,35 +388,7 @@ class ControlsCard(QWidget):
         self.scroll.setWidget(self.body)
         layout.addWidget(self.scroll, 1)
 
-        t = TOKENS
-        self.setStyleSheet(f"""
-            {card_qss(t, self.CLOSE_SIZE)}
-            QScrollArea#controlsActionsScroll, QWidget#controlsActionsBody {{ background: transparent; border: none; }}
-            QScrollArea#controlsActionsScroll > QWidget#qt_scrollarea_viewport {{ background: transparent; }}
-            QLabel#controlsLabel {{ color: {t['text_soft']}; }}
-            QLabel#controlsValue {{ color: {t['text']}; }}
-            QLabel#controlsDescription {{ color: {t['text_soft']}; }}
-            QLabel#controlsPlus {{ color: {t['text_subtle']}; }}
-            QLabel#controlsKey {{ {key_cap_qss(t)} }}
-            QLineEdit#controlsPath {{
-                background: {t['field']}; color: {t['text']};
-                border: 1px solid {t['field_border']}; border-radius: {t['radius']}px;
-                padding: 3px 8px; min-height: 20px;
-                selection-background-color: {t['accent_soft']}; selection-color: {t['text']};
-            }}
-            QLineEdit#controlsPath:hover {{ border-color: {t['field_border_hover']}; }}
-            QLineEdit#controlsPath[fixed="true"] {{
-                background: transparent; color: {t['text_soft']}; border-color: {t['separator']};
-            }}
-            QLineEdit#controlsPath[fixed="true"]:hover {{ border-color: {t['field_border']}; }}
-            QPushButton#controlsLink {{
-                background: transparent; border: none; border-radius: 6px; color: {t['accent_text']};
-                font-weight: 600; text-align: left; padding: 3px 8px 3px 4px; min-height: 0px;
-            }}
-            QPushButton#controlsLink:hover {{ background: {t['tint_hover']}; }}
-            QPushButton#controlsLink:pressed {{ background: {t['separator']}; }}
-            QPushButton#controlsLink:disabled {{ color: {t['text_disabled']}; }}
-        """ + section_qss(t))
+        self.refresh_theme()
         # Nothing here takes the keyboard: [ENTER] still opens the command line.
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         for child in self.findChildren(QWidget):
@@ -436,6 +422,47 @@ class ControlsCard(QWidget):
         self._natural = None
         if not self.isHidden():
             self.place()
+
+    def refresh_theme(self):
+        """Re-apply the active Studio theme tokens to the card, icons, and jobs section."""
+        t = TOKENS
+        self.setStyleSheet(f"""
+            {card_qss(t, self.CLOSE_SIZE)}
+            QScrollArea#controlsActionsScroll, QWidget#controlsActionsBody {{ background: transparent; border: none; }}
+            QScrollArea#controlsActionsScroll > QWidget#qt_scrollarea_viewport {{ background: transparent; }}
+            QLabel#controlsLabel {{ color: {t['text_soft']}; }}
+            QLabel#controlsValue {{ color: {t['text']}; }}
+            QLabel#controlsDescription {{ color: {t['text_soft']}; }}
+            QLabel#controlsPlus {{ color: {t['text_subtle']}; }}
+            QLabel#controlsKey {{ {key_cap_qss(t)} }}
+            QLineEdit#controlsPath {{
+                background: {t['field']}; color: {t['text']};
+                border: 1px solid {t['field_border']}; border-radius: {t['radius']}px;
+                padding: 3px 8px; min-height: 20px;
+                selection-background-color: {t['accent_soft']}; selection-color: {t['text']};
+            }}
+            QLineEdit#controlsPath:hover {{ border-color: {t['field_border_hover']}; }}
+            QLineEdit#controlsPath[fixed="true"] {{
+                background: transparent; color: {t['text_soft']}; border-color: {t['separator']};
+            }}
+            QLineEdit#controlsPath[fixed="true"]:hover {{ border-color: {t['field_border']}; }}
+            QPushButton#controlsLink {{
+                background: transparent; border: none; border-radius: 6px; color: {t['accent_text']};
+                font-weight: 600; text-align: left; padding: 3px 8px 3px 4px; min-height: 0px;
+            }}
+            QPushButton#controlsLink:hover {{ background: {t['tint_hover']}; }}
+            QPushButton#controlsLink:pressed {{ background: {t['separator']}; }}
+            QPushButton#controlsLink:disabled {{ color: {t['text_disabled']}; }}
+        """ + section_qss(t))
+        if getattr(self, "close_button", None) is not None:
+            self.close_button.setIcon(studio_icon("x", t["text_muted"]))
+        if getattr(self, "commands_button", None) is not None:
+            self.commands_button.setIcon(studio_icon("file-text", t["accent_text"]))
+        for button in self.pick_buttons.values():
+            button.setIcon(studio_icon("file-input"))
+        if self.jobs_section is not None:
+            self.jobs_section.refresh_theme()
+        self.update()
 
     def refresh_jobs(self):
         """Show the background jobs as they are now (the scheduler says when they change)."""
@@ -888,7 +915,8 @@ def paint_card(painter, card, radius, fill):
     """
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     painter.setPen(Qt.PenStyle.NoPen)
-    for grow, alpha in ((7.0, 4), (5.0, 6), (3.0, 9), (1.5, 12)):
+    layers = ((7.0, 8), (5.0, 12), (3.0, 18), (1.5, 24)) if is_dark() else ((7.0, 4), (5.0, 6), (3.0, 9), (1.5, 12))
+    for grow, alpha in layers:
         painter.setBrush(QColor(9, 9, 11, alpha))
         painter.drawRoundedRect(card.adjusted(-grow, -grow + 2, grow, grow + 2), radius + grow, radius + grow)
     painter.setPen(QPen(QColor(TOKENS["tint_hover"]), 1.0))
@@ -1050,7 +1078,13 @@ class ControlsButton(QPushButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         # The canvas keeps the keyboard: [ENTER] opens the command line.
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.refresh_theme()
+        self.clicked.connect(self.toggle_card)
+
+    def refresh_theme(self):
+        """Re-apply the active Studio theme to the button and its open card."""
         t = TOKENS
+        self.setIcon(studio_icon("info", t["text_muted"]))
         self.setStyleSheet(f"""
             QPushButton#viewerControlsButton {{
                 background: {t['tint']}; border: 1px solid {t['tint']};
@@ -1063,7 +1097,9 @@ class ControlsButton(QPushButton):
                 background: {t['separator']}; border-color: {t['separator']};
             }}
         """)
-        self.clicked.connect(self.toggle_card)
+        if self.card_is_open():
+            self.card.refresh_theme()
+        self.update()
 
     def card_is_open(self):
         card = self.card
@@ -1139,7 +1175,18 @@ class ConsoleButton(QPushButton):
         self.setAccessibleDescription(tooltip)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.refresh_theme()
+        fit_buttons_to_text(self, padding=self.PADDING)
+        extra_gap = max(0, self.ICON_GAP - BUTTON_ICON_SPACING)
+        if extra_gap and text:
+            self.setFixedWidth(self.width() + extra_gap)
+        if opened is not None:
+            self.clicked.connect(opened)
+
+    def refresh_theme(self):
+        """Re-apply the active Studio theme to the Console button and its icon."""
         t = TOKENS
+        self.setIcon(studio_icon("square-terminal", t["text_muted"]))
         self.setStyleSheet(f"""
             QPushButton#viewerConsoleButton {{
                 background: {t['tint']}; border: 1px solid {t['tint']}; color: {t['text_soft']};
@@ -1154,12 +1201,7 @@ class ConsoleButton(QPushButton):
                 background: {t['separator']}; border-color: {t['separator']};
             }}
         """)
-        fit_buttons_to_text(self, padding=self.PADDING)
-        extra_gap = max(0, self.ICON_GAP - BUTTON_ICON_SPACING)
-        if extra_gap and text:
-            self.setFixedWidth(self.width() + extra_gap)
-        if opened is not None:
-            self.clicked.connect(opened)
+        self.update()
 
     def paintEvent(self, _event):
         painter = QPainter(self)
@@ -1522,6 +1564,12 @@ class ThresholdDragReadout(QLabel):
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setFont(qt_monospace_font(self.font()))
         self.setFixedHeight(SLIDER_BOX_HEIGHT)
+        self.refresh_theme()
+        self._fixed_width = 0
+        self.hide()
+
+    def refresh_theme(self):
+        """Re-apply the active Studio theme to the drag readout pill."""
         t = TOKENS
         self.setStyleSheet(f"""
             QLabel#thresholdDragReadout {{
@@ -1530,8 +1578,7 @@ class ThresholdDragReadout(QLabel):
                 padding: 0px 8px;
             }}
         """)
-        self._fixed_width = 0
-        self.hide()
+        self.update()
 
     def configure_width(self, samples, min_width=0):
         """Pre-measure and lock the readout width across ``samples`` (at least ``min_width``)."""
@@ -1605,11 +1652,18 @@ class CutoffModeButton(QPushButton):
         self.setAccessibleDescription(tooltip)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setIconSize(QSize(self.ICON_SIZE, self.ICON_SIZE))
+        self.refresh_theme()
+        self.toggled.connect(self._sync_icon)
+        if toggled is not None:
+            self.toggled.connect(toggled)
+
+    def refresh_theme(self):
+        """Re-apply the active Studio theme to the cutoff toggle button and its icons."""
         t = TOKENS
         self._icon_off = studio_icon("zap", t["text_muted"])
         self._icon_on = studio_icon("zap", t["primary_text"])
-        self.setIcon(self._icon_off)
-        self.setIconSize(QSize(self.ICON_SIZE, self.ICON_SIZE))
+        self._sync_icon(self.isChecked())
         self.setStyleSheet(f"""
             QPushButton#cutoffModeButton {{
                 background: {t['surface']}; color: {t['text_soft']};
@@ -1634,9 +1688,7 @@ class CutoffModeButton(QPushButton):
                 background: {t['primary_pressed']}; border-color: {t['primary_pressed']};
             }}
         """)
-        self.toggled.connect(self._sync_icon)
-        if toggled is not None:
-            self.toggled.connect(toggled)
+        self.update()
 
     def _sync_icon(self, checked):
         self.setIcon(self._icon_on if checked else self._icon_off)
@@ -1693,6 +1745,11 @@ class ZoomBox(QWidget):
         if accessible_name:
             self.setAccessibleName(accessible_name)
             self.spin_box.setAccessibleName(accessible_name)
+
+    def set_icon_color(self, color):
+        """Update the leading icon color without recreating the ZoomBox."""
+        if self.icon_label is not None:
+            self.icon_label.set_icon(self.icon_label.icon_name, _normalize_css_color(color))
 
 
 def _normalize_css_color(color):
@@ -1821,6 +1878,73 @@ class HiddenNodesOverlay(QWidget):
         self._font_size = float(value)
 
 
+def apply_viewer_studio_theme(app, *, dark=None):
+    """Apply the Viewer's Studio theme to ``app`` in light or dark mode."""
+    if app is None:
+        if dark is not None:
+            set_theme_color(theme_color(), high_contrast=high_contrast(), dark=bool(dark))
+        return
+    apply_studio_theme(
+        app,
+        configured_theme_color(CONFIG_THEME_SETTING),
+        high_contrast=configured_high_contrast(),
+        dark=dark,
+    )
+
+
+def refresh_viewer_overlays_theme(viewer):
+    """Re-apply the active Studio theme tokens to every Qt overlay attached to ``viewer``."""
+    t = TOKENS
+    for attr in (
+        "controls_button",
+        "console_button",
+        "cutoff_mode_button",
+        "threshold_drag_readout",
+        "legend_card",
+        "history_buttons",
+    ):
+        widget = getattr(viewer, attr, None)
+        if widget is not None and callable(getattr(widget, "refresh_theme", None)):
+            widget.refresh_theme()
+
+    fps_overlay = getattr(viewer, "fps_overlay", None)
+    if fps_overlay is not None:
+        fps_overlay.setStyleSheet(f"""
+            QLabel#fpsOverlay {{
+                background: {t['tint']}; color: {t['text_muted']};
+                border: 1px solid {t['tint']}; border-radius: {t['radius']}px;
+                padding: 0px 8px;
+            }}
+        """)
+        fps_overlay.update()
+
+    jobs_badge = getattr(viewer, "jobs_badge", None)
+    if jobs_badge is not None:
+        jobs_badge.setStyleSheet(f"""
+            QLabel#jobsBadge {{
+                background: {t['tint']}; color: {t['text']};
+                border: 1px solid {t['accent']}; border-radius: {t['radius']}px;
+                padding: 0px 8px;
+            }}
+        """)
+        jobs_badge.update()
+
+    live_sim_overlay = getattr(viewer, "live_sim_overlay", None)
+    if live_sim_overlay is not None:
+        live_sim_overlay.setStyleSheet(f"""
+            QLabel#liveSimRmsdOverlay {{
+                background: {t['tint']}; color: {t['text_muted']};
+                border: 1px solid {t['tint']}; border-radius: {t['radius']}px;
+                padding: 0px 6px;
+            }}
+        """)
+        live_sim_overlay.update()
+
+    caret = getattr(viewer, "command_caret", None)
+    if caret is not None:
+        caret.update()
+
+
 __all__ = [
     "CanvasSpinBox",
     "ConsoleButton",
@@ -1846,9 +1970,11 @@ __all__ = [
     "ZOOM_UNIT_GAP",
     "ZoomBox",
     "ZoomSpinBox",
+    "apply_viewer_studio_theme",
     "controls_rows",
     "display_path",
     "format_edge_percent",
+    "refresh_viewer_overlays_theme",
     "score_readout_samples",
     "score_scale_decimals",
     "shown_zoom",

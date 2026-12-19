@@ -24,17 +24,17 @@ from desktop.Command_Metadata import argument, choice, entry, EXPRESSION
 # Changes only the view.
 AGENT_POLICY = 'run'
 
-CATALOG_ENTRY = entry('Hide selected or matching visible nodes and their connected edges.',
-    argument('action', 'single hides visible nodes with no remaining visible edges (using all loaded edges by default, or edges at or above the slider cutoff when the SSN Apply switch is ON). Without arguments, hide selected nodes. single and free take no other arguments: a word after one is refused. Use reset hide to unhide all nodes.', choice('single', 'free')),
+CATALOG_ENTRY = entry('Hide selected or matching visible nodes and their connected edges, or unhide all nodes.',
+    argument('action', 'single hides visible nodes with no remaining visible edges (using all loaded edges by default, or edges at or above the slider cutoff when the SSN Apply switch is ON); reset unhides all hidden nodes (same as reset hide). Without arguments, hide selected nodes. single, free, and reset take no other arguments: a word after one is refused.', choice('single', 'free'), choice('reset')),
     argument('expression', EXPRESSION + ' Exactly one expression word: more are refused, so a quoted header with a space, as in "node 1", is refused rather than matching nothing.'))
 
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
 AGENT_PROMPT_ORDER = 30
 AGENT_PROMPT = """
-`hide [EXPRESSION | single | free]`
+`hide [EXPRESSION | single | free | reset]`
 - With no argument, hides the current selection. With an expression, hides visible matching nodes and their connected edges. The expression is exactly one word without spaces: more words, such as a quoted header with a space (`"node 1"`), are refused.
 - `single` and `free` are aliases that hide visible nodes with no remaining visible edge. By default (`Apply` cutoff switch OFF), they use all loaded visible edges regardless of the similarity slider; when the SSN slider `Apply` switch is ON, they use only visible edges at or above the active slider cutoff. They take no other arguments: a word after one is refused.
-- Use `reset hide` to make hidden nodes visible again.
+- `hide reset` (same as `reset hide`) makes all hidden nodes visible again and takes no extra arguments.
 """
 
 
@@ -56,28 +56,27 @@ def run(viewer, args):
     if args and args[0].lower() in ['help', '-h', '--help']:
         # The console line shows the first line; the terminal shows it all, in English.
         msg = JoinedMessage([
-            Message("Usage: {syntax}", syntax="hide [EXPRESSION / single / free]"),
+            Message("Usage: {syntax}", syntax="hide [EXPRESSION / single / free / reset]"),
             "Description:\n"
             "  Without arguments: Immediately hides all currently selected nodes and their connected edges.\n"
             "  With 'single' or 'free': Hides all visible nodes that have no remaining visible edges\n"
             "  (using all loaded edges by default, or edges at or above the active slider cutoff when\n"
             "  the SSN slider Apply switch is ON).\n"
+            "  With 'reset': Makes all hidden nodes visible again (same as 'reset hide').\n"
             "  With EXPRESSION: Hides all visible nodes matching the logical expression.\n"
             "  The expression is one word: do not use spaces inside it.\n"
-            "  'single' and 'free' take no other arguments.\n\n"
+            "  'single', 'free', and 'reset' take no other arguments.\n\n"
             "Validation:\n"
             "  Referenced clusters, groups, alignment positions, metadata properties, and files must exist.\n"
             "  An invalid reference aborts without hiding nodes; a valid expression may match zero nodes.\n\n"
-            "To unhide nodes, use the `reset hide` command.",
+            "To unhide nodes, use `hide reset` or `reset hide`.",
         ], separator="\n\n")
         Command_Engine.print_help(viewer, msg, report_message=False)
         Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
         return
 
     if args and args[0].lower() == 'reset':
-        msg = Message("Error: 'hide reset' is not supported. Use 'reset hide' instead.")
-        Command_Engine.command_failed(viewer, msg)
-        Command_Engine.print_help(viewer, msg, report_message=False)
+        Command_Engine.run_reset_shortcut(viewer, args, ("hide",), command_name="hide")
         return
 
     # single and free are whole commands: a word after one would be

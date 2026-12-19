@@ -40,9 +40,10 @@ DEFAULT_THEME_COLOR = "purple"
 # shade's lightness in sRGB (teal, at the accent's) takes the most it can.
 ACCENT_CHROMA = 0.1841
 
-# The colours that are the same in every theme colour, by set: "light" for the
-# windows, "light_page" for what the web pages add to them, "dark_page" for the
-# pages' dark mode. The greys are Tailwind's zinc, the neutral of shadcn/ui.
+# The colours that are the same in every theme colour, by set: "light" and "dark"
+# for the windows, "light_page" for what the web pages add to "light", and
+# "dark_page" for the pages' dark mode. The greys are Tailwind's zinc, the
+# neutral of shadcn/ui.
 NEUTRAL_SHADES = {
     "light": {
         # Surfaces
@@ -76,6 +77,38 @@ NEUTRAL_SHADES = {
         "scroll": "#d4d4d8",
         "scroll_hover": "#a1a1aa",
     },
+    "dark": {
+        # Surfaces
+        "window": "#09090b",            # Zinc-950
+        "surface": "#18181b",           # Zinc-900 cards: the tab pane, reports
+        "surface_muted": "#27272a",     # Zinc-800 hover fills
+        "border": "#27272a",            # card hairlines
+        # Text (contrast on #18181b surface)
+        "text": "#fafafa",              # 17.0:1
+        "text_soft": "#d4d4d8",         # 12.0:1 report body, switch labels
+        "text_muted": "#a1a1aa",        # 5.8:1 on surface_muted; inactive tabs, hints
+        "text_subtle": "#8e8e96",       # 5.5:1 icons, placeholders, secondary status
+        "text_disabled": "#52525b",
+        # Fields
+        "field": "#111113",
+        "field_border": "#3f3f46",
+        "field_border_hover": "#52525b",
+        "field_disabled": "#18181b",
+        "primary_disabled": "#3f3f46",
+        # Switches that are off
+        "switch_off": "#3f3f46",
+        "switch_off_hover": "#52525b",
+        # Tooltips
+        "tooltip": "#27272a",
+        "tooltip_text": "#fafafa",
+        # Status texts
+        "success": "#4ade80",           # 10.6:1 on surface
+        "warning": "#fbbf24",           # 11.1:1 on surface
+        "danger": "#f87171",            # 6.4:1 on surface
+        # Scroll bars: the handle, and under the mouse
+        "scroll": "#3f3f46",
+        "scroll_hover": "#52525b",
+    },
     "light_page": {
         "inset": "#fafafa", "primary_disabled_text": "#fafafa", "code_text": "#18181b",
         "switch_thumb": "#ffffff",
@@ -106,6 +139,15 @@ HIGH_CONTRAST_SHADES = {
         "scroll": "#8a8a92",            # 3.3:1 on the window
         "scroll_hover": "#71717a",
         "danger": "#b91c1c",            # 6.5:1 on white, 5.9:1 on the pages' danger tint
+    },
+    "dark": {
+        "field_border": "#71717a",      # 3.7:1 on cards, 3.1:1 on surface_muted, 4.1:1 on window
+        "field_border_hover": "#a1a1aa",
+        "switch_off": "#71717a",        # 3.7:1 on cards, 4.8:1 against the white knob
+        "switch_off_hover": "#a1a1aa",
+        "scroll": "#71717a",            # 3.7:1 on cards, 4.1:1 on window
+        "scroll_hover": "#a1a1aa",
+        "danger": "#fca5a5",            # 9.3:1 on cards
     },
     "light_page": {},
     "dark_page": {
@@ -145,6 +187,30 @@ ACCENT_SHADES = {
         # (7:1 or more): the Viewer's count of hidden nodes, when there are any
         "accent_text": (0.440, ACCENT_CHROMA),
     },
+    "dark": {
+        # The primary button: bright theme colour, with dark zinc text (5.6:1+)
+        "primary": (0.680, ACCENT_CHROMA),
+        "primary_hover": (0.740, ACCENT_CHROMA),
+        "primary_pressed": (0.800, ACCENT_CHROMA),
+        "primary_text": "#18181b",
+        "primary_focus": (0.860, ACCENT_CHROMA),
+        # Focus rings, slider fills, selection
+        "accent": (0.680, ACCENT_CHROMA),
+        "accent_soft": (0.290, 0.070),
+        # Switches that are on
+        "switch_on": (0.680, ACCENT_CHROMA),
+        "switch_on_hover": (0.740, ACCENT_CHROMA),
+        # Dark tints: the segmented tab bar's track, hint card and muted buttons
+        "track": (0.240, 0.025),
+        "tint": (0.205, 0.020),
+        "tint_hover": (0.255, 0.028),
+        # The statistics report's histogram bars, behind its text
+        "histogram": (0.310, 0.055),
+        # The lines between a card's sections
+        "separator": (0.340, 0.065),
+        # Text in the colour on dark surfaces (7.7:1+)
+        "accent_text": (0.760, 0.140),
+    },
     "light_page": {
         "badge_text": (0.487, ACCENT_CHROMA),
         "badge_border": (0.850, 0.060),
@@ -174,6 +240,14 @@ BLACK_ACCENTS = {
         "switch_on": "#18181b", "switch_on_hover": "#27272a",
         "track": "#efeff1", "tint": "#f4f4f5", "tint_hover": "#e4e4e7", "histogram": "#e4e4e7",
         "separator": "#d4d4d8", "accent_text": "#52525b",
+    },
+    "dark": {
+        "primary": "#fafafa", "primary_hover": "#e4e4e7", "primary_pressed": "#d4d4d8",
+        "primary_text": "#18181b", "primary_focus": "#a1a1aa",
+        "accent": "#a1a1aa", "accent_soft": "#27272a",
+        "switch_on": "#fafafa", "switch_on_hover": "#e4e4e7",
+        "track": "#27272a", "tint": "#1f1f23", "tint_hover": "#2a2a30", "histogram": "#3f3f46",
+        "separator": "#3f3f46", "accent_text": "#d4d4d8",
     },
     "light_page": {"badge_text": "#3f3f46", "badge_border": "#d4d4d8", "switch_thumb_on": "#ffffff"},
     "dark_page": {
@@ -228,7 +302,7 @@ def oklch_hex(lightness, chroma, hue):
 
 
 def shade_set(kind, color, *, high_contrast=False):
-    """One set of colours ("light", "light_page" or "dark_page") in ``color``: the greys and its accents.
+    """One set of colours ("light", "dark", "light_page" or "dark_page") in ``color``: the greys and its accents.
 
     ``color`` is a THEME_COLORS name; any other raises ValueError. With
     high_contrast, HIGH_CONTRAST_SHADES replaces some of the greys and the red.

@@ -69,7 +69,7 @@
         </div>
     </header>
 
-    <aside id="sidebar" data-source-sha256="c1a707d798ecd843b648d3589ab5f4cd1764a1e58dc090fa69be0fb8f39d9386">
+    <aside id="sidebar" data-source-sha256="90d23315bb8db2b3038fe150c4203b1a318e224e46ba4904fc0057f7cc7146fb">
         <div class="sidebar-header">
             <div class="sidebar-title">EMAP-SSN 命令参考</div>
             <div class="sidebar-subtitle">交互式手册与设置指南</div>
@@ -120,7 +120,7 @@
             <ul class="menu-list" id="menu-analysis-cmds">
                 <li class="menu-item" data-target="cmd-cluster"><a href="#cmd-cluster"><span>cluster</span></a></li>
                 <li class="menu-item" data-target="cmd-subcluster"><a href="#cmd-subcluster"><span>subcluster</span></a></li>
-                <li class="menu-item" data-target="cmd-color"><a href="#cmd-color"><span>color</span></a></li>
+                <li class="menu-item" data-target="cmd-style"><a href="#cmd-style"><span>style</span></a></li>
                 <li class="menu-item" data-target="cmd-group"><a href="#cmd-group"><span>group</span></a></li>
                 <li class="menu-item" data-target="cmd-select"><a href="#cmd-select"><span>select</span></a></li>
                 <li class="menu-item" data-target="cmd-label"><a href="#cmd-label"><span>label</span></a></li>
@@ -150,7 +150,7 @@
 
     <main>
         <div class="content-wrapper">
-            <header class="page-header" id="docs-intro" data-source-sha256="aab27df55a5d3b55d53034dbb504216b125ed4d838e92fed8dbb69b94ab7c592">
+            <header class="page-header" id="docs-intro" data-source-sha256="a28edd32076b5dd708bf7b35d884a03ce382b6985befe919bce9a85b8bebe28e">
                 <h1>EMAP-SSN 查看器</h1>
                 <div class="subtitle">命令行界面（CLI）手册与参考指南</div>
                 <p>
@@ -160,13 +160,13 @@
                     <code>COMMAND help</code>、<code>COMMAND -h</code> 或 <code>COMMAND --help</code> 会在控制台窗口中打印命令自带的帮助；全部 11 条内置核心命令（<code>play</code>、<code>repack</code>、<code>cutoff</code>、<code>undo</code>、<code>redo</code>、<code>zoom</code>、<code>help</code>、<code>reset</code>、<code>save</code>、<code>jobs</code> 和 <code>run</code>）以及 <code>export</code> 和 <code>label</code> 还接受 <code>-?</code>。<code>label help</code> 不需要比对（alignment）或参考序列（reference sequence）。<code>help COMMAND</code> 会打印同样的帮助，单独输入 <code>help</code> 则列出每个命令及其一行摘要。
                 </p>
                 <p>
-                    命令可以有别名，即运行该命令的其他名称：<code>help</code> 在命令旁列出别名，如 <code>color (colour)</code>，下方对应的命令卡片也会写明。别名的输入方式与命令相同，不区分大小写，Viewer 将其视为命令本身：<code>colour red</code> 即 <code>color red</code>，<code>help colour</code> 打印 <code>color</code> 的帮助。命令历史保留您输入的原文。命令自身的名称始终优先于别名。别名有：<code>colour</code>（<code>color</code>）、<code>threshold</code>（<code>cutoff</code>）、<code>dist</code>（<code>distribution</code>）、<code>spec</code>（<code>spectrum</code>）、<code>align</code>（<code>alignment</code>）、<code>embed</code>（<code>embedding</code>）和 <code>ref</code>（<code>reference</code>）。
+                    命令可以有别名，即运行该命令的其他名称：<code>help</code> 在命令旁列出别名，如 <code>cutoff (threshold)</code>，下方对应的命令卡片也会写明。别名的输入方式与命令相同，不区分大小写，Viewer 将其视为命令本身：<code>threshold 5%</code> 即 <code>cutoff 5%</code>，<code>help threshold</code> 打印 <code>cutoff</code> 的帮助。命令历史保留您输入的原文。命令自身的名称始终优先于别名。别名有：<code>threshold</code>（<code>cutoff</code>）、<code>dist</code>（<code>distribution</code>）、<code>spec</code>（<code>spectrum</code>）、<code>align</code>（<code>alignment</code>）、<code>embed</code>（<code>embedding</code>）和 <code>ref</code>（<code>reference</code>）。
                 </p>
                 <p>
                     一个命令可以写成多行。在一行末尾加上一个空格和一个反斜杠（<code>\</code>），下一行就接着写：反斜杠和换行合并为一个空格，下一行还可以以 <code>#label#</code> 开头。下面是论文插图中的那条命令，分两行书写，可以原样输入或粘贴：
                 </p>
                 <ul class="example-list">
-                    <li class="example-item"><span>color #BCAT# cyan #C-DAAT# pink #NC-DAAT# green \<br>#R-ATA# red #ADCL# magenta</span><button class="copy-btn" onclick="copyText('color #BCAT# cyan #C-DAAT# pink #NC-DAAT# green \\\n#R-ATA# red #ADCL# magenta', this)">复制</button></li>
+                    <li class="example-item"><span>style #BCAT# cyan #C-DAAT# pink #NC-DAAT# green \<br>#R-ATA# red #ADCL# magenta</span><button class="copy-btn" onclick="copyText('style #BCAT# cyan #C-DAAT# pink #NC-DAAT# green \\\n#R-ATA# red #ADCL# magenta', this)">复制</button></li>
                 </ul>
                 <p>
                     在命令行中，对以这种方式结尾的行按 <span class="kbd">Enter</span> 不会运行它：反斜杠会被去掉，命令行保持打开以便输入其余部分，只有命令真正运行时才会进入历史记录，因此按 <span class="kbd">Up</span> 会把它作为一行整体调出。粘贴的命令会去掉其中的反斜杠和换行。在 <code>run</code> 脚本中，各行以同样的方式合并，反斜杠之后还可以跟一个 <code>//</code> 注释。其他位置的反斜杠都属于文本本身：<code>C:\data\aln.fasta</code> 无需特别处理，行尾的 <code>C:\folder\</code> 也不会被当作续行，因为它的反斜杠之前没有空格。通过 MCP（<code>execute_commands</code>）发送的命令，或由 Agent 写出的命令，每个字符串或每一行就是一条命令，不做任何合并。
@@ -175,8 +175,8 @@
 
 
             <div class="section-divider" id="sec-expression" data-source-sha256="8ac4baedea5ccf5723de95944c94446708729c7a6a76f851047e347b75aaa93d">表达式解释器语法规则</div>
-            <div class="command-card" id="expr-interpreter" data-source-sha256="57c12fe9d6c7d9cce612bf820164da2ecd1efefa7ff3c8305eda36f8c708a102">
-                <p><strong>概述：</strong>通用表达式解释器是把文本查询解析为数学选择的底层引擎。<code>color</code>、<code>distribution</code>、<code>group</code>、<code>hide</code>、<code>identity</code>、<code>logo</code>、<code>query</code>、<code>select</code> 和 <code>spectrum</code> 都使用它，它支持对网络节点（node）进行复杂的多层定位。</p>
+            <div class="command-card" id="expr-interpreter" data-source-sha256="5601fda1cb6ee3d088359e79ce20ce8b4c658b83244ea7419a6f58e8555bcf3e">
+                <p><strong>概述：</strong>通用表达式解释器是把文本查询解析为数学选择的底层引擎。<code>style</code>、<code>distribution</code>、<code>group</code>、<code>hide</code>、<code>identity</code>、<code>logo</code>、<code>query</code>、<code>select</code> 和 <code>spectrum</code> 都使用它，它支持对网络节点（node）进行复杂的多层定位。</p>
                 <div class="callout callout-warn">
                     <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>重要的空格规则</div>
                     <p>表达式必须连续书写，<strong>中间不能有空格</strong>。空格严格保留，用于分隔不同的命令、参数或属性。</p>
@@ -272,7 +272,7 @@
 
 <div class="section-divider" id="sec-core" data-source-sha256="c175c22301f1c83e5c269ea71faf430518141facb6b84eec8c37fa3320cf6319">核心命令</div>
 
-            <section class="command-card" id="cmd-zoom" data-source-sha256="1ce9cb51d0a70d636fd46d88d89fc9f143aa5ae67b26891099a3a76525935643">
+            <section class="command-card" id="cmd-zoom" data-source-sha256="1cb20d5bf4aff936032ffe9c0ad6c22ea6f8ddeed6724e157730168b70cce399">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">zoom</span>
@@ -281,16 +281,17 @@
                     
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">zoom &lt;percent&gt;</div>
+                    <div class="syntax-content">zoom &lt;percent&gt;  |  zoom reset</div>
                     <button class="copy-btn" onclick="copyText('zoom', this)">复制</button>
                 </div>
                 <p><strong>功能：</strong>按指定的百分比缩放视图，保持当前中心和画布宽高比。100% 时，每个布局单位对应 4 个逻辑像素。放大到 200% 时，节点中心之间的距离加倍，节点直径不变。百分号可以省略，因此 <code>zoom 200</code> 和 <code>zoom 200%</code> 等效。百分号前可以加一个空格。</p>
-                <p>手动缩放或平移后，调整窗口大小会保持缩放比例和视图中心不变。窗口越大，可见的网络范围就越大。打开网络或执行 <code>reset zoom</code> 后，视图会自动适应窗口，显示整个网络，直到再次手动缩放或平移。</p>
+                <p>手动缩放或平移后，调整窗口大小会保持缩放比例和视图中心不变。窗口越大，可见的网络范围就越大。打开网络或执行 <code>zoom reset</code>（或 <code>reset zoom</code>）后，视图会自动适应窗口，显示整个网络，直到再次手动缩放或平移。</p>
                 <p>缩放上限为 60000%。下限是能显示所有节点（包括隐藏节点）的缩放比例，向下取整为两位有效数字。该下限随节点位置和窗口尺寸而变化。超出范围时，命令会被拒绝并显示上限和下限。鼠标滚轮、触控板捏合和阈值滑块旁的缩放框也遵循这些限制。</p>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
                     <li class="example-item"><span>zoom 200</span><button class="copy-btn" onclick="copyText('zoom 200', this)">复制</button></li>
                     <li class="example-item"><span>zoom 50%</span><button class="copy-btn" onclick="copyText('zoom 50%', this)">复制</button></li>
+                    <li class="example-item"><span>zoom reset</span><button class="copy-btn" onclick="copyText('zoom reset', this)">复制</button></li>
                 </ul>
             </section>
 
@@ -349,7 +350,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-cutoff" data-source-sha256="b4a2d25ab38456a26bd49db24d9899feefb02375338861b7ba10594bf540bad1">
+            <section class="command-card" id="cmd-cutoff" data-source-sha256="ba8ad1c6a85e95e81955e03ec6dc77e6d99f905cfa19c84838edd49ed558ec53">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">cutoff</span>
@@ -357,21 +358,23 @@
                     </div>
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">cutoff [&lt;score|percent%&gt;]</div>
+                    <div class="syntax-content">cutoff [&lt;score|percent%&gt; | reset]</div>
                     <button class="copy-btn" onclick="copyText('cutoff', this)">复制</button>
                 </div>
                 <p><strong>别名：</strong><code>threshold</code> 与本命令等效，参数相同。</p>
-                <p><strong>功能：</strong>在 SSN（物理）模式下查询或调整底部相似性/前百分比边阈值滑块及生效阈值（闪电）开关。在 UMAP 和 PaCMAP 布局中不可用。使用 <code>reset cutoff</code>（或 <code>reset threshold</code>）可<strong>关闭</strong>生效阈值（闪电）开关并恢复布局的基准阈值。</p>
+                <p><strong>功能：</strong>在 SSN（物理）模式下查询或调整底部相似性/前百分比边阈值滑块及生效阈值（闪电）开关。在 UMAP 和 PaCMAP 布局中不可用。使用 <code>cutoff reset</code> / <code>threshold reset</code>（或 <code>reset cutoff</code> / <code>reset threshold</code>）可<strong>关闭</strong>生效阈值（闪电）开关并恢复布局的基准阈值。</p>
                 <div class="subheading">用法形式</div>
                 <ul>
                     <li><strong><code>cutoff</code>（无参数）：</strong>报告当前相似性阈值分数、对应的所有可能节点对前百分比、生效边数和总已加载边数，以及生效阈值（闪电）开关当前是开启还是关闭。</li>
                     <li><strong><code>cutoff &lt;score|percent%&gt;</code>：</strong>将阈值滑块和显示边更新为原始相似性分数（如 <code>0.85</code>）或以 <code>%</code> 结尾的可能节点对前百分比（如 <code>5%</code>；<code>%</code> 前也允许带空格，如 <code>5 %</code>），并自动<strong>开启</strong>生效阈值（闪电）开关，使后续命令（<code>play</code>、<code>repack</code>、<code>cluster</code>、<code>subcluster</code>、<code>hide single</code>）使用当前阈值边。</li>
+                    <li><strong><code>cutoff reset</code> / <code>threshold reset</code>：</strong><strong>关闭</strong>生效阈值（闪电）开关并将阈值滑块恢复为布局的基准阈值（与 <code>reset cutoff</code> 等效）。</li>
                 </ul>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
                     <li class="example-item"><span>cutoff</span><button class="copy-btn" onclick="copyText('cutoff', this)">复制</button></li>
                     <li class="example-item"><span>cutoff 0.85</span><button class="copy-btn" onclick="copyText('cutoff 0.85', this)">复制</button></li>
                     <li class="example-item"><span>threshold 5%</span><button class="copy-btn" onclick="copyText('threshold 5%', this)">复制</button></li>
+                    <li class="example-item"><span>cutoff reset</span><button class="copy-btn" onclick="copyText('cutoff reset', this)">复制</button></li>
                 </ul>
             </section>
 
@@ -397,7 +400,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-reset" data-source-sha256="5d56cb0aa3a0c61ba499221a8cfc060337b5ef6b5f621bc6e211779e38382178">
+            <section class="command-card" id="cmd-reset" data-source-sha256="e7d374904b7d4d0d202e7cf7ac77bf83bbe822aed76a278e911e54833baca24f">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">reset</span>
@@ -412,7 +415,8 @@
                 <p><strong>功能：</strong>把选定的属性重置为初始状态。支持的目标包括：</p>
                 <div class="subheading">支持的目标</div>
                 <ul>
-                    <li><code>color / colors</code>：把所有节点的颜色和不透明度恢复为配置的初始节点颜色，并清空图例。</li>
+                    <li><code>style / styles</code>：在单个可撤销步骤中把全部四项节点样式属性（<code>color</code>、<code>alpha</code>、<code>size</code> 和 <code>shape</code>）恢复为配置默认值，并清空图例。</li>
+<li><code>color / colors</code>：把所有节点的颜色和不透明度恢复为配置的初始节点颜色（按当前浅色/深色模式解析 <code>auto</code>），并清空图例。</li>
 <li><code>alpha / opacity</code>：把所有节点的不透明度恢复为 100%，同时保留 RGB 颜色和图例（支持单复数形式，包括 <code>opacities</code>）。</li>
 <li><code>size / sizes</code>：把所有节点的大小重置为配置中定义的基准大小。</li>
 <li><code>shape / shapes</code>：把所有节点恢复为标准的圆形 'disc' 形状。</li>
@@ -425,9 +429,10 @@
 <li><code>cutoff / threshold</code>：<strong>关闭</strong>生效阈值（闪电）开关并将 SSN 相似性阈值滑块恢复为布局的基准阈值（仅限 SSN 模式；UMAP/PaCMAP 和 VR 中不可用；不创建撤销步骤）。</li>
 <li><code>zoom / view</code>：重置相机缩放和平移以适配整个网络（与 <code>network</code> 组合使用时，先恢复位置再适配视图；仅限桌面 2D 查看器；不创建撤销步骤）。</li>
                 </ul>
-                <p><strong>验证与语法：</strong>无法识别或当前不可用的目标会以原子方式中止整条命令：不会重置任何内容，也不会记录撤销步骤。不支持倒置的 <code>&lt;command&gt; reset</code> 快捷方式（如 <code>color reset</code>、<code>cutoff reset</code>、<code>hide reset</code>、<code>group reset</code>、<code>label reset</code>）；请统一使用 <code>reset &lt;target&gt;</code>。</p>
+                <p><strong>验证与语法：</strong>无法识别或当前不可用的目标会以原子方式中止整条命令：不会重置任何内容，也不会记录撤销步骤。支持模块化的 <code>&lt;command&gt; reset</code> 快捷方式，包括 <code>style reset [subtargets]</code>、<code>cutoff reset</code> / <code>threshold reset</code>、<code>zoom reset</code>、<code>cluster reset</code>、<code>group reset</code>、<code>hide reset</code> 和 <code>select reset</code>，均直接委派给同一重置引擎。不支持 <code>label reset</code>，请改用 <code>reset cluster</code> 或 <code>cluster reset</code>。</p>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
+                    <li class="example-item"><span>reset style</span><button class="copy-btn" onclick="copyText('reset style', this)">复制</button></li>
                     <li class="example-item"><span>reset colors sizes</span><button class="copy-btn" onclick="copyText('reset colors sizes', this)">复制</button></li>
                     <li class="example-item"><span>reset alpha</span><button class="copy-btn" onclick="copyText('reset alpha', this)">复制</button></li>
                     <li class="example-item"><span>reset network zoom</span><button class="copy-btn" onclick="copyText('reset network zoom', this)">复制</button></li>
@@ -436,7 +441,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-hide" data-source-sha256="478845ecb2e35debc4daa3273fed7265392761f5d81645a63c031f76dc0970b1">
+            <section class="command-card" id="cmd-hide" data-source-sha256="c2c4f7a43468a41185c4504d8930303329a3d59f97ce04d7641713fcafac24e9">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">hide</span>
@@ -445,7 +450,7 @@
                     
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">hide [expression | single | free]</div>
+                    <div class="syntax-content">hide [expression | single | free | reset]</div>
                     <button class="copy-btn" onclick="copyText('hide', this)">复制</button>
                 </div>
                 <p><strong>功能：</strong>隐藏匹配的节点及其显示的边（edge），但不会删除节点、坐标、序列、元数据、簇或分组。感知可见性的命令会排除隐藏节点；对已存储的子集或比对行进行运算的分析则保留各自文档中说明的行为。</p>
@@ -453,17 +458,19 @@
                 <ul>
                     <li><strong>不带参数：</strong>立即隐藏当前所有选中的节点及其相连的边。</li>
                     <li><strong>带 <code>single</code> 或 <code>free</code>：</strong>隐藏不再有可见边相连的所有可见节点。默认情况下（生效阈值（闪电）开关关闭），该操作使用已加载网络的全部可见边，不受相似性滑块影响；当生效阈值（闪电）开关开启时，则仅使用达到或高于当前滑块阈值的可见边。它们不接受其他参数：后面再跟任何词都会被拒绝。</li>
+                    <li><strong>带 <code>reset</code>：</strong>取消隐藏所有被隐藏的节点并恢复完整可见性（与 <code>reset hide</code> 等效；不接受额外参数）。</li>
                     <li><strong>带 <code>expression</code>：</strong>隐藏匹配该逻辑表达式的所有可见节点（例如 <code>hide #noise#</code>）。表达式必须恰好是一个不含空格的词：多于一个词会被拒绝，因此带空格的带引号序列标题（<code>"node 1"</code>）会被拒绝，而不是什么都匹配不到。</li>
                 </ul>
                 <div class="callout callout-tip">
                     <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>取消隐藏节点</div>
-                    <p>要取消隐藏节点并恢复完整可见性，请使用 <code>reset hide</code> 命令。</p>
+                    <p>要取消隐藏节点并恢复完整可见性，请使用 <code>hide reset</code> 或 <code>reset hide</code>。</p>
                 </div>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
                     <li class="example-item"><span>hide</span><button class="copy-btn" onclick="copyText('hide', this)">复制</button></li>
                     <li class="example-item"><span>hide single</span><button class="copy-btn" onclick="copyText('hide single', this)">复制</button></li>
                     <li class="example-item"><span>hide #noise#</span><button class="copy-btn" onclick="copyText('hide #noise#', this)">复制</button></li>
+                    <li class="example-item"><span>hide reset</span><button class="copy-btn" onclick="copyText('hide reset', this)">复制</button></li>
                 </ul>
             </section>
 
@@ -494,7 +501,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-run" data-source-sha256="15edd2c3dfc901410b19c191a7cd36330e8b16ffdf2a7593c9aae373b62505a4">
+            <section class="command-card" id="cmd-run" data-source-sha256="6b850cdcf64cbbd4be1fb367cad96d5d6ab692d6b98b3c7b0a5445a0464772ed">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">run</span>
@@ -511,7 +518,7 @@
                 <ul>
                     <li><strong>Python 脚本（<code>.py</code>）：</strong>在子进程中使用当前的 Python 环境执行，工作目录为脚本所在文件夹，因此脚本中的相对路径相对于脚本自身解析。子进程在后台运行，查看器保持响应；结束后，其标准输出（stdout）会被读取，并在查看器中逐行执行。同一时间只运行一个脚本：在另一个脚本仍在运行时再运行脚本会被拒绝。</li>
                     <li><strong>文本文件（<code>.txt</code>）：</strong>逐行读取。<code>//</code> 之后的文本会被移除，因此整行注释和行尾注释都会被忽略。</li>
-                    <li><strong>续行：</strong>脚本中的一个命令可以写成多行，与在命令行中一样（见本页顶部）。若一行最后一个非空白字符是反斜杠，并且该反斜杠前面是空白字符或它独占一行，则该行与下一行合并，反斜杠和换行合并为一个空格。下一行无论内容是什么都会被合并：它可以以 <code>#label#</code> 开头，尽管在其他位置以 <code>#</code> 开头的行是注释；空行则结束该命令。每一行会先移除 <code>//</code> 注释，因此 <code>color #A# red \ // first part</code> 会继续到下一行。Python 脚本打印的各行也是如此。各行合并之后再去掉嵌套的 <code>run</code> 行，合并后的命令在命令数量上限中只算一条。如果脚本的最后一行是续行，该命令就没有可接续的内容：整个脚本会在运行任何命令之前被拒绝，控制台会指出是哪一行。</li>
+                    <li><strong>续行：</strong>脚本中的一个命令可以写成多行，与在命令行中一样（见本页顶部）。若一行最后一个非空白字符是反斜杠，并且该反斜杠前面是空白字符或它独占一行，则该行与下一行合并，反斜杠和换行合并为一个空格。下一行无论内容是什么都会被合并：它可以以 <code>#label#</code> 开头，尽管在其他位置以 <code>#</code> 开头的行是注释；空行则结束该命令。每一行会先移除 <code>//</code> 注释，因此 <code>style #A# red \ // first part</code> 会继续到下一行。Python 脚本打印的各行也是如此。各行合并之后再去掉嵌套的 <code>run</code> 行，合并后的命令在命令数量上限中只算一条。如果脚本的最后一行是续行，该命令就没有可接续的内容：整个脚本会在运行任何命令之前被拒绝，控制台会指出是哪一行。</li>
                     <li><strong>停止脚本：</strong><code>run stop</code> 会结束查看器正在运行的 Python 脚本及其启动的所有进程，并且不运行它们的任何命令。不会打开文件资源管理器。没有脚本在运行时，命令也会成功并说明这一情况。关闭查看器也会停止这些脚本。</li>
                     <li><strong>无限循环保护：</strong>脚本内部递归的 <code>run</code> 调用会被自动忽略，以防止查看器卡死。</li>
                     <li><strong>遇到第一个失败即停止：</strong>命令按顺序运行，第一个失败的命令会结束运行。其后的命令不会运行；控制台会指出失败的命令，并说明有多少条命令被跳过。从自身对话框中取消的命令也会以同样的方式结束运行。</li>
@@ -607,7 +614,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-offset" data-source-sha256="c71a6eda08dd619463c15c8383e375b56b0211b901ed8039ee113ca34d082d54">
+            <section class="command-card" id="cmd-offset" data-source-sha256="1b221c099626ae3065abc7e1d38047570a38be32e0ab283a8f35674d79580905">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">offset</span>
@@ -624,7 +631,7 @@
                     <li><strong>不带参数：</strong>报告已配置的偏移量，以及参考序列编号是否生效。</li>
                     <li><strong>带一个整数：</strong>应用正、负或零偏移量。需要已加载的 MSA 和有效且已生效的参考序列。</li>
                     <li><strong>仅限当前会话：</strong>该命令只改变正在运行的查看器。要为以后的会话设置该值，请在 EMAP-SSN 配置中设置“比对偏移量”。</li>
-                    <li><strong>受影响的命令：</strong>感知位置的 <code>query</code>、<code>distribution</code>、<code>identity</code>、<code>label</code>、<code>logo</code>，以及 <code>color</code>、<code>select</code>、<code>group</code>、<code>hide</code> 和 <code>spectrum</code> 所使用的氨基酸表达式。</li>
+                    <li><strong>受影响的命令：</strong>感知位置的 <code>query</code>、<code>distribution</code>、<code>identity</code>、<code>label</code>、<code>logo</code>，以及 <code>style</code>、<code>select</code>、<code>group</code>、<code>hide</code> 和 <code>spectrum</code> 所使用的氨基酸表达式。</li>
                     <li><strong>负的氨基酸位置：</strong>在布尔表达式中，负的显示位置要用括号括起来，例如 <code>K(-1)</code>、<code>K(-1.1)</code> 或 <code>(RHK)(-1)</code>。不要使用 <code>K-1</code> 或 <code>(RHK)-1</code>。</li>
                 </ul>
                 <div class="subheading">示例</div>
@@ -701,7 +708,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-query" data-source-sha256="b8cac713be0787ce93a74f6b345195703311da2888eb077659a90101ffdc3979">
+            <section class="command-card" id="cmd-query" data-source-sha256="dbd0ff21493bdae48bb87a2015d15424d56a5fe67c0adfdcf68e25a9578f3807">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">query</span>
@@ -726,7 +733,7 @@
                     <li><strong>鼠标选择（回退 1）：</strong>省略表达式时，查询查看器中当前选中的节点。</li>
                     <li><strong>整个网络（回退 2）：</strong>既没有给出表达式也没有选中节点时，查询网络中的所有可见节点。</li>
                     <li><strong>无匹配：</strong>没有任何节点匹配的表达式会成功，并附带一条未匹配到序列的提示。匹配的节点若都不在已加载的 MSA 中，则没有可查询的内容，命令失败。</li>
-                    <li><strong>仅限可见节点：</strong>与 <code>color</code>、<code>spectrum</code>、<code>select</code> 和 <code>group</code> 一样，<code>query</code> 会跳过隐藏节点。表达式可能匹配它们，选中节点也可能包含它们，但只有可见节点会被计入，序列总数和两种模式下的每个百分比都是如此；只匹配隐藏节点的表达式会成功，并附带一条说明该表达式只匹配隐藏节点的提示，就像匹配不到任何节点的表达式会成功并附带一条未匹配到序列的提示一样。</li>
+                    <li><strong>仅限可见节点：</strong>与 <code>style</code>、<code>spectrum</code>、<code>select</code> 和 <code>group</code> 一样，<code>query</code> 会跳过隐藏节点。表达式可能匹配它们，选中节点也可能包含它们，但只有可见节点会被计入，序列总数和两种模式下的每个百分比都是如此；只匹配隐藏节点的表达式会成功，并附带一条说明该表达式只匹配隐藏节点的提示，就像匹配不到任何节点的表达式会成功并附带一条未匹配到序列的提示一样。</li>
                 </ul>
 
                 <div class="subheading">核心参数</div>
@@ -855,7 +862,7 @@
 
 <div class="section-divider" id="sec-analysis" data-source-sha256="11d08bd3b5ae42526bc455b04a25f732b753f4911885a431f6328f71cd362068">分析</div>
 
-            <section class="command-card" id="cmd-cluster" data-source-sha256="facf0c46bec1de1a2089f9faf186ea915c66fe8d21fa548b17d49e7a08b82ab1">
+            <section class="command-card" id="cmd-cluster" data-source-sha256="8735fb787ed4e3c081237e163c54635605c26bad88b27f5321519f6b4baeda00">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">cluster</span>
@@ -864,7 +871,7 @@
                     
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">cluster [mode] [parameter] [min_size]  |  cluster list</div>
+                    <div class="syntax-content">cluster [mode] [parameter] [min_size]  |  cluster list  |  cluster reset</div>
                     <button class="copy-btn" onclick="copyText('cluster', this)">复制</button>
                 </div>
                 <p><strong>概述：</strong>cluster 命令把当前加载的序列相似性网络划分为由拓扑得出的社区，这些社区可作为候选亚家族。它采用在 CIEDE2000 感知色彩空间中构建的色觉障碍（CVD）友好型分类调色板为各簇分配视觉上易于区分的彩色标签（由 64 种基础颜色组成，超过 64 个簇时在 CIEDE2000 空间中动态扩展，同时与白色、黑色和噪声灰色保持清晰对比度），并记录这些边界，供下游工具（如子比对和分组提取）使用。</p>
@@ -917,6 +924,7 @@
                 <div class="subheading">实用子命令</div>
                 <ul>
                     <li><code>cluster list</code>：在控制台中打印详细报告，列出各簇的大小、百分比以及噪声总数（不含 %ID 列或中心节点）。</li>
+                    <li><code>cluster reset</code>：清除所有簇标签及生成的 <code>subcluster_N_M</code> 分组（与 <code>reset cluster</code> 等效；不接受额外参数）。</li>
                 </ul>
 
                 <div class="subheading">重要说明</div>
@@ -980,72 +988,85 @@
             </section>
 
 
-            <section class="command-card" id="cmd-color" data-source-sha256="ba7c71c3fcf1b6a630b98ac52a038943c6fd8455ae1343c39e53a6344d706f1f">
+            <section class="command-card" id="cmd-style" data-source-sha256="f37c05d090ec7c41eba824c6153b200063117c50f074d34c2ca78c1c8b858ae2">
                 <div class="command-card-header">
                     <div class="command-card-title">
-                        <span class="command-card-name">color</span>
-                        <span class="command-card-desc-title">&ndash; 高级节点样式工具</span>
+                        <span class="command-card-name">style</span>
+                        <span class="command-card-desc-title">&ndash; 节点样式与预设工具</span>
                     </div>
 
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">color [EXPR] &lt;ATTRIBUTES&gt; [EXPR &lt;ATTRIBUTES&gt; ...]</div>
-                    <button class="copy-btn" onclick="copyText('color', this)">复制</button>
+                    <div class="syntax-content">style [EXPR] &lt;ATTRIBUTES&gt; [EXPR &lt;ATTRIBUTES&gt; ...]  |  style presets  |  style reset [subtargets]</div>
+                    <button class="copy-btn" onclick="copyText('style', this)">复制</button>
                 </div>
-                <p><strong>别名：</strong><code>colour</code> 与本命令等效，参数相同。</p>
-                <p><strong>概述：</strong>color 命令用于改变通过表达式解释器或当前鼠标选择选定的可见网络节点的颜色、alpha（不透明度）、大小和形状。此命令永远不会改变被隐藏的节点。目标的属性写在属性集中，属性集使用字面的尖括号，如 <code>&lt;red,50%,star&gt;</code> 或 <code>&lt;red 50% star&gt;</code>；较早的松散写法 <code>color #cluster_1# red 2x star</code> 仍可作为简写使用。</p>
+                <p><strong>概述：</strong><code>style</code> 命令（取代原先的 <code>color</code> 命令）用于改变通过表达式解释器或当前鼠标选择选定的可见网络节点的颜色、alpha（不透明度）、大小、形状或预设样式。此命令永远不会改变被隐藏的节点。目标的属性写在属性集中，属性集使用字面的尖括号，如 <code>&lt;red,50%,star&gt;</code> 或 <code>&lt;red 50% star&gt;</code>；松散写法如 <code>style #cluster_1# red 2x star</code> 或 <code>style !#cluster_1# noise</code> 也可作为简写使用。</p>
 
                 <div class="subheading">属性集</div>
                 <ul>
-                    <li><strong>形式：</strong><code>&lt;ITEM,ITEM,...&gt;</code> 或 <code>&lt;ITEM ITEM ...&gt;</code>，需连同尖括号一起输入（ITEM 是占位符）。一个属性集包含 1 到 4 项，顺序任意，每种类型至多一项：颜色、alpha、缩放倍数和形状。<code>&lt;red,50%,star&gt;</code> 与 <code>&lt;star 50% red&gt;</code> 是同一个属性集。</li>
+                    <li><strong>形式：</strong><code>&lt;ITEM,ITEM,...&gt;</code> 或 <code>&lt;ITEM ITEM ...&gt;</code>，需连同尖括号一起输入（ITEM 是占位符）。一个属性集包含 1 到 5 项，顺序任意，每种类型至多一项：预设、颜色、alpha、缩放倍数和形状。<code>&lt;red,50%,star&gt;</code> 与 <code>&lt;star 50% red&gt;</code> 是同一个属性集。</li>
                     <li><strong>分隔符：</strong>各项之间要么全部用逗号分隔，要么全部用空格分隔。逗号两侧和括号内侧的空格会被忽略，因此 <code>&lt;red, 50%, star&gt;</code> 和 <code>&lt; red 50% star &gt;</code> 都可以。两种分隔符混用的属性集，如 <code>&lt;red, 50% star&gt;</code> 或 <code>&lt;red 50%, star&gt;</code>，会被拒绝。</li>
-                    <li><strong>位置：</strong>属性集跟在其表达式之后，可以是独立的一个词（<code>#cluster_1# &lt;red,50%&gt;</code>），也可以紧贴表达式（<code>#cluster_1#&lt;red 50%&gt;</code>）。属性集属于它前面的表达式；没有表达式的属性集作用于当前选中的节点（<code>color &lt;80%,square&gt;</code>），但仅限于它是该命令唯一目标的情况。<code>&lt;</code> 如果位于 <code>{metadata}</code> 或 <code>&quot;header text&quot;</code> 内部，永远不会开启属性集，因此 <code>{Length&lt;500}&lt;red&gt;</code> 会把 Length 小于 500 的节点染成红色。</li>
+                    <li><strong>位置：</strong>属性集跟在其表达式之后，可以是独立的一个词（<code>#cluster_1# &lt;red,50%&gt;</code>），也可以紧贴表达式（<code>#cluster_1#&lt;red 50%&gt;</code>）。属性集属于它前面的表达式；没有表达式的属性集作用于当前选中的节点（<code>style &lt;80%,square&gt;</code>），但仅限于它是该命令唯一目标的情况。<code>&lt;</code> 如果位于 <code>{metadata}</code> 或 <code>&quot;header text&quot;</code> 内部，永远不会开启属性集，因此 <code>{Length&lt;500}&lt;red&gt;</code> 会把 Length 小于 500 的节点染成红色。</li>
                     <li><strong>省略的项：</strong>属性集没有给出的属性保持各节点原有的值，因此 <code>&lt;red&gt;</code> 保留各节点的 alpha、大小和形状。</li>
-                    <li><strong>多个目标：</strong>每个目标各带自己的表达式和属性集：<code>color &quot;ATA&quot;&amp;#cluster_2# &lt;blue,1.5x&gt; #noise# &lt;20%&gt;</code>。</li>
+                    <li><strong>多个目标：</strong>每个目标各带自己的表达式和属性集：<code>style &quot;ATA&quot;&amp;#cluster_2# &lt;blue,1.5x&gt; #noise# &lt;20%&gt;</code>。</li>
                     <li><strong>属性集内部不会读取任何表达式，</strong>因此 <code>&lt;C53&gt;</code> 就是 Matplotlib 颜色 <code>C53</code>。形状 <code>&gt;</code> 和 <code>-&gt;</code> 会结束一个词，所以用空格分隔的属性集会在它们处闭合；请改写为 <code>arrow</code> 和 <code>tailed_arrow</code>。</li>
-                    <li><strong>会被拒绝且不做任何修改的情况：</strong>空属性集（<code>&lt;&gt;</code>）、空项（<code>&lt;red,,50%&gt;</code>）、同类型的两项（<code>&lt;red,blue&gt;</code>）、未知项（<code>&lt;red,blu&gt;</code>）、从未闭合或内部含有另一个 <code>&lt;</code> 的属性集、混用逗号和空格的属性集、同一目标的两个属性集、同一目标同时给出属性集和松散属性（<code>#cluster_1# red &lt;50%&gt;</code>），8 位十六进制颜色与 alpha 同时出现、同一目标的第二个松散颜色、缩放倍数或形状（<code>#cluster_1# green 0.5</code>，其中单独的数字被读作第二个灰度颜色），以及在含有多个目标的命令中没有表达式的目标（<code>&lt;red&gt; #noise# &lt;20%&gt;</code>；请用 <code>$sele$</code> 表示所选节点）。提示信息会指出该属性集或该项。</li>
+                    <li><strong>会被拒绝且不做任何修改的情况：</strong>空属性集（<code>&lt;&gt;</code>）、空项（<code>&lt;red,,50%&gt;</code>）、两个预设或同类型的两个显式项（<code>&lt;red,blue&gt;</code>、<code>&lt;noise,default&gt;</code>）、未知项（<code>&lt;red,blu&gt;</code>）、从未闭合或内部含有另一个 <code>&lt;</code> 的属性集、混用逗号和空格的属性集、同一目标的两个属性集、同一目标同时给出属性集和松散属性（<code>#cluster_1# red &lt;50%&gt;</code>）、8 位十六进制颜色与 alpha 同时出现、同一目标的第二个松散预设、颜色、缩放倍数或形状（<code>#cluster_1# green 0.5</code>，其中单独的数字被读作第二个灰度颜色），以及在含有多个目标的命令中没有表达式的目标（<code>&lt;red&gt; #noise# &lt;20%&gt;</code>；请用 <code>$sele$</code> 表示所选节点）。提示信息会指出该属性集或该项。</li>
+                </ul>
+
+                <div class="subheading">样式预设与重置</div>
+                <ul>
+                    <li><strong><code>noise</code> 预设：</strong>应用与聚类噪声一致的半透明灰色（<code>#cccccc</code>，<code>40%</code> 不透明度），同时保持大小和形状不变——非常适合弱化背景或非目标节点（例如 <code>style !#cluster_1# noise</code>）。</li>
+                    <li><strong><code>default</code> 预设：</strong>将目标节点恢复为当前配置的默认节点颜色（按当前浅色/深色模式解析 <code>auto</code>）、<code>100%</code> 不透明度、<code>1x</code> 大小和 <code>disc</code> 形状。</li>
+                    <li><strong>覆盖预设字段：</strong>可将预设与任意显式属性按任意顺序组合在同一目标上；显式属性会干净地覆盖预设中对应的字段（例如 <code>&lt;noise,20%&gt;</code>、<code>&lt;20%,noise&gt;</code> 或 <code>&lt;default,1.5x&gt;</code>）。</li>
+                    <li><strong><code>style presets</code>：</strong>在控制台中打印包含所有内置预设及其实时解析值的格式表格。</li>
+                    <li><strong><code>style reset [subtargets]</code>：</strong><code>style reset</code> 在单个可撤销步骤中恢复全部四项节点样式属性（<code>color</code>、<code>alpha</code>、<code>size</code> 和 <code>shape</code>，与 <code>reset style</code> 等效）。也可指定子目标仅重置特定属性：<code>style reset color</code>、<code>style reset alpha</code> / <code>opacity</code>、<code>style reset size</code> 和 <code>style reset shape</code>（支持单复数形式）。</li>
                 </ul>
 
                 <div class="subheading">属性</div>
                 <ul>
                     <li><strong>颜色：</strong>标准颜色名称（<code>red</code>、<code>blue</code>、<code>green</code> 等）或十六进制代码（<code>#ff0000</code>）。8 位（<code>#ff000080</code>）或 4 位（<code>#f008</code>）的十六进制代码同时设置 alpha。仅给出颜色时只改变红、绿、蓝，保留各节点原有的 alpha。</li>
-                    <li><strong>Alpha：</strong>不透明度，写作 0 到 100 之间的数字加 <code>%</code>（<code>50%</code>、<code>12.5%</code>、<code>0%</code>）。仅给出 alpha 时只改变 alpha，保留各节点原有的颜色。单独的数字（例如 <code>0.5</code>）不是 alpha：Matplotlib 把它读作灰度颜色，因此 <code>&lt;green,0.5&gt;</code> 会被当作两个颜色而拒绝；请写成 <code>50%</code>。颜色与 alpha 相互独立：给半透明节点（例如 <code>cluster</code> 和 <code>subcluster</code> 以 40% 绘制的噪声节点）重新着色后，它仍保持半透明，直到给出 <code>100%</code>；<code>reset alpha</code> 可恢复完全不透明同时保留 RGB 颜色，<code>reset colors</code> 则会恢复默认颜色并恢复完全不透明。来自 8 位十六进制颜色的 alpha 不能与同一目标的 <code>N%</code> 同时使用。</li>
-                    <li><strong>缩放倍数：</strong>以小写 <code>x</code> 结尾的大小倍数（如 <code>2x</code> 表示两倍大小，<code>0.5x</code> 表示一半大小），相对于配置的默认节点大小，而不是累积的。缩放倍数必须是有限的非负数，因此 <code>-2x</code>、<code>nanx</code> 和 <code>infx</code> 会被拒绝。<code>0x</code> 会把节点缩小到零大小但不隐藏它们；可用 <code>reset sizes</code> 恢复，或用 <code>hide</code> 隐藏节点。旧的前缀写法已被移除：<code>x2</code> 现在选中位置 2 处为残基 X 的节点。</li>
+                    <li><strong>Alpha：</strong>不透明度，写作 0 到 100 之间的数字加 <code>%</code>（<code>50%</code>、<code>12.5%</code>、<code>0%</code>）。仅给出 alpha 时只改变 alpha，保留各节点原有的颜色。单独的数字（例如 <code>0.5</code>）不是 alpha：Matplotlib 把它读作灰度颜色，因此 <code>&lt;green,0.5&gt;</code> 会被当作两个颜色而拒绝；请写成 <code>50%</code>。颜色与 alpha 相互独立：给半透明节点（例如 <code>cluster</code> 和 <code>subcluster</code> 以 40% 绘制的噪声节点）重新着色后，它仍保持半透明，直到给出 <code>100%</code>；<code>style reset alpha</code>（或 <code>reset alpha</code>）可恢复完全不透明同时保留 RGB 颜色，<code>style reset color</code>（或 <code>reset colors</code>）则会恢复默认颜色并恢复完全不透明。来自 8 位十六进制颜色的 alpha 不能与同一目标的 <code>N%</code> 同时使用。</li>
+                    <li><strong>缩放倍数：</strong>以小写 <code>x</code> 结尾的大小倍数（如 <code>2x</code> 表示两倍大小，<code>0.5x</code> 表示一半大小），相对于配置的默认节点大小，而不是累积的。缩放倍数必须是有限的非负数，因此 <code>-2x</code>、<code>nanx</code> 和 <code>infx</code> 会被拒绝。<code>0x</code> 会把节点缩小到零大小但不隐藏它们；可用 <code>style reset size</code> 或 <code>reset sizes</code> 恢复，或用 <code>hide</code> 隐藏节点。旧的前缀写法已被移除：<code>x2</code> 现在选中位置 2 处为残基 X 的节点。</li>
                     <li><strong>形状：</strong>circle、square、triangle、star、diamond、cross、x、vbar（竖条）和 hbar（横条），以及 <code>^</code>、<code>|</code>、<code>*</code>、<code>+</code> 等 VisPy 标记符号。这些符号是形状，不是通配符。</li>
                     <li><strong>Alpha 为 0%：</strong>alpha 为 0 的节点没有可见的填充，但保留细轮廓；与缩放为 <code>0x</code> 的节点不同，它仍然可以被悬停和点击（悬停时以悬停颜色显示）。如需让节点不碍事，请使用 <code>0x</code> 或 <code>hide</code>。</li>
                 </ul>
 
                 <div class="subheading">松散简写</div>
                 <ul>
-                    <li><strong>松散属性：</strong>不使用属性集时，目标的各项可以直接跟在其表达式之后，顺序任意：<code>color #cluster_1# red 50% 2x star</code>。在这种写法中，构成完整选择表达式的词元总是先被当作表达式读取，然后才会被当作颜色、alpha、缩放倍数或形状。<code>C53</code> 选中位置 53 处的半胱氨酸，而不是 Matplotlib 颜色 <code>C53</code>，<code>x2</code> 则选中位置 2 处的残基 X。</li>
-                    <li><strong>每个目标只用一种形式：</strong>一个目标要么使用属性集，要么使用松散属性，不能两者并用；同一目标的第二个 <code>N%</code>（或 <code>N%</code> 与 8 位十六进制颜色并用）会被拒绝。松散目标与属性集一样，最多接受一种颜色、一个 alpha、一个缩放倍数和一种形状：同类的第二项会被拒绝，不会再为所选节点开启新目标。请用表达式开启下一个目标。</li>
+                    <li><strong>松散属性：</strong>不使用属性集时，目标的各项可以直接跟在其表达式之后，顺序任意：<code>style #cluster_1# red 50% 2x star</code> 或 <code>style !#cluster_1# noise</code>。在这种写法中，构成完整选择表达式的词元总是先被当作表达式读取，然后才会被当作预设、颜色、alpha、缩放倍数或形状。<code>C53</code> 选中位置 53 处的半胱氨酸，而不是 Matplotlib 颜色 <code>C53</code>，<code>x2</code> 则选中位置 2 处的残基 X。</li>
+                    <li><strong>每个目标只用一种形式：</strong>一个目标要么使用属性集，要么使用松散属性，不能两者并用；同一目标的第二个 <code>N%</code>（或 <code>N%</code> 与 8 位十六进制颜色并用）会被拒绝。松散目标与属性集一样，最多接受一个预设以及每种显式属性各一项（颜色、alpha、缩放倍数、形状）：同类的第二项会被拒绝，不会再为所选节点开启新目标。请用表达式开启下一个目标。</li>
                 </ul>
 
                 <div class="subheading">用法机制</div>
                 <ul>
-                    <li><strong>隐式界面定位（快捷方式）：</strong>如果已在查看器中用鼠标选中了节点，则无需书写表达式，直接输入 <code>color &lt;red,2x&gt;</code>（或 <code>color red 2x</code>）即可把样式直接应用到所选节点。这仅适用于只有一个目标的命令：含有多个目标时，每个目标都需要自己的表达式，<code>$sele$</code> 表示所选节点（<code>color $sele$ red #noise# 20%</code>）。</li>
-                    <li><strong>链式命令：</strong>可以在一条命令中快速为多个子集设置样式，例如 <code>color #cluster_1# &lt;red&gt; #cluster_2# &lt;blue,1.5x&gt;</code>。</li>
-                    <li><strong>属性叠加：</strong>不必同时提供全部四个属性。如果只想缩放，只需传入缩放倍数，例如 <code>color &quot;Mutant&quot; &lt;3x&gt;</code>。</li>
-                    <li><strong>渲染顺序：</strong>一次命令调用修改的所有节点会作为一组置于顶层，组内按稳定的节点索引排序。后一次 color 调用的节点会渲染在先前各组之上。</li>
+                    <li><strong>隐式界面定位（快捷方式）：</strong>如果已在查看器中用鼠标选中了节点，则无需书写表达式，直接输入 <code>style &lt;red,2x&gt;</code>（或 <code>style red 2x</code>）即可把样式直接应用到所选节点。这仅适用于只有一个目标的命令：含有多个目标时，每个目标都需要自己的表达式，<code>$sele$</code> 表示所选节点（<code>style $sele$ red #noise# 20%</code>）。</li>
+                    <li><strong>链式命令：</strong>可以在一条命令中快速为多个子集设置样式，例如 <code>style #cluster_1# &lt;red&gt; #cluster_2# &lt;blue,1.5x&gt;</code>。</li>
+                    <li><strong>属性叠加：</strong>不必同时提供全部属性。如果只想缩放，只需传入缩放倍数，例如 <code>style &quot;Mutant&quot; &lt;3x&gt;</code>。</li>
+                    <li><strong>渲染顺序：</strong>一次命令调用修改的所有节点会作为一组置于顶层，组内按稳定的节点索引排序。后一次 style 调用的节点会渲染在先前各组之上。</li>
                     <li><strong>原子性：</strong>在任何节点被修改之前，所有参数和表达式都会先经过检查。被拒绝的命令不会修改任何内容，也不会增加撤销步骤；有效但没有匹配到任何节点的命令会成功并给出提示。</li>
-                    <li><strong>撤销支持：</strong>输入 <code>undo</code> 即可立即还原颜色修改。撤销、重做、保存的布局以及 <code>print</code>（PNG、透明 PNG 和 SVG）都会保留每个节点的 alpha，MCP 节点页面则把每个颜色报告为 <code>[red, green, blue, alpha]</code>。</li>
+                    <li><strong>撤销支持：</strong>输入 <code>undo</code> 即可立即还原样式修改。撤销、重做、保存的布局以及 <code>print</code>（PNG、透明 PNG 和 SVG）都会保留每个节点的 alpha，MCP 节点页面则把每个颜色报告为 <code>[red, green, blue, alpha]</code>。</li>
                     <li><strong>VR 查看器：</strong>VR 查看器与本命令共用同一实现。头显把每个节点都绘制为不透明，因此改变 alpha 的命令结束时会提示头显中不显示透明度。</li>
                 </ul>
 
                 <div class="subheading">示例</div>
                 <ul class="example-list">
-                    <li class="example-item"><span>color #cluster_1# &lt;red,50%,star&gt;</span><button class="copy-btn" onclick="copyText('color #cluster_1# &lt;red,50%,star&gt;', this)">复制</button></li>
-                    <li class="example-item"><span>color #cluster_1#&lt;red 50% star&gt;</span><button class="copy-btn" onclick="copyText('color #cluster_1#&lt;red 50% star&gt;', this)">复制</button></li>
-                    <li class="example-item"><span>color &lt;80%,square&gt;</span><button class="copy-btn" onclick="copyText('color &lt;80%,square&gt;', this)">复制</button></li>
-                    <li class="example-item"><span>color P106 &lt;red&gt;</span><button class="copy-btn" onclick="copyText('color P106 &lt;red&gt;', this)">复制</button></li>
-                    <li class="example-item"><span>color &quot;ATA&quot;&amp;#cluster_2# &lt;blue,1.5x&gt; #noise# &lt;20%&gt;</span><button class="copy-btn" onclick="copyText('color &quot;ATA&quot;&amp;#cluster_2# &lt;blue,1.5x&gt; #noise# &lt;20%&gt;', this)">复制</button></li>
-                    <li class="example-item"><span>color {Length&lt;500}&lt;green&gt;</span><button class="copy-btn" onclick="copyText('color {Length&lt;500}&lt;green&gt;', this)">复制</button></li>
-                    <li class="example-item"><span>color #cluster_1# red 2x triangle</span><button class="copy-btn" onclick="copyText('color #cluster_1# red 2x triangle', this)">复制</button></li>
+                    <li class="example-item"><span>style #cluster_1# &lt;red,50%,star&gt;</span><button class="copy-btn" onclick="copyText('style #cluster_1# &lt;red,50%,star&gt;', this)">复制</button></li>
+                    <li class="example-item"><span>style #cluster_1#&lt;red 50% star&gt;</span><button class="copy-btn" onclick="copyText('style #cluster_1#&lt;red 50% star&gt;', this)">复制</button></li>
+                    <li class="example-item"><span>style !#cluster_1# noise</span><button class="copy-btn" onclick="copyText('style !#cluster_1# noise', this)">复制</button></li>
+                    <li class="example-item"><span>style !#cluster_1# &lt;noise,20%&gt; #cluster_1# &lt;default,1.5x&gt;</span><button class="copy-btn" onclick="copyText('style !#cluster_1# &lt;noise,20%&gt; #cluster_1# &lt;default,1.5x&gt;', this)">复制</button></li>
+                    <li class="example-item"><span>style &lt;80%,square&gt;</span><button class="copy-btn" onclick="copyText('style &lt;80%,square&gt;', this)">复制</button></li>
+                    <li class="example-item"><span>style P106 &lt;red&gt;</span><button class="copy-btn" onclick="copyText('style P106 &lt;red&gt;', this)">复制</button></li>
+                    <li class="example-item"><span>style &quot;ATA&quot;&amp;#cluster_2# &lt;blue,1.5x&gt; #noise# &lt;20%&gt;</span><button class="copy-btn" onclick="copyText('style &quot;ATA&quot;&amp;#cluster_2# &lt;blue,1.5x&gt; #noise# &lt;20%&gt;', this)">复制</button></li>
+                    <li class="example-item"><span>style {Length&lt;500}&lt;green&gt;</span><button class="copy-btn" onclick="copyText('style {Length&lt;500}&lt;green&gt;', this)">复制</button></li>
+                    <li class="example-item"><span>style #cluster_1# red 2x triangle</span><button class="copy-btn" onclick="copyText('style #cluster_1# red 2x triangle', this)">复制</button></li>
+                    <li class="example-item"><span>style presets</span><button class="copy-btn" onclick="copyText('style presets', this)">复制</button></li>
+                    <li class="example-item"><span>style reset</span><button class="copy-btn" onclick="copyText('style reset', this)">复制</button></li>
+                    <li class="example-item"><span>style reset color shape</span><button class="copy-btn" onclick="copyText('style reset color shape', this)">复制</button></li>
                 </ul>
             </section>
 
 
-            <section class="command-card" id="cmd-group" data-source-sha256="ad9052f4d5d5fcb1f8edabccc85685002ef2818303b9c6549af95f2c409d16c2">
+            <section class="command-card" id="cmd-group" data-source-sha256="bd944b2209957be72d7c2c3fc824cee6af6da114121351b235398c6c3d8e5d96">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">group</span>
@@ -1054,7 +1075,7 @@
                     
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">group [expression] &lt;group_name&gt; [&lt;expr_2&gt; &lt;name_2&gt; ...]  |  group list  |  group remove|delete &lt;name_1&gt; [name_2 ...]</div>
+                    <div class="syntax-content">group [expression] &lt;group_name&gt; [&lt;expr_2&gt; &lt;name_2&gt; ...]  |  group list  |  group remove|delete &lt;name_1&gt; [name_2 ...]  |  group reset</div>
                     <button class="copy-btn" onclick="copyText('group', this)">复制</button>
                 </div>
                 <p><strong>概述：</strong>cluster 命令依靠数学方法把网络划分为不同的社区，而 group 命令则允许人工手动整理，可以用自定义元数据标签标记特定节点。</p>
@@ -1072,14 +1093,14 @@
                 <ul>
                     <li><strong>隐式界面定位：</strong>在查看器中用鼠标选中节点后运行 <code>group [NAME]</code>，会把该分组标签直接分配给所选节点。</li>
                     <li><strong>高级表达式定位：</strong>使用表达式解释器可以立即为数千个节点分配标签。可以链式书写多个表达式和名称，例如 <code>group P106 mutant "Human" human_proteins</code>。</li>
-                    <li><strong>仅限可见节点：</strong>与 <code>color</code>、<code>spectrum</code>、<code>select</code> 和 <code>query</code> 一样，<code>group</code> 会跳过隐藏节点。表达式可能匹配它们，选中节点也可能包含它们，但只有可见节点会获得标签；只匹配隐藏节点的表达式不会给任何节点添加标签，与匹配不到任何节点的表达式一样。节点已有的标签在其被隐藏时会保留。</li>
+                    <li><strong>仅限可见节点：</strong>与 <code>style</code>、<code>spectrum</code>、<code>select</code> 和 <code>query</code> 一样，<code>group</code> 会跳过隐藏节点。表达式可能匹配它们，选中节点也可能包含它们，但只有可见节点会获得标签；只匹配隐藏节点的表达式不会给任何节点添加标签，与匹配不到任何节点的表达式一样。节点已有的标签在其被隐藏时会保留。</li>
                 </ul>
 
                 <div class="subheading">管理分组</div>
                 <ul>
                     <li><strong>查看分组：</strong>输入 <code>group list</code> 可打印统计表，显示当前的自定义分组、节点数和占网络的百分比。</li>
                     <li><strong>检查节点：</strong>左键点击节点会在提示框标题的第二行显示它所属的自定义分组。</li>
-                    <li><strong>删除分组：</strong>运行 <code>group remove &lt;Group1&gt; [Group2]</code>（或 <code>group delete</code>）可从网络中删除自定义分组。分组可以直接写名称，也可以像在表达式中那样写成 <code>#Group1#</code>。每个指定的分组都必须存在；只要有一个不存在，命令就会失败，且不会删除任何内容。</li>
+                    <li><strong>删除分组：</strong>运行 <code>group remove &lt;Group1&gt; [Group2]</code>（或 <code>group delete</code>）可从网络中删除自定义分组。分组可以直接写名称，也可以像在表达式中那样写成 <code>#Group1#</code>。每个指定的分组都必须存在；只要有一个不存在，命令就会失败，且不会删除任何内容。若要一次清除全部自定义分组，请运行 <code>group reset</code>（与 <code>reset group</code> 等效）。</li>
                 </ul>
 
                 <div class="subheading">示例</div>
@@ -1089,11 +1110,12 @@
                     <li class="example-item"><span>group list</span><button class="copy-btn" onclick="copyText('group list', this)">复制</button></li>
                     <li class="example-item"><span>group remove active_site mutant</span><button class="copy-btn" onclick="copyText('group remove active_site mutant', this)">复制</button></li>
                     <li class="example-item"><span>group remove #active_site# #mutant#</span><button class="copy-btn" onclick="copyText('group remove #active_site# #mutant#', this)">复制</button></li>
+                    <li class="example-item"><span>group reset</span><button class="copy-btn" onclick="copyText('group reset', this)">复制</button></li>
                 </ul>
             </section>
 
 
-            <section class="command-card" id="cmd-select" data-source-sha256="78d6aab96a0e2ad75c2256e2575049ee30774e48044f51becd304c8b0567c8c0">
+            <section class="command-card" id="cmd-select" data-source-sha256="ba3e23bc21ff2b30b60c6d4a0487dd2a0daf587cd793d7db0407ddae20b349b2">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">select</span>
@@ -1102,7 +1124,7 @@
                     
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">select [mode] &lt;expression&gt;  |  select &lt;expression&gt; [mode]  |  select invert  |  select save &lt;filename&gt;</div>
+                    <div class="syntax-content">select [mode] &lt;expression&gt;  |  select &lt;expression&gt; [mode]  |  select invert  |  select reset  |  select save &lt;filename&gt;</div>
                     <button class="copy-btn" onclick="copyText('select', this)">复制</button>
                 </div>
                 <p><strong>概述：</strong>select 命令弥合了视觉直觉与严谨的数学查询之间的差距。虽然始终可以用鼠标右键点击或拖出方框来选择节点，但 select 工具可以借助通用表达式解释器立即高亮数千个特定节点。它提供强大的修饰符，可把数学查询与手动的鼠标选择结合起来，还具备导出功能。</p>
@@ -1117,6 +1139,7 @@
                     <li><strong>subtract / minus / remove：</strong>保留当前选中节点，但取消选中匹配该表达式的节点。</li>
                     <li><strong>filter / keep / intersect：</strong>逐步缩小的过滤。只保留当前选中且匹配该表达式的节点，丢弃其他所有节点。</li>
                     <li><strong>invert：</strong>特殊的切换模式（不接受表达式）。反转选中节点，高亮所有其他可见节点。</li>
+                    <li><strong>reset：</strong>清除当前节点选择（与 <code>reset selection</code> 等效；不接受额外参数）。</li>
                 </ul>
 
                 <div class="subheading">导出选中节点（<code>select save</code>）</div>
@@ -1133,6 +1156,7 @@
                     <li class="example-item"><span>select remove #noise#</span><button class="copy-btn" onclick="copyText('select remove #noise#', this)">复制</button></li>
                     <li class="example-item"><span>select keep P106</span><button class="copy-btn" onclick="copyText('select keep P106', this)">复制</button></li>
                     <li class="example-item"><span>select invert</span><button class="copy-btn" onclick="copyText('select invert', this)">复制</button></li>
+                    <li class="example-item"><span>select reset</span><button class="copy-btn" onclick="copyText('select reset', this)">复制</button></li>
                     <li class="example-item"><span>select save selected_headers.txt</span><button class="copy-btn" onclick="copyText('select save selected_headers.txt', this)">复制</button></li>
                 </ul>
             </section>
@@ -1440,7 +1464,7 @@
 
 <div class="section-divider" id="sec-graphics" data-source-sha256="7fe5fed3b72997d936a31056687d854cbec3ccf719bbdd98262fde19901224b3">图形</div>
 
-            <section class="command-card" id="cmd-print" data-source-sha256="1044bf9b772d077dc23c566bf8e7d06459f2fd2682662697bffb062397da79f1">
+            <section class="command-card" id="cmd-print" data-source-sha256="d66f182d8aad2c7e445570703318338e1cf2f42bfc3014c2820151e649b6186e">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">print</span>
@@ -1459,7 +1483,7 @@
                 <ul>
                     <li><strong>transparent：</strong>去掉纯色背景，使输出的 PNG 透明。</li>
                     <li><strong>full：</strong>在屏幕外分块渲染整个可见网络，并将相互重叠的分块拼接成 PNG，保持视图不动。缩放为 100% 时，每个布局单位对应 4 个输出像素。对同一网络使用相同缩放比例时，图像比例不受窗口大小和系统显示缩放的影响。截取期间仍可使用查看器。其他命令会等待截取完成，<code>undo</code> 可停止截取。截取期间调整窗口大小或更改网络会取消截取，平移和缩放则不会。超过 1000 兆像素（<code>MAX_FULL_IMAGE_MEGAPIXELS</code>，位于 <code>src/commands/print.py</code> 中）的图像会在绘制任何分块之前被拒绝，同时给出符合限制的 <code>zoom N</code> 建议值。每个输出像素约需 4 字节内存，使用 <code>transparent</code> 时约需 7 字节。</li>
-                    <li><strong>svg：</strong>将可见节点和边写入分层可缩放矢量图形，采用与查看器相同的相似性阈值和流形布局（UMAP 或 PaCMAP）过滤条件。SVG 保留配置的边和节点边框颜色、标记形状以及选中节点的边框，省略文字标签。节点大小和线宽与相同缩放比例下整张网络 PNG 的比例一致，不受窗口大小和系统显示缩放的影响。不能与 <code>transparent</code> 或 <code>full</code> 组合。</li>
+                    <li><strong>svg：</strong>将可见节点和边写入分层可缩放矢量图形，采用与查看器相同的相似性阈值和流形布局（UMAP 或 PaCMAP）过滤条件。SVG 保留当前生效的画布背景色（包括浅色或深色模式下解析后的 <code>auto</code> 颜色）、边和节点边框颜色、标记形状以及选中节点的边框，省略文字标签。节点大小和线宽与相同缩放比例下整张网络 PNG 的比例一致，不受窗口大小和系统显示缩放的影响。不能与 <code>transparent</code> 或 <code>full</code> 组合。</li>
                     <li><strong>zoom N：</strong>与 <code>full</code> 或 <code>svg</code> 一起使用，可放在修饰符中的任意位置。该选项指定导出的缩放比例，保持视图不动。省略时，两种格式都使用当前缩放比例。普通 PNG 截取当前视口，不接受此选项。N 必须是渲染器能够绘制的正百分比，不受交互式 <code>zoom</code> 命令的范围限制。百分号可以省略，前面可以加一个空格。N 越大，节点间距越大，节点直径的输出像素数保持不变，生成的整张网络 PNG 也越大。最长边小于 1000&nbsp;px 的整张网络 PNG 仍会保存，但会给出警告。<code>zoom</code> 后的词始终被读作 N，因此名为 zoom 的文件应写成 <code>zoom.png</code>。也可以连写成 <code>zoom=N</code>（<code>zoom=200</code>、<code>zoom=200%</code>）。文件名中可以有 <code>=</code>，但不能以 <code>zoom=</code> 开头。</li>
                 </ul>
 
@@ -1643,7 +1667,7 @@
                     visibleChildren = Array.from(document.querySelectorAll('#cmd-reference, #cmd-offset, #cmd-alignment, #cmd-embedding, #cmd-query, #cmd-distribution, #cmd-identity'))
                         .some(el => el.style.display !== 'none');
                 } else if (targetId === 'sec-analysis') {
-                    visibleChildren = Array.from(document.querySelectorAll('#cmd-cluster, #cmd-subcluster, #cmd-color, #cmd-group, #cmd-select, #cmd-label, #cmd-export, #cmd-esmfold, #cmd-tree'))
+                    visibleChildren = Array.from(document.querySelectorAll('#cmd-cluster, #cmd-subcluster, #cmd-style, #cmd-group, #cmd-select, #cmd-label, #cmd-export, #cmd-esmfold, #cmd-tree'))
                         .some(el => el.style.display !== 'none');
                 } else if (targetId === 'sec-metadata') {
                     visibleChildren = Array.from(document.querySelectorAll('#cmd-meta, #cmd-spectrum'))

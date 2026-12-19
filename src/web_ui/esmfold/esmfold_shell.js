@@ -258,11 +258,14 @@ function applyTheme(theme, remember = true) {
 }
 
 byId('theme-toggle-btn').addEventListener('click', () => applyTheme(currentTheme() === 'dark' ? 'light' : 'dark'));
-// While no theme has been chosen (on this page or another: ssn_theme) the page follows the system's, as it changes.
+// While no theme has been chosen (on this page or another: ssn_theme) the page follows the system's (unless seeded by desktop APPEARANCE_MODE), as it changes.
 function followSystemTheme(dark) {
     let chosen = null;
     try { chosen = localStorage.getItem('ssn_theme'); } catch (error) {}
     if (chosen === 'light' || chosen === 'dark') return;
+    const seed = document.querySelector('meta[name="ssn-default-theme"]');
+    const seeded = seed ? seed.getAttribute('content') : null;
+    if (seeded === 'light' || seeded === 'dark') return;
     applyTheme(dark ? 'dark' : 'light', false);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', event => followSystemTheme(event.matches));

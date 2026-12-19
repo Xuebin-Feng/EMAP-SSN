@@ -26,9 +26,9 @@ from desktop.Viewer_Inspection import command_catalog, _command_syntax  # noqa: 
 
 # The commands that ship in Core_Commands.py and src/commands. A test that names them checks what is known of them;
 # none is a list that a command added later has to join.
-SHIPPED = ('agent', 'alignment', 'cluster', 'color', 'cutoff', 'distribution', 'embedding', 'esmfold', 'export', 'group', 'help', 'hide',
+SHIPPED = ('agent', 'alignment', 'cluster', 'cutoff', 'distribution', 'embedding', 'esmfold', 'export', 'group', 'help', 'hide',
            'jobs', 'label', 'logo', 'meta', 'offset', 'play', 'print', 'query', 'redo', 'reference', 'repack', 'reset', 'run', 'save',
-           'select', 'spectrum', 'subcluster', 'undo', 'zoom')
+           'select', 'spectrum', 'style', 'subcluster', 'undo', 'zoom')
 
 
 def string_literals(command):
@@ -116,7 +116,7 @@ reset hide
             self.assertIn(part, detailed['help'])
         choices = {word for item in detailed['arguments'][0]['choices'] for word in (item['value'], *item['aliases'])}
         for target in (
-            'colors', 'alpha', 'opacity', 'sizes', 'shapes', 'clusters', 'groups',
+            'styles', 'colors', 'alpha', 'opacity', 'sizes', 'shapes', 'clusters', 'groups',
             'hide', 'selection', 'select', 'network', 'order', 'layer',
             'cutoff', 'threshold', 'zoom', 'view',
         ):
@@ -363,7 +363,7 @@ class PluginWithoutMetadataTests(unittest.TestCase):
         for name in ('print', 'cluster', 'subcluster', 'label', 'play', 'repack', 'logo', 'esmfold', 'run', 'meta'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], True)
-        for name in ('select', 'zoom', 'jobs', 'color', 'cutoff', 'save', 'export', 'alignment', 'embedding', 'agent'):
+        for name in ('select', 'zoom', 'jobs', 'style', 'cutoff', 'save', 'export', 'alignment', 'embedding', 'agent'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], False)
 
@@ -406,7 +406,6 @@ TODAYS_POLICY = {
     'agent': ('refuse', {}),
     'alignment': ('approve', {}),
     'cluster': ('run', {}),
-    'color': ('run', {}),
     'cutoff': ('run', {}),
     'distribution': ('run', {}),
     'embedding': ('approve', {}),
@@ -432,6 +431,7 @@ TODAYS_POLICY = {
     'save': ('approve', {}),
     'select': ('run', {'save': 'approve'}),
     'spectrum': ('run', {}),
+    'style': ('run', {}),
     'subcluster': ('run', {}),
     'undo': ('run', {}),
     'zoom': ('run', {}),
@@ -445,7 +445,6 @@ TODAYS_POLICY = {
 # session's in-memory state, never write or import a file, start a process, open a dialog or spend credit.
 RUNS_WITHOUT_REVIEW = {
     'cluster': {'*'},
-    'color': {'*'},
     'cutoff': {'*'},
     'distribution': {'*'},
     'group': {'*'},
@@ -461,6 +460,7 @@ RUNS_WITHOUT_REVIEW = {
     'reset': {'*'},
     'select': {'*'},
     'spectrum': {'*'},
+    'style': {'*'},
     'subcluster': {'*'},
     'undo': {'*'},
     'zoom': {'*'},
@@ -525,12 +525,13 @@ class AgentPolicyTests(unittest.TestCase):
 
     def test_commands_that_write_run_or_spend_wait_and_agent_is_refused(self):
         cases = {
-            'run': ['select "a"', 'select invert', 'color "a" red', 'zoom 10', 'hide single', 'cluster',
-                    'subcluster cluster_1', 'group "a" g1', 'spectrum {GRAVY}', 'query [1-3]', 'reset colors',
-                    'reset alpha', 'reset selection', 'reset cutoff', 'reset zoom',
+            'run': ['select "a"', 'select invert', 'select reset', 'style "a" red', 'style presets', 'style reset',
+                    'zoom 10', 'zoom reset', 'hide single', 'hide reset', 'cluster', 'cluster reset',
+                    'subcluster cluster_1', 'group "a" g1', 'group reset', 'spectrum {GRAVY}', 'query [1-3]', 'reset styles',
+                    'reset colors', 'reset alpha', 'reset selection', 'reset cutoff', 'reset zoom',
                     'undo', 'redo', 'offset 2', 'reference P12', 'meta', 'meta show GRAVY', 'jobs',
                     'meta delete GRAVY', 'meta HELP', 'play', 'play until 1e-4',
-                    'play stop', 'repack circle', 'cutoff 0.85', 'threshold 5%'],
+                    'play stop', 'repack circle', 'cutoff 0.85', 'cutoff reset', 'threshold 5%'],
             'approve': ['select save picked.txt', 'SELECT Save picked.fasta', 'save', 'save x.h5', 'print svg',
                         'export clusters', 'logo [1-3]', 'label', 'label clusters 40 98', 'label reset', 'esmfold',
                         'esmfold large multi', 'run', 'alignment msa.fasta', 'embedding emb.h5', 'meta upload a.csv',
@@ -556,13 +557,13 @@ class AgentPolicyTests(unittest.TestCase):
             (commands / 'zrunner.py').write_text("AGENT_POLICY = 'run'\n\n\ndef run(viewer, args):\n    return None\n", encoding='utf-8')
             for name, old, new in (('export', "AGENT_POLICY = 'approve'", "AGENT_POLICY = 'run'"),
                                    ('select', "{'save': 'approve'}", "{'save': 'approve', 'wipe': 'run'}"),
-                                   ('color', "AGENT_POLICY = 'run'", "AGENT_POLICY = 'approve'")):
+                                   ('style', "AGENT_POLICY = 'run'", "AGENT_POLICY = 'approve'")):
                 source = (commands / f'{name}.py').read_text(encoding='utf-8')
                 self.assertEqual(source.count(old), 1, (name, old))
                 (commands / f'{name}.py').write_text(source.replace(old, new), encoding='utf-8')
             with mock.patch.object(Command_Metadata, 'command_directories', return_value=[commands]):
                 changed = unreviewed()
-        self.assertEqual(set(changed) ^ set(RUNS_WITHOUT_REVIEW), {'zrunner', 'export', 'color'})
+        self.assertEqual(set(changed) ^ set(RUNS_WITHOUT_REVIEW), {'zrunner', 'export', 'style'})
         self.assertEqual(changed['select'], {'*', 'wipe'})
         self.assertNotEqual(changed, RUNS_WITHOUT_REVIEW)
 
@@ -944,7 +945,7 @@ class PluginDeclarationsTests(unittest.TestCase):
                 self.assertEqual(agent_policy('zoom 200'), 'approve')
                 self.assertNotIn('zoom', AGENT_POLICY)
                 self.assertEqual([(i.name, i.text) for i in agent_prompt_items() if i.name == 'zoom'], [('zoom', None)])
-                self.assertEqual(agent_policy('color red'), 'run')
+                self.assertEqual(agent_policy('style red'), 'run')
                 # The main program's own catalog, which the VR viewer's help reads, is not hidden by it.
                 self.assertIn('zoom', COMMAND_METADATA)
                 self.assertEqual(get_command_metadata('zoom')['agent_policy']['default'], 'run')

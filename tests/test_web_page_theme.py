@@ -15,6 +15,7 @@ the Advanced view shows, keep Mol*'s look.
 """
 
 import http.client
+import json
 import os
 from pathlib import Path
 import re
@@ -23,6 +24,7 @@ import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +91,13 @@ class ServedPageThemeTests(unittest.TestCase):
         self.addCleanup(thread.join)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
+        # Isolate app_settings.json so local APPEARANCE_MODE never leaks into tests.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.settings_path = Path(folder.name) / "app_settings.json"
+        env_patch = mock.patch.dict(os.environ, {"SSN_APP_SETTINGS_PATH": str(self.settings_path)})
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
         # A colour other than the pages' own, Purple.
         set_theme_color("teal")
         self.addCleanup(set_theme_color, DEFAULT_THEME_COLOR)
@@ -165,6 +174,60 @@ class ServedPageThemeTests(unittest.TestCase):
         # Mol*'s own style sheets and the page's scripts come as they are.
         for name in ("esmfold_shell.js", "esmfold_layers.js"):
             self.assertEqual(page_in_theme_color(str(page_file(name)), b"x"), b"x")
+
+    def test_appearance_mode_seeds_default_theme_meta_only_when_forced(self):
+        # Default "system" emits no seed meta tag so pages follow prefers-color-scheme.
+        for page in THEMED:
+            with self.subTest(mode="system", page=page):
+                shown = self.assert_themed(page).decode("utf-8")
+                self.assertNotIn("ssn-default-theme", shown.partition("<script>")[0])
+
+        # Forced "dark" or "light" injects <meta name="ssn-default-theme"> at the top of <head>
+        # before the early theme script, preserving </head> styles and CSP hashes.
+        for mode in ("dark", "light"):
+            self.settings_path.write_text(json.dumps({"APPEARANCE_MODE": mode}), encoding="utf-8")
+            tag = f'<meta name="ssn-default-theme" content="{mode}">'
+            for page in THEMED:
+                with self.subTest(mode=mode, page=page):
+                    body = self.assert_themed(page)
+                    shown = body.decode("utf-8")
+                    head = shown.partition("</head>")[0]
+                    self.assertIn(tag, head)
+                    # Seed appears before the inline head script so the script reads it before first paint.
+                    self.assertLess(head.index(tag), head.index("<script>"))
+                    # CSP stays identical to the static file's (no inline script added or altered).
+                    self.assertEqual(
+                        content_security_policy(str(page_file(page)), body),
+                        content_security_policy(str(page_file(page)), page_file(page).read_bytes()),
+                    )
+            # Non-themed files remain untouched even when forced.
+            script = SRC / "resources" / "agent" / "attachments.js"
+            self.assertEqual(page_in_theme_color(str(script), script.read_bytes()), script.read_bytes())
+
+    def test_every_themed_page_reads_the_default_theme_seed_before_prefers_color_scheme(self):
+        for page in THEMED:
+            source = page_file(page).read_text(encoding="utf-8")
+            head = source.partition("</head>")[0]
+            with self.subTest(page=page):
+                self.assertIn('localStorage.getItem("ssn_theme")', head)
+                self.assertIn('meta[name="ssn-default-theme"]', head)
+                self.assertIn("(prefers-color-scheme: dark)", head)
+                self.assertLess(
+                    head.index('localStorage.getItem("ssn_theme")'),
+                    head.index('meta[name="ssn-default-theme"]'),
+                )
+                self.assertLess(
+                    head.index('meta[name="ssn-default-theme"]'),
+                    head.index("(prefers-color-scheme: dark)"),
+                )
+        for script_path in (
+            PAGES / "agent" / "agent.html",
+            PAGES / "meta" / "meta.html",
+            PAGES / "esmfold" / "esmfold_shell.js",
+            PAGES / "tree" / "tree_session.js",
+        ):
+            with self.subTest(script=script_path.name):
+                self.assertIn('meta[name="ssn-default-theme"]', script_path.read_text(encoding="utf-8"))
 
 
 class PageFallbackTests(unittest.TestCase):

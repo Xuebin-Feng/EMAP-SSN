@@ -67,7 +67,7 @@ class SectionGeometry:
             ("LOW_RESOURCE_DRAWING", "LOW_RESOURCE_WEBSERVER"), ("SHOW_FPS",))
     LEFT = ("FEWER_EDGES_WHILE_MOVING", "LOW_RESOURCE_DRAWING", "SHOW_FPS")
     RIGHT = ("LOW_RESOURCE_ANIMATIONS", "LOW_RESOURCE_WEBSERVER")
-    COLOUR_SECOND_LABELS = ("INITIAL_NODE_COLOR", "CONNECTED_NODE_COLOR", "NODE_BOUNDARY_COLOR")
+    COLOUR_SECOND_LABELS = ("TEXT_COLOR", "HOVER_COLOR", "EDGE_COLOR")
     # Whether the section's widest label is wider than the shared label column
     # (it is in English; Chinese labels are shorter than the column's 190 px).
     WIDER_THAN_LABEL_COLUMN = True
@@ -190,15 +190,15 @@ class SectionGeometry:
         self.assertEqual(rows_seen, [list(keys) for keys in self.ROWS])
 
         # The left column: labels at the tab's left margin, with the colour grid's first column
-        # (Text Color), each as wide as the widest of the column, and the switches in one line
+        # (Background Color), each as wide as the widest of the column, and the switches in one line
         # a gap after them: wider than the field spacing, and not in line with the colour fields.
         left_width = max(self.natural(window.labels[key]) for key in self.LEFT)
         right_width = max(self.natural(window.labels[key]) for key in self.RIGHT)
-        second_column = self.x(window.labels["INITIAL_NODE_COLOR"])
+        second_column = self.x(window.labels["TEXT_COLOR"])
         for key in self.LEFT:
             with self.subTest(key=key):
                 self.assertEqual(self.x(window.labels[key]), margin)
-                self.assertEqual(self.x(window.labels[key]), self.x(window.labels["TEXT_COLOR"]))
+                self.assertEqual(self.x(window.labels[key]), self.x(window.labels["BACKGROUND_COLOR"]))
                 self.assertEqual(window.labels[key].width(), left_width)
                 self.assertEqual(self.x(self.field(key)), margin + left_width + gap)
         # The second column's labels start where the colour grid's second column does, and its
@@ -209,7 +209,7 @@ class SectionGeometry:
                 self.assertEqual(window.labels[key].width(), right_width)
                 self.assertEqual(self.x(self.field(key)), second_column + right_width + gap)
         # Each first-column field fills its column, up to the colour grid's column gap before the second.
-        column_gap = self.row_group("INITIAL_NODE_COLOR").layout().column_spacing
+        column_gap = self.row_group("TEXT_COLOR").layout().column_spacing
         for key in self.LEFT:
             with self.subTest(key=key):
                 self.assertEqual(self.x(self.field(key)) + self.field(key).width(), second_column - column_gap)
@@ -220,7 +220,7 @@ class SectionGeometry:
         self.assertEqual({self.x(self.field(key)) for key in self.LEFT}, {margin + left_width + gap})
         self.assertEqual(len({self.x(self.field(key)) for key in self.RIGHT}), 1)
         # The switches do not line up with the colour fields of the rows above.
-        for colour_key in ("TEXT_COLOR", "INITIAL_NODE_COLOR"):
+        for colour_key in ("BACKGROUND_COLOR", "TEXT_COLOR"):
             for key in SWITCHES:
                 self.assertNotEqual(self.x(window.inputs[key]), self.x(window.inputs[colour_key]), (colour_key, key))
         # Each switch sits at the start of its field, which takes what is left of its column.
@@ -239,7 +239,7 @@ class SectionGeometry:
         window = self.window
         gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
         margin = self.x(window.labels["NODE_SIZE"])
-        colour = self.row_group("INITIAL_NODE_COLOR")
+        colour = self.row_group("TEXT_COLOR")
         left_width = max(self.natural(window.labels[key]) for key in self.LEFT)
         right_width = max(self.natural(window.labels[key]) for key in self.RIGHT)
         size = window.size()
@@ -250,10 +250,10 @@ class SectionGeometry:
                 if colour.property("stacked"):
                     continue
                 wide += 1
-                second_column = self.x(window.labels["INITIAL_NODE_COLOR"])
+                second_column = self.x(window.labels["TEXT_COLOR"])
                 with self.subTest(width=width):
                     for key in self.LEFT:
-                        self.assertEqual(self.x(window.labels[key]), self.x(window.labels["TEXT_COLOR"]))
+                        self.assertEqual(self.x(window.labels[key]), self.x(window.labels["BACKGROUND_COLOR"]))
                         self.assertEqual(self.x(self.field(key)), margin + left_width + gap)
                     for key in self.RIGHT:
                         self.assertEqual(self.x(window.labels[key]), second_column, key)
@@ -291,12 +291,12 @@ class SectionGeometry:
         for key in SWITCHES:
             self.assertTrue(self.row_group(key).objectName().startswith("lowResourceRow"), key)
             self.assertEqual(self.row_group(key).parentWidget().objectName(), "lowResourceSection")
-        self.assertFalse(self.row_group("INITIAL_NODE_COLOR").objectName().startswith("lowResource"))
+        self.assertFalse(self.row_group("TEXT_COLOR").objectName().startswith("lowResource"))
 
     def test_the_section_stacks_together_with_the_colour_rows(self):
         window = self.window
         size = window.size()
-        colour = self.row_group("INITIAL_NODE_COLOR")
+        colour = self.row_group("TEXT_COLOR")
         rows = {key: self.row_group(key) for key in ("FEWER_EDGES_WHILE_MOVING", "LOW_RESOURCE_DRAWING")}
         # Side by side from the colour rows' width (more, only if its columns need more room).
         for row in rows.values():
@@ -339,7 +339,7 @@ class SectionGeometry:
                 super().__init__(text, *args, **kwargs)
 
         window = self.window_with_labels(LongSwitchLabel)
-        colour = self.row_group("INITIAL_NODE_COLOR", window)
+        colour = self.row_group("TEXT_COLOR", window)
         rows = [self.row_group(keys[0], window) for keys in self.ROWS[:2]]
         gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
         page = window.tabs.widget(1).widget()
@@ -354,7 +354,7 @@ class SectionGeometry:
                     continue
                 side_by_side += 1
                 self.assertFalse(colour.property("stacked"))
-                second_column = self.x(window.labels["INITIAL_NODE_COLOR"])
+                second_column = self.x(window.labels["TEXT_COLOR"])
                 for key in self.RIGHT:
                     switch, label = window.inputs[key], window.labels[key]
                     self.assertEqual(self.x(label), second_column, key)
@@ -369,7 +369,7 @@ class SectionGeometry:
         """Labels much longer, as a translation may make them, need more room than the colour
         grid's second column gives; the section stacks until it has it, and is never clipped."""
         window = self.long_label_window()
-        colour = self.row_group("INITIAL_NODE_COLOR", window)
+        colour = self.row_group("TEXT_COLOR", window)
         rows = [self.row_group(keys[0], window) for keys in self.ROWS[:2]]
         gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
         right_width = max(self.natural(window.labels[key]) for key in self.RIGHT)
@@ -386,7 +386,7 @@ class SectionGeometry:
                     if row.property("stacked"):
                         continue
                     side_by_side += 1
-                    second_column = self.x(window.labels["INITIAL_NODE_COLOR"])
+                    second_column = self.x(window.labels["TEXT_COLOR"])
                     for key in self.RIGHT:
                         self.assertEqual(self.x(window.labels[key]), second_column, key)
                         self.assertGreaterEqual(window.labels[key].width(), self.natural(window.labels[key]))

@@ -255,7 +255,7 @@ class HideSelectionTests(QueuedSelectionCase):
         viewer.select_by_hand([3, 4])
         viewer.type(CLUSTER)
         viewer.type('hide "n3"')
-        viewer.type("color red")
+        viewer.type("style red")
         viewer.select_by_hand([8])
         self.finish_compute()
         self.assertEqual(self.red_nodes(), [4])

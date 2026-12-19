@@ -411,7 +411,7 @@ class EntryPointTests(WindowCase):
         # show what they print on the start-up splash, and their footers hold no Console button (the high
         # contrast button is the one they have besides the theme switch).
         self.assertEqual(list(inspect.signature(Desktop_App.language_selector_row).parameters),
-                         ["selector", "theme_switch", "leading", "contrast_switch"])
+                         ["selector", "theme_switch", "leading", "contrast_switch", "appearance_switch"])
         host = QWidget()
         self.addCleanup(host.deleteLater)
         selector = Desktop_App.LanguageSelector(host)

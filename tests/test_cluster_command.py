@@ -1521,5 +1521,45 @@ class ClusterEffectiveCutoffTests(unittest.TestCase):
                     self.assertEqual(viewer.last_cluster_cutoff["effective_edge_count"], 0)
 
 
+class ClusterResetShortcutTests(unittest.TestCase):
+    """`cluster reset` delegates to internal `reset cluster` without launching a worker."""
+
+    def test_cluster_reset_clears_clusters_and_generated_subclusters_without_compute(self):
+        for token in ("reset", "RESET"):
+            with self.subTest(token=token):
+                viewer = network_viewer(7, BARBELL_EDGES, cluster_labels=[1, 1, 1, 2, 2, 2, -1])
+                viewer.last_cluster_params = ("LEIDEN_1.0", 10)
+                viewer.group_labels = [{"subcluster_1_1", "kinases"}, set(), set(), set(), set(), set(), set()]
+                viewer.tooltip = SimpleNamespace(text="Cluster 1")
+
+                cmd_plan = cluster.plan(viewer, [token])
+                self.assertIsInstance(cmd_plan, cluster.ClusterResetPlan)
+                self.assertFalse(cmd_plan.heavy)
+
+                with mock.patch.object(cluster, "compute", side_effect=AssertionError("worker should not run")):
+                    succeeded, failed, _output = run_command(cluster, viewer, [token])
+
+                failed.assert_not_called()
+                succeeded.assert_called_once()
+                self.assertIn("Reset successful: clusters.", str(succeeded.call_args.args[1]))
+                self.assertIn("Removed 1 generated subcluster group", str(succeeded.call_args.args[1]))
+                self.assertIsNone(viewer.cluster_labels)
+                self.assertIsNone(viewer.last_cluster_params)
+                self.assertEqual(viewer.group_labels[0], {"kinases"})
+                viewer._save_state.assert_called_once_with()
+
+    def test_cluster_reset_rejects_extra_arguments_without_mutating_state(self):
+        viewer = network_viewer(7, BARBELL_EDGES, cluster_labels=[1, 1, 1, 2, 2, 2, -1])
+        viewer.last_cluster_params = ("LEIDEN_1.0", 10)
+        succeeded, failed, _output = run_command(cluster, viewer, ["reset", "extra"])
+
+        succeeded.assert_not_called()
+        failed.assert_called_once()
+        self.assertIn("takes no extra arguments", str(failed.call_args.args[1]))
+        np.testing.assert_array_equal(viewer.cluster_labels, [1, 1, 1, 2, 2, 2, -1])
+        self.assertEqual(viewer.last_cluster_params, ("LEIDEN_1.0", 10))
+        viewer._save_state.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

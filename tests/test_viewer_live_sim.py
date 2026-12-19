@@ -934,18 +934,18 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
         self.assertEqual(len(viewer.position_history), 0)  # provisional slice folded back
         self.assertTrue(_wait_until(self.app, lambda: sim._last_step_count > steps_before + 2, timeout=5.0))
 
-        # 3. Mutating visual command (like `color`) pauses, commits pre-command pos slice + command state,
+        # 3. Mutating visual command (like `style`) pauses, commits pre-command pos slice + command state,
         #    and resumes seamlessly; Stop yields exact 3-step linear undo/redo.
         red = np.tile([1.0, 0.0, 0.0, 1.0], (viewer.n_nodes, 1)).astype(np.float32)
 
-        class _ColorCommand:
+        class _StyleCommand:
             @staticmethod
             def run(v, args):
                 assert v.live_sim.paused
                 v._save_state()
                 v.current_colors = red.copy()
 
-        viewer.command_queue.dispatch(_ColorCommand, "color", [], "color red")
+        viewer.command_queue.dispatch(_StyleCommand, "style", [], "style red")
         p1 = viewer.pos.copy()
         self.assertTrue(sim.running)
         self.assertFalse(sim.paused)
@@ -964,7 +964,7 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
         np.testing.assert_allclose(viewer.pos, p1, atol=1e-6)
         np.testing.assert_allclose(viewer.current_colors, red, atol=1e-6)
 
-        quietly(viewer._do_undo)  # P1/C1 -> P1/C0 (reverts color red, keeps P1)
+        quietly(viewer._do_undo)  # P1/C1 -> P1/C0 (reverts style red, keeps P1)
         np.testing.assert_allclose(viewer.pos, p1, atol=1e-6)
         np.testing.assert_allclose(viewer.current_colors, c0, atol=1e-6)
 

@@ -28,6 +28,7 @@ from desktop.Studio_Theme import (  # noqa: E402
     DEFAULT_THEME_COLOR,
     apply_studio_theme,
     high_contrast,
+    is_dark,
     set_theme_color,
     theme_color,
 )
@@ -46,15 +47,15 @@ def contrast(first, second):
 def apply_theme_for_class(test_class, app):
     """Apply the window theme, in the default colour, to ``app`` until ``test_class`` finishes."""
     style, palette, sheet = app.style().name(), QPalette(app.palette()), app.styleSheet()
-    color, contrast_mode = theme_color(), high_contrast()
+    color, contrast_mode, dark_mode = theme_color(), high_contrast(), is_dark()
 
     def restore():
-        set_theme_color(color, high_contrast=contrast_mode)
+        set_theme_color(color, high_contrast=contrast_mode, dark=dark_mode)
         app.setStyleSheet(sheet)
         app.setStyle(style)
         app.setPalette(palette)
 
-    apply_studio_theme(app, DEFAULT_THEME_COLOR, high_contrast=False)
+    apply_studio_theme(app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
     test_class.addClassCleanup(restore)
 
 

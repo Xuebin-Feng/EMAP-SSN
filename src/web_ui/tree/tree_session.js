@@ -1916,11 +1916,14 @@ window.TreeView = window.TreeView || {};
         showThemeButton();
         $("theme-toggle-btn").addEventListener("click", toggleTheme);
         new MutationObserver(showThemeButton).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-        // Until a theme is chosen the system's is the page's, and follows the system as it changes.
+        // Until a theme is chosen the system's is the page's (unless seeded by desktop APPEARANCE_MODE), and follows the system as it changes.
         window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
             let chosen = null;
             try { chosen = localStorage.getItem("ssn_theme"); } catch (error) {}
             if (chosen === "dark" || chosen === "light") return;
+            const seed = document.querySelector('meta[name="ssn-default-theme"]');
+            const seeded = seed ? seed.getAttribute("content") : null;
+            if (seeded === "dark" || seeded === "light") return;
             document.documentElement.setAttribute("data-theme", event.matches ? "dark" : "light");
         });
         // A choice made on another page while this one is open applies here at once.

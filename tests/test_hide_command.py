@@ -283,21 +283,32 @@ class HideCommandTests(unittest.TestCase):
                 failed.assert_not_called()
                 succeeded.assert_called_once_with(viewer, expected_msg)
 
-    def test_hide_reset_shortcut_is_refused_and_leaves_state_untouched(self):
-        for args in (["reset"], ["RESET"], ["reset", "oops"], ["RESET", '"node0"', "more"]):
+    def test_hide_reset_shortcut_unhides_nodes_and_refuses_extra_arguments(self):
+        for args in (["reset"], ["RESET"]):
             with self.subTest(args=args):
                 viewer = graph_viewer([False, True, False], [], [], selected=[1])
                 succeeded, failed = run_hide(viewer, args)
 
-                expected = "Error: 'hide reset' is not supported. Use 'reset hide' instead."
+                failed.assert_not_called()
+                succeeded.assert_called_once_with(viewer, "Reset successful: hidden.")
+                np.testing.assert_array_equal(viewer.visible_mask, [True, True, True])
+                viewer._save_state.assert_called_once_with()
+                viewer.update_nodes.assert_called_once_with()
+                viewer.update_edges.assert_called_once_with()
+
+        for args in (["reset", "oops"], ["RESET", '"node0"', "more"]):
+            with self.subTest(args=args):
+                viewer = graph_viewer([False, True, False], [], [], selected=[1])
+                succeeded, failed = run_hide(viewer, args)
+
                 np.testing.assert_array_equal(viewer.visible_mask, [False, True, False])
                 self.assertEqual(viewer.selected_indices, [1])
                 viewer._save_state.assert_not_called()
                 viewer.update_nodes.assert_not_called()
                 viewer.update_edges.assert_not_called()
                 succeeded.assert_not_called()
-                failed.assert_called_once_with(viewer, expected)
-                self.assertEqual(viewer.console_text.text, expected)
+                failed.assert_called_once()
+                self.assertIn("takes no extra arguments", str(failed.call_args.args[1]))
 
 
 if __name__ == "__main__":

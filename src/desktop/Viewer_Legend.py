@@ -53,7 +53,8 @@ from PySide6.QtWidgets import (
 )
 
 from desktop.Node_Colors import KEY_ATTRIBUTES, key_state
-from desktop.Studio_Theme import TOKENS
+from desktop.Studio_Theme import TOKENS, studio_icon
+from desktop.Viewer_Colors import resolve_viewer_color
 from desktop.Viewer_Widgets import ControlsCard, card_close_button, card_qss, card_separator, paint_card
 
 LEGEND_WIDTH = 260        # the card's width (its body, not its shadow), in px, in a window with room for it
@@ -105,13 +106,17 @@ def _color_classes(colors):
         | (colors[:, 2].astype(np.int32) >> 4)
 
 
-def _plain_class():
+def _plain_class(viewer=None):
     """The class of the color a node has until something paints it (the Viewer's initial node color)."""
     from matplotlib import colors as mcolors
 
     import EMAPSSN_Config as cfg
 
-    rgba = mcolors.to_rgba(cfg.INITIAL_NODE_COLOR)
+    if viewer is not None and callable(getattr(viewer, "_viewer_color", None)):
+        color = viewer._viewer_color("INITIAL_NODE_COLOR")
+    else:
+        color = resolve_viewer_color("INITIAL_NODE_COLOR", cfg_module=cfg)
+    rgba = mcolors.to_rgba(color)
     return int(_color_classes(np.array([[_byte(rgba[0]), _byte(rgba[1]), _byte(rgba[2])]], dtype=np.uint8))[0])
 
 
@@ -157,7 +162,7 @@ def legend_model(viewer):
         colors = _color_bytes(viewer)[nodes]
         classes = _color_classes(colors)
         found, first, counts = np.unique(classes, return_index=True, return_counts=True)
-        plain = _plain_class()
+        plain = _plain_class(viewer)
         for cls, at, count in sorted(zip(found.tolist(), first.tolist(), counts.tolist()), key=lambda e: (-e[2], e[1])):
             if cls == plain:
                 continue
@@ -466,7 +471,9 @@ class LegendCard(QWidget):
 
     def _style(self):
         t = TOKENS
-        self._style_key = (t["surface"], t["text"], t["accent_text"])
+        self._style_key = (
+            t["surface"], t["text"], t["accent_text"], t["border"], t["tint_hover"], t["text_muted"]
+        )
         # The card's title: larger than the body text (1.3x the application font's size, pt) and bold, so it
         # stands apart from the layers' titles, which are body size and semi-bold.
         body_pt = QApplication.font().pointSizeF()
@@ -484,6 +491,16 @@ class LegendCard(QWidget):
             }}
             QPushButton#legendClear:hover {{ background: {t['tint_hover']}; }}
         """)
+        if getattr(self, "close_button", None) is not None:
+            self.close_button.setIcon(studio_icon("x", t["text_muted"]))
+
+    def refresh_theme(self):
+        """Restyle the legend card, close icon, and visible rows for the active Studio theme."""
+        self._style()
+        self._seen = None
+        if self.opened:
+            self.refresh()
+        self.update()
 
     def _retitle(self):
         """The heading's text, in the current language."""
@@ -497,7 +514,7 @@ class LegendCard(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        paint_card(painter, self.card_rect(), ControlsCard.RADIUS, QColor(WHITE))
+        paint_card(painter, self.card_rect(), ControlsCard.RADIUS, QColor(TOKENS["surface"]))
         painter.end()
 
     def changeEvent(self, event):
@@ -602,7 +619,9 @@ class LegendCard(QWidget):
         self._pending = False
         seen = self._fingerprint()
         t = TOKENS
-        style_now = (t["surface"], t["text"], t["accent_text"])
+        style_now = (
+            t["surface"], t["text"], t["accent_text"], t["border"], t["tint_hover"], t["text_muted"]
+        )
         before = self._seen
         if (before is not None and style_now == self._style_key and seen[0] == before[0]
                 and all(a is b for a, b in zip(seen[1], before[1]))):

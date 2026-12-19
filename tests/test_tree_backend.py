@@ -817,7 +817,7 @@ class MarksTests(unittest.TestCase):
         viewer._connected_node_identification_enabled = MainViewer._connected_node_identification_enabled.__get__(viewer)
         # The boundary colour differs from the connected node colour: on. The same colour: off.
         self.assertTrue(tree_backend.marks_state(viewer)["connected_on"])
-        with mock.patch.object(cfg, "NODE_BOUNDARY_COLOR", cfg.CONNECTED_NODE_COLOR):
+        with mock.patch.object(cfg, "CONNECTED_NODE_COLOR", cfg.NODE_BOUNDARY_COLOR):
             self.assertFalse(tree_backend.marks_state(viewer)["connected_on"])
             self.assertEqual(tree_backend.colors_state(viewer)["marks"]["connected_on"], False)
         # A Viewer that cannot say, or whose rule fails, is taken not to.
@@ -897,7 +897,7 @@ class ConnectedNodeTests(unittest.TestCase):
         viewer._connected_node_identification_enabled = MainViewer._connected_node_identification_enabled.__get__(viewer)
         if on:
             return tree_backend.selection_state(viewer)
-        with mock.patch.object(cfg, "NODE_BOUNDARY_COLOR", cfg.CONNECTED_NODE_COLOR):
+        with mock.patch.object(cfg, "CONNECTED_NODE_COLOR", cfg.NODE_BOUNDARY_COLOR):
             return tree_backend.selection_state(viewer)
 
     def test_the_selection_answer_names_the_neighbours_while_identification_is_on(self):

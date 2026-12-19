@@ -305,9 +305,12 @@ class ViewerUndoRedoTests(unittest.TestCase):
     def test_reset_colors_restores_the_alpha_and_a_change_of_alpha_alone_is_an_undo_step(self):
         import matplotlib.colors as mcolors
         import EMAPSSN_Config as cfg
+        from desktop.Viewer_Colors import resolve_viewer_color
 
         viewer = make_viewer()
-        viewer.current_colors[:] = mcolors.to_rgba(cfg.INITIAL_NODE_COLOR)
+        viewer.current_colors[:] = mcolors.to_rgba(
+            resolve_viewer_color("INITIAL_NODE_COLOR", cfg_module=cfg)
+        )
         # With nothing but the alpha changed there is still something to reset.
         viewer.current_colors[1, 3] = 0.3
 

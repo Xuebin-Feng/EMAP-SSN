@@ -20,6 +20,7 @@ from PySide6.QtGui import QColor, QIcon, QPalette  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QWidget  # noqa: E402
 
 from desktop.Studio_Theme import (  # noqa: E402
+    DEFAULT_THEME_COLOR,
     HINT_ICON_OFFSET,
     HINT_ICON_SIZE,
     HINT_TEXT_INDENT,
@@ -28,12 +29,14 @@ from desktop.Studio_Theme import (  # noqa: E402
     CardShadows,
     IconLabel,
     add_hint_icon,
+    apply_studio_theme,
     coloured_svg,
     icon_svg,
     set_role,
     studio_icon,
     studio_palette,
     studio_stylesheet,
+    theme_tokens,
 )
 from tests.theme_fixture import apply_theme_for_class, load_update_icons  # noqa: E402
 
@@ -213,6 +216,41 @@ class StudioThemeTests(unittest.TestCase):
         host.deleteLater()
         QTest.qWait(50)
         card = host = None
+
+    def test_dark_stylesheet_and_palette_have_valid_arrows_and_dark_surfaces(self):
+        dark = theme_tokens(DEFAULT_THEME_COLOR, dark=True)
+        sheet = studio_stylesheet(dark)
+        urls = re.findall(r'url\("([^"]+)"\)', sheet)
+        self.assertTrue(urls)
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertTrue(Path(url).is_file())
+        # Disabled primary button uses muted light text on dark grey, not dark-on-dark primary_text.
+        self.assertIn(
+            f"background: {dark['primary_disabled']}; border-color: {dark['primary_disabled']}; color: {dark['text_muted']};",
+            sheet,
+        )
+        palette = studio_palette(dark)
+        self.assertEqual(palette.color(QPalette.ColorRole.Window).name(), dark["window"])
+        self.assertEqual(palette.color(QPalette.ColorRole.Base).name(), dark["field"])
+        self.assertEqual(palette.color(QPalette.ColorRole.Button).name(), dark["surface"])
+        self.assertEqual(palette.color(QPalette.ColorRole.HighlightedText).name(), dark["primary_text"])
+        # Bevel Light role is derived from dark surface, not left at default #ffffff.
+        self.assertLess(palette.color(QPalette.ColorRole.Light).lightness(), 80)
+
+    def test_dark_black_switch_draws_visible_dark_knob_when_on(self):
+        from desktop.Desktop_App import ToggleSwitch
+
+        self.addCleanup(apply_studio_theme, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        apply_studio_theme(self.app, "black", high_contrast=False, dark=True)
+        switch = ToggleSwitch()
+        self.addCleanup(switch.deleteLater)
+        switch.setChecked(True)
+        image = switch.grab().toImage()
+        ratio = image.devicePixelRatio()
+        # Center of the ON knob on the right side of the 34 px track: dark primary_text on #fafafa track.
+        knob_pixel = image.pixelColor(round(24 * ratio), image.height() // 2)
+        self.assertEqual(knob_pixel.name(), TOKENS["primary_text"])
 
 
 class StudioIconTests(unittest.TestCase):

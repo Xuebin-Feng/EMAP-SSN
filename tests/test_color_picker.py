@@ -11,6 +11,7 @@ Esc puts the field's text back.
 
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -21,13 +22,19 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, QSize, Qt  # noqa: E402
 from PySide6.QtGui import QColor  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QWidget  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QPushButton, QWidget  # noqa: E402
 import shiboken6  # noqa: E402
 
-from desktop.Desktop_App import COLOR_PRESETS, color_from_text, open_color_picker  # noqa: E402
+from desktop.Desktop_App import (  # noqa: E402
+    COLOR_PRESETS,
+    apply_color_swatch,
+    color_from_text,
+    open_color_picker,
+    paint_split_color_swatch,
+)
 from desktop.Studio_Theme import TOKENS  # noqa: E402
 from tests.theme_fixture import apply_theme_for_class  # noqa: E402
 
@@ -56,7 +63,7 @@ class ColorPickerTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         apply_theme_for_class(cls, cls.app)
 
-    def open_for(self, text):
+    def open_for(self, text, *, allow_auto=False, auto_colors=None):
         """A field holding text with a Pick button, and the picker the button opened."""
         host = QWidget()
         self.addCleanup(host.deleteLater)
@@ -68,7 +75,7 @@ class ColorPickerTests(unittest.TestCase):
         host.move(100, 100)
         host.show()
         flush(self.app)
-        picker = open_color_picker(button, field)
+        picker = open_color_picker(button, field, allow_auto=allow_auto, auto_colors=auto_colors)
         self.addCleanup(lambda: shiboken6.isValid(picker) and picker.close())
         flush(self.app)
         return field, button, picker
@@ -181,6 +188,76 @@ class ColorPickerTests(unittest.TestCase):
                 self.assertTrue(closed(picker))
                 self.assertEqual(field.text(), "#000000")
 
+    def test_auto_button_sets_auto_and_closes_and_esc_restores_auto(self):
+        # Default allow_auto=False has no Auto button.
+        _field, _button, plain = self.open_for("#4488ff")
+        self.assertIsNone(plain.auto_button)
+        plain.close()
+
+        # allow_auto=True shows Auto button with tooltip; clicking it writes "auto" and closes.
+        auto_pair = ("#000000", "#d4d4d8")
+        field, _button, picker = self.open_for("#4488ff", allow_auto=True, auto_colors=auto_pair)
+        self.assertIsNotNone(picker.auto_button)
+        self.assertEqual(picker.auto_button.toolTip(), "Auto (Light: #000000, Dark: #d4d4d8)")
+        self.assertFalse(picker.is_auto())
+        picker.auto_button.click()
+        flush(self.app)
+        self.assertEqual(field.text(), "auto")
+        self.assertTrue(closed(picker))
+
+        # Re-opening on "auto" starts in auto state; picking even the same colour (#000000) switches to fixed hex.
+        field2, _button2, picker2 = self.open_for("auto", allow_auto=True, auto_colors=auto_pair)
+        self.assertTrue(picker2.is_auto())
+        self.assertEqual(picker2.hex_field.text(), "auto")
+        click(picker2, picker2.preset_rect(COLOR_PRESETS.index("#000000")).center().toPoint())
+        self.assertFalse(picker2.is_auto())
+        self.assertEqual(field2.text(), "#000000")
+        # Esc restores original "auto".
+        QTest.keyClick(picker2.hex_field, Qt.Key.Key_Escape)
+        flush(self.app)
+        self.assertTrue(closed(picker2))
+        self.assertEqual(field2.text(), "auto")
+
+        # Typing "auto" directly in hex_field updates field; Esc restores original fixed colour.
+        field3, _button3, picker3 = self.open_for("#4488ff", allow_auto=True, auto_colors=auto_pair)
+        QTest.keyClicks(picker3.hex_field, "auto")
+        self.assertEqual(field3.text(), "auto")
+        self.assertTrue(picker3.is_auto())
+        QTest.keyClick(picker3.hex_field, Qt.Key.Key_Escape)
+        flush(self.app)
+        self.assertEqual(field3.text(), "#4488ff")
+
+    def test_paint_split_color_swatch_and_apply_color_swatch(self):
+        icon = paint_split_color_swatch("#ffffff", "#111113", size=20)
+        pixmap = icon.pixmap(QSize(20, 20), 2.0)
+        self.assertEqual(pixmap.devicePixelRatio(), 2.0)
+        self.assertEqual((pixmap.width(), pixmap.height()), (40, 40))
+        image = pixmap.toImage()
+        # Top-left triangle is light (#ffffff); bottom-right triangle is dark (#111113).
+        self.assertEqual(image.pixelColor(8, 8).name(), "#ffffff")
+        self.assertEqual(image.pixelColor(32, 32).name(), "#111113")
+
+        auto_pair = ("#ffffff", "#111113")
+        for widget in (QLabel(), QPushButton()):
+            self.addCleanup(widget.deleteLater)
+            with self.subTest(widget=type(widget).__name__):
+                self.assertTrue(apply_color_swatch(widget, "auto", auto_colors=auto_pair))
+                self.assertEqual(widget.toolTip(), "Auto (Light: #ffffff, Dark: #111113)")
+                if isinstance(widget, QLabel):
+                    self.assertFalse(widget.pixmap().isNull())
+                else:
+                    self.assertFalse(widget.icon().isNull())
+
+                self.assertTrue(apply_color_swatch(widget, "#4488ff", auto_colors=auto_pair))
+                self.assertIn("#4488ff", widget.styleSheet())
+                self.assertEqual(widget.toolTip(), "#4488ff")
+                if isinstance(widget, QLabel):
+                    self.assertTrue(widget.pixmap().isNull())
+                else:
+                    self.assertTrue(widget.icon().isNull())
+
+                self.assertFalse(apply_color_swatch(widget, "not-a-color", auto_colors=auto_pair))
+
 
 class PickButtonTests(unittest.TestCase):
     """Config's Pick buttons open the picker; VR Config's code does the same."""
@@ -229,7 +306,7 @@ class PickButtonTests(unittest.TestCase):
             with self.subTest(path=path.name):
                 text = path.read_text(encoding="utf-8")
                 self.assertNotIn("QColorDialog", text)
-                self.assertIn("open_color_picker(button, line_edit)", text)
+                self.assertRegex(text, r"open_color_picker\(\s*button,\s*line_edit\b")
 
 
 if __name__ == "__main__":

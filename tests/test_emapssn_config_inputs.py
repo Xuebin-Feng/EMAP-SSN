@@ -405,13 +405,18 @@ class ConfigInputsTests(SharedConfigWindowCase):
             self.assertFalse(low_resource_toggle.isEnabled(), key)
             self.assertEqual(low_resource_toggle.styleSheet(), self.switch_stylesheet, key)
         default_swatch = self.window.color_swatches["HOVER_COLOR"]
-        default_swatch_image = default_swatch.grab().toImage()
+        self.assertEqual(self.window.inputs["HOVER_COLOR"].text(), "auto")
+        self.assertFalse(default_swatch.pixmap().isNull())
+        self.assertEqual(default_swatch.toolTip(), "Auto (Light: #ffaa00, Dark: #fbbf24)")
+        boundary_swatch = self.window.color_swatches["NODE_BOUNDARY_COLOR"]
+        self.assertEqual(self.window.inputs["NODE_BOUNDARY_COLOR"].text(), "#09090b")
+        boundary_swatch_image = boundary_swatch.grab().toImage()
         self.assertEqual(
-            default_swatch_image.pixelColor(
-                default_swatch_image.width() // 2,
-                default_swatch_image.height() // 2,
+            boundary_swatch_image.pixelColor(
+                boundary_swatch_image.width() // 2,
+                boundary_swatch_image.height() // 2,
             ).name(),
-            "#ffaa00",
+            "#09090b",
         )
 
         visual_selector.setCurrentText("(new)")

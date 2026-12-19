@@ -92,7 +92,7 @@ class ConfigWindowTipTests(WithApplication):
         self.assertIs(db[self.window.inputs["TEXT_COLOR"].parentWidget()], entry)
         self.assertEqual(
             (entry.field.key, entry.field.default, entry.field.widget),
-            ("TEXT_COLOR", "grey", self.window.inputs["TEXT_COLOR"]),
+            ("TEXT_COLOR", "auto", self.window.inputs["TEXT_COLOR"]),
         )
         reference = db[self.window.inputs["ALIGNMENT_REFERENCE"]]
         self.assertEqual((reference.field.key, reference.field.default), ("ALIGNMENT_REFERENCE", ""))
@@ -111,8 +111,8 @@ class ConfigWindowTipTests(WithApplication):
         self.assertIn("Integer offset", plain_text(self.panel.text()))
 
     def test_every_colour_field_shows_a_swatch_of_the_colour_typed_and_none_for_a_blank_field(self):
-        keys = ("TEXT_COLOR", "INITIAL_NODE_COLOR", "HOVER_COLOR", "CONNECTED_NODE_COLOR",
-                "EDGE_COLOR", "NODE_BOUNDARY_COLOR")
+        keys = ("BACKGROUND_COLOR", "TEXT_COLOR", "INITIAL_NODE_COLOR", "HOVER_COLOR",
+                "CONNECTED_NODE_COLOR", "EDGE_COLOR", "NODE_BOUNDARY_COLOR")
         for key in keys:
             with self.subTest(key=key):
                 self.assertIsNotNone(self.window.tip_db_keys[key].live, key)

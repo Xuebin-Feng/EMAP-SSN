@@ -331,13 +331,16 @@ class DisplayScalingTests(unittest.TestCase):
 
         viewer._update_hud_elements()
 
-        self.assertEqual(viewer.hidden_text.color, cfg.TEXT_COLOR)
+        from desktop.Viewer_Colors import resolve_viewer_color
+
+        self.assertEqual(viewer.hidden_text.color, resolve_viewer_color("TEXT_COLOR", cfg_module=cfg))
         # 1000 logical pixels across 250 units is 100%. The network spans
         # 1089 units including margins, giving a 22% minimum on this canvas.
         viewer.zoom_box.spin_box.show_zoom.assert_called_once_with(100.0, 22.0, 60000.0)
 
     def test_hidden_nodes_take_a_dark_shade_of_the_theme_colour(self):
         from desktop.Studio_Theme import set_theme_color, theme_color, theme_tokens
+        from desktop.Viewer_Colors import resolve_viewer_color
 
         self.addCleanup(set_theme_color, theme_color())
         viewer = MainViewer.__new__(MainViewer)
@@ -345,7 +348,7 @@ class DisplayScalingTests(unittest.TestCase):
         for color in ("purple", "teal", "black"):
             set_theme_color(color)
             for mask, expected in (([True, False, False], theme_tokens(color)["accent_text"]),
-                                   ([True, True, True], cfg.TEXT_COLOR)):
+                                   ([True, True, True], resolve_viewer_color("TEXT_COLOR", cfg_module=cfg))):
                 viewer.visible_mask = np.array(mask)
                 with self.subTest(color=color, hidden=mask.count(False)):
                     self.assertEqual(viewer._color_hidden_count(), mask.count(False))

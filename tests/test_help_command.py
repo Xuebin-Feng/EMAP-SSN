@@ -236,13 +236,13 @@ class OfACommandTests(PortalFixture, unittest.TestCase):
         self.assertIn("Error: Unknown command: zzhelper.", text)
 
     def test_more_than_one_word_is_refused_and_nothing_is_shown(self):
-        for line in ("help color red", "help color help", "help help help"):
+        for line in ("help style red", "help style help", "help help help"):
             with self.subTest(line=line):
                 record, text = self.execute(line, "failed")
                 self.assertEqual(len(record["messages"]), 1, record)
                 self.assertIn("takes at most one command name", record["messages"][0]["text"])
                 self.assertIn("Usage: help [command]", text)
-                self.assertNotIn("Advanced Coloring", text)
+                self.assertNotIn("Node Styling Tool", text)
 
     def test_a_command_that_cannot_be_imported_fails_as_typing_it_would(self):
         with scratch_commands({"zzbroken": "import zz_missing_dependency\ndef run(viewer, args):\n    return None\n"}):
@@ -262,8 +262,8 @@ class OfACommandTests(PortalFixture, unittest.TestCase):
         viewer = SimpleNamespace(command_queue=waiting)
         with mock.patch("importlib.reload") as reload:
             Command_Engine.load_command_module(viewer, "select")
-            Command_Engine.load_command_module(viewer, "color")
-        self.assertEqual([call.args[0].__name__ for call in reload.call_args_list], ["commands.color"])
+            Command_Engine.load_command_module(viewer, "style")
+        self.assertEqual([call.args[0].__name__ for call in reload.call_args_list], ["commands.style"])
 
 
 class UnknownCommandLineTests(PortalFixture, unittest.TestCase):

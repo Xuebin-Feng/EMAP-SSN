@@ -719,7 +719,6 @@ if _SRC_DIR not in sys.path:
 # Fix High-DPI scaling
 os.environ["QT_API"] = "pyside6"
 os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "1"
-os.environ["QT_MAC_WANTS_LIGHT_THEME"] = "1"
 
 
 
@@ -747,24 +746,31 @@ except ImportError as exc:
 
 from PySide6.QtGui import QColor, QIcon
 from desktop.Desktop_App import (
+    AppearanceButton,
     WEB_MONOSPACE_FONT_STACK,
     WEB_UI_FONT_STACK,
     add_combo_options,
     apply_saved_theme,
+    apply_window_titlebar_theme,
+    choose_appearance_mode,
     combo_value,
+    configured_appearance_mode,
     configure_qt_application_fonts,
     choose_high_contrast,
     choose_language,
     choose_theme_color,
+    install_appearance_watcher,
     install_translations,
     installed_language,
     language_selector_row,
     language_web_font_css,
     LanguageFollower,
     LanguageSelector,
+    redraw_in_appearance_mode,
     redraw_in_high_contrast,
     redraw_in_language,
     redraw_in_theme_color,
+    resolved_dark_mode,
     select_combo_value,
     startup_language,
     SteadyPopupComboBox,
@@ -798,6 +804,7 @@ from desktop.Studio_Theme import (
     high_contrast,
     icon_button,
     icon_svg,
+    is_dark,
     prepare_tab_widget,
     set_role,
     theme_color,
@@ -1010,6 +1017,7 @@ class ResponsiveTextBrowser(QWebEngineView):
             margin: 0;
             height: 100%;
             background: __WINDOW__;
+            color-scheme: __COLOR_SCHEME__;
         }
         body {
             font-family: __UI_FONT_STACK__;
@@ -1180,6 +1188,7 @@ class ResponsiveTextBrowser(QWebEngineView):
         for name, value in (
             ("UI_FONT_STACK", WEB_UI_FONT_STACK),
             ("MONOSPACE_FONT_STACK", WEB_MONOSPACE_FONT_STACK),
+            ("COLOR_SCHEME", "dark" if is_dark() else "light"),
             ("ICON", TOKENS["text_subtle"]),
             *((token.upper(), value) for token, value in tinted_tokens().items()),
         ):
@@ -3601,6 +3610,8 @@ class ToolsGUI(QMainWindow):
         self.language_selector.language_chosen.connect(lambda setting: choose_language(self, setting))
         # A language chosen in another window comes here when this one is next activated.
         self.language_follower = LanguageFollower(self)
+        self.appearance_switch = AppearanceButton(mode=configured_appearance_mode(), dark=is_dark())
+        self.appearance_switch.appearance_changed.connect(lambda mode: choose_appearance_mode(self, mode))
         self.theme_switch = ThemeColorButton(TOOLS_THEME_SETTING, color=theme_color())
         self.theme_switch.color_chosen.connect(lambda color: choose_theme_color(self, color))
         self.contrast_switch = HighContrastButton()
@@ -3611,7 +3622,8 @@ class ToolsGUI(QMainWindow):
         self.btn_exit.clicked.connect(self.close)
         self.right_panel.addLayout(
             language_selector_row(self.language_selector, self.theme_switch, leading=self.btn_exit,
-                                  contrast_switch=self.contrast_switch)
+                                  contrast_switch=self.contrast_switch,
+                                  appearance_switch=self.appearance_switch)
         )
 
         self.script_data = {} 
@@ -3645,6 +3657,8 @@ class ToolsGUI(QMainWindow):
         self._apply_initial_window_geometry()
         self._align_help_with_tabs()
         self._route_native_tooltips_to_tip_panel()
+        self._appearance_watcher = install_appearance_watcher(self, self._on_system_appearance_changed)
+        apply_window_titlebar_theme(self, is_dark())
 
     def report_settings_load_error(self):
         """Warn, once the window is shown, that tools_settings.json is unusable."""
@@ -5584,6 +5598,10 @@ class ToolsGUI(QMainWindow):
     def open_benchmark_folder(self):
         Desktop_Open.open_path(BENCHMARK_DIR)
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        apply_window_titlebar_theme(self, is_dark())
+
     def closeEvent(self, event):
         # A BLAST+ download in progress is cancelled, and its thread ends before the window goes.
         controls = [c for c in self.findChildren(BlastDirectoryControl) if c.is_downloading()]
@@ -5627,6 +5645,28 @@ class ToolsGUI(QMainWindow):
             return self
         carried = self.language_carry_over()
         return redraw_in_high_contrast(self, on, lambda: type(self)(carried=carried))
+
+    def switch_appearance_mode(self, mode):
+        """Redraw this window in appearance ``mode`` ("system", "light", or "dark"), keeping all it shows."""
+        normalized = mode.strip().lower() if isinstance(mode, str) else mode
+        if normalized == self.appearance_switch.mode() and resolved_dark_mode(normalized) == is_dark():
+            return self
+        carried = self.language_carry_over()
+        return redraw_in_appearance_mode(self, mode, lambda: type(self)(carried=carried))
+
+    def _on_system_appearance_changed(self, dark):
+        """Redraw live when the OS Light/Dark preference flips while APPEARANCE_MODE is 'system'."""
+        if configured_appearance_mode() != "system":
+            return self
+        if bool(dark) == is_dark():
+            self.appearance_switch.set_mode("system", dark=dark)
+            return self
+        carried = self.language_carry_over()
+        if resolved_dark_mode("system") == bool(dark):
+            return redraw_in_appearance_mode(self, "system", lambda: type(self)(carried=carried))
+        from desktop.Desktop_App import _redraw_in_theme
+
+        return _redraw_in_theme(self, lambda: type(self)(carried=carried), dark=bool(dark))
 
     def language_carry_over(self):
         """What a redraw in another language keeps beyond the view."""

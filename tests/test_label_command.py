@@ -1139,7 +1139,7 @@ class LabelWorkbookPercentTests(unittest.TestCase):
 
                 succeeded.assert_not_called()
                 failed.assert_called_once()
-                expected = "Error: 'label reset' is not supported. Use 'reset cluster' instead."
+                expected = "Error: 'label reset' is not supported. Use 'reset cluster' or 'cluster reset' instead."
                 self.assertEqual(str(failed.call_args.args[1]), expected)
                 self.assertEqual(viewer.console_text.text, expected)
                 np.testing.assert_array_equal(viewer.cluster_labels, [1, 2])

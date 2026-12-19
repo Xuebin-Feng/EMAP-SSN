@@ -24,18 +24,18 @@ from desktop.Command_Metadata import argument, choice, entry, EXPRESSION
 AGENT_POLICY = 'run'
 
 CATALOG_ENTRY = entry('Assign overlapping custom group labels or manage existing groups.',
-    argument('action', 'Omit to assign names; list prints statistics, remove deletes named groups (all of which must exist, or nothing is removed). Use reset group to clear all groups.', choice('list'), choice('remove', 'delete')),
-    argument('expression', EXPRESSION + ' Pair each expression with a group name; a single name targets selected nodes. Only visible nodes are labelled: hidden matches are skipped, as in color, and an expression matching only hidden nodes labels none.'),
+    argument('action', 'Omit to assign names; list prints statistics, remove deletes named groups (all of which must exist, or nothing is removed), and reset clears all groups (same as reset group).', choice('list'), choice('remove', 'delete'), choice('reset')),
+    argument('expression', EXPRESSION + ' Pair each expression with a group name; a single name targets selected nodes. Only visible nodes are labelled: hidden matches are skipped, as in style, and an expression matching only hidden nodes labels none.'),
     argument('names', 'Names use letters, digits, underscores, hyphens or periods, without spaces. Reserved command names, canonical cluster_N names of clusters that currently exist, and every subcluster_N_M name in the generated form (positive IDs without leading zeros) cannot be assigned. remove accepts multiple names, each bare or as #name# as in an expression.'))
 
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
 AGENT_PROMPT_ORDER = 190
 AGENT_PROMPT = """
-`group [EXPRESSION] <GROUP_NAME> [<EXPRESSION_2> <GROUP_NAME_2> ...] | group list | group remove <GROUP_NAME...>`
+`group [EXPRESSION] <GROUP_NAME> [<EXPRESSION_2> <GROUP_NAME_2> ...] | group list | group remove <GROUP_NAME...> | group reset`
 - Assigns nonexclusive custom labels: one node may belong to multiple groups. Group names are single tokens containing only letters, digits, `_`, `-`, or `.`. Do not use the reserved names `noise`, `reset`, `remove`, `delete`, `list`, `help`, `cluster`, `group`, `groups`, or `clusters`.
 - A canonical `cluster_N` group name is rejected only when cluster `N` currently exists; otherwise it may be a custom group, and leading-zero names such as `cluster_001` are custom groups. Names matching generated positive-cluster labels `subcluster_N_M` (both numbers positive, without leading zeros) are reserved; `subcluster_0_M` is allowed.
-- A single group name with no expression targets the current selection. Otherwise, arguments are expression/name pairs and multiple assignments may be made in one command. Only currently visible nodes receive a label: hidden matches, and hidden nodes in the selection, are skipped as in `color`, and an expression that matches only hidden nodes labels none and reports that no nodes matched. Labels that hidden nodes already carry are kept.
-- `group list` prints group sizes and proportions. `remove` and `delete` remove the named groups (`name` or `#name#`) from every node; if any named group does not exist, the command fails and nothing is removed. Undo state includes both.
+- A single group name with no expression targets the current selection. Otherwise, arguments are expression/name pairs and multiple assignments may be made in one command. Only currently visible nodes receive a label: hidden matches, and hidden nodes in the selection, are skipped as in `style`, and an expression that matches only hidden nodes labels none and reports that no nodes matched. Labels that hidden nodes already carry are kept.
+- `group list` prints group sizes and proportions. `remove` and `delete` remove the named groups (`name` or `#name#`) from every node; if any named group does not exist, the command fails and nothing is removed. `group reset` clears all groups (same as `reset group`). Undo state includes these changes.
 """
 
 
@@ -93,6 +93,7 @@ def print_help():
     Usage: group [EXPRESSION] <GROUP_NAME> [<EXPR_2> <NAME_2> ...]
            group list
            group remove <NAME_1> [<NAME_2> ...]
+           group reset
            group help
 
     Description:
@@ -103,7 +104,7 @@ def print_help():
       * QUICK USE: If no expression is provided, the command automatically applies
         the group name to the nodes currently selected in the viewer.
 
-      Hidden nodes are skipped, as by color, spectrum, and select: only visible
+      Hidden nodes are skipped, as by style, spectrum, and select: only visible
       nodes receive a group label, even when an expression or the selection
       matches hidden ones. Labels that hidden nodes already carry are kept.
 
@@ -137,6 +138,7 @@ def print_help():
                       bare or as #NAME#, as in an expression: remove mutant and
                       remove #mutant# are the same. If any named group does not
                       exist, nothing is removed.
+      reset         - Clears all group labels (same as 'reset group').
 
     Examples:
       group active_site                        (Assigns to currently selected nodes)
@@ -150,10 +152,7 @@ def print_help():
     """)
 
 def run(viewer, args):
-    if args and args[0].lower() == 'reset':
-        msg = Message("Error: 'group reset' is not supported. Use 'reset group' instead.")
-        Command_Engine.command_failed(viewer, msg)
-        Command_Engine.print_help(viewer, msg, report_message=False)
+    if Command_Engine.run_reset_shortcut(viewer, args, ("group",), command_name="group"):
         return
 
     if not args or args[0].lower() in ['help', '-h', '--help']:

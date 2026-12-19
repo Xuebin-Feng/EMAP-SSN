@@ -36,17 +36,17 @@ from desktop.Command_Metadata import argument, choice, entry, CLUSTER_MODE, CLUS
 # Changes only the session's in-memory state.
 AGENT_POLICY = 'run'
 
-CATALOG_ENTRY = entry('Identify topology clusters and number retained clusters by size.',
-    argument('action', 'Use list for current cluster statistics; otherwise perform clustering, which also removes the generated subcluster_N_M groups of the previous clustering (custom groups with lookalike names such as subcluster_0_2 are kept; undo restores them). Arguments beyond MODE, PARAMETER and MIN_SIZE are refused, as are extras after list.', choice('list')),
+CATALOG_ENTRY = entry('Identify topology clusters and number retained clusters by size, or list/reset clusters.',
+    argument('action', 'Use list for current cluster statistics, or reset to clear all cluster labels and generated subcluster_N_M groups (same as reset cluster); otherwise perform clustering, which also removes the generated subcluster_N_M groups of the previous clustering (custom groups with lookalike names such as subcluster_0_2 are kept; undo restores them). Arguments beyond MODE, PARAMETER and MIN_SIZE are refused, as are extras after list or reset.', choice('list'), choice('reset')),
     CLUSTER_MODE, CLUSTER_PARAMETER, MIN_SIZE)
 
 # The Agent's instructions for this command, numbered in the order given (desktop.Command_Metadata).
 AGENT_PROMPT_ORDER = 150
 AGENT_PROMPT = """
-`cluster [MODE] [PARAM_1] [MIN_SIZE] | cluster list`
-- Clusters the current network topology and assigns mutually exclusive cluster labels. These are topology-derived candidate communities, not guaranteed functional families. Communities smaller than MIN_SIZE are labeled noise; MIN_SIZE is an integer of at least `1` and defaults to `10`. A node with no edge is its own community in all three modes: a singleton cluster when MIN_SIZE is `1`, noise when it is larger. Arguments beyond MODE, PARAM_1 and MIN_SIZE, or after `cluster list`, are refused with an error naming the first one, and nothing changes.
+`cluster [MODE] [PARAM_1] [MIN_SIZE] | cluster list | cluster reset`
+- Clusters the current network topology and assigns mutually exclusive cluster labels. These are topology-derived candidate communities, not guaranteed functional families. Communities smaller than MIN_SIZE are labeled noise; MIN_SIZE is an integer of at least `1` and defaults to `10`. A node with no edge is its own community in all three modes: a singleton cluster when MIN_SIZE is `1`, noise when it is larger. Arguments beyond MODE, PARAM_1 and MIN_SIZE, or after `cluster list` / `cluster reset`, are refused with an error naming the first one, and nothing changes.
 - `leiden` is the default mode and uses resolution `1.0`; a higher resolution generally yields more communities. `mcl` uses inflation `2.0` in the range `1.1` to `10.0`; higher inflation generally yields tighter communities. `jaccard` uses shared-neighbor threshold `0.2` in the range `0.0` to `1.0`; higher thresholds discard more weakly supported edges. In `jaccard`, an edge outside every triangle still scores above `0`, and an isolated pair or any clique edge scores `1`.
-- Leiden and MCL use network edge scores as weights when available. MODE may be omitted for Leiden. Reclustering replaces prior cluster labels and applies cluster/noise colors; it also removes the generated `subcluster_N_M` groups of the previous clustering (custom groups with lookalike names such as `subcluster_0_2` are kept), and the change, including the removal, participates in undo/redo. `cluster list` prints current cluster sizes and proportions without reclustering.
+- Leiden and MCL use network edge scores as weights when available. MODE may be omitted for Leiden. Reclustering replaces prior cluster labels and applies cluster/noise colors; it also removes the generated `subcluster_N_M` groups of the previous clustering (custom groups with lookalike names such as `subcluster_0_2` are kept), and the change, including the removal, participates in undo/redo. `cluster list` prints current cluster sizes and proportions without reclustering. `cluster reset` clears all cluster labels and generated `subcluster_N_M` groups (same as `reset cluster`).
 - By default (`Apply` cutoff switch OFF), clustering uses every loaded edge and node regardless of the threshold slider or hidden nodes. When the SSN slider `Apply` switch is ON, clustering uses only edges at or above the active slider cutoff (still including hidden nodes) and records the cutoff provenance. Retained clusters are renumbered by size, so `cluster_1` is the largest.
 """
 
@@ -432,6 +432,7 @@ def print_help():
     ========================
     Usage: cluster [MODE] [PARAM_1] [MIN_SIZE]
            cluster list
+           cluster reset
            cluster help
 
     Modes:
@@ -458,6 +459,7 @@ def print_help():
           
     Commands:
       list          - Prints current cluster statistics and node distributions to the console.
+      reset         - Clears all cluster labels and generated subcluster_N_M groups (same as 'reset cluster').
 
     Arguments:
       [MIN_SIZE]    (Optional) Minimum Cluster Size (Integer, at least 1).
@@ -540,6 +542,12 @@ class ClusterListPlan:
 
 
 @dataclass(frozen=True)
+class ClusterResetPlan:
+    """cluster reset: clears clusters at its turn, after any clustering given before it."""
+    heavy = False
+
+
+@dataclass(frozen=True)
 class ClusterInputs:
     plan: ClusterPlan
     n_nodes: int
@@ -575,6 +583,13 @@ def plan(viewer, args):
             Command_Engine.show_status(viewer, Message("Help information printed to the Console"))
         Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
         return None
+
+    # --- RESET SHORTCUT ---
+    if args and args[0].lower() == 'reset':
+        if len(args) > 1:
+            Command_Engine.run_reset_shortcut(viewer, args, ("cluster",), command_name="cluster")
+            return None
+        return ClusterResetPlan()
 
     # --- LIST COMMAND ---
     if args and args[0].lower() == 'list':
@@ -691,6 +706,9 @@ def start(viewer, plan):
     """At its turn: check the libraries and the scores the mode needs; return ClusterInputs, or None."""
     if isinstance(plan, ClusterListPlan):
         list_clusters(viewer)
+        return None
+    if isinstance(plan, ClusterResetPlan):
+        Command_Engine.run_reset_shortcut(viewer, ["reset"], ("cluster",), command_name="cluster")
         return None
 
     mode, param1, min_sz = plan.mode, plan.param1, plan.min_size

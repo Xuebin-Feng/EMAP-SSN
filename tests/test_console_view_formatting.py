@@ -33,9 +33,9 @@ from desktop import Console_View, Desktop_App  # noqa: E402
 from desktop.Console_View import (  # noqa: E402
     ERROR, INFO, WARNING, Classifier, ConsoleWindow, classify, dark_tokens,
 )
-from desktop.Studio_Theme import TOKENS, apply_studio_theme, set_theme_color, theme_color  # noqa: E402
+from desktop.Studio_Theme import QSS_ICON_DIR, TOKENS, apply_studio_theme, is_dark, set_theme_color, theme_color  # noqa: E402
 from tests.console_view_fixtures import (  # noqa: E402
-    ESC, RECORDER, WindowCase, flush, fragments, output_lines,
+    ESC, RECORDER, WindowCase, flush, fragments, icon_colour, output_lines,
 )
 from utilities import Terminal_Colors as TC  # noqa: E402
 from utilities.Console_Capture import Recorder  # noqa: E402
@@ -762,41 +762,111 @@ class ThemeTests(WindowCase):
         self.assertNotEqual(window.formats[ERROR].foreground().color().name(), TOKENS["danger"])
         self.assertEqual(window.palette().color(window.backgroundRole()).name(), tokens["window"])
 
-    def test_the_dark_windows_arrow_files_do_not_outlive_the_process_that_wrote_them(self):
-        import subprocess
-        import textwrap
-
-        program = textwrap.dedent(
-            """
-            import sys
-            sys.path.insert(0, sys.argv[1])
-            from desktop import Console_View
-            Console_View._dark_stylesheet(Console_View.dark_tokens())
-            print(Console_View._dark_icon_folder)
-            """
-        )
-        with tempfile.TemporaryDirectory() as private:
-            environment = dict(os.environ, TEMP=private, TMP=private, TMPDIR=private)
-            done = subprocess.run([sys.executable, "-c", program, str(SRC)], capture_output=True, text=True,
-                                  env=environment, timeout=120, creationflags=0x08000000 if sys.platform == "win32" else 0)
-            self.assertEqual(done.returncode, 0, done.stderr)
-            folder = Path(done.stdout.strip().splitlines()[-1])
-            self.assertEqual(folder.parent.resolve(), Path(private).resolve())  # it was written in this TEMP...
-            self.assertFalse(folder.exists())  # ...and removed when the process ended
+    def test_the_dark_windows_arrows_use_bundled_qss_icons_without_writing_temp_files(self):
+        self.assertFalse(hasattr(Console_View, "_dark_stylesheet"))
+        self.assertFalse(hasattr(Console_View, "_dark_icon_folder"))
+        with tempfile.TemporaryDirectory() as private, mock.patch.dict(
+            os.environ, {"TEMP": private, "TMP": private, "TMPDIR": private}
+        ):
+            window = self.window(dark=True)
+            tokens = dark_tokens()
+            urls = re.findall(r'url\("([^"]*chevron[^"]*)"\)', window.styleSheet())
+            self.assertTrue(urls)
+            for url in urls:
+                with self.subTest(url=Path(url).name):
+                    path = Path(url)
+                    self.assertTrue(path.is_file(), url)
+                    self.assertEqual(path.parent.resolve(), QSS_ICON_DIR.resolve())
+            bundled = Console_View.qss_icon_path("chevron-down", "text_subtle", tokens)
+            self.assertTrue(bundled.is_file())
+            self.assertIn(bundled.name, {Path(url).name for url in urls})
             self.assertEqual(list(Path(private).iterdir()), [])
 
-    def test_the_dark_windows_arrows_are_files_in_the_dark_colours(self):
-        window = self.window(dark=True)
-        tokens = dark_tokens()
-        urls = re.findall(r'url\("([^"]*chevron[^"]*)"\)', window.styleSheet())
-        self.assertTrue(urls)
-        for url in urls:
-            with self.subTest(url=Path(url).name):
-                self.assertTrue(Path(url).is_file(), url)
-        # The theme's own bundled arrows have none in these colours: the window made them.
-        bundled = Console_View.qss_icon_path("chevron-down", "text_subtle", tokens)
-        self.assertFalse(bundled.is_file())
-        self.assertIn(bundled.name, {Path(url).name for url in urls})
+    def test_default_console_follows_studio_theme_dark_mode_and_updates_live(self):
+        self.recorder.add("stderr", "Error: broken")
+        self.recorder.add("stdout", "plain beta")
+        original = (theme_color(), is_dark())
+        self.addCleanup(apply_studio_theme, self.app, original[0], dark=original[1])
+
+        apply_studio_theme(self.app, "purple", dark=True)
+        flush(self.app)
+        window = self.window()
+        self.assertTrue(window.dark)
+        self.assertEqual(window._surface, "#18181b")
+        self.assertEqual(window.formats[ERROR].foreground().color().name(), dark_tokens()["danger"])
+        self.assertEqual(icon_colour(window.copy_button), dark_tokens()["text_muted"].lower())
+        self.assertEqual(window._highlight_color.name(), Console_View.MATCH_DARK)
+
+        # Switch live from Dark -> Light.
+        apply_studio_theme(self.app, "purple", dark=False)
+        flush(self.app)
+        self.assertFalse(window.dark)
+        self.assertEqual(window._surface, TOKENS["surface"])
+        self.assertEqual(window.formats[ERROR].foreground().color().name(), TOKENS["danger"])
+        self.assertEqual(icon_colour(window.copy_button), TOKENS["text_subtle"].lower())
+        self.assertEqual(window._highlight_color.name(), Console_View.MATCH_LIGHT)
+        self.assertEqual(fragments(window, 0)[0][1], TOKENS["danger"])
+
+        # Switch live from Light -> Dark again.
+        apply_studio_theme(self.app, "blue", dark=True)
+        flush(self.app)
+        self.assertTrue(window.dark)
+        self.assertEqual(window._surface, "#18181b")
+        self.assertEqual(window.formats[ERROR].foreground().color().name(), dark_tokens("blue")["danger"])
+        self.assertEqual(icon_colour(window.copy_button), dark_tokens("blue")["text_muted"].lower())
+        self.assertEqual(window._highlight_color.name(), Console_View.MATCH_DARK)
+        self.assertEqual(fragments(window, 0)[0][1], dark_tokens("blue")["danger"])
+
+    def test_open_console_follows_os_color_scheme_changes_only_in_system_mode(self):
+        self.recorder.add("stderr", "Error: broken")
+        original = (theme_color(), is_dark())
+        self.addCleanup(apply_studio_theme, self.app, original[0], dark=original[1])
+        apply_studio_theme(self.app, "purple", dark=False)
+        flush(self.app)
+
+        window = self.window()
+        self.assertFalse(window.dark)
+        # In "system" mode (unset), OS Dark flips Console live without mutating global Studio_Theme.is_dark().
+        window._appearance_watcher._handle_scheme_changed(Qt.ColorScheme.Dark)
+        flush(self.app)
+        self.assertTrue(window.dark)
+        self.assertFalse(is_dark())
+        self.assertEqual(window._surface, "#18181b")
+        self.assertEqual(fragments(window, 0)[0][1], dark_tokens()["danger"])
+        self.assertEqual(icon_colour(window.copy_button), dark_tokens()["text_muted"].lower())
+
+        # OS Light flips it back live.
+        window._appearance_watcher._handle_scheme_changed(Qt.ColorScheme.Light)
+        flush(self.app)
+        self.assertFalse(window.dark)
+        self.assertEqual(window._surface, "#ffffff")
+        self.assertEqual(fragments(window, 0)[0][1], TOKENS["danger"])
+
+        # Forced "light" in app_settings.json ignores OS Dark.
+        self.settings_path.write_text('{"APPEARANCE_MODE": "light"}', encoding="utf-8")
+        window._appearance_watcher._handle_scheme_changed(Qt.ColorScheme.Dark)
+        flush(self.app)
+        self.assertFalse(window.dark)
+
+    def test_explicit_dark_override_stays_fixed_against_app_theme_switches(self):
+        self.recorder.add("stderr", "Error: broken")
+        original = (theme_color(), is_dark())
+        self.addCleanup(apply_studio_theme, self.app, original[0], dark=original[1])
+
+        forced_light = self.window(dark=False)
+        forced_dark = self.window(dark=True)
+        apply_studio_theme(self.app, "purple", dark=True)
+        flush(self.app)
+        self.assertFalse(forced_light.dark)
+        self.assertEqual(forced_light._surface, "#ffffff")
+        self.assertTrue(forced_dark.dark)
+        self.assertEqual(forced_dark._surface, "#18181b")
+
+        apply_studio_theme(self.app, "purple", dark=False)
+        flush(self.app)
+        self.assertFalse(forced_light.dark)
+        self.assertTrue(forced_dark.dark)
+        self.assertEqual(forced_dark._surface, "#18181b")
 
     def test_dark_text_is_readable_on_the_dark_surface(self):
         def luminance(name):

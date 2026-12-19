@@ -68,7 +68,11 @@ class LegendCase(ViewerCase):
         viewer.full_headers = [f"n{i}" for i in range(n)]
         viewer.custom_scores = np.zeros(n)
         from matplotlib import colors as mcolors
-        plain = np.array(mcolors.to_rgba(cfg.INITIAL_NODE_COLOR), dtype=np.float32)
+        from desktop.Viewer_Colors import resolve_viewer_color
+        plain = np.array(
+            mcolors.to_rgba(resolve_viewer_color("INITIAL_NODE_COLOR", cfg_module=cfg)),
+            dtype=np.float32,
+        )
         viewer.current_colors = np.tile(plain, (n, 1)).astype(np.float32)
         viewer.selected_indices = []
         for name in Node_Colors.KEY_ATTRIBUTES:

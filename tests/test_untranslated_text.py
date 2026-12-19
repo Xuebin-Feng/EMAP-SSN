@@ -77,7 +77,7 @@ CANVAS_MARKED = frozenset({
     "commands/agent.py",
     "commands/alignment.py",
     "commands/cluster.py",
-    "commands/color.py",
+    "commands/style.py",
     "commands/distribution.py",
     "commands/embedding.py",
     "commands/esmfold.py",
@@ -169,8 +169,10 @@ class VisibleTextTests(WindowTestCase):
         switch = ToggleSwitch("Shown when on", "Shown when off")
         switch.setAccessibleName("A spoken name")
         switch.setAccessibleDescription("A spoken description")
+        swatch = QLabel()
+        swatch.setToolTip("#09090b")
         for widget in (label, QPushButton("A button"), QCheckBox("A check box"), group, tabs,
-                       choices, edit, spin, QLabel("12.5"), QPushButton("📁"), QPushButton(">>"), rich, switch):
+                       choices, edit, spin, QLabel("12.5"), QPushButton("📁"), QPushButton(">>"), rich, switch, swatch):
             layout.addWidget(widget)
         self.assertEqual(sorted(text for _, text in visible_texts(window)), sorted([
             "Window title", "A label", "A tooltip", "A button", "A check box", "A group",
@@ -1029,10 +1031,10 @@ class ViewerCanvasTextTests(WindowTestCase):
     def test_command_reports_put_together_from_counted_parts(self):
         # "Applied: 1 node (red)" joins counted parts, a group report may hold
         # a skipped warning, and select counts each of its two numbers.
-        from commands import color, group, select
+        from commands import style, group, select
 
         cases = (
-            (color, ['"101"', "red"], {}, ("red",)),
+            (style, ['"101"', "red"], {}, ("red",)),
             (group, ['"101"', "7"], {}, ("7",)),
             (group, ['"101"', "7", '"102"', "noise"], {}, ("7",)),
             (group, ['"101"', "noise"], {}, ("noise",)),
@@ -1053,7 +1055,7 @@ class ViewerCanvasTextTests(WindowTestCase):
         # An error filled into an error, such as the output-name check's, and a
         # first line in a JoinedMessage.
         import EMAPSSN_Config
-        from commands import color, export, logo, meta, query, select
+        from commands import style, export, logo, meta, query, select
         from utilities.Localization import Message
 
         folder = tempfile.mkdtemp()
@@ -1063,7 +1065,7 @@ class ViewerCanvasTextTests(WindowTestCase):
             export._refused_output_name(viewer, "../1", Message("group label '{group}'", group="1"))
         self.assert_translated(viewer.console_text.text)
         cases = (
-            (color, [], {}, ()),
+            (style, [], {}, ()),
             (logo, [], {}, ()),
             (query, [], {}, ()),
             (select, [], {}, ()),

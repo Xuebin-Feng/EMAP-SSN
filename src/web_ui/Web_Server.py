@@ -31,7 +31,12 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
 from PySide6 import QtCore, QtWidgets
 
-from desktop.Desktop_App import installed_language, language_web_font_css, translate
+from desktop.Desktop_App import (
+    configured_appearance_mode,
+    installed_language,
+    language_web_font_css,
+    translate,
+)
 from desktop.Studio_Theme import high_contrast, web_theme_css
 from desktop.Viewer_Inspection import (
     INSPECTION_ACTIONS,
@@ -431,22 +436,31 @@ def page_in_viewer_language(filepath, body, pages=None):
         return body
 
 
+HEAD_START = re.compile(rb"<head\b[^>]*>", re.IGNORECASE)
 HEAD_END = re.compile(rb"</head\s*>", re.IGNORECASE)
 HTML_START = re.compile(rb"<html\b", re.IGNORECASE)
 HIGH_CONTRAST_MARK = b' data-contrast="high"'
 
 
-def page_in_theme_color(filepath, body, pages=None):
-    """body, the bytes of a file to serve, in the Viewer's theme colour and high contrast mode.
+def page_in_theme_color(filepath, body, pages=None, *, appearance_mode=None):
+    """body, the bytes of a file to serve, in the Viewer's theme colour, appearance seed, and high contrast mode.
 
     A page whose plugin declared it themed ends its head with the theme
     colour's custom properties (desktop/Studio_Theme.py web_theme_css), after
     the page's own, which are Purple's; in high contrast mode those carry the
     darker greys, and its <html> is marked data-contrast="high" for the
-    page's own rules. Any other file comes as it is.
+    page's own rules. When APPEARANCE_MODE is explicitly "light" or "dark",
+    a <meta name="ssn-default-theme" content="..."> seed is inserted at the
+    start of <head> so the page's early theme script matches Config's forced
+    appearance whenever localStorage.ssn_theme is unset. Any other file comes
+    as it is.
     """
     if not _page_registry(pages).is_themed(filepath):
         return body
+    mode = configured_appearance_mode() if appearance_mode is None else appearance_mode
+    if mode in ("light", "dark"):
+        meta = f'\n    <meta name="ssn-default-theme" content="{mode}">'.encode("utf-8")
+        body = HEAD_START.sub(lambda match: match.group(0) + meta, body, count=1)
     styles = f"<style>\n{web_theme_css()}\n</style>\n".encode("utf-8")
     body = HEAD_END.sub(lambda match: styles + match.group(0), body, count=1)
     if high_contrast():
