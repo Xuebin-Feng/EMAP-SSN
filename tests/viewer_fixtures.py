@@ -60,6 +60,7 @@ class Viewer:
     def update_edges(self): pass
     def _save_state(self): self.saved += 1
     def promote_nodes(self, indices): pass
+    def demote_nodes(self, indices): pass
     def set_background_job_status(self, message): pass
     def process_command(self, command, record_history=True):
         with bind(None): ce.execute_command(self, command, record_history)

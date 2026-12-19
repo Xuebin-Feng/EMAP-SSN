@@ -83,7 +83,6 @@ CANVAS_MARKED = frozenset({
     "commands/esmfold.py",
     "commands/export.py",
     "commands/group.py",
-    "commands/hide.py",
     "commands/identity.py",
     "commands/label.py",
     "commands/logo.py",

@@ -15,16 +15,18 @@
 
 """Built-in core Viewer commands (permanent Viewer controls and shell commands).
 
-Unlike removable plugin commands in ``src/commands/``, these 11 commands drive
+Unlike removable plugin commands in ``src/commands/``, these 14 commands drive
 permanent built-in Viewer capabilities (live SSN physics simulation, boolean-grid
-repacking, effective edge cutoff, undo/redo history, camera zoom, CLI help, state
-reset, layout-cache saving, background job management, and script execution) and
-cannot be silently shadowed by drop-in plugins in ``src/commands/``.
+repacking, effective edge cutoff, node visibility hiding/unhiding, persistent node
+layer ordering, undo/redo history, camera zoom, CLI help, state reset, layout-cache
+saving, background job management, and script execution) and cannot be silently
+shadowed by drop-in plugins in ``src/commands/``.
 
 Active override directories placed ahead of ``src/commands`` on ``commands.__path__``
 (such as ``opt_vr/src/commands`` in the headless VR viewer) still take precedence,
-while shared core commands (``undo``, ``redo``, ``reset``, ``save``) work in both
-desktop and VR viewers with zero Qt imports at module load time.
+while shared core commands (``hide``, ``unhide``, ``order``, ``undo``, ``redo``,
+``reset``, ``save``) work in both desktop and VR viewers with zero Qt imports at
+module load time.
 
 Declarations in ``CORE_COMMANDS`` below are static literals read via AST by
 ``desktop.Command_Metadata`` and ``desktop.Viewer_Inspection`` without importing
@@ -53,7 +55,7 @@ import Cache_Manifest as cache_manifest
 import Command_Declarations
 import Command_Engine
 import EMAPSSN_Config as cfg
-from desktop.Command_Metadata import argument, choice, entry
+from desktop.Command_Metadata import argument, choice, entry, EXPRESSION
 from desktop.Viewer_State import (
     DEFAULTS,
     capture_cutoff_snapshot,
@@ -144,6 +146,82 @@ CORE_COMMANDS = {
 - `cutoff` (no value) reports the current score cutoff, equivalent top-% of all possible node pairs, edge counts, and whether Effective Cutoff is ON or OFF.
 - `cutoff <SCORE|PERCENT%>` updates the cutoff slider and automatically turns Effective Cutoff ON (`cutoff 0.85` or `cutoff 5%`).
 - `cutoff reset` (or `threshold reset`, same as `reset cutoff`) turns Effective Cutoff OFF and restores the layout's baseline cutoff.
+""",
+    },
+    'hide': {
+        'AGENT_POLICY': 'run',
+        'CATALOG_ENTRY': entry(
+            'Hide selected or matching visible nodes and their connected edges, or unhide all nodes.',
+            argument(
+                'action',
+                'single hides visible nodes with no remaining visible edges (using all loaded edges by default, or edges at or above the slider cutoff when the SSN Apply switch is ON); reset unhides all hidden nodes (same as reset hide). Without arguments, hide selected nodes. single, free, and reset take no other arguments: a word after one is refused.',
+                choice('single', 'free'),
+                choice('reset'),
+            ),
+            argument(
+                'expression',
+                EXPRESSION + ' Exactly one expression word: more are refused, so a quoted header with a space, as in "node 1", is refused rather than matching nothing.',
+            ),
+        ),
+        'AGENT_PROMPT_ORDER': 30,
+        'AGENT_PROMPT': """
+`hide [EXPRESSION | single | free | reset]`
+- With no argument, hides the current selection. With an expression, hides visible matching nodes and their connected edges. The expression is exactly one word without spaces: more words, such as a quoted header with a space (`"node 1"`), are refused.
+- `single` and `free` are aliases that hide visible nodes with no remaining visible edge. By default (`Apply` cutoff switch OFF), they use all loaded visible edges regardless of the similarity slider; when the SSN slider `Apply` switch is ON, they use only visible edges at or above the active slider cutoff. They take no other arguments: a word after one is refused.
+- `hide reset` (same as `reset hide`) makes all hidden nodes visible again and takes no extra arguments. Use `unhide` (alias `show`) to restore either all hidden nodes or a matching subset of hidden nodes.
+""",
+    },
+    'unhide': {
+        'ALIASES': ('show',),
+        'AGENT_POLICY': 'run',
+        'CATALOG_ENTRY': entry(
+            'Restore hidden nodes to visible (all hidden nodes, or those matching a Boolean expression).',
+            argument(
+                'target',
+                'Omit or pass all to restore every hidden node to visible; all takes no extra arguments. Otherwise pass a single whitespace-free Boolean expression to unhide only matching hidden nodes.',
+                choice('all'),
+            ),
+            argument(
+                'expression',
+                EXPRESSION + ' Exactly one expression word: more are refused. Evaluates against currently hidden nodes.',
+            ),
+        ),
+        'AGENT_PROMPT_ORDER': 32,
+        'AGENT_PROMPT': """
+`unhide [all | EXPRESSION]`
+- Restores hidden nodes to visible (`show` is an alias).
+- With no argument or with `all`, restores every hidden node to visible (`unhide`, `unhide all`, `show`, `show all`). `all` takes no extra arguments.
+- With an expression (exactly one whitespace-free word), restores only hidden nodes matching that expression in one undoable step. If all matching nodes are already visible or none match, reports cleanly without adding an undo step.
+""",
+    },
+    'order': {
+        'ALIASES': ('layer',),
+        'AGENT_POLICY': 'run',
+        'CATALOG_ENTRY': entry(
+            'Move matching visible nodes to the front (top) or back (bottom) of the persistent node render order, or reset render order.',
+            argument(
+                'action',
+                'Optional reset subcommand to restore internal-index render order (same as reset order; takes no extra arguments).',
+                choice('reset'),
+            ),
+            argument(
+                'expression',
+                EXPRESSION + ' For a single target, omitting the expression targets the current selection ($sele$) when paired with a direction, and omitting the direction defaults to front. When multiple targets are given, every target must include both an expression (use $sele$ for the selection) and a direction.',
+            ),
+            argument(
+                'direction',
+                'Layer destination: front (alias top) draws matching visible nodes above others; back (alias bottom) draws them behind others. Relative layer order within each moved group is preserved, and multiple expression-direction pairs execute sequentially left-to-right in one undo step.',
+                choice('front', 'top'),
+                choice('back', 'bottom'),
+            ),
+        ),
+        'AGENT_PROMPT_ORDER': 35,
+        'AGENT_PROMPT': """
+`order [EXPRESSION] <front | top | back | bottom> | order <EXPRESSION> | order <EXPR1> <front|back> <EXPR2> <front|back> [...] | order reset`
+- Controls persistent node drawing layers (`layer` is an alias). Operates on currently visible nodes and preserves the relative layer order within each moved group.
+- Single target: `order <EXPRESSION>` defaults to `front` (`order P106` ≡ `order P106 front`); `order front` / `order back` (or `top` / `bottom`) moves the current selection (`$sele$`, failing if nothing is selected); `order <EXPRESSION> front|back` moves matching visible nodes to the front or back.
+- Multiple targets: `order <EXPR1> front|back <EXPR2> front|back [...]` executes pairs sequentially left-to-right in one undo step; every pair must specify BOTH an expression (write `$sele$` for the current selection) AND a direction (`front`/`top` or `back`/`bottom`), or the entire command fails atomically.
+- `order reset` / `layer reset` restores internal-index render order (same as `reset order`) and takes no extra arguments. No undo step is recorded if the final render order does not change.
 """,
     },
     'undo': {
@@ -1648,6 +1726,607 @@ def _run_cutoff(viewer, args):
     if cmd_plan is None:
         return
     _start_cutoff(viewer, cmd_plan)
+
+
+# =====================================================================
+# 3b. hide — Hide Nodes & Reset Target
+# =====================================================================
+
+_HIDE_RESET_TARGETS = ('hide', 'hidden')
+_HIDE_RESET_ALIASES = {'hidden': 'hide'}
+_HIDE_RESET_HELP = {'hide': (60, 'Makes all hidden nodes visible.'), 'hidden': None}
+
+
+def _drop_hidden_from_selection(viewer, selection):
+    """Leave selection, less its hidden nodes, as the selection; hidden nodes leave the live one too.
+
+    The Viewer never keeps a hidden node selected: undo and redo, picking, box
+    selection and the selection commands all leave hidden nodes out. So hiding a
+    node takes it out of the live selection, whichever selection that is, and
+    that upkeep is not a choice of selection. The live selection may be one
+    made by hand after this command was given, which stays apart from the
+    nodes now hidden (Command_Engine.set_command_selection).
+    """
+    kept = [i for i in selection if viewer.visible_mask[i]]
+    if not Command_Engine.set_command_selection(viewer, kept):
+        viewer.selected_indices = [i for i in viewer.selected_indices if viewer.visible_mask[i]]
+
+
+def _reset_hide_changes_state(viewer, target):
+    """False when no node is hidden."""
+    return not np.all(viewer.visible_mask)
+
+
+def _reset_hide(viewer, target):
+    """Show every hidden node."""
+    viewer.visible_mask.fill(True)
+    return ResetOutcome("hidden", nodes=True, edges=True)
+
+
+def _run_hide(viewer, args):
+    if args and args[0].lower() in _HELP_WORDS:
+        # The console line shows the first line; the terminal shows it all, in English.
+        msg = JoinedMessage([
+            Message("Usage: {syntax}", syntax="hide [EXPRESSION / single / free / reset]"),
+            "Description:\n"
+            "  Without arguments: Immediately hides all currently selected nodes and their connected edges.\n"
+            "  With 'single' or 'free': Hides all visible nodes that have no remaining visible edges\n"
+            "  (using all loaded edges by default, or edges at or above the active slider cutoff when\n"
+            "  the SSN slider Apply switch is ON).\n"
+            "  With 'reset': Makes all hidden nodes visible again (same as 'reset hide').\n"
+            "  With EXPRESSION: Hides all visible nodes matching the logical expression.\n"
+            "  The expression is one word: do not use spaces inside it.\n"
+            "  'single', 'free', and 'reset' take no other arguments.\n\n"
+            "Validation:\n"
+            "  Referenced clusters, groups, alignment positions, metadata properties, and files must exist.\n"
+            "  An invalid reference aborts without hiding nodes; a valid expression may match zero nodes.\n\n"
+            "To unhide nodes, use `unhide` (or `show`), `hide reset`, or `reset hide`.",
+        ], separator="\n\n")
+        Command_Engine.print_help(viewer, msg, report_message=False)
+        Command_Engine.command_succeeded(viewer, 'Help information printed to the Console.')
+        return
+
+    if args and args[0].lower() == 'reset':
+        Command_Engine.run_reset_shortcut(viewer, args, ("hide",), command_name="hide")
+        return
+
+    # single and free are whole commands: a word after one would be
+    # ignored, so it is refused before anything changes.
+    if len(args) > 1 and args[0].lower() in ('single', 'free'):
+        msg = Message(
+            "Error: Unrecognized hide argument '{argument}'. '{keyword}' takes no other arguments.",
+            argument=args[1], keyword=args[0],
+        )
+        Command_Engine.command_failed(viewer, msg)
+        Command_Engine.print_help(viewer, msg)
+        return
+
+    if args and args[0].lower() in ('single', 'free'):
+        snapshot = Command_Engine.command_cutoff(viewer)
+        if hasattr(viewer, 'effective_edges_and_scores'):
+            effective_edges, _scores = viewer.effective_edges_and_scores(snapshot)
+        else:
+            raw_scores = viewer.edge_scores if hasattr(viewer, 'edge_scores') else None
+            edge_order = getattr(getattr(viewer, 'edge_layer', None), 'order', None)
+            effective_edges, _scores = slice_edges_at_cutoff(
+                viewer.edges,
+                raw_scores,
+                snapshot.active,
+                snapshot.threshold,
+                edge_order=edge_order,
+            )
+
+        cutoff_metadata = snapshot.to_metadata()
+        if cutoff_metadata is not None:
+            print(f"Using active slider cutoff: {format_cutoff_summary(cutoff_metadata)}.")
+
+        if len(effective_edges) > 0:
+            nodes_visible_mask = (
+                viewer.visible_mask[effective_edges[:, 0]]
+                & viewer.visible_mask[effective_edges[:, 1]]
+            )
+            active_edges = effective_edges[nodes_visible_mask]
+        else:
+            active_edges = effective_edges
+
+        # Find which nodes are endpoints of active visible edges
+        has_active_edges = np.zeros(viewer.n_nodes, dtype=bool)
+        if len(active_edges) > 0:
+            has_active_edges[active_edges[:, 0]] = True
+            has_active_edges[active_edges[:, 1]] = True
+
+        # Select currently visible nodes that have no active edges
+        single_nodes_mask = viewer.visible_mask & ~has_active_edges
+        num_hidden = int(np.sum(single_nodes_mask))
+
+        if num_hidden == 0:
+            msg = (
+                Message("No single/free nodes found to hide at the active edge cutoff.")
+                if snapshot.active
+                else Message("No single/free nodes found to hide.")
+            )
+            Command_Engine.print_help(viewer, msg)
+            Command_Engine.command_succeeded(viewer, msg)
+            return
+
+        viewer._save_state()
+        viewer.visible_mask[single_nodes_mask] = False
+
+        # Clean up selection if any selected nodes were hidden
+        _drop_hidden_from_selection(viewer, Command_Engine.command_selection(viewer))
+
+        viewer.hovered_node_idx = None
+        viewer.selected_node_idx = None
+        viewer.tooltip.text = ""
+
+        viewer.update_selection_visual()
+        viewer.update_edges()
+
+        msg = Message("Hidden %n single/free node(s).", n=num_hidden)
+        Command_Engine.print_help(viewer, msg)
+        Command_Engine.command_succeeded(viewer, msg)
+        return
+
+    # If logic argument is given, parse it to find nodes to hide.
+    # If not, default to currently selected nodes.
+    if args:
+        # The console splits a line at spaces, so a quoted name with a space,
+        # "node 1", arrives as two words and would match no header.
+        if len(args) > 1:
+            msg = Message("Error: Hide accepts exactly one whitespace-free Boolean expression.")
+            Command_Engine.command_failed(viewer, msg)
+            Command_Engine.print_help(viewer, msg)
+            return
+        expr = args[0]
+
+        viewer_to_aln, valid_indices = Command_Engine.get_alignment_mapping(viewer)
+
+        try:
+            mask = Command_Engine.parse_advanced_expression(
+                expr,
+                viewer_to_aln,
+                valid_indices,
+                viewer.full_headers,
+                cluster_labels=getattr(viewer, 'cluster_labels', None),
+                group_labels=getattr(viewer, 'group_labels', None),
+                alignment=getattr(viewer, 'alignment', None),
+                metadata=getattr(viewer, 'metadata', None),
+                selection_mask=Command_Engine.get_selected_mask(viewer),
+                viewer=viewer,
+            )
+        except Exception as e:
+            Command_Engine.report_selection_error(viewer, expr, e, Message("Hide"))
+            return
+
+        newly_hidden = mask & viewer.visible_mask
+        num_hidden = int(np.sum(newly_hidden))
+
+        # Nothing to hide is not an error, but it must not add an undo step.
+        if num_hidden == 0:
+            msg = Message("No visible nodes matched '{expression}' to hide.", expression=expr)
+            Command_Engine.print_help(viewer, msg)
+            Command_Engine.command_succeeded(viewer, msg)
+            return
+
+        viewer._save_state()
+        viewer.visible_mask[newly_hidden] = False
+
+        # Clean up selection if any selected nodes were hidden
+        _drop_hidden_from_selection(viewer, Command_Engine.command_selection(viewer))
+
+        viewer.hovered_node_idx = None
+        viewer.selected_node_idx = None
+        viewer.tooltip.text = ""
+
+        viewer.update_selection_visual()
+        viewer.update_edges()
+
+        msg = Message("Hidden %n node(s) matching expression.", n=num_hidden)
+        Command_Engine.print_help(viewer, msg)
+
+    else:
+        # Default to hiding selected nodes
+        selected = Command_Engine.command_selection(viewer)
+        if not selected:
+            msg = Message("Error: No nodes currently selected.")
+            Command_Engine.command_failed(viewer, msg)
+            Command_Engine.print_help(viewer, msg)
+            return
+
+        viewer._save_state()
+        viewer.visible_mask[selected] = False
+        num_hidden = len(selected)
+        _drop_hidden_from_selection(viewer, [])
+
+        viewer.hovered_node_idx = None
+        viewer.selected_node_idx = None
+        viewer.tooltip.text = ""
+
+        viewer.update_selection_visual()
+        viewer.update_edges()
+
+        msg = Message("Hidden %n selected node(s).", n=num_hidden)
+        Command_Engine.print_help(viewer, msg)
+    Command_Engine.command_succeeded(viewer, msg)
+
+
+# =====================================================================
+# 3c. unhide (alias: show) — Restore Hidden Nodes
+# =====================================================================
+
+def _print_help_unhide():
+    print("""
+    Unhide (Restore Hidden Nodes)
+    =============================
+    Usage:
+      unhide
+      unhide all
+      unhide <EXPRESSION>
+      unhide help
+
+    Alias:
+      show (same syntax and behavior as unhide)
+
+    Description:
+      Restores hidden nodes and their visible edges back into view.
+        unhide / unhide all
+            Restores all currently hidden nodes to visible in one undo step
+            (same effect as 'reset hide' or 'hide reset'). 'all' takes no
+            extra arguments.
+        unhide <EXPRESSION>
+            Restores only currently hidden nodes matching the Boolean
+            expression in one undo step. The expression is one word without
+            spaces. Referenced clusters, groups, alignment positions, metadata
+            properties, and files must exist; an invalid reference aborts
+            without changing visibility or adding an undo step.
+
+    Examples:
+      unhide
+      unhide all
+      show #cluster_1#
+      unhide P106|A106
+    """)
+
+
+def _run_unhide(viewer, args):
+    if args and args[0].lower() in _HELP_WORDS:
+        _print_help_unhide()
+        _printed_help(viewer)
+        return
+
+    if args and args[0].lower() == 'all':
+        if len(args) > 1:
+            msg = Message(
+                "Error: Unrecognized unhide argument '{argument}'. '{keyword}' takes no other arguments.",
+                argument=args[1], keyword=args[0],
+            )
+            Command_Engine.command_failed(viewer, msg)
+            Command_Engine.print_help(viewer, msg)
+            return
+        args = []
+
+    if not args:
+        hidden_mask = ~np.asarray(viewer.visible_mask, dtype=bool)
+        num_restored = int(np.sum(hidden_mask))
+        if num_restored == 0:
+            msg = Message("No hidden nodes to unhide.")
+            Command_Engine.print_help(viewer, msg)
+            Command_Engine.command_succeeded(viewer, msg)
+            return
+
+        viewer._save_state()
+        viewer.visible_mask[:] = True
+        viewer.update_nodes()
+        viewer.update_edges()
+
+        msg = Message("Unhidden %n node(s).", n=num_restored)
+        Command_Engine.print_help(viewer, msg)
+        Command_Engine.command_succeeded(viewer, msg)
+        return
+
+    if len(args) > 1:
+        msg = Message("Error: Unhide accepts exactly one whitespace-free Boolean expression.")
+        Command_Engine.command_failed(viewer, msg)
+        Command_Engine.print_help(viewer, msg)
+        return
+
+    expr = args[0]
+    viewer_to_aln, valid_indices = Command_Engine.get_alignment_mapping(viewer)
+
+    try:
+        mask = Command_Engine.parse_advanced_expression(
+            expr,
+            viewer_to_aln,
+            valid_indices,
+            viewer.full_headers,
+            cluster_labels=getattr(viewer, 'cluster_labels', None),
+            group_labels=getattr(viewer, 'group_labels', None),
+            alignment=getattr(viewer, 'alignment', None),
+            metadata=getattr(viewer, 'metadata', None),
+            selection_mask=Command_Engine.get_selected_mask(viewer),
+            viewer=viewer,
+        )
+    except Exception as e:
+        Command_Engine.report_selection_error(viewer, expr, e, Message("Unhide"))
+        return
+
+    visible_mask = np.asarray(viewer.visible_mask, dtype=bool)
+    to_restore = mask & ~visible_mask
+    num_restored = int(np.sum(to_restore))
+
+    if num_restored == 0:
+        if int(np.sum(mask)) > 0:
+            msg = Message("All nodes matching '{expression}' are already visible.", expression=expr)
+        else:
+            msg = Message("No hidden nodes matched '{expression}' to unhide.", expression=expr)
+        Command_Engine.print_help(viewer, msg)
+        Command_Engine.command_succeeded(viewer, msg)
+        return
+
+    viewer._save_state()
+    viewer.visible_mask[to_restore] = True
+    viewer.update_nodes()
+    viewer.update_edges()
+
+    remaining_hidden = int(np.sum(~np.asarray(viewer.visible_mask, dtype=bool)))
+    if remaining_hidden > 0:
+        msg = Message(
+            "Unhidden %n node(s) matching expression ({remaining} still hidden).",
+            n=num_restored,
+            remaining=remaining_hidden,
+        )
+    else:
+        msg = Message("Unhidden %n node(s) matching expression.", n=num_restored)
+    Command_Engine.print_help(viewer, msg)
+    Command_Engine.command_succeeded(viewer, msg)
+
+
+# =====================================================================
+# 3d. order (alias: layer) — Persistent Node Render Layer Ordering
+# =====================================================================
+
+_ORDER_DIRECTIONS = {
+    'front': 'front',
+    'top': 'front',
+    'back': 'back',
+    'bottom': 'back',
+}
+_ORDER_DELIM_CLOSE = {'"': '"', '@': '@', '#': '#', '{': '}'}
+
+
+def _print_help_order():
+    print("""
+    Order (Persistent Node Layer Ordering)
+    ======================================
+    Usage:
+      order <EXPRESSION> [front|top|back|bottom]
+      order front|top|back|bottom
+      order <EXPR1> <front|top|back|bottom> <EXPR2> <front|top|back|bottom> [...]
+      order reset
+      order help
+
+    Alias:
+      layer (same syntax and behavior as order)
+
+    Description:
+      Controls the persistent drawing layer order of visible nodes so key
+      subsets stay in front of or behind other nodes. Relative layer order
+      within each moved group is preserved.
+        order <EXPRESSION>
+            Moves matching visible nodes to the front (same as 'order <EXPRESSION> front').
+        order front | order top | order back | order bottom
+            Moves currently selected nodes ($sele$) to the front or back
+            (fails if nothing is selected).
+        order <EXPRESSION> front|top|back|bottom
+            Moves matching visible nodes to the front (top) or back (bottom).
+        order <EXPR1> <dir1> <EXPR2> <dir2> [...]
+            Applies multiple expression-direction pairs sequentially left-to-right
+            in one undo step. Every pair must include BOTH an expression (write
+            $sele$ for the current selection) AND a direction keyword.
+        order reset
+            Restores persistent node rendering to internal-index order (same as
+            'reset order'; takes no extra arguments).
+
+    Validation:
+      All pairs and expressions are validated before any layer order changes.
+      No undo step is recorded if the final render order does not change.
+
+    Examples:
+      order P106
+      order front
+      order #noise# back
+      order #cluster_1# front #noise# back
+      layer $sele$ top #cluster_2# bottom
+      order reset
+    """)
+
+
+def _advance_order_delim_state(token, in_delim, paren_depth):
+    """Update delimiter and parenthesis nesting across one whitespace-split token."""
+    for ch in token:
+        if in_delim is not None:
+            if ch == in_delim:
+                in_delim = None
+        else:
+            closer = _ORDER_DELIM_CLOSE.get(ch)
+            if closer is not None:
+                in_delim = closer
+            elif ch == '(':
+                paren_depth += 1
+            elif ch == ')':
+                if paren_depth > 0:
+                    paren_depth -= 1
+    return in_delim, paren_depth
+
+
+def _parse_order_pairs(args):
+    """Parse ``order`` arguments into ``(pairs, error_message)``.
+
+    Each pair is ``(expression, direction, implicit_selection)`` where
+    ``direction`` is ``'front'`` or ``'back'``.
+    """
+    segments = []
+    expr_tokens = []
+    in_delim = None
+    paren_depth = 0
+
+    for tok in args:
+        if in_delim is None and paren_depth == 0:
+            direction = _ORDER_DIRECTIONS.get(tok.lower())
+            if direction is not None:
+                segments.append((expr_tokens, direction))
+                expr_tokens = []
+                continue
+        expr_tokens.append(tok)
+        in_delim, paren_depth = _advance_order_delim_state(tok, in_delim, paren_depth)
+
+    if expr_tokens:
+        segments.append((expr_tokens, None))
+
+    if not segments:
+        return None, Message(
+            "Error: Specify at least one target expression or direction ('front'/'top' or 'back'/'bottom')."
+        )
+
+    if len(segments) == 1:
+        tokens, direction = segments[0]
+        if not tokens:
+            return [('$sele$', direction, True)], None
+        return [(' '.join(tokens), direction or 'front', False)], None
+
+    pairs = []
+    for tokens, direction in segments:
+        if not tokens:
+            return None, Message(
+                "Error: With multiple order targets, every target must include both an expression "
+                "(use $sele$ for the current selection) and a direction ('front'/'top' or 'back'/'bottom')."
+            )
+        if direction is None:
+            return None, Message(
+                "Error: With multiple order targets, every target must include a direction "
+                "('front'/'top' or 'back'/'bottom'); missing direction after '{expression}'.",
+                expression=' '.join(tokens),
+            )
+        pairs.append((' '.join(tokens), direction, False))
+    return pairs, None
+
+
+def _run_order(viewer, args):
+    if args and args[0].lower() in _HELP_WORDS:
+        _print_help_order()
+        _printed_help(viewer)
+        return
+
+    if Command_Engine.run_reset_shortcut(viewer, args, ("order",), command_name="order"):
+        return
+
+    if not args:
+        _fail(
+            viewer,
+            Message("Error: Specify at least one target expression or direction ('front'/'top' or 'back'/'bottom')."),
+            usage="order [EXPRESSION] <front|top|back|bottom> | order <EXPRESSION> | order reset",
+        )
+        return
+
+    pairs, parse_error = _parse_order_pairs(args)
+    if parse_error is not None:
+        _fail(
+            viewer,
+            parse_error,
+            usage="order <EXPR1> <front|top|back|bottom> <EXPR2> <front|top|back|bottom> [...]",
+        )
+        return
+
+    if len(pairs) == 1 and pairs[0][2]:
+        if not Command_Engine.command_selection(viewer):
+            _fail(viewer, Message("Error: No nodes currently selected."))
+            return
+
+    viewer_to_aln, valid_indices = Command_Engine.get_alignment_mapping(viewer)
+    selection_mask = Command_Engine.get_selected_mask(viewer)
+    visible_mask = np.asarray(viewer.visible_mask, dtype=bool)
+
+    evaluated = []
+    total_matched = 0
+    for expr, direction, _implicit in pairs:
+        try:
+            mask = Command_Engine.parse_advanced_expression(
+                expr,
+                viewer_to_aln,
+                valid_indices,
+                viewer.full_headers,
+                cluster_labels=getattr(viewer, 'cluster_labels', None),
+                group_labels=getattr(viewer, 'group_labels', None),
+                alignment=getattr(viewer, 'alignment', None),
+                metadata=getattr(viewer, 'metadata', None),
+                selection_mask=selection_mask,
+                viewer=viewer,
+            )
+        except Exception as e:
+            Command_Engine.report_selection_error(viewer, expr, e, Message("Order"))
+            return
+        visible_matches = mask & visible_mask
+        count = int(np.sum(visible_matches))
+        total_matched += count
+        evaluated.append((expr, direction, visible_matches, count))
+
+    if total_matched == 0:
+        msg = Message("No visible nodes matched to reorder.")
+        Command_Engine.print_help(viewer, msg)
+        Command_Engine.command_succeeded(viewer, msg)
+        return
+
+    n_nodes = _viewer_node_count(viewer)
+    raw_order = getattr(viewer, 'node_render_order', None)
+    if raw_order is None:
+        start_order = np.arange(n_nodes, dtype=np.int32)
+    else:
+        start_order = cache_manifest.validate_node_render_order(raw_order, n_nodes)
+
+    preview_order = start_order.copy()
+    for _expr, direction, mask, count in evaluated:
+        if count <= 0:
+            continue
+        move_mask = mask[preview_order]
+        if direction == 'front':
+            preview_order = np.concatenate(
+                (preview_order[~move_mask], preview_order[move_mask])
+            ).astype(np.int32, copy=False)
+        else:
+            preview_order = np.concatenate(
+                (preview_order[move_mask], preview_order[~move_mask])
+            ).astype(np.int32, copy=False)
+
+    if np.array_equal(preview_order, start_order):
+        msg = Message("Node render order is already unchanged.")
+        Command_Engine.print_help(viewer, msg)
+        Command_Engine.command_succeeded(viewer, msg)
+        return
+
+    viewer._save_state()
+    parts = []
+    for _expr, direction, mask, count in evaluated:
+        if count <= 0:
+            continue
+        if direction == 'front':
+            viewer.promote_nodes(mask)
+            parts.append(Message("%n node(s) to front", n=count))
+        else:
+            viewer.demote_nodes(mask)
+            parts.append(Message("%n node(s) to back", n=count))
+
+    viewer.update_nodes()
+    if len(parts) == 1:
+        _expr, direction, _mask, count = next(item for item in evaluated if item[3] > 0)
+        msg = (
+            Message("Moved %n node(s) to front.", n=count)
+            if direction == 'front'
+            else Message("Moved %n node(s) to back.", n=count)
+        )
+    else:
+        msg = Message("Updated node render order: {steps}.", steps=JoinedMessage(parts, separator="; "))
+    Command_Engine.print_help(viewer, msg)
+    Command_Engine.command_succeeded(viewer, msg)
 
 
 # =====================================================================
@@ -3177,6 +3856,25 @@ _CORE_REGISTRY = {
             'CutoffSetPlan': CutoffSetPlan,
             'CutoffResetPlan': CutoffResetPlan,
         },
+    ),
+    'hide': CoreCommand(
+        'hide',
+        run=_run_hide,
+        RESET_TARGETS=_HIDE_RESET_TARGETS,
+        RESET_ALIASES=_HIDE_RESET_ALIASES,
+        RESET_HELP=_HIDE_RESET_HELP,
+        reset=_reset_hide,
+        reset_changes_state=_reset_hide_changes_state,
+    ),
+    'unhide': CoreCommand(
+        'unhide',
+        run=_run_unhide,
+        print_help=_print_help_unhide,
+    ),
+    'order': CoreCommand(
+        'order',
+        run=_run_order,
+        print_help=_print_help_order,
     ),
     'undo': CoreCommand(
         'undo',

@@ -104,7 +104,7 @@ class NodeRenderOrderTests(unittest.TestCase):
         viewer._update_hud_elements = mock.Mock()
         return viewer
 
-    def test_promotions_create_latest_index_sorted_group(self):
+    def test_promotions_create_latest_relative_ordered_group(self):
         viewer = self.make_viewer(6)
 
         viewer.promote_nodes([4, 1])
@@ -121,6 +121,56 @@ class NodeRenderOrderTests(unittest.TestCase):
         np.testing.assert_array_equal(
             viewer.node_render_order, [3, 5, 4, 0, 1, 2]
         )
+
+        # Preserves existing relative layer order inside the promoted group (4 before 0).
+        changed = viewer.promote_nodes([0, 4])
+        self.assertTrue(changed)
+        np.testing.assert_array_equal(
+            viewer.node_render_order, [3, 5, 1, 2, 4, 0]
+        )
+
+        # Promoting a group already at the front is a no-op.
+        self.assertFalse(viewer.promote_nodes([0, 4]))
+        self.assertFalse(viewer.promote_nodes([]))
+
+    def test_demote_nodes_moves_targets_to_back_preserving_relative_order(self):
+        viewer = self.make_viewer(6)
+        viewer.node_render_order = np.array([5, 3, 1, 4, 2, 0], dtype=np.int32)
+
+        # Integer list/iterable input preserves relative order (1 before 0).
+        self.assertTrue(viewer.demote_nodes([0, 1]))
+        np.testing.assert_array_equal(
+            viewer.node_render_order, [1, 0, 5, 3, 4, 2]
+        )
+
+        # Boolean mask input preserves relative order (3 before 2).
+        mask = np.array([False, False, True, True, False, False], dtype=bool)
+        self.assertTrue(viewer.demote_nodes(mask))
+        np.testing.assert_array_equal(
+            viewer.node_render_order, [3, 2, 1, 0, 5, 4]
+        )
+
+        # Set input and duplicate indices work identically.
+        self.assertTrue(viewer.demote_nodes({4, 5}))
+        np.testing.assert_array_equal(
+            viewer.node_render_order, [5, 4, 3, 2, 1, 0]
+        )
+
+        # Already at back or empty selection is a no-op.
+        self.assertFalse(viewer.demote_nodes([5, 4]))
+        self.assertFalse(viewer.demote_nodes([]))
+        self.assertFalse(viewer.demote_nodes(np.zeros(6, dtype=bool)))
+        np.testing.assert_array_equal(
+            viewer.node_render_order, [5, 4, 3, 2, 1, 0]
+        )
+
+        # Out-of-range indices and mismatched boolean masks raise ValueError.
+        with self.assertRaises(ValueError):
+            viewer.demote_nodes([6])
+        with self.assertRaises(ValueError):
+            viewer.demote_nodes([-1])
+        with self.assertRaises(ValueError):
+            viewer.demote_nodes(np.array([True, False], dtype=bool))
 
     @mock.patch.multiple(cfg, **DISTINCT_CONNECTED_COLORS)
     def test_effective_order_separates_selected_and_left_click_tiers(self):

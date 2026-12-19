@@ -995,8 +995,11 @@ class LabelNamespaceTests(unittest.TestCase):
         # command modules both viewers share may only hand over the viewer.
         import ast
         files = [os.path.join(SRC_DIR, "commands", name + ".py")
-                 for name in ("style", "distribution", "group", "hide", "logo", "query", "select", "spectrum")]
-        files.append(os.path.join(SRC_DIR, "Metadata_Core.py"))
+                 for name in ("style", "distribution", "group", "logo", "query", "select", "spectrum")]
+        files.extend([
+            os.path.join(SRC_DIR, "Core_Commands.py"),
+            os.path.join(SRC_DIR, "Metadata_Core.py"),
+        ])
         for path in files:
             with open(path, encoding="utf-8") as handle:
                 tree = ast.parse(handle.read())

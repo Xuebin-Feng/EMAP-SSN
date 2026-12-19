@@ -27,8 +27,8 @@ from desktop.Viewer_Inspection import command_catalog, _command_syntax  # noqa: 
 # The commands that ship in Core_Commands.py and src/commands. A test that names them checks what is known of them;
 # none is a list that a command added later has to join.
 SHIPPED = ('agent', 'alignment', 'cluster', 'cutoff', 'distribution', 'embedding', 'esmfold', 'export', 'group', 'help', 'hide',
-           'jobs', 'label', 'logo', 'meta', 'offset', 'play', 'print', 'query', 'redo', 'reference', 'repack', 'reset', 'run', 'save',
-           'select', 'spectrum', 'style', 'subcluster', 'undo', 'zoom')
+           'jobs', 'label', 'logo', 'meta', 'offset', 'order', 'play', 'print', 'query', 'redo', 'reference', 'repack', 'reset', 'run', 'save',
+           'select', 'spectrum', 'style', 'subcluster', 'undo', 'unhide', 'zoom')
 
 
 def string_literals(command):
@@ -363,7 +363,7 @@ class PluginWithoutMetadataTests(unittest.TestCase):
         for name in ('print', 'cluster', 'subcluster', 'label', 'play', 'repack', 'logo', 'esmfold', 'run', 'meta'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], True)
-        for name in ('select', 'zoom', 'jobs', 'style', 'cutoff', 'save', 'export', 'alignment', 'embedding', 'agent'):
+        for name in ('select', 'zoom', 'jobs', 'style', 'cutoff', 'hide', 'unhide', 'order', 'save', 'export', 'alignment', 'embedding', 'agent'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], False)
 
@@ -420,6 +420,7 @@ TODAYS_POLICY = {
     'meta': ('approve', dict.fromkeys(
         ('', 'show', 'display', 'delete', 'remove', 'clear', 'help', '-h', '--help', '--register-only'), 'run')),
     'offset': ('run', {}),
+    'order': ('run', {}),
     'play': ('run', {}),
     'print': ('approve', {}),
     'query': ('run', {}),
@@ -434,6 +435,7 @@ TODAYS_POLICY = {
     'style': ('run', {}),
     'subcluster': ('run', {}),
     'undo': ('run', {}),
+    'unhide': ('run', {}),
     'zoom': ('run', {}),
 }
 
@@ -452,6 +454,7 @@ RUNS_WITHOUT_REVIEW = {
     'jobs': {'*'},
     'meta': {'', 'show', 'display', 'delete', 'remove', 'clear', 'help', '-h', '--help', '--register-only'},
     'offset': {'*'},
+    'order': {'*'},
     'play': {'*'},
     'query': {'*'},
     'redo': {'*'},
@@ -463,6 +466,7 @@ RUNS_WITHOUT_REVIEW = {
     'style': {'*'},
     'subcluster': {'*'},
     'undo': {'*'},
+    'unhide': {'*'},
     'zoom': {'*'},
 }
 
@@ -526,7 +530,8 @@ class AgentPolicyTests(unittest.TestCase):
     def test_commands_that_write_run_or_spend_wait_and_agent_is_refused(self):
         cases = {
             'run': ['select "a"', 'select invert', 'select reset', 'style "a" red', 'style presets', 'style reset',
-                    'zoom 10', 'zoom reset', 'hide single', 'hide reset', 'cluster', 'cluster reset',
+                    'zoom 10', 'zoom reset', 'hide single', 'hide reset', 'unhide', 'unhide all', 'show #cluster_1#',
+                    'order #cluster_1# front', 'layer #noise# back', 'order reset', 'cluster', 'cluster reset',
                     'subcluster cluster_1', 'group "a" g1', 'group reset', 'spectrum {GRAVY}', 'query [1-3]', 'reset styles',
                     'reset colors', 'reset alpha', 'reset selection', 'reset cutoff', 'reset zoom',
                     'undo', 'redo', 'offset 2', 'reference P12', 'meta', 'meta show GRAVY', 'jobs',

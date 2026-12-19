@@ -69,7 +69,7 @@
         </div>
     </header>
 
-    <aside id="sidebar" data-source-sha256="90d23315bb8db2b3038fe150c4203b1a318e224e46ba4904fc0057f7cc7146fb">
+    <aside id="sidebar" data-source-sha256="4b757dabb7e69fdfbe46ae65f659ebfb2e233e35b19b4af403ab36be9fb2ba35">
         <div class="sidebar-header">
             <div class="sidebar-title">EMAP-SSN 命令参考</div>
             <div class="sidebar-subtitle">交互式手册与设置指南</div>
@@ -99,6 +99,8 @@
                 <li class="menu-item" data-target="cmd-save"><a href="#cmd-save"><span>save</span></a></li>
                 <li class="menu-item" data-target="cmd-reset"><a href="#cmd-reset"><span>reset</span></a></li>
                 <li class="menu-item" data-target="cmd-hide"><a href="#cmd-hide"><span>hide</span></a></li>
+                <li class="menu-item" data-target="cmd-unhide"><a href="#cmd-unhide"><span>unhide</span></a></li>
+                <li class="menu-item" data-target="cmd-order"><a href="#cmd-order"><span>order</span></a></li>
                 <li class="menu-item" data-target="cmd-undoredo"><a href="#cmd-undoredo"><span>undo &amp; redo</span></a></li>
                 <li class="menu-item" data-target="cmd-run"><a href="#cmd-run"><span>run</span></a></li>
                 <li class="menu-item" data-target="cmd-help"><a href="#cmd-help"><span>help</span></a></li>
@@ -150,17 +152,17 @@
 
     <main>
         <div class="content-wrapper">
-            <header class="page-header" id="docs-intro" data-source-sha256="a28edd32076b5dd708bf7b35d884a03ce382b6985befe919bce9a85b8bebe28e">
+            <header class="page-header" id="docs-intro" data-source-sha256="ccea07d757d67e6c8aa17a76a2bd0e65c1d47eaeb9637bac3f28bb5b6abdbeb0">
                 <h1>EMAP-SSN 查看器</h1>
                 <div class="subtitle">命令行界面（CLI）手册与参考指南</div>
                 <p>
-                    本参考文档介绍所有可用的可视化、物理模拟、比对、元数据和社区聚类（community clustering）命令。可通过侧边栏动态搜索或筛选命令。永久内置的核心命令（定义于 <code>src/Core_Commands.py</code>）负责控制模拟、重排布、边阈值、历史记录、缩放、重置、缓存保存、后台任务、脚本执行和帮助；而位于 <code>src/commands/</code> 的插件命令模块则提供样式、选择、聚类、比对、元数据、结构预测与导出等工作流。
+                    本参考文档介绍所有可用的可视化、物理模拟、比对、元数据和社区聚类（community clustering）命令。可通过侧边栏动态搜索或筛选命令。永久内置的核心命令（定义于 <code>src/Core_Commands.py</code>）负责控制模拟、重排布、边阈值、节点可见性（<code>hide</code>、<code>unhide</code>）、持久图层顺序（<code>order</code>）、历史记录、缩放、重置、缓存保存、后台任务、脚本执行和帮助；而位于 <code>src/commands/</code> 的插件命令模块则提供样式、选择、聚类、比对、元数据、结构预测与导出等工作流。
                 </p>
                 <p>
-                    <code>COMMAND help</code>、<code>COMMAND -h</code> 或 <code>COMMAND --help</code> 会在控制台窗口中打印命令自带的帮助；全部 11 条内置核心命令（<code>play</code>、<code>repack</code>、<code>cutoff</code>、<code>undo</code>、<code>redo</code>、<code>zoom</code>、<code>help</code>、<code>reset</code>、<code>save</code>、<code>jobs</code> 和 <code>run</code>）以及 <code>export</code> 和 <code>label</code> 还接受 <code>-?</code>。<code>label help</code> 不需要比对（alignment）或参考序列（reference sequence）。<code>help COMMAND</code> 会打印同样的帮助，单独输入 <code>help</code> 则列出每个命令及其一行摘要。
+                    <code>COMMAND help</code>、<code>COMMAND -h</code> 或 <code>COMMAND --help</code> 会在控制台窗口中打印命令自带的帮助；全部 14 条内置核心命令（<code>play</code>、<code>repack</code>、<code>cutoff</code>、<code>hide</code>、<code>unhide</code>、<code>order</code>、<code>undo</code>、<code>redo</code>、<code>zoom</code>、<code>help</code>、<code>reset</code>、<code>save</code>、<code>jobs</code> 和 <code>run</code>）以及 <code>export</code> 和 <code>label</code> 还接受 <code>-?</code>。<code>label help</code> 不需要比对（alignment）或参考序列（reference sequence）。<code>help COMMAND</code> 会打印同样的帮助，单独输入 <code>help</code> 则列出每个命令及其一行摘要。
                 </p>
                 <p>
-                    命令可以有别名，即运行该命令的其他名称：<code>help</code> 在命令旁列出别名，如 <code>cutoff (threshold)</code>，下方对应的命令卡片也会写明。别名的输入方式与命令相同，不区分大小写，Viewer 将其视为命令本身：<code>threshold 5%</code> 即 <code>cutoff 5%</code>，<code>help threshold</code> 打印 <code>cutoff</code> 的帮助。命令历史保留您输入的原文。命令自身的名称始终优先于别名。别名有：<code>threshold</code>（<code>cutoff</code>）、<code>dist</code>（<code>distribution</code>）、<code>spec</code>（<code>spectrum</code>）、<code>align</code>（<code>alignment</code>）、<code>embed</code>（<code>embedding</code>）和 <code>ref</code>（<code>reference</code>）。
+                    命令可以有别名，即运行该命令的其他名称：<code>help</code> 在命令旁列出别名，如 <code>cutoff (threshold)</code>，下方对应的命令卡片也会写明。别名的输入方式与命令相同，不区分大小写，Viewer 将其视为命令本身：<code>threshold 5%</code> 即 <code>cutoff 5%</code>，<code>help threshold</code> 打印 <code>cutoff</code> 的帮助。命令历史保留您输入的原文。命令自身的名称始终优先于别名。别名有：<code>threshold</code>（<code>cutoff</code>）、<code>show</code>（<code>unhide</code>）、<code>layer</code>（<code>order</code>）、<code>dist</code>（<code>distribution</code>）、<code>spec</code>（<code>spectrum</code>）、<code>align</code>（<code>alignment</code>）、<code>embed</code>（<code>embedding</code>）和 <code>ref</code>（<code>reference</code>）。
                 </p>
                 <p>
                     一个命令可以写成多行。在一行末尾加上一个空格和一个反斜杠（<code>\</code>），下一行就接着写：反斜杠和换行合并为一个空格，下一行还可以以 <code>#label#</code> 开头。下面是论文插图中的那条命令，分两行书写，可以原样输入或粘贴：
@@ -175,8 +177,8 @@
 
 
             <div class="section-divider" id="sec-expression" data-source-sha256="8ac4baedea5ccf5723de95944c94446708729c7a6a76f851047e347b75aaa93d">表达式解释器语法规则</div>
-            <div class="command-card" id="expr-interpreter" data-source-sha256="5601fda1cb6ee3d088359e79ce20ce8b4c658b83244ea7419a6f58e8555bcf3e">
-                <p><strong>概述：</strong>通用表达式解释器是把文本查询解析为数学选择的底层引擎。<code>style</code>、<code>distribution</code>、<code>group</code>、<code>hide</code>、<code>identity</code>、<code>logo</code>、<code>query</code>、<code>select</code> 和 <code>spectrum</code> 都使用它，它支持对网络节点（node）进行复杂的多层定位。</p>
+            <div class="command-card" id="expr-interpreter" data-source-sha256="f983a954ae4a21b7d2831c64e4c42e251cb391c9ea42d2492d89aff3fb1ac79d">
+                <p><strong>概述：</strong>通用表达式解释器是把文本查询解析为数学选择的底层引擎。<code>style</code>、<code>distribution</code>、<code>group</code>、<code>hide</code>、<code>unhide</code>、<code>order</code>、<code>identity</code>、<code>logo</code>、<code>query</code>、<code>select</code> 和 <code>spectrum</code> 都使用它，它支持对网络节点（node）进行复杂的多层定位。</p>
                 <div class="callout callout-warn">
                     <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>重要的空格规则</div>
                     <p>表达式必须连续书写，<strong>中间不能有空格</strong>。空格严格保留，用于分隔不同的命令、参数或属性。</p>
@@ -400,7 +402,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-reset" data-source-sha256="e7d374904b7d4d0d202e7cf7ac77bf83bbe822aed76a278e911e54833baca24f">
+            <section class="command-card" id="cmd-reset" data-source-sha256="5f7a9c50c28cf3a6592c3724a99b6d44547605e50b644ee84f7a9cd4da6afe08">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">reset</span>
@@ -429,7 +431,7 @@
 <li><code>cutoff / threshold</code>：<strong>关闭</strong>生效阈值（闪电）开关并将 SSN 相似性阈值滑块恢复为布局的基准阈值（仅限 SSN 模式；UMAP/PaCMAP 和 VR 中不可用；不创建撤销步骤）。</li>
 <li><code>zoom / view</code>：重置相机缩放和平移以适配整个网络（与 <code>network</code> 组合使用时，先恢复位置再适配视图；仅限桌面 2D 查看器；不创建撤销步骤）。</li>
                 </ul>
-                <p><strong>验证与语法：</strong>无法识别或当前不可用的目标会以原子方式中止整条命令：不会重置任何内容，也不会记录撤销步骤。支持模块化的 <code>&lt;command&gt; reset</code> 快捷方式，包括 <code>style reset [subtargets]</code>、<code>cutoff reset</code> / <code>threshold reset</code>、<code>zoom reset</code>、<code>cluster reset</code>、<code>group reset</code>、<code>hide reset</code> 和 <code>select reset</code>，均直接委派给同一重置引擎。不支持 <code>label reset</code>，请改用 <code>reset cluster</code> 或 <code>cluster reset</code>。</p>
+                <p><strong>验证与语法：</strong>无法识别或当前不可用的目标会以原子方式中止整条命令：不会重置任何内容，也不会记录撤销步骤。支持模块化的 <code>&lt;command&gt; reset</code> 快捷方式，包括 <code>style reset [subtargets]</code>、<code>cutoff reset</code> / <code>threshold reset</code>、<code>zoom reset</code>、<code>order reset</code> / <code>layer reset</code>、<code>cluster reset</code>、<code>group reset</code>、<code>hide reset</code> 和 <code>select reset</code>，均直接委派给同一重置引擎。不支持 <code>label reset</code>，请改用 <code>reset cluster</code> 或 <code>cluster reset</code>。</p>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
                     <li class="example-item"><span>reset style</span><button class="copy-btn" onclick="copyText('reset style', this)">复制</button></li>
@@ -441,7 +443,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-hide" data-source-sha256="c2c4f7a43468a41185c4504d8930303329a3d59f97ce04d7641713fcafac24e9">
+            <section class="command-card" id="cmd-hide" data-source-sha256="c9832d4d54aaab7d1cb0098efbd7417812424573fa546aa2ebc56cbea8fecf44">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">hide</span>
@@ -463,7 +465,7 @@
                 </ul>
                 <div class="callout callout-tip">
                     <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>取消隐藏节点</div>
-                    <p>要取消隐藏节点并恢复完整可见性，请使用 <code>hide reset</code> 或 <code>reset hide</code>。</p>
+                    <p>要取消隐藏节点，请使用 <code>unhide</code>（别名 <code>show</code>）恢复全部隐藏节点或匹配的子集，或使用 <code>hide reset</code> / <code>reset hide</code> 恢复完整可见性。</p>
                 </div>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
@@ -471,6 +473,66 @@
                     <li class="example-item"><span>hide single</span><button class="copy-btn" onclick="copyText('hide single', this)">复制</button></li>
                     <li class="example-item"><span>hide #noise#</span><button class="copy-btn" onclick="copyText('hide #noise#', this)">复制</button></li>
                     <li class="example-item"><span>hide reset</span><button class="copy-btn" onclick="copyText('hide reset', this)">复制</button></li>
+                </ul>
+            </section>
+
+
+            <section class="command-card" id="cmd-unhide" data-source-sha256="15da8a98312e06e426a7a3983fd5ceeaee2200af971d4f59a71c000528937a6d">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">unhide</span>
+                        <span class="command-card-desc-title">&ndash; 将隐藏的节点恢复显示</span>
+                    </div>
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">unhide [all | expression]</div>
+                    <button class="copy-btn" onclick="copyText('unhide', this)">复制</button>
+                </div>
+                <p><strong>别名：</strong><code>show</code> 与本命令等效，参数相同。</p>
+                <p><strong>功能：</strong>在单个可撤销步骤中把隐藏的节点及其可见边恢复显示，同时完整保留节点坐标、样式、簇、分组和当前选择。</p>
+                <div class="subheading">参数与模式</div>
+                <ul>
+                    <li><strong>不带参数或带 <code>all</code>：</strong>将当前所有隐藏的节点恢复为可见（效果与 <code>reset hide</code> 或 <code>hide reset</code> 相同）。<code>all</code> 不接受额外参数。如果没有隐藏节点，则直接提示且不记录撤销步骤。</li>
+                    <li><strong>带 <code>expression</code>：</strong>在当前隐藏的节点中计算布尔表达式，仅恢复匹配的隐藏节点（例如 <code>unhide #cluster_1#</code> 或 <code>show P106|A106</code>）。表达式必须是不含空格的单个词：额外参数或无效引用会以原子方式失败，不更改可见性也不记录撤销步骤。若所有匹配节点已可见或没有匹配项，则直接提示且不增加撤销步骤。</li>
+                </ul>
+                <div class="subheading">示例</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>unhide</span><button class="copy-btn" onclick="copyText('unhide', this)">复制</button></li>
+                    <li class="example-item"><span>unhide all</span><button class="copy-btn" onclick="copyText('unhide all', this)">复制</button></li>
+                    <li class="example-item"><span>show #cluster_1#</span><button class="copy-btn" onclick="copyText('show #cluster_1#', this)">复制</button></li>
+                    <li class="example-item"><span>unhide P106|A106</span><button class="copy-btn" onclick="copyText('unhide P106|A106', this)">复制</button></li>
+                </ul>
+            </section>
+
+
+            <section class="command-card" id="cmd-order" data-source-sha256="fc9139f88c92452f5a3d397f2d2a94be5a1983b72aed25588d00797bf0f01759">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">order</span>
+                        <span class="command-card-desc-title">&ndash; 持久节点图层顺序</span>
+                    </div>
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">order [expression] &lt;front|top|back|bottom&gt;  |  order &lt;expression&gt;  |  order &lt;expr1&gt; &lt;dir1&gt; &lt;expr2&gt; &lt;dir2&gt; [...]  |  order reset</div>
+                    <button class="copy-btn" onclick="copyText('order', this)">复制</button>
+                </div>
+                <p><strong>别名：</strong><code>layer</code> 与本命令等效，参数相同。</p>
+                <p><strong>功能：</strong>控制当前可见节点的持久绘制图层顺序，使重点节点集始终绘制在其他节点之上（<code>front</code> / <code>top</code>）或之后（<code>back</code> / <code>bottom</code>）。每个被移动分组内部的相对图层顺序会被保留，最终顺序在样式修改、撤销/重做和 <code>save</code> 间持久保存。</p>
+                <div class="subheading">用法与规则</div>
+                <ul>
+                    <li><strong>单个目标：</strong><code>order &lt;expression&gt;</code> 默认移至 <code>front</code>（<code>order P106</code> 等效于 <code>order P106 front</code>）。<code>order front</code> / <code>order back</code>（或 <code>top</code> / <code>bottom</code>）作用于当前鼠标选择（<code>$sele$</code>），若未选中任何节点则会报错。<code>order &lt;expression&gt; front|top|back|bottom</code> 将匹配的可见节点移至最前或最后。</li>
+                    <li><strong>多个目标：</strong><code>order &lt;expr1&gt; front|back &lt;expr2&gt; front|back [...]</code> 在单个撤销步骤中从左到右依次执行各组“表达式-方向”配对。每一对都必须<strong>同时</strong>包含表达式（当前选择请写 <code>$sele$</code>）<strong>和</strong>方向关键字（<code>front</code>/<code>top</code> 或 <code>back</code>/<code>bottom</code>），否则整条命令以原子方式失败。表达式中用双引号括起的 <code>&quot;front&quot;</code> 或 <code>&quot;back&quot;</code> 会被识别为表达式文本，而不会被误判为方向关键字。</li>
+                    <li><strong>带 <code>reset</code>：</strong><code>order reset</code> / <code>layer reset</code> 将持久节点渲染顺序恢复为内部索引顺序（与 <code>reset order</code> 等效；不接受额外参数）。</li>
+                    <li><strong>原子性与撤销整洁：</strong>在更改任何图层顺序之前，所有配对和表达式都会先完成校验。若没有匹配的可见节点，或最终渲染顺序与起始顺序一致，则不会记录撤销步骤。</li>
+                </ul>
+                <div class="subheading">示例</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>order P106</span><button class="copy-btn" onclick="copyText('order P106', this)">复制</button></li>
+                    <li class="example-item"><span>order front</span><button class="copy-btn" onclick="copyText('order front', this)">复制</button></li>
+                    <li class="example-item"><span>order #noise# back</span><button class="copy-btn" onclick="copyText('order #noise# back', this)">复制</button></li>
+                    <li class="example-item"><span>order #cluster_1# front #noise# back</span><button class="copy-btn" onclick="copyText('order #cluster_1# front #noise# back', this)">复制</button></li>
+                    <li class="example-item"><span>layer $sele$ top #cluster_2# bottom</span><button class="copy-btn" onclick="copyText('layer $sele$ top #cluster_2# bottom', this)">复制</button></li>
+                    <li class="example-item"><span>order reset</span><button class="copy-btn" onclick="copyText('order reset', this)">复制</button></li>
                 </ul>
             </section>
 
@@ -614,7 +676,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-offset" data-source-sha256="1b221c099626ae3065abc7e1d38047570a38be32e0ab283a8f35674d79580905">
+            <section class="command-card" id="cmd-offset" data-source-sha256="2157344ff2e4f3d58e6948921792689dabb7fb4984a4b091cb03103711db108e">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">offset</span>
@@ -631,7 +693,7 @@
                     <li><strong>不带参数：</strong>报告已配置的偏移量，以及参考序列编号是否生效。</li>
                     <li><strong>带一个整数：</strong>应用正、负或零偏移量。需要已加载的 MSA 和有效且已生效的参考序列。</li>
                     <li><strong>仅限当前会话：</strong>该命令只改变正在运行的查看器。要为以后的会话设置该值，请在 EMAP-SSN 配置中设置“比对偏移量”。</li>
-                    <li><strong>受影响的命令：</strong>感知位置的 <code>query</code>、<code>distribution</code>、<code>identity</code>、<code>label</code>、<code>logo</code>，以及 <code>style</code>、<code>select</code>、<code>group</code>、<code>hide</code> 和 <code>spectrum</code> 所使用的氨基酸表达式。</li>
+                    <li><strong>受影响的命令：</strong>感知位置的 <code>query</code>、<code>distribution</code>、<code>identity</code>、<code>label</code>、<code>logo</code>，以及 <code>style</code>、<code>select</code>、<code>group</code>、<code>hide</code>、<code>unhide</code>、<code>order</code> 和 <code>spectrum</code> 所使用的氨基酸表达式。</li>
                     <li><strong>负的氨基酸位置：</strong>在布尔表达式中，负的显示位置要用括号括起来，例如 <code>K(-1)</code>、<code>K(-1.1)</code> 或 <code>(RHK)(-1)</code>。不要使用 <code>K-1</code> 或 <code>(RHK)-1</code>。</li>
                 </ul>
                 <div class="subheading">示例</div>
@@ -988,7 +1050,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-style" data-source-sha256="f37c05d090ec7c41eba824c6153b200063117c50f074d34c2ca78c1c8b858ae2">
+            <section class="command-card" id="cmd-style" data-source-sha256="9d87e1db4f2298a490dbdc521cc3c61bcd59016c5b5e3a75ebf5bf92f8d32071">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">style</span>
@@ -1042,7 +1104,7 @@
                     <li><strong>隐式界面定位（快捷方式）：</strong>如果已在查看器中用鼠标选中了节点，则无需书写表达式，直接输入 <code>style &lt;red,2x&gt;</code>（或 <code>style red 2x</code>）即可把样式直接应用到所选节点。这仅适用于只有一个目标的命令：含有多个目标时，每个目标都需要自己的表达式，<code>$sele$</code> 表示所选节点（<code>style $sele$ red #noise# 20%</code>）。</li>
                     <li><strong>链式命令：</strong>可以在一条命令中快速为多个子集设置样式，例如 <code>style #cluster_1# &lt;red&gt; #cluster_2# &lt;blue,1.5x&gt;</code>。</li>
                     <li><strong>属性叠加：</strong>不必同时提供全部属性。如果只想缩放，只需传入缩放倍数，例如 <code>style &quot;Mutant&quot; &lt;3x&gt;</code>。</li>
-                    <li><strong>渲染顺序：</strong>一次命令调用修改的所有节点会作为一组置于顶层，组内按稳定的节点索引排序。后一次 style 调用的节点会渲染在先前各组之上。</li>
+                    <li><strong>渲染顺序：</strong>一次命令调用修改的所有节点会作为一组置于顶层，并保留该组内部的相对图层顺序。后一次 style 调用的节点会渲染在先前各组之上；使用 <code>order</code>（别名 <code>layer</code>）可显式调整持久图层顺序，或使用 <code>order reset</code> / <code>reset order</code> 恢复索引顺序。</li>
                     <li><strong>原子性：</strong>在任何节点被修改之前，所有参数和表达式都会先经过检查。被拒绝的命令不会修改任何内容，也不会增加撤销步骤；有效但没有匹配到任何节点的命令会成功并给出提示。</li>
                     <li><strong>撤销支持：</strong>输入 <code>undo</code> 即可立即还原样式修改。撤销、重做、保存的布局以及 <code>print</code>（PNG、透明 PNG 和 SVG）都会保留每个节点的 alpha，MCP 节点页面则把每个颜色报告为 <code>[red, green, blue, alpha]</code>。</li>
                     <li><strong>VR 查看器：</strong>VR 查看器与本命令共用同一实现。头显把每个节点都绘制为不透明，因此改变 alpha 的命令结束时会提示头显中不显示透明度。</li>
@@ -1661,7 +1723,7 @@
                 let visibleChildren = false;
 
                 if (targetId === 'sec-core') {
-                    visibleChildren = Array.from(document.querySelectorAll('#cmd-zoom, #cmd-play, #cmd-repack, #cmd-cutoff, #cmd-save, #cmd-reset, #cmd-hide, #cmd-undoredo, #cmd-run, #cmd-help, #cmd-jobs'))
+                    visibleChildren = Array.from(document.querySelectorAll('#cmd-zoom, #cmd-play, #cmd-repack, #cmd-cutoff, #cmd-save, #cmd-reset, #cmd-hide, #cmd-unhide, #cmd-order, #cmd-undoredo, #cmd-run, #cmd-help, #cmd-jobs'))
                         .some(el => el.style.display !== 'none');
                 } else if (targetId === 'sec-alignment') {
                     visibleChildren = Array.from(document.querySelectorAll('#cmd-reference, #cmd-offset, #cmd-alignment, #cmd-embedding, #cmd-query, #cmd-distribution, #cmd-identity'))

@@ -25,10 +25,10 @@ if str(SRC) not in sys.path:
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QSize, Qt  # noqa: E402
 from PySide6.QtGui import (  # noqa: E402
-    QCloseEvent, QColor, QEnterEvent, QGuiApplication, QIcon, QImage, QMouseEvent, QPainter, QPixmap, QWindow,
+    QCloseEvent, QColor, QEnterEvent, QGuiApplication, QHoverEvent, QIcon, QImage, QMouseEvent, QPainter, QPixmap, QWindow,
 )
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QPlainTextEdit, QStyleFactory  # noqa: E402
+from PySide6.QtWidgets import QApplication, QPlainTextEdit, QStyleFactory, QWidget  # noqa: E402
 
 from desktop import Desktop_App, Splash  # noqa: E402
 from desktop.Splash import SplashWindow, StatusFeed, tail_lines  # noqa: E402
@@ -439,7 +439,19 @@ class ThemeColourWindowTests(WindowCase):
             with self.subTest(color=color):
                 link = window.details_button.styleSheet()
                 self.assertIn(f"color: {scheme['accent']};", link)
-                self.assertEqual(link.count(f"background: {scheme['accent_soft']};"), 2)  # hover and focus
+                self.assertNotIn(":hover", link)
+                self.assertNotIn(":focus", link)
+                self.assertEqual(window.details_button._hover_bg.name(), scheme["accent_soft"])
+                center = QPointF(window.details_button.rect().center())
+                global_center = QPointF(window.details_button.mapToGlobal(window.details_button.rect().center()))
+                self.app.sendEvent(window.details_button, QEnterEvent(center, center, global_center))
+                ratio = window.details_button.devicePixelRatioF()
+                pill_pixel = window.details_button.grab().toImage().pixelColor(
+                    int((window.details_button.width() - 4) * ratio),
+                    int((window.details_button.height() // 2) * ratio),
+                )
+                self.assertEqual(pill_pixel.name(), scheme["accent_soft"])
+                self.app.sendEvent(window.details_button, QEvent(QEvent.Type.Leave))
                 for button in (window.copy_button, window.log_button):
                     if color != "purple":
                         self.assertNotIn(Splash.SCHEME["accent"], button.styleSheet())  # no purple left behind
@@ -982,20 +994,31 @@ class CloseTests(WindowCase):
         )
         for name, button, icon_size, active_colour, hover_bg, pressed_bg in cases:
             with self.subTest(button=name):
-                self.assertIn(f"background: {hover_bg};", button.styleSheet())
-                self.assertIn(f"background: {pressed_bg};", button.styleSheet())
+                self.assertEqual(button.styleSheet(), "")
+                self.assertEqual(button._hover_bg.name(), hover_bg)
+                self.assertEqual(button._pressed_bg.name(), pressed_bg)
+                ratio = button.devicePixelRatioF()
+                sample = (int((button.width() // 2) * ratio), int(2 * ratio))
+                self.assertEqual(button.grab().toImage().pixelColor(*sample).alpha(), 0)
                 self.assertEqual(self.icon_colours(button.icon(), icon_size), {window.scheme["muted"]})
                 center = QPointF(button.rect().center())
                 global_center = QPointF(button.mapToGlobal(button.rect().center()))
                 self.app.sendEvent(button, QEnterEvent(center, center, global_center))
                 self.assertEqual(self.icon_colours(button.icon(), icon_size), {active_colour})
+                self.assertEqual(button.grab().toImage().pixelColor(*sample).name(), hover_bg)
+                button.setDown(True)
+                self.assertEqual(button.grab().toImage().pixelColor(*sample).name(), pressed_bg)
+                button.setDown(False)
+                self.assertEqual(button.grab().toImage().pixelColor(*sample).name(), hover_bg)
                 self.app.sendEvent(button, QEvent(QEvent.Type.Leave))
                 self.assertEqual(self.icon_colours(button.icon(), icon_size), {window.scheme["muted"]})
+                self.assertEqual(button.grab().toImage().pixelColor(*sample).alpha(), 0)
                 self.app.sendEvent(button, QEnterEvent(center, center, global_center))
                 self.assertEqual(self.icon_colours(button.icon(), icon_size), {active_colour})
                 button.hide()
                 self.assertEqual(self.icon_colours(button.icon(), icon_size), {window.scheme["muted"]})
                 button.show()
+                self.assertEqual(button.grab().toImage().pixelColor(*sample).alpha(), 0)
 
     def test_window_control_icon_renders_hidpi_lucide_glyphs_and_rejects_unknown_kinds(self):
         colour = Splash.SCHEME["danger"]
@@ -2373,19 +2396,41 @@ class DarkModeTests(WindowCase):
         self.assertEqual(pixel(Splash.TEXT_X + Splash.TEXT_WIDTH - 20, Splash.BAR_Y + 1), scheme["track"])
 
         # Close button uses dark danger-ghost hover/pressed backgrounds and dark danger icon on hover.
-        close_sheet = window.title_close_button.styleSheet()
-        self.assertIn(f"background: {Splash.DANGER_GHOST_HOVER_DARK};", close_sheet)
-        self.assertIn(f"background: {Splash.DANGER_GHOST_PRESSED_DARK};", close_sheet)
-        center = QPointF(window.title_close_button.rect().center())
-        global_center = QPointF(window.title_close_button.mapToGlobal(window.title_close_button.rect().center()))
-        self.app.sendEvent(window.title_close_button, QEnterEvent(center, center, global_center))
-        self.assertEqual(CloseTests.icon_colours(window.title_close_button.icon(), 16), {scheme["danger"]})
-        self.app.sendEvent(window.title_close_button, QEvent(QEvent.Type.Leave))
-        self.assertEqual(CloseTests.icon_colours(window.title_close_button.icon(), 16), {scheme["muted"]})
+        close_btn = window.title_close_button
+        self.assertEqual(close_btn.styleSheet(), "")
+        self.assertEqual(close_btn._hover_bg.name(), Splash.DANGER_GHOST_HOVER_DARK)
+        self.assertEqual(close_btn._pressed_bg.name(), Splash.DANGER_GHOST_PRESSED_DARK)
+        close_ratio = close_btn.devicePixelRatioF()
+        close_sample = (int((close_btn.width() // 2) * close_ratio), int(2 * close_ratio))
+        self.assertEqual(close_btn.grab().toImage().pixelColor(*close_sample).alpha(), 0)
+        center = QPointF(close_btn.rect().center())
+        global_center = QPointF(close_btn.mapToGlobal(close_btn.rect().center()))
+        self.app.sendEvent(close_btn, QEnterEvent(center, center, global_center))
+        self.assertEqual(CloseTests.icon_colours(close_btn.icon(), 16), {scheme["danger"]})
+        self.assertEqual(close_btn.grab().toImage().pixelColor(*close_sample).name(), Splash.DANGER_GHOST_HOVER_DARK)
+        close_btn.setDown(True)
+        self.assertEqual(close_btn.grab().toImage().pixelColor(*close_sample).name(), Splash.DANGER_GHOST_PRESSED_DARK)
+        close_btn.setDown(False)
+        self.app.sendEvent(close_btn, QEvent(QEvent.Type.Leave))
+        self.assertEqual(CloseTests.icon_colours(close_btn.icon(), 16), {scheme["muted"]})
+        self.assertEqual(close_btn.grab().toImage().pixelColor(*close_sample).alpha(), 0)
 
         # Non-danger buttons use hover + field_border pressed in dark mode.
-        self.assertIn(f"background: {scheme['hover']};", window.minimize_button.styleSheet())
-        self.assertIn(f"background: {scheme['field_border']};", window.minimize_button.styleSheet())
+        min_btn = window.minimize_button
+        self.assertEqual(min_btn.styleSheet(), "")
+        self.assertEqual(min_btn._hover_bg.name(), scheme["hover"])
+        self.assertEqual(min_btn._pressed_bg.name(), scheme["field_border"])
+        min_ratio = min_btn.devicePixelRatioF()
+        min_sample = (int((min_btn.width() // 2) * min_ratio), int(2 * min_ratio))
+        min_center = QPointF(min_btn.rect().center())
+        min_global = QPointF(min_btn.mapToGlobal(min_btn.rect().center()))
+        self.app.sendEvent(min_btn, QEnterEvent(min_center, min_center, min_global))
+        self.assertEqual(min_btn.grab().toImage().pixelColor(*min_sample).name(), scheme["hover"])
+        min_btn.setDown(True)
+        self.assertEqual(min_btn.grab().toImage().pixelColor(*min_sample).name(), scheme["field_border"])
+        min_btn.setDown(False)
+        self.app.sendEvent(min_btn, QEvent(QEvent.Type.Leave))
+        self.assertEqual(min_btn.grab().toImage().pixelColor(*min_sample).alpha(), 0)
         # DetailsView uses recessed #111113 panel and dark semantic formats.
         self.assertIn("background: #111113;", window.details.styleSheet())
         self.assertEqual(window.details.formats["warning"].foreground().color().name(), "#fbbf24")
@@ -2399,6 +2444,243 @@ class DarkModeTests(WindowCase):
                 auto_dark = self.splash()
             self.assertTrue(auto_dark.dark)
             self.assertEqual(auto_dark.scheme["surface"], "#18181b")
+
+
+class InactiveHoverTests(WindowCase):
+    """Hover and pressed highlights render on every interactive Splash button even when the window is inactive.
+
+    Windows 11's native style suppresses QSS :hover selectors on inactive windows (both immediately after
+    launch via WA_ShowWithoutActivating and after Ready once the target window takes focus). Every Splash
+    button paints its hover/pressed pill directly from tracked hover and down state.
+    """
+
+    def inactive_splash(self, *, dark=False, theme_color="purple"):
+        window = self.splash(dark=dark, theme_color=theme_color)
+        other = QWidget()
+        self.addCleanup(other.deleteLater)
+        other.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+        other.show()
+        other.activateWindow()
+        flush(self.app, 2)
+        self.assertFalse(window.isActiveWindow())
+        return window, other
+
+    @staticmethod
+    def sample_pixel(button, local_point):
+        ratio = button.devicePixelRatioF()
+        image = button.grab().toImage()
+        return image.pixelColor(int(local_point.x() * ratio), int(local_point.y() * ratio))
+
+    @staticmethod
+    def window_pixel(window, button, local_point):
+        ratio = window.devicePixelRatioF()
+        mapped = button.mapTo(window, local_point)
+        image = window.grab().toImage()
+        return image.pixelColor(int(mapped.x() * ratio), int(mapped.y() * ratio))
+
+    def send_enter(self, button):
+        center = QPointF(button.rect().center())
+        global_center = QPointF(button.mapToGlobal(button.rect().center()))
+        self.app.sendEvent(button, QEnterEvent(center, center, global_center))
+
+    def send_leave(self, button):
+        self.app.sendEvent(button, QEvent(QEvent.Type.Leave))
+
+    def test_every_interactive_button_enables_wa_hover_without_qss_hover_selectors(self):
+        window, _ = self.inactive_splash()
+        for button in (window.minimize_button, window.title_close_button, window.details_button,
+                       window.copy_button, window.log_button):
+            with self.subTest(button=button.accessibleName() or button.text()):
+                self.assertTrue(button.testAttribute(Qt.WidgetAttribute.WA_Hover))
+                self.assertNotIn(":hover", button.styleSheet())
+                self.assertNotIn(":pressed", button.styleSheet())
+
+    def test_window_control_and_detail_icon_buttons_paint_hover_and_pressed_when_inactive(self):
+        styles = [style for style in QStyleFactory.keys() if style in ("windows11", "Fusion")] or [self.app.style().objectName()]
+        self.addCleanup(self.app.setStyle, self.app.style().objectName())
+        for style in styles:
+            self.app.setStyle(style)
+            for dark in (False, True):
+                window, other = self.inactive_splash(dark=dark)
+                window.follow_log("C:/logs/application.log")
+                window.set_details_open(True)
+                other.activateWindow()
+                flush(self.app, 2)
+                self.assertFalse(window.isActiveWindow())
+                scheme = window.scheme
+                neutral_pressed = scheme["field_border"] if dark else scheme["border"]
+                danger_hover = Splash.DANGER_GHOST_HOVER_DARK if dark else Splash.DANGER_GHOST_HOVER
+                danger_pressed = Splash.DANGER_GHOST_PRESSED_DARK if dark else Splash.DANGER_GHOST_PRESSED
+                cases = (
+                    ("minimize", window.minimize_button, 16, scheme["text"], scheme["hover"], neutral_pressed),
+                    ("close", window.title_close_button, 16, scheme["danger"], danger_hover, danger_pressed),
+                    ("copy", window.copy_button, Splash.DETAIL_ACTION_ICON_SIZE, scheme["text"], scheme["hover"], neutral_pressed),
+                    ("log", window.log_button, Splash.DETAIL_ACTION_ICON_SIZE, scheme["text"], scheme["hover"], neutral_pressed),
+                )
+                for name, button, icon_size, active_colour, hover_bg, pressed_bg in cases:
+                    with self.subTest(style=style, dark=dark, button=name):
+                        point = QPoint(button.width() // 2, 2)
+                        rest_window_colour = self.window_pixel(window, button, point).name()
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+
+                        # Enter while inactive paints the hover pill and switches the icon colour.
+                        self.send_enter(button)
+                        self.assertEqual(self.sample_pixel(button, point).name(), hover_bg)
+                        self.assertEqual(self.window_pixel(window, button, point).name(), hover_bg)
+                        self.assertNotEqual(hover_bg, rest_window_colour)
+                        self.assertEqual(CloseTests.icon_colours(button.icon(), icon_size), {active_colour})
+
+                        # Pressed while inactive paints the pressed pill.
+                        button.setDown(True)
+                        self.assertEqual(self.sample_pixel(button, point).name(), pressed_bg)
+                        self.assertEqual(self.window_pixel(window, button, point).name(), pressed_bg)
+                        button.setDown(False)
+                        self.assertEqual(self.sample_pixel(button, point).name(), hover_bg)
+
+                        # Leave restores transparent resting background and muted icon.
+                        self.send_leave(button)
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+                        self.assertEqual(self.window_pixel(window, button, point).name(), rest_window_colour)
+                        self.assertEqual(CloseTests.icon_colours(button.icon(), icon_size), {scheme["muted"]})
+
+                        # Pressed without hover (e.g. setDown directly) still paints pressed background.
+                        button.setDown(True)
+                        self.assertEqual(self.sample_pixel(button, point).name(), pressed_bg)
+                        button.setDown(False)
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+
+    def test_details_link_button_paints_hover_and_pressed_when_inactive_light_and_dark(self):
+        styles = [style for style in QStyleFactory.keys() if style in ("windows11", "Fusion")] or [self.app.style().objectName()]
+        self.addCleanup(self.app.setStyle, self.app.style().objectName())
+        for style in styles:
+            self.app.setStyle(style)
+            for dark in (False, True):
+                for color in ("purple", "teal"):
+                    window, other = self.inactive_splash(dark=dark, theme_color=color)
+                    other.activateWindow()
+                    flush(self.app, 2)
+                    button = window.details_button
+                    self.assertFalse(window.isActiveWindow())
+                    self.assertFalse(button.hasFocus())
+                    point = QPoint(button.width() - 4, button.height() // 2)
+                    expected = window.scheme["accent_soft"]
+                    with self.subTest(style=style, dark=dark, color=color):
+                        rest_window_colour = self.window_pixel(window, button, point).name()
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+                        self.assertNotEqual(rest_window_colour, expected)
+
+                        # QEnterEvent while inactive renders the rounded accent_soft pill.
+                        self.send_enter(button)
+                        self.assertEqual(self.sample_pixel(button, point).name(), expected)
+                        self.assertEqual(self.window_pixel(window, button, point).name(), expected)
+
+                        # Leave clears the pill back to transparent.
+                        self.send_leave(button)
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+                        self.assertEqual(self.window_pixel(window, button, point).name(), rest_window_colour)
+
+                        # HoverEnter / HoverLeave events also drive the pill cleanly.
+                        center = QPointF(button.rect().center())
+                        global_center = QPointF(button.mapToGlobal(button.rect().center()))
+                        self.app.sendEvent(button, QHoverEvent(QEvent.Type.HoverEnter, center, global_center, center))
+                        self.assertEqual(self.sample_pixel(button, point).name(), expected)
+                        self.app.sendEvent(button, QHoverEvent(QEvent.Type.HoverLeave, center, global_center, center))
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+
+                        # Pressed state renders the pill; disabling or hiding clears hover cleanly.
+                        button.setDown(True)
+                        self.assertEqual(self.sample_pixel(button, point).name(), expected)
+                        button.setDown(False)
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+
+                        self.send_enter(button)
+                        self.assertEqual(self.sample_pixel(button, point).name(), expected)
+                        button.setEnabled(False)
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+                        self.send_enter(button)
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+                        button.setEnabled(True)
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+
+                        self.send_enter(button)
+                        self.assertEqual(self.sample_pixel(button, point).name(), expected)
+                        button.hide()
+                        button.show()
+                        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+
+    def test_disabled_buttons_and_ready_inactive_splash_handle_hover_cleanly(self):
+        for dark in (False, True):
+            window, other = self.inactive_splash(dark=dark)
+            window.set_details_open(True)
+            window.show_ready()
+            other.activateWindow()
+            flush(self.app, 2)
+            self.assertFalse(window.isActiveWindow())
+            self.assertFalse(window.log_button.isEnabled())
+
+            with self.subTest(dark=dark):
+                # Disabled Open log ignores hover and pressed rendering.
+                log_point = QPoint(window.log_button.width() // 2, 2)
+                self.send_enter(window.log_button)
+                self.assertEqual(self.sample_pixel(window.log_button, log_point).alpha(), 0)
+                window.log_button.setDown(True)
+                self.assertEqual(self.sample_pixel(window.log_button, log_point).alpha(), 0)
+                window.log_button.setDown(False)
+
+                # Disabling a hovered Copy button immediately clears its hover pill.
+                copy_point = QPoint(window.copy_button.width() // 2, 2)
+                self.send_enter(window.copy_button)
+                self.assertEqual(self.sample_pixel(window.copy_button, copy_point).name(), window.scheme["hover"])
+                window.copy_button.setEnabled(False)
+                self.assertEqual(self.sample_pixel(window.copy_button, copy_point).alpha(), 0)
+                self.assertEqual(CloseTests.icon_colours(window.copy_button.icon(), Splash.DETAIL_ACTION_ICON_SIZE),
+                                 {window.scheme["disabled"]})
+
+                # Ready splash's Close and Minimize buttons still highlight on hover while inactive.
+                danger_hover = Splash.DANGER_GHOST_HOVER_DARK if dark else Splash.DANGER_GHOST_HOVER
+                close_point = QPoint(window.title_close_button.width() // 2, 2)
+                self.send_enter(window.title_close_button)
+                self.assertEqual(self.window_pixel(window, window.title_close_button, close_point).name(), danger_hover)
+                self.send_leave(window.title_close_button)
+                self.assertEqual(self.sample_pixel(window.title_close_button, close_point).alpha(), 0)
+
+    def test_mouse_drag_out_and_minimize_click_clear_hover_state(self):
+        window, _ = self.inactive_splash()
+        button = window.minimize_button
+        point = QPoint(button.width() // 2, 2)
+        self.send_enter(button)
+        self.assertEqual(self.sample_pixel(button, point).name(), window.scheme["hover"])
+
+        # Press inside, move outside, release outside: neither hover nor pressed remains stuck.
+        inside = QPointF(button.rect().center())
+        outside = QPointF(button.width() + 20, button.height() + 20)
+        self.app.sendEvent(
+            button,
+            QMouseEvent(QEvent.Type.MouseButtonPress, inside, QPointF(button.mapToGlobal(inside.toPoint())),
+                        Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier),
+        )
+        self.assertEqual(self.sample_pixel(button, point).name(), window.scheme["border"])
+        self.app.sendEvent(
+            button,
+            QMouseEvent(QEvent.Type.MouseMove, outside, QPointF(button.mapToGlobal(outside.toPoint())),
+                        Qt.MouseButton.NoButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier),
+        )
+        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+        self.app.sendEvent(
+            button,
+            QMouseEvent(QEvent.Type.MouseButtonRelease, outside, QPointF(button.mapToGlobal(outside.toPoint())),
+                        Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier),
+        )
+        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
+
+        # Clicking Minimize must not leave hover stuck once minimized and restored.
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        flush(self.app, 2)
+        self.assertTrue(window.isMinimized())
+        self.assertFalse(button._hovered)
+        window.showNormal()
+        flush(self.app, 2)
+        self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
 
 
 if __name__ == "__main__":

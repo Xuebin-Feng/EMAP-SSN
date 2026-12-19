@@ -34,6 +34,10 @@ still change before version 1.0.0.
   `zoom reset`, `cluster reset`, `group reset`, `hide reset`, and `select reset`, each
   delegating through the shared `Core_Commands` reset engine (`label reset` remains
   unsupported and points to `reset cluster` / `cluster reset`).
+- **Built-in `order` (`layer`) and `unhide` (`show`) core commands, plus built-in `hide`.**
+  - Added built-in `order` (alias `layer`) in `src/Core_Commands.py` alongside `demote_nodes()` in the desktop and VR viewers to move visible node subsets to the `front` (`top`) or `back` (`bottom`) of the persistent node render order while preserving relative layer order inside each moved group. Supports single-target implicit `front` (`order P106`), implicit selection (`order front` / `order back`), multi-pair left-to-right chaining (`order #cluster_1# front #noise# back`) with strict per-pair validation, `order reset` / `layer reset`, and single-step atomic undo/redo (skipping undo when the final render order is unchanged).
+  - Moved `hide` from `src/commands/hide.py` into `src/Core_Commands.py` (now 14 built-in core commands) with full behavior and `reset hide` / `hide reset` parity across desktop and VR.
+  - Added built-in `unhide` (alias `show`) in `src/Core_Commands.py` to restore either all hidden nodes (`unhide` / `unhide all` / `show` / `show all`) or only hidden nodes matching a Boolean expression (`unhide <EXPR>` / `show <EXPR>`) in one undoable step, syncing desktop markers/edges/legend/web views and VR headset visibility packets without affecting `meta show`.
 - **Start-up controls.** Minimize the splash to continue loading in the
   background, or close it to cancel the launch (using crisp Lucide window-control icons
   with Light/Dark hover states). Closing the splash after the application is ready
@@ -53,6 +57,14 @@ still change before version 1.0.0.
   window sizes and display scaling settings. A full PNG uses 4 output pixels
   per layout unit at 100%. Existing scripts that specify a zoom percentage may
   produce different image dimensions. Plain `print` still captures the viewport.
+
+### Fixed
+
+- **Splash hover feedback on inactive Windows 11 windows.** Splash window controls
+  (Minimize, Close, Copy, Open log) and the `Show details` / `Hide details` toggle now
+  paint their hover and pressed pills directly in `paintEvent` with `WA_Hover`, so hover
+  highlights stay responsive even when the splash window is inactive (at launch or at
+  **Ready** after the main window takes focus).
 
 ## [0.6.0] - 2026-12-16
 

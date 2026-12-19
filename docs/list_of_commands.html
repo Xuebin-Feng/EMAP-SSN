@@ -98,6 +98,8 @@
                 <li class="menu-item" data-target="cmd-save"><a href="#cmd-save"><span>save</span></a></li>
                 <li class="menu-item" data-target="cmd-reset"><a href="#cmd-reset"><span>reset</span></a></li>
                 <li class="menu-item" data-target="cmd-hide"><a href="#cmd-hide"><span>hide</span></a></li>
+                <li class="menu-item" data-target="cmd-unhide"><a href="#cmd-unhide"><span>unhide</span></a></li>
+                <li class="menu-item" data-target="cmd-order"><a href="#cmd-order"><span>order</span></a></li>
                 <li class="menu-item" data-target="cmd-undoredo"><a href="#cmd-undoredo"><span>undo &amp; redo</span></a></li>
                 <li class="menu-item" data-target="cmd-run"><a href="#cmd-run"><span>run</span></a></li>
                 <li class="menu-item" data-target="cmd-help"><a href="#cmd-help"><span>help</span></a></li>
@@ -153,13 +155,13 @@
                 <h1>EMAP-SSN Viewer</h1>
                 <div class="subtitle">Command Line Interface (CLI) Manual &amp; Reference Guide</div>
                 <p>
-                    This reference documents all available visual, physical, alignment, metadata, and community-clustering commands. Use the sidebar to search or filter commands dynamically. Permanent built-in core commands (defined in <code>src/Core_Commands.py</code>) control simulation, repacking, edge cutoffs, history, zoom, reset, cache saving, background jobs, scripts, and help, while plugin command modules in <code>src/commands/</code> provide styling, selection, clustering, alignment, metadata, structure prediction, and export workflows.
+                    This reference documents all available visual, physical, alignment, metadata, and community-clustering commands. Use the sidebar to search or filter commands dynamically. Permanent built-in core commands (defined in <code>src/Core_Commands.py</code>) control simulation, repacking, edge cutoffs, node visibility (<code>hide</code>, <code>unhide</code>), persistent layer ordering (<code>order</code>), history, zoom, reset, cache saving, background jobs, scripts, and help, while plugin command modules in <code>src/commands/</code> provide styling, selection, clustering, alignment, metadata, structure prediction, and export workflows.
                 </p>
                 <p>
-                    <code>COMMAND help</code>, <code>COMMAND -h</code> or <code>COMMAND --help</code> prints a command's own help in the Console; all 11 built-in core commands (<code>play</code>, <code>repack</code>, <code>cutoff</code>, <code>undo</code>, <code>redo</code>, <code>zoom</code>, <code>help</code>, <code>reset</code>, <code>save</code>, <code>jobs</code>, and <code>run</code>) as well as <code>export</code> and <code>label</code> also accept <code>-?</code>. <code>label help</code> needs no alignment or reference. <code>help COMMAND</code> prints the same help, and <code>help</code> alone lists every command with a one-line summary.
+                    <code>COMMAND help</code>, <code>COMMAND -h</code> or <code>COMMAND --help</code> prints a command's own help in the Console; all 14 built-in core commands (<code>play</code>, <code>repack</code>, <code>cutoff</code>, <code>hide</code>, <code>unhide</code>, <code>order</code>, <code>undo</code>, <code>redo</code>, <code>zoom</code>, <code>help</code>, <code>reset</code>, <code>save</code>, <code>jobs</code>, and <code>run</code>) as well as <code>export</code> and <code>label</code> also accept <code>-?</code>. <code>label help</code> needs no alignment or reference. <code>help COMMAND</code> prints the same help, and <code>help</code> alone lists every command with a one-line summary.
                 </p>
                 <p>
-                    A command may have aliases, other names that run it: <code>help</code> lists them beside the command, as in <code>cutoff (threshold)</code>, and its card below names them. An alias is typed as the command is, in any letter case, and the Viewer treats it as the command itself: <code>threshold 5%</code> is <code>cutoff 5%</code>, and <code>help threshold</code> prints the help of <code>cutoff</code>. What you typed stays in the command history. A command's own name always wins over an alias. The aliases are <code>threshold</code> for <code>cutoff</code>, <code>dist</code> for <code>distribution</code>, <code>spec</code> for <code>spectrum</code>, <code>align</code> for <code>alignment</code>, <code>embed</code> for <code>embedding</code> and <code>ref</code> for <code>reference</code>.
+                    A command may have aliases, other names that run it: <code>help</code> lists them beside the command, as in <code>cutoff (threshold)</code>, and its card below names them. An alias is typed as the command is, in any letter case, and the Viewer treats it as the command itself: <code>threshold 5%</code> is <code>cutoff 5%</code>, and <code>help threshold</code> prints the help of <code>cutoff</code>. What you typed stays in the command history. A command's own name always wins over an alias. The aliases are <code>threshold</code> for <code>cutoff</code>, <code>show</code> for <code>unhide</code>, <code>layer</code> for <code>order</code>, <code>dist</code> for <code>distribution</code>, <code>spec</code> for <code>spectrum</code>, <code>align</code> for <code>alignment</code>, <code>embed</code> for <code>embedding</code> and <code>ref</code> for <code>reference</code>.
                 </p>
                 <p>
                     A command can go on over several lines. End a line with a space and a backslash (<code>\</code>) and the next line carries on: the backslash and the line break become one space, and the next line may start with a <code>#label#</code>. This is the command of a figure, written over two lines and typed or pasted as it stands:
@@ -175,7 +177,7 @@
 
             <div class="section-divider" id="sec-expression">Expression Interpreter Syntax Rules</div>
             <div class="command-card" id="expr-interpreter">
-                <p><strong>Overview:</strong> The Common Expression Interpreter is the underlying engine that parses text queries into mathematical selections. It is used by <code>style</code>, <code>distribution</code>, <code>group</code>, <code>hide</code>, <code>identity</code>, <code>logo</code>, <code>query</code>, <code>select</code>, and <code>spectrum</code>, and allows complex, multi-layered targeting of network nodes.</p>
+                <p><strong>Overview:</strong> The Common Expression Interpreter is the underlying engine that parses text queries into mathematical selections. It is used by <code>style</code>, <code>distribution</code>, <code>group</code>, <code>hide</code>, <code>unhide</code>, <code>order</code>, <code>identity</code>, <code>logo</code>, <code>query</code>, <code>select</code>, and <code>spectrum</code>, and allows complex, multi-layered targeting of network nodes.</p>
                 <div class="callout callout-warn">
                     <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-triangle-alert"/></svg>Important Space Rule</div>
                     <p>Expressions must be written continuously <strong>without spaces</strong>. Spaces are strictly reserved to separate different commands, parameters, or attributes.</p>
@@ -428,7 +430,7 @@
 <li><code>cutoff / threshold</code>: Turns the Effective Cutoff (lightning) switch <strong>OFF</strong> and restores the SSN similarity cutoff slider to the layout&rsquo;s baseline cutoff (SSN mode only; unavailable in UMAP/PaCMAP and VR; does not create an undo step).</li>
 <li><code>zoom / view</code>: Resets camera zoom and pan to fit the entire network (when combined with <code>network</code>, positions are restored before fitting; desktop 2D viewer only; does not create an undo step).</li>
                 </ul>
-                <p><strong>Validation &amp; Syntax:</strong> An unrecognized or unavailable target aborts the whole command atomically: nothing is reset, and no undo step is recorded. Modular <code>&lt;command&gt; reset</code> shortcuts are supported across <code>style reset [subtargets]</code>, <code>cutoff reset</code> / <code>threshold reset</code>, <code>zoom reset</code>, <code>cluster reset</code>, <code>group reset</code>, <code>hide reset</code>, and <code>select reset</code>, delegating directly to the same reset engine. <code>label reset</code> is not supported; use <code>reset cluster</code> or <code>cluster reset</code> instead.</p>
+                <p><strong>Validation &amp; Syntax:</strong> An unrecognized or unavailable target aborts the whole command atomically: nothing is reset, and no undo step is recorded. Modular <code>&lt;command&gt; reset</code> shortcuts are supported across <code>style reset [subtargets]</code>, <code>cutoff reset</code> / <code>threshold reset</code>, <code>zoom reset</code>, <code>order reset</code> / <code>layer reset</code>, <code>cluster reset</code>, <code>group reset</code>, <code>hide reset</code>, and <code>select reset</code>, delegating directly to the same reset engine. <code>label reset</code> is not supported; use <code>reset cluster</code> or <code>cluster reset</code> instead.</p>
                 <div class="subheading">Examples</div>
                 <ul class="example-list">
                     <li class="example-item"><span>reset style</span><button class="copy-btn" onclick="copyText('reset style', this)">Copy</button></li>
@@ -462,7 +464,7 @@
                 </ul>
                 <div class="callout callout-tip">
                     <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-sparkles"/></svg>Unhiding Nodes</div>
-                    <p>To unhide nodes and restore full visibility, use <code>hide reset</code> or <code>reset hide</code>.</p>
+                    <p>To unhide nodes, use <code>unhide</code> (alias <code>show</code>) to restore all hidden nodes or a matching subset, or use <code>hide reset</code> / <code>reset hide</code> to restore full visibility.</p>
                 </div>
                 <div class="subheading">Examples</div>
                 <ul class="example-list">
@@ -470,6 +472,66 @@
                     <li class="example-item"><span>hide single</span><button class="copy-btn" onclick="copyText('hide single', this)">Copy</button></li>
                     <li class="example-item"><span>hide #noise#</span><button class="copy-btn" onclick="copyText('hide #noise#', this)">Copy</button></li>
                     <li class="example-item"><span>hide reset</span><button class="copy-btn" onclick="copyText('hide reset', this)">Copy</button></li>
+                </ul>
+            </section>
+
+
+            <section class="command-card" id="cmd-unhide">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">unhide</span>
+                        <span class="command-card-desc-title">&ndash; Restore Hidden Nodes to View</span>
+                    </div>
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">unhide [all | expression]</div>
+                    <button class="copy-btn" onclick="copyText('unhide', this)">Copy</button>
+                </div>
+                <p><strong>Alias:</strong> <code>show</code> runs this command, with the same arguments.</p>
+                <p><strong>Function:</strong> Restores hidden nodes and their visible edges back into view in one undoable step, leaving node coordinates, styling, clusters, groups, and current selection intact.</p>
+                <div class="subheading">Arguments &amp; Modes</div>
+                <ul>
+                    <li><strong>Without arguments or with <code>all</code>:</strong> Restores every currently hidden node to visible (same effect as <code>reset hide</code> or <code>hide reset</code>). <code>all</code> takes no extra arguments. If no nodes are hidden, reports cleanly without recording an undo step.</li>
+                    <li><strong>With <code>expression</code>:</strong> Evaluates the Boolean expression against currently hidden nodes and restores only matching hidden nodes (e.g. <code>unhide #cluster_1#</code> or <code>show P106|A106</code>). The expression must be a single whitespace-free word: extra words or invalid references fail atomically without changing visibility or recording an undo step. If all matching nodes are already visible or none match, reports cleanly without adding an undo step.</li>
+                </ul>
+                <div class="subheading">Examples</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>unhide</span><button class="copy-btn" onclick="copyText('unhide', this)">Copy</button></li>
+                    <li class="example-item"><span>unhide all</span><button class="copy-btn" onclick="copyText('unhide all', this)">Copy</button></li>
+                    <li class="example-item"><span>show #cluster_1#</span><button class="copy-btn" onclick="copyText('show #cluster_1#', this)">Copy</button></li>
+                    <li class="example-item"><span>unhide P106|A106</span><button class="copy-btn" onclick="copyText('unhide P106|A106', this)">Copy</button></li>
+                </ul>
+            </section>
+
+
+            <section class="command-card" id="cmd-order">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">order</span>
+                        <span class="command-card-desc-title">&ndash; Persistent Node Layer Ordering</span>
+                    </div>
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">order [expression] &lt;front|top|back|bottom&gt;  |  order &lt;expression&gt;  |  order &lt;expr1&gt; &lt;dir1&gt; &lt;expr2&gt; &lt;dir2&gt; [...]  |  order reset</div>
+                    <button class="copy-btn" onclick="copyText('order', this)">Copy</button>
+                </div>
+                <p><strong>Alias:</strong> <code>layer</code> runs this command, with the same arguments.</p>
+                <p><strong>Function:</strong> Controls the persistent drawing layer order of currently visible nodes so important cohorts stay drawn above (<code>front</code> / <code>top</code>) or behind (<code>back</code> / <code>bottom</code>) other nodes. Relative layer order within each moved group is preserved, and the resulting order persists across styling, undo/redo, and <code>save</code>.</p>
+                <div class="subheading">Forms &amp; Rules</div>
+                <ul>
+                    <li><strong>Single target:</strong> <code>order &lt;expression&gt;</code> defaults to <code>front</code> (<code>order P106</code> is equivalent to <code>order P106 front</code>). <code>order front</code> / <code>order back</code> (or <code>top</code> / <code>bottom</code>) moves the current mouse selection (<code>$sele$</code>) and fails if nothing is selected. <code>order &lt;expression&gt; front|top|back|bottom</code> moves matching visible nodes to the front or back.</li>
+                    <li><strong>Multiple targets:</strong> <code>order &lt;expr1&gt; front|back &lt;expr2&gt; front|back [...]</code> executes all expression-direction pairs sequentially left-to-right in a single undo step. Every pair must include <strong>both</strong> an expression (write <code>$sele$</code> for the current selection) <strong>and</strong> a direction keyword (<code>front</code>/<code>top</code> or <code>back</code>/<code>bottom</code>), or the whole command fails atomically. Quoted strings such as <code>&quot;front&quot;</code> or <code>&quot;back&quot;</code> inside expressions are recognized as expression text rather than direction keywords.</li>
+                    <li><strong>With <code>reset</code>:</strong> <code>order reset</code> / <code>layer reset</code> restores persistent node rendering to internal-index order (same as <code>reset order</code>; takes no extra arguments).</li>
+                    <li><strong>Atomic &amp; Undo-Clean:</strong> All pairs and expressions are validated before any layer order changes. If no visible nodes match or the final render order matches the starting order, no undo step is recorded.</li>
+                </ul>
+                <div class="subheading">Examples</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>order P106</span><button class="copy-btn" onclick="copyText('order P106', this)">Copy</button></li>
+                    <li class="example-item"><span>order front</span><button class="copy-btn" onclick="copyText('order front', this)">Copy</button></li>
+                    <li class="example-item"><span>order #noise# back</span><button class="copy-btn" onclick="copyText('order #noise# back', this)">Copy</button></li>
+                    <li class="example-item"><span>order #cluster_1# front #noise# back</span><button class="copy-btn" onclick="copyText('order #cluster_1# front #noise# back', this)">Copy</button></li>
+                    <li class="example-item"><span>layer $sele$ top #cluster_2# bottom</span><button class="copy-btn" onclick="copyText('layer $sele$ top #cluster_2# bottom', this)">Copy</button></li>
+                    <li class="example-item"><span>order reset</span><button class="copy-btn" onclick="copyText('order reset', this)">Copy</button></li>
                 </ul>
             </section>
 
@@ -630,7 +692,7 @@
                     <li><strong>Without arguments:</strong> Reports the configured offset and whether reference numbering is active.</li>
                     <li><strong>With one integer:</strong> Applies a positive, negative, or zero offset. A loaded MSA and valid active reference are required.</li>
                     <li><strong>Session-only:</strong> The command changes the running viewer. Configure Alignment Offset in EMAP-SSN Configuration to set the value for future sessions.</li>
-                    <li><strong>Affected commands:</strong> Position-aware <code>query</code>, <code>distribution</code>, <code>identity</code>, <code>label</code>, <code>logo</code>, and amino-acid expressions used by <code>style</code>, <code>select</code>, <code>group</code>, <code>hide</code>, and <code>spectrum</code>.</li>
+                    <li><strong>Affected commands:</strong> Position-aware <code>query</code>, <code>distribution</code>, <code>identity</code>, <code>label</code>, <code>logo</code>, and amino-acid expressions used by <code>style</code>, <code>select</code>, <code>group</code>, <code>hide</code>, <code>unhide</code>, <code>order</code>, and <code>spectrum</code>.</li>
                     <li><strong>Negative amino-acid positions:</strong> In Boolean expressions, wrap negative displayed positions in parentheses, for example <code>K(-1)</code>, <code>K(-1.1)</code>, or <code>(RHK)(-1)</code>. Do not use <code>K-1</code> or <code>(RHK)-1</code>.</li>
                 </ul>
                 <div class="subheading">Examples</div>
@@ -1041,7 +1103,7 @@
                     <li><strong>Implicit UI Targeting (Quick Route):</strong> If nodes are selected in the viewer with the mouse, you do not need to write an expression. Simply typing <code>style &lt;red,2x&gt;</code> (or <code>style red 2x</code>) will apply styling directly to your selection. This works only for a command with one target: with several targets, every target needs its expression, and <code>$sele$</code> names the selected nodes (<code>style $sele$ red #noise# 20%</code>).</li>
                     <li><strong>Chaining Commands:</strong> You can style multiple subsets in a single rapid command, e.g. <code>style #cluster_1# &lt;red&gt; #cluster_2# &lt;blue,1.5x&gt;</code>.</li>
                     <li><strong>Attribute Stacking:</strong> You do not need to provide all attributes. If you only want to scale, simply pass the scale, e.g., <code>style &quot;Mutant&quot; &lt;3x&gt;</code>.</li>
-                    <li><strong>Render Order:</strong> Every node modified by one command invocation is brought to the top as one group, ordered internally by stable node index. A later style invocation is rendered above earlier groups.</li>
+                    <li><strong>Render Order:</strong> Every node modified by one command invocation is brought to the top as one group while preserving relative layer order within that group. A later style invocation is rendered above earlier groups; use <code>order</code> (alias <code>layer</code>) to adjust persistent layers explicitly, or <code>order reset</code> / <code>reset order</code> to restore index order.</li>
                     <li><strong>Atomic:</strong> Every argument and expression is checked before any node changes. A command that is refused changes nothing and adds no undo step; a valid command that matches no node succeeds with a note.</li>
                     <li><strong>Undo Support:</strong> Revert style modifications instantly by typing <code>undo</code>. Undo, redo, saved layouts, and <code>print</code> (PNG, transparent PNG, and SVG) all keep each node&rsquo;s alpha, and MCP node pages report each color as <code>[red, green, blue, alpha]</code>.</li>
                     <li><strong>VR viewer:</strong> The VR viewer shares this command. Its headset draws every node opaque, so a command that changes an alpha ends with a note that transparency is not shown in the headset.</li>
@@ -1662,7 +1724,7 @@
                 let visibleChildren = false;
 
                 if (targetId === 'sec-core') {
-                    visibleChildren = Array.from(document.querySelectorAll('#cmd-zoom, #cmd-play, #cmd-repack, #cmd-cutoff, #cmd-save, #cmd-reset, #cmd-hide, #cmd-undoredo, #cmd-run, #cmd-help, #cmd-jobs'))
+                    visibleChildren = Array.from(document.querySelectorAll('#cmd-zoom, #cmd-play, #cmd-repack, #cmd-cutoff, #cmd-save, #cmd-reset, #cmd-hide, #cmd-unhide, #cmd-order, #cmd-undoredo, #cmd-run, #cmd-help, #cmd-jobs'))
                         .some(el => el.style.display !== 'none');
                 } else if (targetId === 'sec-alignment') {
                     visibleChildren = Array.from(document.querySelectorAll('#cmd-reference, #cmd-offset, #cmd-alignment, #cmd-embedding, #cmd-query, #cmd-distribution, #cmd-identity'))

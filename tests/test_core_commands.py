@@ -1156,10 +1156,10 @@ class CoreCommandsArchitectureTests(_BaseLayoutTest):
     """Built-in core commands live in Core_Commands.py, cannot be shadowed by plugins, and reject removed commands."""
 
     EXPECTED_CORE = (
-        "cutoff", "help", "jobs", "play", "redo", "repack", "reset", "run", "save", "undo", "zoom",
+        "cutoff", "help", "hide", "jobs", "order", "play", "redo", "repack", "reset", "run", "save", "undo", "unhide", "zoom",
     )
 
-    def test_exactly_the_eleven_core_commands_are_registered(self):
+    def test_exactly_the_fourteen_core_commands_are_registered(self):
         from desktop.Command_Metadata import core_command_names
 
         self.assertEqual(Core_Commands.core_command_names(), self.EXPECTED_CORE)
@@ -1170,6 +1170,8 @@ class CoreCommandsArchitectureTests(_BaseLayoutTest):
                 cmd = Core_Commands.get_command(name)
                 self.assertIsNotNone(cmd)
                 self.assertTrue(callable(cmd.run))
+        self.assertEqual(declarations.canonical_command("layer"), "order")
+        self.assertEqual(declarations.canonical_command("show"), "unhide")
 
     def test_console_layout_and_bare_stop_are_unknown_commands(self):
         viewer = self.make_viewer(headless=True)
@@ -1193,13 +1195,18 @@ class CoreCommandsArchitectureTests(_BaseLayoutTest):
             "def run(viewer, args):\n"
             "    raise AssertionError('rogue plugin shadowed built-in core command')\n"
         )
-        with scratch_commands({"play": rogue, "cutoff": rogue, "undo": rogue, "help": rogue}):
-            for name in ("play", "cutoff", "undo", "help"):
+        with scratch_commands({"play": rogue, "cutoff": rogue, "hide": rogue, "unhide": rogue, "order": rogue, "undo": rogue, "help": rogue}):
+            for name in ("play", "cutoff", "hide", "unhide", "order", "undo", "help"):
                 with self.subTest(command=name):
                     self.assertIs(declarations.command_module(name), Core_Commands.get_command(name))
                     self.assertIs(ce.load_command_module(SimpleNamespace(), name), Core_Commands.get_command(name))
             self.assertEqual(agent_policy("play"), "run")
             self.assertEqual(agent_policy("cutoff 0.8"), "run")
+            self.assertEqual(agent_policy("hide single"), "run")
+            self.assertEqual(agent_policy("unhide"), "run")
+            self.assertEqual(agent_policy("show all"), "run")
+            self.assertEqual(agent_policy("order front"), "run")
+            self.assertEqual(agent_policy("layer reset"), "run")
             self.assertEqual(agent_policy("undo"), "run")
 
     def test_override_directory_ahead_of_src_commands_takes_precedence(self):
@@ -1220,7 +1227,7 @@ class CoreCommandsArchitectureTests(_BaseLayoutTest):
             commands.__path__.remove(override_dir)
             sys.modules.pop("commands.play", None)
 
-    def test_all_eleven_core_commands_survive_removing_every_plugin_command(self):
+    def test_all_fourteen_core_commands_survive_removing_every_plugin_command(self):
         from desktop.Command_Metadata import command_paths
 
         with only_commands({}):
@@ -1234,6 +1241,10 @@ class CoreCommandsArchitectureTests(_BaseLayoutTest):
             self.assertIn("Effective Cutoff:", out)
             out_help = self.run_via_engine(viewer, "help zoom")
             self.assertIn("Usage: zoom", out_help)
+            out_order_help = self.run_via_engine(viewer, "layer help")
+            self.assertIn("Order (Persistent Node Layer Ordering)", out_order_help)
+            out_show_help = self.run_via_engine(viewer, "show help")
+            self.assertIn("Unhide (Restore Hidden Nodes)", out_show_help)
 
 
 if __name__ == "__main__":

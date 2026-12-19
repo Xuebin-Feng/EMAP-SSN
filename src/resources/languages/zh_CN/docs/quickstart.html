@@ -509,7 +509,7 @@
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="4beb1cd454070553948f21d2b6c7d8735af4b8146e37546a8f4a7cf041797ef0">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="a518a91dcb38f9d67678c482c023256dfbc0ef8dee5e5818514a93db4d1cadc1">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -650,7 +650,7 @@
                     按 <span class="kbd">Enter</span> 会在左上角打开交互式行内命令提示符：
                 </p>
                 <ul>
-                    <li><strong>即时分析控制：</strong>输入命令即可为节点着色、计算 Leiden、MCL 或 Jaccard 簇、生成残基保守性序列标识图、检查属性，或导出节点集。</li>
+                    <li><strong>即时分析控制：</strong>输入命令即可为节点着色、调整可见性（<code>hide</code> / <code>unhide</code>）与绘制图层顺序（<code>order</code> / <code>layer</code>）、计算 Leiden、MCL 或 Jaccard 簇、生成残基保守性序列标识图、检查属性，或导出节点集。</li>
                     <li><strong>与布局绑定的持久历史记录：</strong>按 <span class="kbd">Up</span> 和 <span class="kbd">Down</span> 方向键可循环浏览过去的命令。命令历史会按布局自动保存在 <code>Cache_Files/Saved_Layouts/&lt;layout&gt;/cli_history.txt</code> 中！</li>
                     <li><strong>长命令：</strong>在一行末尾输入一个空格和一个反斜杠（<code>\</code>），然后按 <span class="kbd">Enter</span>：命令行保持打开以便输入其余部分，当某一行不再以此结尾时，命令才会运行。写成多行的命令可以原样粘贴，<code>run</code> 脚本中也同样适用；详情见<a href="list_of_commands.html">命令参考</a>。</li>
                     <li><strong>错误反馈：</strong>无效命令会在控制台中报告问题，并给出用法帮助。</li>
@@ -704,7 +704,7 @@
                 </p>
                 <ul>
                     <li><strong>缩放：</strong>阈值滑块旁的输入框显示当前缩放比例。100% 时，每个布局单位对应 4 个逻辑像素。输入百分比并按 Enter，或使用箭头或滚轮调整数值。缩放范围与 <code>zoom</code> 命令相同。手动缩放或平移后，放大窗口即可在相同缩放比例下查看更多网络区域。执行 <code>zoom reset</code>（或 <code>reset zoom</code>）可让整个网络重新适应窗口。</li>
-                    <li><strong>隐藏节点：</strong>在 <code>Hidden Nodes:</code> 左侧带有无边框隐藏眼睛图标，显示当前被选择过滤器或子网络命令隐藏的节点数。</li>
+                    <li><strong>隐藏节点：</strong>在 <code>Hidden Nodes:</code> 左侧带有无边框隐藏眼睛图标，显示当前被 <code>hide</code> 命令隐藏的节点数（可用 <code>unhide</code> / <code>show</code>、<code>hide reset</code> 或 <code>reset hide</code> 恢复显示）。</li>
                     <li><strong>当前元数据：</strong>由 <code>meta show &lt;property&gt;</code> 启用的点击式元数据读数，以 <code>&lt;Property&gt;: &lt;Value&gt;</code> 形式显示当前点击或选中节点的属性值（<code>spectrum</code> 会在图例卡片中显示其色条或分类，也可能同时打开该点击节点 HUD）。</li>
                     <li><strong>任务状态：</strong>命令行旁的状态行会说明命令队列和后台任务正在做什么，例如一条命令正在运行而其他命令在等待，或某个文件任务已排队或已完成。有后台任务等待或运行时，右上角的角标会显示其数目，会话卡片则列出这些任务。</li>
                 </ul>

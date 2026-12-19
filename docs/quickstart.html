@@ -658,7 +658,7 @@
                     Pressing <span class="kbd">Enter</span> opens the interactive in-line command prompt in the upper-left corner:
                 </p>
                 <ul>
-                    <li><strong>Instant Analytical Control:</strong> Type commands to color nodes, calculate Leiden, MCL, or Jaccard clusters, compute residue conservation logos, inspect properties, or export cohorts.</li>
+                    <li><strong>Instant Analytical Control:</strong> Type commands to color nodes, adjust visibility (<code>hide</code> / <code>unhide</code>) and drawing layers (<code>order</code> / <code>layer</code>), calculate Leiden, MCL, or Jaccard clusters, compute residue conservation logos, inspect properties, or export cohorts.</li>
                     <li><strong>Layout-Bound Persistent History:</strong> Press <span class="kbd">Up</span> and <span class="kbd">Down</span> arrow keys to cycle through past commands. Command history is automatically saved per layout in <code>Cache_Files/Saved_Layouts/&lt;layout&gt;/cli_history.txt</code>!</li>
                     <li><strong>Long Commands:</strong> End a line with a space and a backslash (<code>\</code>) and press <span class="kbd">Enter</span>: the command line stays open for the rest, and the command runs when a line does not end this way. A command written over several lines can be pasted as it stands, and the same works in <code>run</code> scripts; the <a href="list_of_commands.html">Command Reference</a> has the details.</li>
                     <li><strong>Error Feedback:</strong> Invalid commands report the problem, with usage help, in the console.</li>
@@ -712,7 +712,7 @@
                 </p>
                 <ul>
                     <li><strong>Zoom:</strong> The box beside the threshold slider shows the camera zoom. 100% is 4 logical pixels per layout unit. Enter a percentage and press Enter, or use the arrows or scroll wheel. The <code>zoom</code> command has the same limits. Once you zoom or pan, enlarging the window shows more of the network at the same scale. Use <code>zoom reset</code> (or <code>reset zoom</code>) to fit the whole network again.</li>
-                    <li><strong>Hidden Nodes:</strong> Preceded by a borderless eye-off icon beside <code>Hidden Nodes:</code>, showing the count of nodes currently hidden by selection filters or subnet commands.</li>
+                    <li><strong>Hidden Nodes:</strong> Preceded by a borderless eye-off icon beside <code>Hidden Nodes:</code>, showing the count of nodes currently hidden by <code>hide</code> commands (restore them with <code>unhide</code> / <code>show</code>, <code>hide reset</code>, or <code>reset hide</code>).</li>
                     <li><strong>Active Metadata:</strong> Click-driven metadata readout enabled by <code>meta show &lt;property&gt;</code>, displaying the clicked or selected node's value as <code>&lt;Property&gt;: &lt;Value&gt;</code> (<code>spectrum</code> displays its color gradient or categories in the Legend card and may also open this clicked-node HUD).</li>
                     <li><strong>Job Status:</strong> A status line by the command line says what the command queue and the background jobs are doing, such as a command running while others wait, or a file job queued or finished. A badge at the top right counts the background jobs while one waits or runs, and the Session card lists them.</li>
                 </ul>

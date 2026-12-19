@@ -292,7 +292,7 @@ class Bypasses:
 
 # Direct uses a command may keep, as (file, function): why each is not a bypass.
 ALLOWED = {
-    ("src/commands/hide.py", "_drop_hidden_from_selection"): (
+    ("src/Core_Commands.py", "_drop_hidden_from_selection"): (
         "The Viewer never keeps a hidden node selected (undo, box selection, picking and the select commands "
         "leave them out), so hiding a node takes it out of the live selection whichever selection that is. "
         "That is upkeep of an invariant, not a choice of selection; the command's own result goes through "
@@ -352,8 +352,11 @@ class CommandModuleScanTests(unittest.TestCase):
         # The VR viewer is a submodule: a checkout without it has none to scan.
         if vr_folder.is_dir():
             folders.append(vr_folder)
-        modules = [(path.relative_to(PROJECT_ROOT).as_posix(), path)
-                   for folder in folders for path in sorted(folder.glob("*.py"))]
+        modules = [("src/Core_Commands.py", PROJECT_ROOT / "src" / "Core_Commands.py")]
+        modules.extend(
+            (path.relative_to(PROJECT_ROOT).as_posix(), path)
+            for folder in folders for path in sorted(folder.glob("*.py"))
+        )
         self.assertGreater(len(modules), 20)
         return modules
 

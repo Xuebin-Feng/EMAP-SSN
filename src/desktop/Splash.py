@@ -70,7 +70,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from PySide6.QtCore import (
-    QCoreApplication, QEvent, QLocale, QPointF, QRectF, QSize, Qt, QTimer, QTranslator, QUrl, Signal,
+    QCoreApplication, QEvent, QLocale, QPointF, QRect, QRectF, QSize, Qt, QTimer, QTranslator, QUrl, Signal,
 )
 from PySide6.QtGui import (
     QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QFontMetricsF, QGuiApplication, QIcon, QImage, QPainter,
@@ -613,7 +613,12 @@ def _window_control_icon(kind, color, size=16):
 
 
 class _WindowControlButton(QToolButton):
-    """Frameless-splash icon button with Studio-Theme resting, hover, and disabled Lucide icons."""
+    """Frameless-splash icon button with Studio-Theme resting, hover, pressed, and disabled states.
+
+    Paints its rounded background and centered Lucide icon directly in paintEvent so hover and pressed
+    highlights render reliably even when the splash window is inactive (Windows 11 suppresses QSS :hover
+    on inactive windows).
+    """
 
     def __init__(self, parent, rest_icon, active_icon, *, hover_bg, pressed_bg,
                  disabled_icon=None, icon_size=16, radius=7):
@@ -621,17 +626,16 @@ class _WindowControlButton(QToolButton):
         self._rest_icon = rest_icon
         self._active_icon = active_icon
         self._disabled_icon = disabled_icon
+        self._hover_bg = QColor(hover_bg)
+        self._pressed_bg = QColor(pressed_bg)
+        self._radius = float(radius)
         self._hovered = False
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.setIcon(rest_icon)
         self.setIconSize(QSize(icon_size, icon_size))
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setStyleSheet(
-            f"QToolButton {{ background: transparent; border: none; border-radius: {radius}px; }}"
-            f"QToolButton:enabled:hover {{ background: {hover_bg}; }}"
-            f"QToolButton:enabled:pressed {{ background: {pressed_bg}; }}"
-            "QToolButton:disabled { background: transparent; }"
-        )
 
     def set_icons(self, rest_icon, active_icon, disabled_icon=None):
         """Swap the button's resting, active, and optional disabled icons immediately."""
@@ -641,29 +645,53 @@ class _WindowControlButton(QToolButton):
             self._disabled_icon = disabled_icon
         self._sync_icon()
 
+    def _current_icon(self):
+        if not self.isEnabled():
+            return self._disabled_icon or self._rest_icon
+        return self._active_icon if (self._hovered or self.isDown()) else self._rest_icon
+
     def _sync_icon(self):
         if not self.isEnabled():
             self._hovered = False
-            self.setIcon(self._disabled_icon or self._rest_icon)
-            return
-        self.setIcon(self._active_icon if (self._hovered or self.isDown()) else self._rest_icon)
+        self.setIcon(self._current_icon())
+        self.update()
+
+    def _set_hovered(self, hovered):
+        hovered = bool(hovered) and self.isEnabled()
+        if hovered != self._hovered:
+            self._hovered = hovered
+            self._sync_icon()
+
+    def event(self, event):
+        kind = event.type()
+        if kind == QEvent.Type.HoverEnter:
+            self._set_hovered(True)
+        elif kind == QEvent.Type.HoverMove:
+            self._set_hovered(self.rect().contains(event.position().toPoint()))
+        elif kind == QEvent.Type.HoverLeave:
+            self._set_hovered(False)
+        return super().event(event)
 
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.Type.EnabledChange:
             self.setCursor(Qt.CursorShape.PointingHandCursor if self.isEnabled() else Qt.CursorShape.ArrowCursor)
+            if not self.isEnabled():
+                self._hovered = False
             self._sync_icon()
 
     def enterEvent(self, event):
-        if self.isEnabled():
-            self._hovered = True
-            self._sync_icon()
+        self._set_hovered(True)
         super().enterEvent(event)
 
     def leaveEvent(self, event):
-        self._hovered = False
-        self._sync_icon()
+        self._set_hovered(False)
         super().leaveEvent(event)
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        if self.isEnabled():
+            self._set_hovered(self.rect().contains(event.position().toPoint()))
 
     def mousePressEvent(self, event):
         super().mousePressEvent(event)
@@ -671,12 +699,125 @@ class _WindowControlButton(QToolButton):
 
     def mouseReleaseEvent(self, event):
         super().mouseReleaseEvent(event)
+        window = self.window()
+        visible = self.isVisible() and (window is None or not window.isMinimized())
+        self._hovered = visible and self.isEnabled() and self.rect().contains(event.position().toPoint())
         self._sync_icon()
 
     def hideEvent(self, event):
         self._hovered = False
         self._sync_icon()
         super().hideEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        if self.isEnabled():
+            bg = self._pressed_bg if self.isDown() else (self._hover_bg if self._hovered else None)
+            if bg is not None:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(bg)
+                painter.drawRoundedRect(QRectF(self.rect()), self._radius, self._radius)
+        icon = self._current_icon()
+        if not icon.isNull():
+            size = self.iconSize()
+            rect = QRect(
+                (self.width() - size.width()) // 2,
+                (self.height() - size.height()) // 2,
+                size.width(),
+                size.height(),
+            )
+            mode = QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled
+            icon.paint(painter, rect, Qt.AlignmentFlag.AlignCenter, mode)
+        painter.end()
+
+
+class _DetailsLinkButton(QPushButton):
+    """Splash link button whose hover, pressed, and focus pill renders even when the window is inactive."""
+
+    def __init__(self, text, parent, *, color, hover_bg, radius=6):
+        super().__init__(text, parent)
+        self._hover_bg = QColor(hover_bg)
+        self._radius = float(radius)
+        self._hovered = False
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setFont(_font(12, True))
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        # Click focus only. The splash opens without activating, but a platform that activates it anyway (an X11
+        # window: the Viewer's splash is one on a Wayland desktop, started from Config's environment) hands the
+        # focus to the first button that takes it, and this is the only one showing: it would be drawn with the
+        # focus background below, a different button from the one the other splashes show. Nothing is lost: the
+        # splash is not a window one types in, and a click focuses the link as it always has.
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.setIconSize(QSize(12, 12))
+        self.setStyleSheet(
+            f"QPushButton {{ background: transparent; color: {color}; border: none; border-radius: {radius}px;"
+            f" padding: 3px 8px 3px 6px; text-align: left; outline: none; }}"
+        )
+
+    def _set_hovered(self, hovered):
+        hovered = bool(hovered) and self.isEnabled()
+        if hovered != self._hovered:
+            self._hovered = hovered
+            self.update()
+
+    def event(self, event):
+        kind = event.type()
+        if kind == QEvent.Type.HoverEnter:
+            self._set_hovered(True)
+        elif kind == QEvent.Type.HoverMove:
+            self._set_hovered(self.rect().contains(event.position().toPoint()))
+        elif kind == QEvent.Type.HoverLeave:
+            self._set_hovered(False)
+        return super().event(event)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.EnabledChange:
+            self.setCursor(Qt.CursorShape.PointingHandCursor if self.isEnabled() else Qt.CursorShape.ArrowCursor)
+            if not self.isEnabled():
+                self._hovered = False
+            self.update()
+
+    def enterEvent(self, event):
+        self._set_hovered(True)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._set_hovered(False)
+        super().leaveEvent(event)
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+        if self.isEnabled():
+            self._set_hovered(self.rect().contains(event.position().toPoint()))
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+        self.update()
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+        window = self.window()
+        visible = self.isVisible() and (window is None or not window.isMinimized())
+        self._hovered = visible and self.isEnabled() and self.rect().contains(event.position().toPoint())
+        self.update()
+
+    def hideEvent(self, event):
+        self._hovered = False
+        self.update()
+        super().hideEvent(event)
+
+    def paintEvent(self, event):
+        if self.isEnabled() and (self._hovered or self.isDown() or self.hasFocus()):
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(self._hover_bg)
+            painter.drawRoundedRect(QRectF(self.rect()), self._radius, self._radius)
+            painter.end()
+        super().paintEvent(event)
 
 
 class DetailsView(QPlainTextEdit):
@@ -1044,23 +1185,8 @@ class SplashWindow(QWidget):
 
     def _make_link(self, text, slot):
         """The Show details / Hide details button: text in the accent, no frame, as the Viewer's links are."""
-        button = QPushButton(text, self)
-        button.setFont(_font(12, True))
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        # Click focus only. The splash opens without activating, but a platform that activates it anyway (an X11
-        # window: the Viewer's splash is one on a Wayland desktop, started from Config's environment) hands the
-        # focus to the first button that takes it, and this is the only one showing: it would be drawn with the
-        # focus background below, a different button from the one the other splashes show. Nothing is lost: the
-        # splash is not a window one types in, and a click focuses the link as it always has.
-        button.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        button.setIconSize(QSize(12, 12))
         scheme = self.scheme
-        button.setStyleSheet(
-            f"QPushButton {{ background: transparent; color: {scheme['accent']}; border: none; border-radius: 6px;"
-            f" padding: 3px 8px 3px 6px; text-align: left; }}"
-            f"QPushButton:hover {{ background: {scheme['accent_soft']}; }}"
-            f"QPushButton:focus {{ background: {scheme['accent_soft']}; }}"
-        )
+        button = _DetailsLinkButton(text, self, color=scheme["accent"], hover_bg=scheme["accent_soft"])
         button.clicked.connect(slot)
         return button
 

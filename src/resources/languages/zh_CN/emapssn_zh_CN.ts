@@ -5246,7 +5246,7 @@ Command-line usage:
         <translation type="unfinished">布尔表达式没有为每个 SSN 节点得出一个选择值。请检查是否有空的或格式错误的目标。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="+2375"/>
+        <location filename="../../../Core_Commands.py" line="+3054"/>
         <source>Reset successful: {targets}.</source>
         <translation type="unfinished">已重置：{targets}。</translation>
     </message>
@@ -5299,8 +5299,8 @@ Command-line usage:
         <location line="+10"/>
         <location filename="../../../commands/query.py" line="+578"/>
         <location filename="../../../commands/select.py" line="-196"/>
-        <location filename="../../../Core_Commands.py" line="-983"/>
-        <location line="+1506"/>
+        <location filename="../../../Core_Commands.py" line="-1584"/>
+        <location line="+2107"/>
         <location line="+19"/>
         <location filename="../../../desktop/Viewer_Live_Sim.py" line="+1852"/>
         <location filename="../../../Metadata_Fetch.py" line="+461"/>
@@ -5336,7 +5336,7 @@ Command-line usage:
         <location filename="../../../commands/style.py" line="+801"/>
         <location filename="../../../commands/subcluster.py" line="+235"/>
         <location filename="../../../commands/tree.py" line="+130"/>
-        <location filename="../../../Core_Commands.py" line="-2057"/>
+        <location filename="../../../Core_Commands.py" line="-2658"/>
         <source>Help information printed to the Console</source>
         <translation type="unfinished">帮助信息已打印到控制台</translation>
     </message>
@@ -5358,7 +5358,7 @@ Command-line usage:
     <message>
         <location filename="../../../commands/alignment.py" line="+22"/>
         <location filename="../../../commands/embedding.py" line="+20"/>
-        <location filename="../../../Core_Commands.py" line="+2605"/>
+        <location filename="../../../Core_Commands.py" line="+3206"/>
         <source>Error opening file dialog: {error}</source>
         <translation type="unfinished">打开文件对话框出错：{error}</translation>
     </message>
@@ -6256,13 +6256,13 @@ Command-line usage:
     </message>
     <message>
         <location filename="../../../commands/cluster.py" line="-737"/>
-        <location filename="../../../commands/hide.py" line="+59"/>
         <location filename="../../../commands/meta.py" line="+19"/>
         <location filename="../../../commands/reference.py" line="+106"/>
         <location filename="../../../commands/subcluster.py" line="-255"/>
         <location filename="../../../commands/tree.py" line="+6"/>
-        <location filename="../../../Core_Commands.py" line="-2636"/>
-        <location line="+1316"/>
+        <location filename="../../../Core_Commands.py" line="-3237"/>
+        <location line="+1318"/>
+        <location line="+599"/>
         <location line="+14"/>
         <location line="+38"/>
         <location line="+25"/>
@@ -6275,7 +6275,7 @@ Command-line usage:
         <translation type="unfinished">用法：{syntax}</translation>
     </message>
     <message>
-        <location filename="../../../commands/hide.py" line="+26"/>
+        <location filename="../../../Core_Commands.py" line="-1841"/>
         <source>Error: Unrecognized hide argument &apos;{argument}&apos;. &apos;{keyword}&apos; takes no other arguments.</source>
         <translation type="unfinished">错误：无法识别的 hide 参数“{argument}”。&apos;{keyword}&apos; 不接受其他参数。</translation>
     </message>
@@ -6305,7 +6305,7 @@ Command-line usage:
         </translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+11"/>
         <source>Error: Hide accepts exactly one whitespace-free Boolean expression.</source>
         <translation type="unfinished">错误：hide 只接受一个不含空白的布尔表达式。</translation>
     </message>
@@ -6328,11 +6328,12 @@ Command-line usage:
     </message>
     <message>
         <location line="+7"/>
+        <location line="+311"/>
         <source>Error: No nodes currently selected.</source>
         <translation type="unfinished">错误：当前未选择任何节点。</translation>
     </message>
     <message numerus="yes">
-        <location line="+17"/>
+        <location line="-294"/>
         <source>Hidden %n selected node(s).</source>
         <translation type="unfinished">
             <numerusform>已隐藏 %n 个选中的节点。</numerusform>
@@ -7248,7 +7249,7 @@ Command-line usage:
         <translation type="unfinished">错误：找不到参考序列“{reference}”。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-764"/>
+        <location filename="../../../Core_Commands.py" line="+925"/>
         <source>Specify at least one reset target.</source>
         <translation type="unfinished">请至少指定一个重置目标。</translation>
     </message>
@@ -8094,7 +8095,7 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可重做的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+991"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+1032"/>
         <source>Continued: type the rest and press Enter.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
@@ -10492,7 +10493,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         </translation>
     </message>
     <message>
-        <location line="-1952"/>
+        <location line="-2553"/>
         <location line="+13"/>
         <source>Stopped by play stop.</source>
         <translation type="unfinished">已通过 play stop 停止。</translation>
@@ -10555,7 +10556,122 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：不支持的 cutoff 计划。</translation>
     </message>
     <message>
-        <location line="+1083"/>
+        <location line="+279"/>
+        <source>Error: Unrecognized unhide argument &apos;{argument}&apos;. &apos;{keyword}&apos; takes no other arguments.</source>
+        <translation type="unfinished">错误：无法识别的 unhide 参数“{argument}”。&apos;{keyword}&apos; 不接受其他参数。</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>No hidden nodes to unhide.</source>
+        <translation type="unfinished">没有可取消隐藏的隐藏节点。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+10"/>
+        <source>Unhidden %n node(s).</source>
+        <translation type="unfinished">
+            <numerusform>已取消隐藏 %n 个节点。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Error: Unhide accepts exactly one whitespace-free Boolean expression.</source>
+        <translation type="unfinished">错误：unhide 只接受一个不含空白的布尔表达式。</translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Unhide</source>
+        <translation type="unfinished">取消隐藏</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>All nodes matching &apos;{expression}&apos; are already visible.</source>
+        <translation type="unfinished">符合“{expression}”的所有节点均已可见。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>No hidden nodes matched &apos;{expression}&apos; to unhide.</source>
+        <translation type="unfinished">没有隐藏节点符合“{expression}”，未取消隐藏任何节点。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+12"/>
+        <source>Unhidden %n node(s) matching expression ({remaining} still hidden).</source>
+        <translation type="unfinished">
+            <numerusform>已取消隐藏 %n 个符合表达式的节点（仍有 {remaining} 个隐藏）。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>Unhidden %n node(s) matching expression.</source>
+        <translation type="unfinished">
+            <numerusform>已取消隐藏 %n 个符合表达式的节点。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+108"/>
+        <location line="+39"/>
+        <source>Error: Specify at least one target expression or direction (&apos;front&apos;/&apos;top&apos; or &apos;back&apos;/&apos;bottom&apos;).</source>
+        <translation type="unfinished">错误：请至少指定一个目标表达式或方向（&apos;front&apos;/&apos;top&apos; 或 &apos;back&apos;/&apos;bottom&apos;）。</translation>
+    </message>
+    <message>
+        <location line="-26"/>
+        <source>Error: With multiple order targets, every target must include both an expression (use $sele$ for the current selection) and a direction (&apos;front&apos;/&apos;top&apos; or &apos;back&apos;/&apos;bottom&apos;).</source>
+        <translation type="unfinished">错误：指定多个排序目标时，每个目标都必须同时包含表达式（当前选择请用 $sele$）和方向（&apos;front&apos;/&apos;top&apos; 或 &apos;back&apos;/&apos;bottom&apos;）。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Error: With multiple order targets, every target must include a direction (&apos;front&apos;/&apos;top&apos; or &apos;back&apos;/&apos;bottom&apos;); missing direction after &apos;{expression}&apos;.</source>
+        <translation type="unfinished">错误：指定多个排序目标时，每个目标都必须包含方向（&apos;front&apos;/&apos;top&apos; 或 &apos;back&apos;/&apos;bottom&apos;）；“{expression}”后缺少方向。</translation>
+    </message>
+    <message>
+        <location line="+61"/>
+        <source>Order</source>
+        <translation type="unfinished">图层顺序</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>No visible nodes matched to reorder.</source>
+        <translation type="unfinished">没有匹配的可见节点需要调整顺序。</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Node render order is already unchanged.</source>
+        <translation type="unfinished">节点渲染顺序未发生变化。</translation>
+    </message>
+    <message numerus="yes">
+        <location line="+12"/>
+        <source>%n node(s) to front</source>
+        <translation type="unfinished">
+            <numerusform>%n 个节点移至最前</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+3"/>
+        <source>%n node(s) to back</source>
+        <translation type="unfinished">
+            <numerusform>%n 个节点移至最后</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+6"/>
+        <source>Moved %n node(s) to front.</source>
+        <translation type="unfinished">
+            <numerusform>已将 %n 个节点移至最前。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <location line="+2"/>
+        <source>Moved %n node(s) to back.</source>
+        <translation type="unfinished">
+            <numerusform>已将 %n 个节点移至最后。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Updated node render order: {steps}.</source>
+        <translation type="unfinished">已更新节点渲染顺序：{steps}。</translation>
+    </message>
+    <message>
+        <location line="+1077"/>
         <source>No background job waits or runs.</source>
         <translation type="unfinished">没有等待或运行中的后台任务。</translation>
     </message>
@@ -10769,7 +10885,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">实时 SSN 模拟达到 {steps} 步上限（{elapsed} 秒），RMSD 尚未低于 {target}；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-1126"/>
+        <location filename="../../../Core_Commands.py" line="-1727"/>
         <location filename="../../../desktop/Viewer_Live_Sim.py" line="+10"/>
         <source>Live SSN simulation stopped after {steps} steps ({elapsed} s); final moving-average RMSD ({window}-step): {rmsd}.</source>
         <translation type="unfinished">实时 SSN 模拟在 {steps} 步（{elapsed} 秒）后停止；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
@@ -12077,13 +12193,13 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">查看器</translation>
     </message>
     <message>
-        <location line="+708"/>
-        <location line="+273"/>
+        <location line="+849"/>
+        <location line="+258"/>
         <source>Copy</source>
         <translation type="unfinished">复制</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-248"/>
         <source>Open log</source>
         <translation type="unfinished">打开日志</translation>
     </message>
@@ -12128,7 +12244,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">（没有任何输出。）</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+43"/>
         <source>Copied</source>
         <translation type="unfinished">已复制</translation>
     </message>
@@ -19097,7 +19213,7 @@ Fedora / RHEL：
     <message>
         <location line="+1"/>
         <location filename="../../../commands/embedding.py" line="-126"/>
-        <location filename="../../../Core_Commands.py" line="+1407"/>
+        <location filename="../../../Core_Commands.py" line="+2008"/>
         <source>All Files (*)</source>
         <translation type="unfinished">所有文件 (*)</translation>
     </message>
@@ -19151,7 +19267,7 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3430"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3471"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -19246,7 +19362,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2685"/>
+        <location line="+2726"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>

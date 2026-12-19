@@ -4278,52 +4278,6 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Error: Unrecognized hide argument &apos;{argument}&apos;. &apos;{keyword}&apos; takes no other arguments.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No single/free nodes found to hide at the active edge cutoff.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No single/free nodes found to hide.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Hidden %n single/free node(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Error: Hide accepts exactly one whitespace-free Boolean expression.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Hide</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No visible nodes matched &apos;{expression}&apos; to hide.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Hidden %n node(s) matching expression.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Error: No nodes currently selected.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Hidden %n selected node(s).</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
         <source>Error: Give the positions in one [...] argument; found a second one: &apos;{argument}&apos;.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5671,6 +5625,146 @@ Command-line usage:
     </message>
     <message>
         <source>Error: Unsupported cutoff plan.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: Unrecognized hide argument &apos;{argument}&apos;. &apos;{keyword}&apos; takes no other arguments.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No single/free nodes found to hide at the active edge cutoff.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No single/free nodes found to hide.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Hidden %n single/free node(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Error: Hide accepts exactly one whitespace-free Boolean expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No visible nodes matched &apos;{expression}&apos; to hide.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Hidden %n node(s) matching expression.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Error: No nodes currently selected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Hidden %n selected node(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Error: Unrecognized unhide argument &apos;{argument}&apos;. &apos;{keyword}&apos; takes no other arguments.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No hidden nodes to unhide.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Unhidden %n node(s).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Error: Unhide accepts exactly one whitespace-free Boolean expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unhide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All nodes matching &apos;{expression}&apos; are already visible.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No hidden nodes matched &apos;{expression}&apos; to unhide.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Unhidden %n node(s) matching expression ({remaining} still hidden).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Unhidden %n node(s) matching expression.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Error: Specify at least one target expression or direction (&apos;front&apos;/&apos;top&apos; or &apos;back&apos;/&apos;bottom&apos;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: With multiple order targets, every target must include both an expression (use $sele$ for the current selection) and a direction (&apos;front&apos;/&apos;top&apos; or &apos;back&apos;/&apos;bottom&apos;).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: With multiple order targets, every target must include a direction (&apos;front&apos;/&apos;top&apos; or &apos;back&apos;/&apos;bottom&apos;); missing direction after &apos;{expression}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No visible nodes matched to reorder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Node render order is already unchanged.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n node(s) to front</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n node(s) to back</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n node(s) to front.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Moved %n node(s) to back.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Updated node render order: {steps}.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

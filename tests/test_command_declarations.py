@@ -69,6 +69,10 @@ class DeclaredCasesTests(unittest.TestCase):
             ("cutoff", ["help"], SOURCES), ("threshold", ["help"], SOURCES),
             ("play", [], ()), ("play", ["until", "1e-4"], ()),
             ("repack", [], ()), ("cutoff", ["0.85"], ()),
+            ("hide", ["single"], ()), ("unhide", ["all"], ()), ("show", ["all"], ()),
+            ("order", ["front"], ()), ("layer", ["reset"], ()),
+            ("hide", ["help"], SOURCES), ("unhide", ["help"], SOURCES), ("show", ["help"], SOURCES),
+            ("order", ["help"], SOURCES), ("layer", ["help"], SOURCES),
             ("zoom", ["200"], ("typed",)), ("undo", [], ("typed",)), ("undo", ["3"], ("typed",)), ("redo", [], ("typed",)),
             ("meta", [], SOURCES), ("meta", ["upload", "a.csv"], ()),
             ("agent", [], SOURCES), ("agent", ["off"], SOURCES), ("agent", ["Deactivate"], SOURCES),
@@ -438,7 +442,7 @@ class AgentDeclarationsOfAPluginTests(PortalFixture, unittest.TestCase):
         with scratch_commands(AGENT_PLUGINS):
             text = render_system_prompt(template)
         self.assertIn("\n3. `zagentful [wipe]`\n   - Does the declared thing.\n", text)
-        self.assertIn("\n33. `zagentless`\n    - The zagentless command; its module declares no description.\n", text)
+        self.assertIn("\n35. `zagentless`\n    - The zagentless command; its module declares no description.\n", text)
         self.assertIn("`zagentful` waits for the user to press Run only with the first word `wipe`", text)
         self.assertIn("; is refused only with the first word `nuke`; any other form runs at once.", text)
         self.assertNotIn("zagent", render_system_prompt(template))
@@ -462,7 +466,7 @@ NOT_CENTRAL_FILES = frozenset({"Core_Commands.py"})
 # The names of commands that are ordinary words as well: nouns of the network and the alignment, and the verbs of what
 # is done to them. "help" is the word every command answers (the engine handles it for all of them, as it does -h,
 # --help and -?), so it counts only where a command is meant, even in the files that dispatch.
-AMBIGUOUS_NAMES = frozenset({"alignment", "embedding", "cluster", "group", "label", "play", "repack", "cutoff", "style", "hide", "offset", "reference",
+AMBIGUOUS_NAMES = frozenset({"alignment", "embedding", "cluster", "group", "label", "play", "repack", "cutoff", "style", "hide", "order", "offset", "reference",
                              "select", "reset", "print", "save", "export", "query", "help"})
 # The calls that take a command's line, and those that take a command's name, as their first argument.
 LINE_CALLS = frozenset({"process_command", "execute_command", "agent_policy"})

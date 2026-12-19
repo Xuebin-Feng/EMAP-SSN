@@ -3470,21 +3470,34 @@ class MainViewer:
         edge_layer.visible = drawn > 0
         self._refresh_session_card()
 
-    def promote_nodes(self, indices):
-        """Move one node group to the top of the persistent render order."""
-        values = np.asarray(indices)
+    def _normalize_render_order_targets(self, indices, verb):
+        """Return unique in-range node indices from a bool mask or integer iterable."""
+        if isinstance(indices, np.ndarray):
+            values = indices
+        elif isinstance(indices, (list, tuple)):
+            values = np.asarray(indices)
+        else:
+            values = np.asarray(list(indices))
+
         if values.dtype == np.bool_:
             if values.ndim != 1 or len(values) != self.n_nodes:
-                raise ValueError("Node promotion mask must match the node count.")
-            promoted = np.flatnonzero(values)
+                raise ValueError(f"Node {verb} mask must match the node count.")
+            targets = np.flatnonzero(values)
         else:
-            promoted = values.astype(np.int64, copy=False).reshape(-1)
+            targets = values.astype(np.int64, copy=False).reshape(-1)
 
-        promoted = np.unique(promoted)
+        targets = np.unique(targets)
+        if targets.size == 0:
+            return targets
+        if np.any(targets < 0) or np.any(targets >= self.n_nodes):
+            raise ValueError(f"Node {verb} indices are outside the network.")
+        return targets
+
+    def promote_nodes(self, indices):
+        """Move one node group to the front (top) of the persistent render order, preserving relative order."""
+        promoted = self._normalize_render_order_targets(indices, "promotion")
         if promoted.size == 0:
             return False
-        if np.any(promoted < 0) or np.any(promoted >= self.n_nodes):
-            raise ValueError("Node promotion indices are outside the network.")
 
         current_order = getattr(self, 'node_render_order', None)
         if current_order is None:
@@ -3494,12 +3507,40 @@ class MainViewer:
                 current_order, self.n_nodes
             )
 
-        keep_mask = ~np.isin(current_order, promoted)
+        present = np.zeros(self.n_nodes, dtype=bool)
+        present[promoted] = True
+        move_mask = present[current_order]
         new_order = np.concatenate(
-            (current_order[keep_mask], np.sort(promoted))
+            (current_order[~move_mask], current_order[move_mask])
         ).astype(np.int32, copy=False)
         changed = not np.array_equal(new_order, current_order)
-        self.node_render_order = new_order
+        if changed or getattr(self, 'node_render_order', None) is None:
+            self.node_render_order = new_order
+        return changed
+
+    def demote_nodes(self, indices):
+        """Move one node group to the back (bottom) of the persistent render order, preserving relative order."""
+        demoted = self._normalize_render_order_targets(indices, "demotion")
+        if demoted.size == 0:
+            return False
+
+        current_order = getattr(self, 'node_render_order', None)
+        if current_order is None:
+            current_order = np.arange(self.n_nodes, dtype=np.int32)
+        else:
+            current_order = cache_manifest.validate_node_render_order(
+                current_order, self.n_nodes
+            )
+
+        present = np.zeros(self.n_nodes, dtype=bool)
+        present[demoted] = True
+        move_mask = present[current_order]
+        new_order = np.concatenate(
+            (current_order[move_mask], current_order[~move_mask])
+        ).astype(np.int32, copy=False)
+        changed = not np.array_equal(new_order, current_order)
+        if changed or getattr(self, 'node_render_order', None) is None:
+            self.node_render_order = new_order
         return changed
 
     def _valid_node_indices(self, values):

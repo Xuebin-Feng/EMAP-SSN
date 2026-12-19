@@ -49,6 +49,7 @@ def one_node_viewer():
         console_text=SimpleNamespace(text=""),
         _save_state=mock.Mock(),
         promote_nodes=mock.Mock(),
+        demote_nodes=mock.Mock(),
         update_nodes=mock.Mock(),
         update_selection_visual=mock.Mock(),
         update_edges=mock.Mock(),

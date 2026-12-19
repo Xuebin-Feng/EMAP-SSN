@@ -1,4 +1,4 @@
-"""The hide command (commands/hide.py)."""
+"""The built-in hide core command (src/Core_Commands.py)."""
 
 import io
 import os
@@ -16,8 +16,10 @@ SRC_DIR = os.path.join(PROJECT_ROOT, "src")
 if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
-from commands import hide as hide_command
+import Core_Commands
 from tests.command_fixtures import one_node_viewer, reported_outcomes
+
+hide_command = Core_Commands.get_command("hide")
 
 
 def graph_viewer(visible, edges, scores, selected=()):
@@ -128,9 +130,10 @@ class HideCommandTests(unittest.TestCase):
                 succeeded.assert_called_once()
 
     def test_hide_help_says_the_expression_is_one_word(self):
-        with mock.patch.object(hide_command.Command_Engine, "print_help") as shown:
-            run_hide(graph_viewer([True], [], []), ["help"])
-        self.assertIn("The expression is one word: do not use spaces inside it.", str(shown.call_args.args[1]))
+        for word in ("help", "-h", "--help", "-?"):
+            with self.subTest(word=word), mock.patch.object(Core_Commands.Command_Engine, "print_help") as shown:
+                run_hide(graph_viewer([True], [], []), [word])
+            self.assertIn("The expression is one word: do not use spaces inside it.", str(shown.call_args.args[1]))
 
     def test_expression_with_no_visible_match_succeeds_without_an_undo_step(self):
         # '"node"' matches the only node, which is already hidden; '"absent"'
@@ -236,7 +239,7 @@ class HideCommandTests(unittest.TestCase):
     def test_hide_free_defaults_to_loaded_edges_and_respects_active_top_percent_zero(self):
         # Default (Apply OFF) ignores cfg.SIMILARITY_THRESHOLD and uses loaded visible edges.
         viewer = graph_viewer([True] * 5, [(0, 1), (2, 3)], [0.9, 0.3])
-        with mock.patch.object(hide_command.cfg, "SIMILARITY_THRESHOLD", 0.5):
+        with mock.patch.object(Core_Commands.cfg, "SIMILARITY_THRESHOLD", 0.5):
             succeeded, _failed = run_hide(viewer, ["FREE"])
 
         np.testing.assert_array_equal(
