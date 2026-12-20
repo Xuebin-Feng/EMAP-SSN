@@ -2812,6 +2812,15 @@ class MainViewer:
                         has_groups=any(bool(g) for g in getattr(self, 'group_labels', ()) or ()),
                     )
 
+                    loaded_phys = (
+                        self._session_config.get("physics")
+                        if isinstance(self._session_config, dict)
+                        else None
+                    )
+                    if isinstance(loaded_phys, dict) and loaded_phys:
+                        self._cache_loaded_physics = dict(loaded_phys)
+                        self._active_physics_profile = CACHE_LOADED_PROFILE
+
                     base_box = np.sqrt(self.n_nodes) * 2.5 + 5.0
                     self.box_limit = base_box * cfg.BOX_SCALE
 
@@ -6713,6 +6722,8 @@ class MainViewer:
             sc = getattr(self, "_session_config", None)
             if isinstance(sc, dict):
                 phys = sc.get("physics")
+                if isinstance(phys, dict) and phys and not getattr(self, "_cache_loaded_physics", None):
+                    self._cache_loaded_physics = dict(phys)
                 if not isinstance(phys, dict):
                     phys = {}
                     sc["physics"] = phys
@@ -7187,6 +7198,9 @@ class MainViewer:
         return ctrl
 
 
+CACHE_LOADED_PROFILE = "(loaded from cache)"
+
+
 class ViewerSessionCardController:
     """Duck-typed controller bridging the tabbed Viewer Session Card to live Viewer APIs."""
 
@@ -7332,6 +7346,19 @@ class ViewerSessionCardController:
             "LOADED_EDGE_POOL": loaded_pool,
         }
 
+    def _cache_loaded_physics(self) -> dict | None:
+        """Return a copy of the cache's original saved physics values, or None if unavailable."""
+        snap = getattr(self._viewer, "_cache_loaded_physics", None)
+        if isinstance(snap, dict) and snap:
+            return dict(snap)
+        sc = getattr(self._viewer, "_session_config", None)
+        if isinstance(sc, dict):
+            phys = sc.get("physics")
+            if isinstance(phys, dict) and phys:
+                self._viewer._cache_loaded_physics = dict(phys)
+                return dict(phys)
+        return None
+
     def get_physics_settings(self) -> dict:
         """Return current Tab 2 physics settings plus available devices and active profile."""
         data = self._viewer._current_physics_settings_dict()
@@ -7341,7 +7368,8 @@ class ViewerSessionCardController:
         except Exception:
             devices = [("Auto Benchmark", "auto"), ("CPU [cpu]", "cpu")]
         data["_available_devices"] = devices
-        data["_active_profile"] = getattr(self._viewer, "_active_physics_profile", "(custom)")
+        default_profile = CACHE_LOADED_PROFILE if self._cache_loaded_physics() is not None else "(custom)"
+        data["_active_profile"] = getattr(self._viewer, "_active_physics_profile", default_profile)
         return data
 
     def get_visual_settings(self) -> dict:
@@ -7371,7 +7399,10 @@ class ViewerSessionCardController:
         """List available Config profiles for ``'physics'`` or ``'visual'``."""
         tab_id, _defaults = self._resolve_section(section)
         named = cfg._discover_profile_names(self._saved_config_root(), tab_id)
-        return ["(custom)", "(default)", *named]
+        profiles = ["(custom)", "(default)", *named]
+        if tab_id == "simulation_physics" and self._cache_loaded_physics() is not None:
+            return [CACHE_LOADED_PROFILE, *profiles]
+        return profiles
 
     def _profile_file_path(self, tab_id: str, name: str):
         folder = self._saved_config_root() / tab_id
@@ -7399,7 +7430,15 @@ class ViewerSessionCardController:
         if not profile_name:
             raise ValueError("Profile name cannot be empty.")
 
-        if profile_name == "(default)":
+        if profile_name == CACHE_LOADED_PROFILE and tab_id == "simulation_physics":
+            cached = self._cache_loaded_physics()
+            if cached is None:
+                raise ValueError("No cache-loaded physics settings are available for this session.")
+            raw_data = dict(defaults)
+            for key in defaults:
+                if key in cached:
+                    raw_data[key] = cached[key]
+        elif profile_name == "(default)":
             raw_data = dict(defaults)
         elif profile_name == "(custom)":
             settings_file = Path(getattr(cfg, "DEFAULT_SETTINGS_FILE", "viewer_settings.json"))

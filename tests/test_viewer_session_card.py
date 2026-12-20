@@ -18,7 +18,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from PySide6.QtCore import QPoint, QPointF, QRect, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, QRect, Qt, QTranslator  # noqa: E402
 from PySide6.QtGui import QFont, QGuiApplication, QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
@@ -33,11 +33,12 @@ from PySide6.QtWidgets import (  # noqa: E402
     QWidget,
 )
 
-from desktop.Desktop_App import ToggleSwitch, install_translations  # noqa: E402
+from desktop.Desktop_App import ToggleSwitch  # noqa: E402
 from desktop.Studio_Theme import TOKENS, apply_studio_theme  # noqa: E402
 from desktop.Viewer_Colors import AUTO_COLOR, FIXED_DEFAULT_NODE_BOUNDARY_COLOR  # noqa: E402
 from desktop.Viewer_Jobs import JobLane, JobRow  # noqa: E402
 from desktop.Viewer_Session_Card import (  # noqa: E402
+    CACHE_LOADED_PROFILE,
     EDGE_FILTER_MODE_SCORE,
     EDGE_FILTER_MODE_TOP_PERCENT,
     ManifoldSessionCard,
@@ -56,6 +57,18 @@ from desktop.Viewer_Widgets import ControlsButton, ControlsCard, PathField  # no
 from tests.theme_fixture import apply_theme_for_class  # noqa: E402
 from tests.viewer_fixtures import RecordingCanvas, flush, shipped_actions  # noqa: E402
 from utilities import Help_Pages  # noqa: E402
+
+
+ZH_CATALOG_QM = SRC / "resources" / "languages" / "zh_CN" / "emapssn_zh_CN.qm"
+
+
+def _use_zh_translator(case, app):
+    """Install the compiled zh_CN QTranslator without mutating QFontDatabase across test modules."""
+    translator = QTranslator()
+    case.assertTrue(translator.load(str(ZH_CATALOG_QM)), f"Missing compiled catalog: {ZH_CATALOG_QM}")
+    case.assertTrue(app.installTranslator(translator))
+    case.addCleanup(app.removeTranslator, translator)
+    return translator
 
 
 class FakeJobsSource:
@@ -1134,10 +1147,8 @@ class SSNSessionTabTests(ViewerSessionCardTestCase):
                 flush(self.app)
 
     def test_session_unified_alignment_across_languages_and_long_labels(self):
-        self.addCleanup(install_translations, self.app, None)
-
         # 1. Real Chinese (zh_CN) translation: all 3 sections + Row 0 Nodes: share exact input x with zero clipping.
-        install_translations(self.app, "zh_CN")
+        translator = _use_zh_translator(self, self.app)
         ctrl_zh = FakeSessionController(mode="ssn", has_alignment=True, top_edge_percent=1.0, similarity_threshold=None)
         btn_zh = self.make_button(ctrl_zh)
         card_zh = btn_zh.toggle_card()
@@ -1192,7 +1203,7 @@ class SSNSessionTabTests(ViewerSessionCardTestCase):
         self.assertGreaterEqual(tab_zh.score_mode_label.width(), tab_zh.score_mode_label.sizeHint().width())
 
         card_zh.close()
-        install_translations(self.app, None)
+        self.app.removeTranslator(translator)
         flush(self.app)
 
 
@@ -1568,6 +1579,140 @@ class PhysicsTabTests(ViewerSessionCardTestCase):
 
             probe_mock.assert_not_called()
 
+    def test_physics_unified_left_column_alignment_and_spacing(self):
+        ctrl = FakeSessionController(mode="ssn")
+        btn = self.make_button(ctrl)
+        card = btn.toggle_card()
+        card.set_active_tab("physics")
+        flush(self.app)
+        ptab = card.physics_tab
+
+        # Matches SessionTab's generous 14 px horizontal gap across all 3 grids.
+        self.assertEqual(ptab.LABEL_FIELD_GAP, card.session_tab.LABEL_FIELD_GAP)
+        self.assertEqual(ptab.LABEL_FIELD_GAP, 14)
+        for grid in (ptab._profile_grid, ptab._force_grid, ptab._integ_grid):
+            self.assertEqual(grid.horizontalSpacing(), 14)
+
+        def _all_control_xs(tab):
+            return {
+                "profile_combo": tab.profile_combo.mapTo(tab, QPoint(0, 0)).x(),
+                "device_combo": tab.device_combo.mapTo(tab, QPoint(0, 0)).x(),
+                "spring_k": tab.controls["SPRING_K"].slider.mapTo(tab, QPoint(0, 0)).x(),
+                "coulomb_k": tab.controls["COULOMB_K"].slider.mapTo(tab, QPoint(0, 0)).x(),
+                "coulomb_cutoff": tab.controls["COULOMB_CUTOFF"].slider.mapTo(tab, QPoint(0, 0)).x(),
+                "damping": tab.controls["DAMPING"].slider.mapTo(tab, QPoint(0, 0)).x(),
+                "step_size_auto": tab.auto_dt_switch.mapTo(tab, QPoint(0, 0)).x(),
+                "rmsd_window": tab.rmsd_window_row.slider.mapTo(tab, QPoint(0, 0)).x(),
+                "packing_geometry": tab.packing_geometry_combo.mapTo(tab, QPoint(0, 0)).x(),
+                "packing_grid_size": tab.packing_grid_row.slider.mapTo(tab, QPoint(0, 0)).x(),
+            }
+
+        xs = _all_control_xs(ptab)
+        self.assertEqual(
+            len(set(xs.values())),
+            1,
+            f"PhysicsTab control start x differed across sections: {xs}",
+        )
+        shared_x = next(iter(xs.values()))
+        self.assertEqual(shared_x - ptab._unified_label_width, 14)
+
+        # Every label fits without clipping and stays left of the shared control column.
+        for lbl in ptab._label_widgets:
+            self.assertGreaterEqual(lbl.width(), lbl.sizeHint().width(), f"Clipped label: {lbl.text()!r}")
+            lbl_right = lbl.mapTo(ptab, QPoint(lbl.width(), 0)).x()
+            self.assertLessEqual(lbl_right, shared_x - 14 + 1)
+
+        # Dynamic long-label widening keeps all 3 sections locked to the same x.
+        ptab.packing_grid_label.setText("Packing Grid Resolution (Custom):")
+        ptab._sync_label_column_width()
+        flush(self.app)
+        wide_xs = _all_control_xs(ptab)
+        self.assertEqual(len(set(wide_xs.values())), 1, f"Wide-label PhysicsTab x mismatch: {wide_xs}")
+        self.assertGreater(next(iter(wide_xs.values())), shared_x)
+
+        card.close()
+        flush(self.app)
+
+        # Real Chinese (zh_CN) translation also aligns all 3 sections cleanly.
+        translator = _use_zh_translator(self, self.app)
+        ctrl_zh = FakeSessionController(mode="ssn")
+        btn_zh = self.make_button(ctrl_zh)
+        card_zh = btn_zh.toggle_card()
+        card_zh.set_active_tab("physics")
+        flush(self.app)
+        zh_xs = _all_control_xs(card_zh.physics_tab)
+        self.assertEqual(len(set(zh_xs.values())), 1, f"zh_CN PhysicsTab x mismatch: {zh_xs}")
+        self.assertEqual(next(iter(zh_xs.values())) - card_zh.physics_tab._unified_label_width, 14)
+        card_zh.close()
+        self.app.removeTranslator(translator)
+        flush(self.app)
+
+    def test_physics_cache_loaded_profile_default_switch_restore_and_save(self):
+        cache_phys = {
+            **deepcopy(PHYSICS_PROFILE_DEFAULTS),
+            "SPRING_K": 7.5,
+            "COULOMB_K": 14.0,
+            "DAMPING": 0.75,
+            "PACKING_GEOMETRY": "Circle",
+            "PACKING_GRID_SIZE": 22.0,
+        }
+        custom_phys = {
+            **deepcopy(PHYSICS_PROFILE_DEFAULTS),
+            "SPRING_K": 9.0,
+            "COULOMB_K": 12.0,
+            "PACKING_GEOMETRY": "Square",
+            "PACKING_GRID_SIZE": 15.0,
+        }
+        ctrl = FakeSessionController(mode="ssn")
+        ctrl.physics_profiles = {
+            CACHE_LOADED_PROFILE: deepcopy(cache_phys),
+            "(custom)": deepcopy(custom_phys),
+            "(default)": deepcopy(PHYSICS_PROFILE_DEFAULTS),
+            "Fast": deepcopy(ctrl.physics_profiles["Fast"]),
+        }
+        ctrl.physics_settings.update(deepcopy(cache_phys))
+        ctrl.physics_settings["_active_profile"] = CACHE_LOADED_PROFILE
+
+        btn = self.make_button(ctrl)
+        card = btn.toggle_card()
+        card.set_active_tab("physics")
+        flush(self.app)
+        ptab = card.physics_tab
+
+        # Default entry at top is (loaded from cache) with the cache's original physics values.
+        self.assertEqual(ptab.profile_combo.itemData(0), CACHE_LOADED_PROFILE)
+        self.assertEqual(ptab.profile_combo.currentData(), CACHE_LOADED_PROFILE)
+        self.assertEqual(ptab.profile_combo.currentText(), "(loaded from cache)")
+        self.assertAlmostEqual(ptab.controls["SPRING_K"].value(), 7.5)
+        self.assertAlmostEqual(ptab.controls["COULOMB_K"].value(), 14.0)
+        self.assertEqual(ptab.packing_geometry_combo.currentData(), "Circle")
+
+        # Switching to (default) and (custom) loads those profiles live.
+        ptab.profile_combo.setCurrentIndex(ptab.profile_combo.findData("(default)"))
+        self.assertAlmostEqual(ptab.controls["SPRING_K"].value(), PHYSICS_PROFILE_DEFAULTS["SPRING_K"])
+        self.assertEqual(ptab.packing_geometry_combo.currentData(), "Square")
+
+        ptab.profile_combo.setCurrentIndex(ptab.profile_combo.findData("(custom)"))
+        self.assertAlmostEqual(ptab.controls["SPRING_K"].value(), 9.0)
+
+        # Re-selecting (loaded from cache) restores the cache's original saved physics values cleanly.
+        ctrl.calls.clear()
+        ptab.profile_combo.setCurrentIndex(ptab.profile_combo.findData(CACHE_LOADED_PROFILE))
+        self.assertEqual(ctrl.calls, [("load_profile", "physics", CACHE_LOADED_PROFILE)])
+        self.assertAlmostEqual(ptab.controls["SPRING_K"].value(), 7.5)
+        self.assertAlmostEqual(ptab.controls["COULOMB_K"].value(), 14.0)
+        self.assertEqual(ptab.packing_geometry_combo.currentData(), "Circle")
+        self.assertAlmostEqual(ptab.packing_grid_row.value(), 22.0)
+
+        # Clicking Save persists to (custom) and switches dropdown to (custom) while keeping (loaded from cache) at top.
+        QTest.mouseClick(ptab.save_button, Qt.MouseButton.LeftButton)
+        self.assertIn(("save_physics_settings_to_config",), ctrl.calls)
+        self.assertEqual(ptab.profile_combo.currentData(), "(custom)")
+        self.assertEqual(ptab.profile_combo.currentText(), "(custom)")
+        self.assertEqual(ptab.profile_combo.itemData(0), CACHE_LOADED_PROFILE)
+        card.close()
+        flush(self.app)
+
 
 class VisualTabTests(ViewerSessionCardTestCase):
     def test_visual_sliders_auto_edge_alpha_colors_switches_and_save(self):
@@ -1664,6 +1809,78 @@ class VisualTabTests(ViewerSessionCardTestCase):
         self.assertEqual(vtab.controls["NODE_SIZE"].value(), 16)
         self.assertEqual(vtab.color_rows["BACKGROUND_COLOR"].value(), "#000000")
         self.assertTrue(vtab.controls["SHOW_FPS"].isChecked())
+
+    def test_visual_unified_left_column_alignment_and_spacing(self):
+        def _all_control_xs(tab):
+            xs = {
+                "profile_combo": tab.profile_combo.mapTo(tab, QPoint(0, 0)).x(),
+                "text_size": tab.controls["TEXT_SIZE"].slider.mapTo(tab, QPoint(0, 0)).x(),
+                "node_size": tab.controls["NODE_SIZE"].slider.mapTo(tab, QPoint(0, 0)).x(),
+                "edge_width": tab.controls["EDGE_WIDTH"].slider.mapTo(tab, QPoint(0, 0)).x(),
+                "node_boundary_width": tab.controls["NODE_BOUNDARY_WIDTH"].slider.mapTo(tab, QPoint(0, 0)).x(),
+                "edge_opacity_row": tab.controls["EDGE_ALPHA"].mapTo(tab, QPoint(0, 0)).x(),
+            }
+            if tab.allow_auto_edge_alpha:
+                xs["edge_opacity_first"] = tab.controls["EDGE_ALPHA"].auto_switch.mapTo(tab, QPoint(0, 0)).x()
+            else:
+                xs["edge_opacity_first"] = tab.controls["EDGE_ALPHA"].slider.mapTo(tab, QPoint(0, 0)).x()
+            for key, row in tab.color_rows.items():
+                xs[f"color_row_{key}"] = row.mapTo(tab, QPoint(0, 0)).x()
+                xs[f"color_swatch_{key}"] = row.swatch.mapTo(tab, QPoint(0, 0)).x()
+            return xs
+
+        for mode in ("ssn", "umap"):
+            with self.subTest(mode=mode):
+                ctrl = FakeSessionController(mode=mode)
+                btn = self.make_button(ctrl, manifold=(mode != "ssn"))
+                card = btn.toggle_card()
+                card.set_active_tab("visual")
+                flush(self.app)
+                vtab = card.visual_tab
+
+                self.assertEqual(vtab.LABEL_FIELD_GAP, card.session_tab.LABEL_FIELD_GAP)
+                self.assertEqual(vtab.LABEL_FIELD_GAP, 14)
+                for grid in (vtab._profile_grid, vtab._slider_grid, vtab._color_grid):
+                    self.assertEqual(grid.horizontalSpacing(), 14)
+
+                xs = _all_control_xs(vtab)
+                self.assertEqual(
+                    len(set(xs.values())),
+                    1,
+                    f"{mode} VisualTab control start x differed across sections: {xs}",
+                )
+                shared_x = next(iter(xs.values()))
+                self.assertEqual(shared_x - vtab._unified_label_width, 14)
+
+                for lbl in vtab._label_widgets:
+                    self.assertGreaterEqual(lbl.width(), lbl.sizeHint().width(), f"Clipped label: {lbl.text()!r}")
+                    lbl_right = lbl.mapTo(vtab, QPoint(lbl.width(), 0)).x()
+                    self.assertLessEqual(lbl_right, shared_x - 14 + 1)
+
+                # Dynamic wider label widens all 3 VisualTab sections in lockstep.
+                vtab.color_labels["NODE_BOUNDARY_COLOR"].setText("Node Boundary Outline Color:")
+                vtab._sync_label_column_width()
+                flush(self.app)
+                wide_xs = _all_control_xs(vtab)
+                self.assertEqual(len(set(wide_xs.values())), 1, f"Wide-label VisualTab x mismatch: {wide_xs}")
+                self.assertGreater(next(iter(wide_xs.values())), shared_x)
+
+                card.close()
+                flush(self.app)
+
+        # Real Chinese (zh_CN) translation also aligns Saved Config, Sliders, and Colors.
+        translator = _use_zh_translator(self, self.app)
+        ctrl_zh = FakeSessionController(mode="ssn")
+        btn_zh = self.make_button(ctrl_zh)
+        card_zh = btn_zh.toggle_card()
+        card_zh.set_active_tab("visual")
+        flush(self.app)
+        zh_xs = _all_control_xs(card_zh.visual_tab)
+        self.assertEqual(len(set(zh_xs.values())), 1, f"zh_CN VisualTab x mismatch: {zh_xs}")
+        self.assertEqual(next(iter(zh_xs.values())) - card_zh.visual_tab._unified_label_width, 14)
+        card_zh.close()
+        self.app.removeTranslator(translator)
+        flush(self.app)
 
 
 class JobsTabAndButtonNavigationTests(ViewerSessionCardTestCase):

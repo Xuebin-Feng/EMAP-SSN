@@ -113,9 +113,32 @@ from utilities.Help_Pages import command_list_path
 EDGE_FILTER_MODE_SCORE = "similarity_threshold"
 EDGE_FILTER_MODE_TOP_PERCENT = "top_edge_percent"
 TAB_JOBS = "jobs"
+CACHE_LOADED_PROFILE = "(loaded from cache)"
 # Shared top header row height across all tabs so the first solid separator
 # aligns at the exact same vertical rhythm as the Saved Config combo row (28 px).
 _TAB_HEADER_ROW_HEIGHT = 28
+# Shared horizontal gap between the widest label column and the aligned control
+# column across SessionTab, PhysicsTab, and VisualTab.
+_TAB_LABEL_FIELD_GAP = 14
+
+
+def _measure_label_width(label, text=None):
+    """Return exact rendered pixel width required by ``label`` for ``text`` (or its current text)."""
+    label.ensurePolished()
+    if text is None or text == label.text():
+        return max(
+            label.sizeHint().width(),
+            math.ceil(label.fontMetrics().horizontalAdvance(label.text())),
+        )
+    previous = label.text()
+    label.setText(text)
+    try:
+        return max(
+            label.sizeHint().width(),
+            math.ceil(label.fontMetrics().horizontalAdvance(text)),
+        )
+    finally:
+        label.setText(previous)
 
 _COLOR_SPECS = (
     ("BACKGROUND_COLOR", QT_TRANSLATE_NOOP("Config", "Background Color:")),
@@ -924,7 +947,7 @@ class _ColorFieldRow(QWidget):
 class SessionTab(QWidget):
     """Session overview, attachments, alignment parameters, and SSN/Manifold controls."""
 
-    LABEL_FIELD_GAP = 14
+    LABEL_FIELD_GAP = _TAB_LABEL_FIELD_GAP
 
     return_focus_requested = Signal()
     _manifold_progress_sig = Signal(object)
@@ -1309,21 +1332,7 @@ class SessionTab(QWidget):
 
     def _measure_label_width(self, label, text=None):
         """Return exact rendered pixel width required by ``label`` for ``text`` (or its current text)."""
-        label.ensurePolished()
-        if text is None or text == label.text():
-            return max(
-                label.sizeHint().width(),
-                math.ceil(label.fontMetrics().horizontalAdvance(label.text())),
-            )
-        previous = label.text()
-        label.setText(text)
-        try:
-            return max(
-                label.sizeHint().width(),
-                math.ceil(label.fontMetrics().horizontalAdvance(text)),
-            )
-        finally:
-            label.setText(previous)
+        return _measure_label_width(label, text)
 
     def _sync_label_column_width(self):
         """Compute and apply one shared left-column width across all 3 sections and Row 0."""
@@ -1855,6 +1864,8 @@ class SessionTab(QWidget):
 class PhysicsTab(QWidget):
     """Live SSN physics forces, compute device gating, step size, RMSD window & packing controls."""
 
+    LABEL_FIELD_GAP = _TAB_LABEL_FIELD_GAP
+
     return_focus_requested = Signal()
 
     DEVICE_LOCKED_TOOLTIP = QT_TRANSLATE_NOOP(
@@ -1869,6 +1880,9 @@ class PhysicsTab(QWidget):
         self._sim_running = False
         self._saved_ok = False
         self.controls = {}
+        self.force_labels = {}
+        self._label_widgets = []
+        self._unified_label_width = 0
 
         self._feedback_timer = QTimer(self)
         self._feedback_timer.setSingleShot(True)
@@ -1879,14 +1893,19 @@ class PhysicsTab(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
 
-        # 1. Profile Bar + Save icon button + inline feedback
+        # 1. Profile Bar + Save icon button + inline feedback (shared col 0/1 alignment)
         prof_col = QVBoxLayout()
         prof_col.setContentsMargins(0, 0, 0, 0)
         prof_col.setSpacing(4)
 
-        prof_row = QHBoxLayout()
-        prof_row.setContentsMargins(0, 0, 0, 0)
-        prof_row.setSpacing(8)
+        self._profile_grid = QGridLayout()
+        self._profile_grid.setContentsMargins(0, 0, 0, 0)
+        self._profile_grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
+        self._profile_grid.setVerticalSpacing(0)
+        self._profile_grid.setColumnStretch(0, 0)
+        self._profile_grid.setColumnStretch(1, 1)
+        self._profile_grid.setRowMinimumHeight(0, _TAB_HEADER_ROW_HEIGHT)
+
         self.profile_label = QLabel(translate("Config", "Saved Config:"))
         self.profile_label.setObjectName("controlsLabel")
         self.profile_combo = _CanvasComboBox(self)
@@ -1905,10 +1924,18 @@ class PhysicsTab(QWidget):
         self.save_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_button.clicked.connect(self._on_save_clicked)
 
-        prof_row.addWidget(self.profile_label)
-        prof_row.addWidget(self.profile_combo, 1)
-        prof_row.addWidget(self.save_button)
-        prof_col.addLayout(prof_row)
+        prof_field_row = QHBoxLayout()
+        prof_field_row.setContentsMargins(0, 0, 0, 0)
+        prof_field_row.setSpacing(8)
+        prof_field_row.addWidget(self.profile_combo, 1)
+        prof_field_row.addWidget(self.save_button)
+
+        self._profile_grid.addWidget(
+            self.profile_label, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
+        self._profile_grid.addLayout(prof_field_row, 0, 1)
+        self._label_widgets.append(self.profile_label)
+        prof_col.addLayout(self._profile_grid)
 
         self.save_feedback_label = QLabel("")
         self.save_feedback_label.setObjectName("sessionInlineStatus")
@@ -1921,9 +1948,11 @@ class PhysicsTab(QWidget):
         # 2. Compute Device + Live Forces
         force_grid = QGridLayout()
         force_grid.setContentsMargins(0, 0, 0, 0)
-        force_grid.setHorizontalSpacing(8)
+        force_grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
         force_grid.setVerticalSpacing(8)
+        force_grid.setColumnStretch(0, 0)
         force_grid.setColumnStretch(1, 1)
+        self._force_grid = force_grid
 
         self.device_label = QLabel(translate("ViewerControls", "Compute Device:"))
         self.device_label.setObjectName("controlsLabel")
@@ -1933,8 +1962,11 @@ class PhysicsTab(QWidget):
         self.device_combo.return_focus_requested.connect(self.return_focus_requested)
         self.controls["LAYOUT_DEVICE_SELECTION"] = self.device_combo
 
-        force_grid.addWidget(self.device_label, 0, 0)
+        force_grid.addWidget(
+            self.device_label, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
         force_grid.addWidget(self.device_combo, 0, 1)
+        self._label_widgets.append(self.device_label)
 
         for row_idx, (key, label_text, scale, decimals) in enumerate(_PHYSICS_FORCE_SPECS, start=1):
             lo, hi = PROFILE_RANGES[key]
@@ -1953,7 +1985,9 @@ class PhysicsTab(QWidget):
             ctrl.value_changed.connect(lambda val, k=key: self._apply_update({k: float(val)}))
             ctrl.return_focus_requested.connect(self.return_focus_requested)
             self.controls[key] = ctrl
-            force_grid.addWidget(lbl, row_idx, 0)
+            self.force_labels[key] = lbl
+            self._label_widgets.append(lbl)
+            force_grid.addWidget(lbl, row_idx, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             force_grid.addWidget(ctrl, row_idx, 1)
 
         root.addLayout(force_grid)
@@ -1962,13 +1996,15 @@ class PhysicsTab(QWidget):
         # 3. Step Size, RMSD Window & Packing
         integ_grid = QGridLayout()
         integ_grid.setContentsMargins(0, 0, 0, 0)
-        integ_grid.setHorizontalSpacing(8)
+        integ_grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
         integ_grid.setVerticalSpacing(8)
+        integ_grid.setColumnStretch(0, 0)
         integ_grid.setColumnStretch(1, 1)
+        self._integ_grid = integ_grid
 
         # Step Size (DT) + Auto DT
-        lbl_dt = QLabel(translate("ViewerControls", "Step Size (DT):"))
-        lbl_dt.setObjectName("controlsLabel")
+        self.dt_label = QLabel(translate("ViewerControls", "Step Size (DT):"))
+        self.dt_label.setObjectName("controlsLabel")
         dt_row = QHBoxLayout()
         dt_row.setContentsMargins(0, 0, 0, 0)
         dt_row.setSpacing(8)
@@ -1994,12 +2030,15 @@ class PhysicsTab(QWidget):
         dt_row.addWidget(self.dt_spin, 1)
         self.controls["AUTO_DT"] = self.auto_dt_switch
         self.controls["DT"] = self.dt_spin
-        integ_grid.addWidget(lbl_dt, 0, 0)
+        self._label_widgets.append(self.dt_label)
+        integ_grid.addWidget(
+            self.dt_label, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
         integ_grid.addLayout(dt_row, 0, 1)
 
         # RMSD Window (log slider + spinbox)
-        lbl_win = QLabel(translate("Config", "RMSD Window:"))
-        lbl_win.setObjectName("controlsLabel")
+        self.rmsd_window_label = QLabel(translate("Config", "RMSD Window:"))
+        self.rmsd_window_label.setObjectName("controlsLabel")
         win_lo, win_hi = PROFILE_RANGES["RMSD_WINDOW"]
         self.rmsd_window_row = _SliderSpinRow(
             kind="log_int",
@@ -2012,12 +2051,15 @@ class PhysicsTab(QWidget):
         self.rmsd_window_row.value_changed.connect(lambda v: self._apply_update({"RMSD_WINDOW": int(v)}))
         self.rmsd_window_row.return_focus_requested.connect(self.return_focus_requested)
         self.controls["RMSD_WINDOW"] = self.rmsd_window_row
-        integ_grid.addWidget(lbl_win, 1, 0)
+        self._label_widgets.append(self.rmsd_window_label)
+        integ_grid.addWidget(
+            self.rmsd_window_label, 1, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
         integ_grid.addWidget(self.rmsd_window_row, 1, 1)
 
         # Packing Geometry
-        lbl_geom = QLabel(translate("Config", "Packing Geometry:"))
-        lbl_geom.setObjectName("controlsLabel")
+        self.packing_geometry_label = QLabel(translate("Config", "Packing Geometry:"))
+        self.packing_geometry_label.setObjectName("controlsLabel")
         self.packing_geometry_combo = _CanvasComboBox(self)
         self.packing_geometry_combo.setObjectName("physicsPackingGeometryCombo")
         add_combo_options(
@@ -2031,12 +2073,15 @@ class PhysicsTab(QWidget):
         self.packing_geometry_combo.currentIndexChanged.connect(self._on_packing_geometry_changed)
         self.packing_geometry_combo.return_focus_requested.connect(self.return_focus_requested)
         self.controls["PACKING_GEOMETRY"] = self.packing_geometry_combo
-        integ_grid.addWidget(lbl_geom, 2, 0)
+        self._label_widgets.append(self.packing_geometry_label)
+        integ_grid.addWidget(
+            self.packing_geometry_label, 2, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
         integ_grid.addWidget(self.packing_geometry_combo, 2, 1)
 
         # Packing Grid Size (log slider + spinbox)
-        lbl_pgs = QLabel(translate("Config", "Packing Grid Size:"))
-        lbl_pgs.setObjectName("controlsLabel")
+        self.packing_grid_label = QLabel(translate("Config", "Packing Grid Size:"))
+        self.packing_grid_label.setObjectName("controlsLabel")
         pgs_lo, pgs_hi = PROFILE_RANGES["PACKING_GRID_SIZE"]
         self.packing_grid_row = _SliderSpinRow(
             kind="log_float",
@@ -2050,13 +2095,33 @@ class PhysicsTab(QWidget):
         self.packing_grid_row.value_changed.connect(lambda v: self._apply_update({"PACKING_GRID_SIZE": float(v)}))
         self.packing_grid_row.return_focus_requested.connect(self.return_focus_requested)
         self.controls["PACKING_GRID_SIZE"] = self.packing_grid_row
-        integ_grid.addWidget(lbl_pgs, 3, 0)
+        self._label_widgets.append(self.packing_grid_label)
+        integ_grid.addWidget(
+            self.packing_grid_label, 3, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
         integ_grid.addWidget(self.packing_grid_row, 3, 1)
 
         root.addLayout(integ_grid)
         root.addStretch(1)
 
         self.sync_from_controller(force=True)
+        self._sync_label_column_width()
+
+    def _sync_label_column_width(self):
+        """Compute and apply one shared left-column width across all 3 Physics sections."""
+        widths = [_measure_label_width(lbl) for lbl in self._label_widgets]
+        unified_width = max(widths) if widths else 0
+        self._unified_label_width = unified_width
+        for grid in (self._profile_grid, self._force_grid, self._integ_grid):
+            grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
+            grid.setColumnMinimumWidth(0, unified_width)
+        return unified_width
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            if hasattr(self, "_integ_grid"):
+                self._sync_label_column_width()
 
     def set_sim_running(self, running, *, _refresh_device=True):
         self._sim_running = bool(running)
@@ -2087,7 +2152,7 @@ class PhysicsTab(QWidget):
     def _on_profile_changed(self, _index):
         if self._syncing or self.controller is None:
             return
-        name = self.profile_combo.currentText().strip()
+        name = (combo_value(self.profile_combo) or self.profile_combo.currentText()).strip()
         if not name:
             return
         loaded = self.controller.load_profile("physics", name)
@@ -2118,12 +2183,21 @@ class PhysicsTab(QWidget):
     def _populate_profiles(self, active_name):
         profiles = list(self.controller.list_profiles("physics") or []) if self.controller is not None else []
         if active_name and active_name not in profiles:
-            profiles.append(active_name)
+            if active_name == CACHE_LOADED_PROFILE:
+                profiles.insert(0, active_name)
+            else:
+                profiles.append(active_name)
         blocked = self.profile_combo.blockSignals(True)
         try:
             self.profile_combo.clear()
             for name in profiles:
-                self.profile_combo.addItem(str(name), str(name))
+                key = str(name)
+                label = (
+                    translate("ViewerControls", "(loaded from cache)")
+                    if key == CACHE_LOADED_PROFILE
+                    else key
+                )
+                self.profile_combo.addItem(label, key)
             if active_name:
                 select_combo_value(self.profile_combo, str(active_name))
         finally:
@@ -2287,6 +2361,7 @@ class PhysicsTab(QWidget):
     def refresh_theme(self):
         self._refresh_save_button_icon()
         self.auto_dt_switch.update()
+        self._sync_label_column_width()
         self.update()
 
 
@@ -2296,6 +2371,8 @@ class PhysicsTab(QWidget):
 
 class VisualTab(QWidget):
     """Live visual effects controls: profiles + Save, sliders, 7 colors, 5 switches."""
+
+    LABEL_FIELD_GAP = _TAB_LABEL_FIELD_GAP
 
     return_focus_requested = Signal()
 
@@ -2308,6 +2385,10 @@ class VisualTab(QWidget):
         self._saved_ok = False
         self.controls = {}
         self.color_rows = {}
+        self.slider_labels = {}
+        self.color_labels = {}
+        self._label_widgets = []
+        self._unified_label_width = 0
 
         self._feedback_timer = QTimer(self)
         self._feedback_timer.setSingleShot(True)
@@ -2318,14 +2399,19 @@ class VisualTab(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
 
-        # 1. Profile Bar + Save button + inline feedback
+        # 1. Profile Bar + Save button + inline feedback (shared col 0/1 alignment)
         prof_col = QVBoxLayout()
         prof_col.setContentsMargins(0, 0, 0, 0)
         prof_col.setSpacing(4)
 
-        prof_row = QHBoxLayout()
-        prof_row.setContentsMargins(0, 0, 0, 0)
-        prof_row.setSpacing(8)
+        self._profile_grid = QGridLayout()
+        self._profile_grid.setContentsMargins(0, 0, 0, 0)
+        self._profile_grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
+        self._profile_grid.setVerticalSpacing(0)
+        self._profile_grid.setColumnStretch(0, 0)
+        self._profile_grid.setColumnStretch(1, 1)
+        self._profile_grid.setRowMinimumHeight(0, _TAB_HEADER_ROW_HEIGHT)
+
         self.profile_label = QLabel(translate("Config", "Saved Config:"))
         self.profile_label.setObjectName("controlsLabel")
         self.profile_combo = _CanvasComboBox(self)
@@ -2344,10 +2430,18 @@ class VisualTab(QWidget):
         self.save_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_button.clicked.connect(self._on_save_clicked)
 
-        prof_row.addWidget(self.profile_label)
-        prof_row.addWidget(self.profile_combo, 1)
-        prof_row.addWidget(self.save_button)
-        prof_col.addLayout(prof_row)
+        prof_field_row = QHBoxLayout()
+        prof_field_row.setContentsMargins(0, 0, 0, 0)
+        prof_field_row.setSpacing(8)
+        prof_field_row.addWidget(self.profile_combo, 1)
+        prof_field_row.addWidget(self.save_button)
+
+        self._profile_grid.addWidget(
+            self.profile_label, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
+        self._profile_grid.addLayout(prof_field_row, 0, 1)
+        self._label_widgets.append(self.profile_label)
+        prof_col.addLayout(self._profile_grid)
 
         self.save_feedback_label = QLabel("")
         self.save_feedback_label.setObjectName("sessionInlineStatus")
@@ -2360,9 +2454,11 @@ class VisualTab(QWidget):
         # 2. Geometry & Typography Sliders
         slider_grid = QGridLayout()
         slider_grid.setContentsMargins(0, 0, 0, 0)
-        slider_grid.setHorizontalSpacing(8)
+        slider_grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
         slider_grid.setVerticalSpacing(8)
+        slider_grid.setColumnStretch(0, 0)
         slider_grid.setColumnStretch(1, 1)
+        self._slider_grid = slider_grid
 
         for row_idx, (key, label_text, kind, scale, decimals) in enumerate(_VISUAL_SLIDER_SPECS):
             lo, hi = PROFILE_RANGES[key]
@@ -2392,7 +2488,9 @@ class VisualTab(QWidget):
                 self.controls["AUTO_EDGE_ALPHA"] = ctrl.auto_switch
             ctrl.return_focus_requested.connect(self.return_focus_requested)
             self.controls[key] = ctrl
-            slider_grid.addWidget(lbl, row_idx, 0)
+            self.slider_labels[key] = lbl
+            self._label_widgets.append(lbl)
+            slider_grid.addWidget(lbl, row_idx, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             slider_grid.addWidget(ctrl, row_idx, 1)
 
         root.addLayout(slider_grid)
@@ -2401,9 +2499,11 @@ class VisualTab(QWidget):
         # 3. All 7 Viewer Colors
         color_grid = QGridLayout()
         color_grid.setContentsMargins(0, 0, 0, 0)
-        color_grid.setHorizontalSpacing(8)
+        color_grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
         color_grid.setVerticalSpacing(6)
+        color_grid.setColumnStretch(0, 0)
         color_grid.setColumnStretch(1, 1)
+        self._color_grid = color_grid
 
         for row_idx, (key, label_text) in enumerate(_COLOR_SPECS):
             lbl = QLabel(translate("Config", label_text))
@@ -2414,7 +2514,9 @@ class VisualTab(QWidget):
             color_row.return_focus_requested.connect(self.return_focus_requested)
             self.color_rows[key] = color_row
             self.controls[key] = color_row
-            color_grid.addWidget(lbl, row_idx, 0)
+            self.color_labels[key] = lbl
+            self._label_widgets.append(lbl)
+            color_grid.addWidget(lbl, row_idx, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             color_grid.addWidget(color_row, row_idx, 1)
 
         root.addLayout(color_grid)
@@ -2443,6 +2545,23 @@ class VisualTab(QWidget):
         root.addStretch(1)
 
         self.sync_from_controller(force=True)
+        self._sync_label_column_width()
+
+    def _sync_label_column_width(self):
+        """Compute and apply one shared left-column width across Saved Config, Sliders, and Colors."""
+        widths = [_measure_label_width(lbl) for lbl in self._label_widgets]
+        unified_width = max(widths) if widths else 0
+        self._unified_label_width = unified_width
+        for grid in (self._profile_grid, self._slider_grid, self._color_grid):
+            grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
+            grid.setColumnMinimumWidth(0, unified_width)
+        return unified_width
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            if hasattr(self, "_color_grid"):
+                self._sync_label_column_width()
 
     def _apply_update(self, updates):
         if self._syncing or self.controller is None:
@@ -2574,6 +2693,7 @@ class VisualTab(QWidget):
             self.controls[key].update()
         if self.allow_auto_edge_alpha and "AUTO_EDGE_ALPHA" in self.controls:
             self.controls["AUTO_EDGE_ALPHA"].update()
+        self._sync_label_column_width()
         self.update()
 
 
@@ -3471,6 +3591,7 @@ def create_session_card(
 
 
 __all__ = [
+    "CACHE_LOADED_PROFILE",
     "EDGE_FILTER_MODE_SCORE",
     "EDGE_FILTER_MODE_TOP_PERCENT",
     "InfoTab",

@@ -945,6 +945,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>(loaded from cache)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>(custom)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1238,6 +1242,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Uses the Simulation &amp; Physics settings loaded from the selected layout cache.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Uses the current values in `{file}`.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1506,7 +1514,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Set to `auto` to adapt to Light Mode (`#000000`) and Dark Mode (`#d4d4d8`); any chosen color stays fixed in both modes.</source>
+        <source>Set to `auto` to adapt to Light Mode (`#52525b`) and Dark Mode (`#d4d4d8`); any chosen color stays fixed in both modes.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13831,6 +13839,10 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     </message>
     <message>
         <source>Compute device used for live physics simulation and repack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>(loaded from cache)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

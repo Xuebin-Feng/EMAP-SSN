@@ -1119,7 +1119,7 @@ class TestSessionCardController(unittest.TestCase):
         phys = ctrl.get_physics_settings()
         self.assertIn("_available_devices", phys)
         self.assertTrue(any(spec == "auto" for _label, spec in phys["_available_devices"]))
-        self.assertEqual(phys["_active_profile"], "(custom)")
+        self.assertEqual(phys["_active_profile"], "(loaded from cache)")
 
         vis = ctrl.get_visual_settings()
         self.assertEqual(vis["_active_profile"], "(custom)")
@@ -1251,6 +1251,79 @@ class TestSessionCardController(unittest.TestCase):
         self.assertTrue(sess_after["HAS_REFERENCE"])
         self.assertEqual(sess_after["ALIGNMENT_REFERENCE"], "Seq00")
         self.assertEqual(sess_after["ALIGNMENT_OFFSET"], 10)
+
+    def test_physics_loaded_from_cache_profile_default_switch_restore_and_save(self):
+        from EMAPSSN_Viewer import CACHE_LOADED_PROFILE
+
+        root = Path(self.tmp.name)
+        viewer, _app, *_ = _build_viewer_harness(root, umap_mode=False)
+
+        cache_physics = {
+            **dict(PHYSICS_PROFILE_DEFAULTS),
+            "SPRING_K": 8.5,
+            "COULOMB_K": 17.5,
+            "DAMPING": 0.65,
+            "PACKING_GEOMETRY": "Circle",
+            "PACKING_GRID_SIZE": 28.0,
+        }
+        viewer._session_config["physics"] = dict(cache_physics)
+        for key, value in cache_physics.items():
+            setattr(cfg, key, value)
+
+        saved_cfg_dir = root / "Saved_Config"
+        (saved_cfg_dir / "simulation_physics").mkdir(parents=True)
+        custom_settings_path = root / "viewer_settings.json"
+        custom_settings_path.write_text(
+            json.dumps({"SPRING_K": 13.0, "COULOMB_K": 11.0, "PACKING_GEOMETRY": "Square"}),
+            encoding="utf-8",
+        )
+
+        ctrl = viewer._make_session_card_controller()
+        with mock.patch.object(cfg, "SAVED_CONFIG_DIR", str(saved_cfg_dir)), mock.patch.object(
+            cfg, "DEFAULT_SETTINGS_FILE", str(custom_settings_path)
+        ):
+            # Defaults to (loaded from cache) at the top of Physics profiles, never on Visual profiles.
+            phys_profiles = ctrl.list_profiles("physics")
+            vis_profiles = ctrl.list_profiles("visual")
+            self.assertEqual(phys_profiles[0], CACHE_LOADED_PROFILE)
+            self.assertEqual(phys_profiles[1:3], ["(custom)", "(default)"])
+            self.assertNotIn(CACHE_LOADED_PROFILE, vis_profiles)
+
+            initial = ctrl.get_physics_settings()
+            self.assertEqual(initial["_active_profile"], CACHE_LOADED_PROFILE)
+            self.assertAlmostEqual(initial["SPRING_K"], 8.5)
+            self.assertEqual(initial["PACKING_GEOMETRY"], "Circle")
+
+            # Switching to (default) and (custom) loads those profiles live.
+            loaded_default = ctrl.load_profile("physics", "(default)")
+            self.assertEqual(loaded_default["_active_profile"], "(default)")
+            self.assertAlmostEqual(cfg.SPRING_K, PHYSICS_PROFILE_DEFAULTS["SPRING_K"])
+            self.assertEqual(cfg.PACKING_GEOMETRY, "Square")
+
+            loaded_custom = ctrl.load_profile("physics", "(custom)")
+            self.assertEqual(loaded_custom["_active_profile"], "(custom)")
+            self.assertAlmostEqual(cfg.SPRING_K, 13.0)
+
+            # Live tweaks mutate _session_config["physics"], yet restoring (loaded from cache) recovers original cache values.
+            ctrl.apply_physics_settings({"SPRING_K": 19.0, "PACKING_GRID_SIZE": 90.0})
+            restored = ctrl.load_profile("physics", CACHE_LOADED_PROFILE)
+            self.assertEqual(restored["_active_profile"], CACHE_LOADED_PROFILE)
+            self.assertAlmostEqual(restored["SPRING_K"], 8.5)
+            self.assertAlmostEqual(restored["COULOMB_K"], 17.5)
+            self.assertAlmostEqual(restored["DAMPING"], 0.65)
+            self.assertEqual(restored["PACKING_GEOMETRY"], "Circle")
+            self.assertAlmostEqual(restored["PACKING_GRID_SIZE"], 28.0)
+            self.assertAlmostEqual(cfg.SPRING_K, 8.5)
+
+            # Saving persists current values to (custom) and switches active profile to (custom).
+            ok, msg = ctrl.save_physics_settings_to_config()
+            self.assertTrue(ok, msg)
+            after_save = ctrl.get_physics_settings()
+            self.assertEqual(after_save["_active_profile"], "(custom)")
+            self.assertEqual(ctrl.list_profiles("physics")[0], CACHE_LOADED_PROFILE)
+            saved_disk = json.loads(custom_settings_path.read_text(encoding="utf-8"))
+            self.assertAlmostEqual(saved_disk["SPRING_K"], 8.5)
+            self.assertEqual(saved_disk["PACKING_GEOMETRY"], "Circle")
 
 
 if __name__ == "__main__":

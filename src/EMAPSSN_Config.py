@@ -278,15 +278,35 @@ PHYSICS_TAB_INDEX = 1
 VISUALS_TAB_INDEX = 2
 DIRECTORIES_TAB_INDEX = 3
 
+CACHE_LOADED_PROFILE = "(loaded from cache)"
 # The bracketed names are the Saved Config selector's own entries, whose stored
 # values a profile of the same name would duplicate.
-RESERVED_PROFILE_NAMES = {"custom", "default", "new", "(custom)", "(default)", "(new)"}
+RESERVED_PROFILE_NAMES = {
+    "custom",
+    "default",
+    "new",
+    "loaded from cache",
+    "(custom)",
+    "(default)",
+    "(new)",
+    CACHE_LOADED_PROFILE,
+}
 # What the selector shows for its own entries; a named profile shows its name.
 PROFILE_ITEM_LABELS = {
+    CACHE_LOADED_PROFILE: QT_TRANSLATE_NOOP("Config", "(loaded from cache)"),
     "(custom)": QT_TRANSLATE_NOOP("Config", "(custom)"),
     "(default)": QT_TRANSLATE_NOOP("Config", "(default)"),
     "(new)": QT_TRANSLATE_NOOP("Config", "(new)"),
 }
+
+
+def _has_cache_physics(session_config):
+    """Return True when a layout cache session_config holds saved physics parameters."""
+    return (
+        isinstance(session_config, dict)
+        and isinstance(session_config.get("physics"), dict)
+        and bool(session_config.get("physics"))
+    )
 CONFIG_TAB_CONTENT_MARGIN = 18
 CONFIG_TAB_ROW_SPACING = 12
 CONFIG_FIELD_HORIZONTAL_SPACING = 12
@@ -1734,6 +1754,8 @@ if __name__ == "__main__":
             self._workspace_cache_entries = {}
             self._active_cache_info = None
             self._active_cache_session_config = None
+            self._cache_physics_profile_available = False
+            self._saved_physics_profile_before_cache = None
             self._active_cache_overrides = {}
             self._resolved_workspace_key = None
             self._applying_cache_autofill = False
@@ -1967,7 +1989,13 @@ if __name__ == "__main__":
             )
 
         def _profile_special_items(self, tab_id):
-            items = ["(custom)"]
+            items = []
+            if (
+                tab_id == "simulation_physics"
+                and getattr(self, "_cache_physics_profile_available", False)
+            ):
+                items.append(CACHE_LOADED_PROFILE)
+            items.append("(custom)")
             if TAB_PROFILE_SPECS[tab_id]["allow_default"]:
                 items.append("(default)")
             items.append("(new)")
@@ -2227,8 +2255,136 @@ if __name__ == "__main__":
                 )
                 self._set_edge_filter_mode(mode, update=False)
             self._set_profile_content_enabled(tab_id, not read_only)
-            if hasattr(self, "update_live_validators"):
+            if tab_id == "simulation_physics":
+                if not read_only and "AUTO_DT" in self.inputs and "DT" in self.inputs:
+                    self.inputs["DT"].setEnabled(not bool(self.inputs["AUTO_DT"].isChecked()))
+                is_umap = hasattr(self, "cb_layout_method") and self.uses_manifold_layout()
+                if hasattr(self, "cb_layout_device"):
+                    self.cb_layout_device.setEnabled((not read_only) and not is_umap)
+                if "LAYOUT_DEVICE_SELECTION" in self.labels:
+                    self.labels["LAYOUT_DEVICE_SELECTION"].setEnabled((not read_only) and not is_umap)
+                if hasattr(self, "cb_cache_file") and hasattr(self, "_update_cache_override_indicators"):
+                    self._update_cache_override_indicators()
+            elif hasattr(self, "update_live_validators"):
                 self.update_live_validators()
+
+        def _snapshot_physics_profile_state(self):
+            selector = self.profile_selectors.get("simulation_physics")
+            if selector is None:
+                return None
+            selection = combo_value(selector) or "(custom)"
+            if selection == CACHE_LOADED_PROFILE:
+                return self._saved_physics_profile_before_cache
+            name_input = self.profile_name_inputs.get("simulation_physics")
+            new_name = name_input.text() if (name_input is not None and selection == "(new)") else ""
+            defaults = TAB_PROFILE_SPECS["simulation_physics"]["defaults"]
+            values = {
+                key: (
+                    self._carried_widget_value(key, self.inputs[key])
+                    if key in self.inputs
+                    else defaults[key]
+                )
+                for key in defaults
+            }
+            return (selection, new_name, values)
+
+        def _enter_cache_physics_profile(self):
+            selector = self.profile_selectors.get("simulation_physics")
+            if selector is None:
+                return
+            if self._saved_physics_profile_before_cache is None:
+                self._saved_physics_profile_before_cache = self._snapshot_physics_profile_state()
+            self._cache_physics_profile_available = True
+            previous_loading = self._profile_loading
+            self._profile_loading = True
+            try:
+                self._refresh_profile_combo("simulation_physics")
+                self._set_profile_selection("simulation_physics", CACHE_LOADED_PROFILE)
+                self._profile_previous_selection["simulation_physics"] = CACHE_LOADED_PROFILE
+                self._set_new_profile_field_visible("simulation_physics", False)
+                self._set_profile_content_enabled("simulation_physics", True)
+            finally:
+                self._profile_loading = previous_loading
+
+        def _exit_cache_physics_profile(self, *, restore_previous=True):
+            selector = self.profile_selectors.get("simulation_physics")
+            was_cache_loaded = (
+                selector is not None and combo_value(selector) == CACHE_LOADED_PROFILE
+            )
+            snapshot = self._saved_physics_profile_before_cache
+            self._saved_physics_profile_before_cache = None
+            if not self._cache_physics_profile_available and not was_cache_loaded:
+                return
+            self._cache_physics_profile_available = False
+            if selector is None:
+                return
+
+            previous_loading = self._profile_loading
+            self._profile_loading = True
+            try:
+                self._refresh_profile_combo("simulation_physics")
+            finally:
+                self._profile_loading = previous_loading
+
+            if not restore_previous or not was_cache_loaded:
+                return
+
+            if snapshot is not None:
+                saved_sel, saved_new_name, saved_values = snapshot
+                items = [selector.itemData(i) for i in range(selector.count())]
+                if saved_sel in items:
+                    self._set_profile_selection("simulation_physics", saved_sel)
+                    self._profile_previous_selection["simulation_physics"] = saved_sel
+                    name_input = self.profile_name_inputs.get("simulation_physics")
+                    if name_input is not None:
+                        name_input.setVisible(saved_sel == "(new)")
+                        name_input.setText(saved_new_name if saved_sel == "(new)" else "")
+                    self._apply_profile_data(
+                        "simulation_physics",
+                        dict(saved_values),
+                        read_only=(saved_sel == "(default)"),
+                    )
+                    return
+
+            self._set_profile_selection("simulation_physics", "(custom)")
+            self._profile_previous_selection["simulation_physics"] = "(custom)"
+            self._set_new_profile_field_visible("simulation_physics", False)
+            self._apply_profile_data(
+                "simulation_physics",
+                self._custom_profile_data("simulation_physics"),
+                read_only=False,
+            )
+
+        def _apply_cache_physics_only(self, session_config, *, mapped=None):
+            """Apply only Tab 2 (Simulation & Physics) values from a cache's session_config."""
+            if not _has_cache_physics(session_config):
+                return False
+            if mapped is None:
+                mapped = session_config_to_viewer_settings(
+                    session_config,
+                    project_root=PROJECT_ROOT,
+                    directories=self._cache_directories_map(),
+                )
+            if not mapped:
+                return False
+            self._enter_cache_physics_profile()
+            for key in PHYSICS_PROFILE_DEFAULTS:
+                if key in mapped and key in self.inputs:
+                    val = mapped[key]
+                    if key == "PACKING_GEOMETRY" and isinstance(val, str):
+                        low = val.strip().lower()
+                        val = "Circle" if low == "circle" else "Square"
+                    elif key == "LAYOUT_DEVICE_SELECTION":
+                        val = Hardware_Utils.normalize_device_selection(val)
+                    self._set_widget_profile_value(key, val)
+            if "AUTO_DT" in self.inputs and "DT" in self.inputs:
+                self.inputs["DT"].setEnabled(not bool(self.inputs["AUTO_DT"].isChecked()))
+            is_umap = hasattr(self, "cb_layout_method") and self.uses_manifold_layout()
+            if hasattr(self, "cb_layout_device"):
+                self.cb_layout_device.setEnabled(not is_umap)
+            if "LAYOUT_DEVICE_SELECTION" in self.labels:
+                self.labels["LAYOUT_DEVICE_SELECTION"].setEnabled(not is_umap)
+            return True
 
         def _set_profile_content_enabled(self, tab_id, enabled):
             # A locked profile's fields look disabled through the theme's :disabled rules.
@@ -2267,7 +2423,33 @@ if __name__ == "__main__":
             if value == "(new)":
                 self._set_new_profile_field_visible(tab_id, True)
                 self._set_profile_content_enabled(tab_id, True)
+                if tab_id == "simulation_physics":
+                    if "AUTO_DT" in self.inputs and "DT" in self.inputs:
+                        self.inputs["DT"].setEnabled(not bool(self.inputs["AUTO_DT"].isChecked()))
+                    is_umap = hasattr(self, "cb_layout_method") and self.uses_manifold_layout()
+                    if hasattr(self, "cb_layout_device"):
+                        self.cb_layout_device.setEnabled(not is_umap)
+                    if "LAYOUT_DEVICE_SELECTION" in self.labels:
+                        self.labels["LAYOUT_DEVICE_SELECTION"].setEnabled(not is_umap)
                 self._profile_previous_selection[tab_id] = value
+                return
+
+            if tab_id == "simulation_physics" and value == CACHE_LOADED_PROFILE:
+                self._set_new_profile_field_visible(tab_id, False)
+                sc = self._active_cache_session_config
+                if _has_cache_physics(sc):
+                    previous_autofill = self._applying_cache_autofill
+                    previous_loading = self._profile_loading
+                    self._applying_cache_autofill = True
+                    self._profile_loading = True
+                    try:
+                        self._apply_cache_physics_only(sc)
+                    finally:
+                        self._applying_cache_autofill = previous_autofill
+                        self._profile_loading = previous_loading
+                    self._update_cache_override_indicators()
+                else:
+                    self._exit_cache_physics_profile()
                 return
 
             self._set_new_profile_field_visible(tab_id, False)
@@ -2309,6 +2491,7 @@ if __name__ == "__main__":
         def _saved_config_directory_committed(self):
             if self._initializing_profiles or self._profile_loading:
                 return
+            self._saved_physics_profile_before_cache = None
             for tab_id in self.profile_selectors:
                 self._set_profile_selection(tab_id, "(custom)")
                 self._profile_previous_selection[tab_id] = "(custom)"
@@ -2456,6 +2639,16 @@ if __name__ == "__main__":
                     tab_id: (combo_value(self.profile_selectors[tab_id]), self.profile_name_inputs[tab_id].text())
                     for tab_id in self.profile_selectors
                 },
+                "cache_physics_profile_available": bool(self._cache_physics_profile_available),
+                "saved_physics_profile_before_cache": (
+                    (
+                        self._saved_physics_profile_before_cache[0],
+                        self._saved_physics_profile_before_cache[1],
+                        dict(self._saved_physics_profile_before_cache[2]),
+                    )
+                    if self._saved_physics_profile_before_cache is not None
+                    else None
+                ),
                 "edge_filter_mode": self._edge_filter_mode,
                 "cache_choice": {**self._current_cache_choice(), "preserve_edits": True},
                 # Its figures, not its text, so it comes back in the new language.
@@ -2487,6 +2680,15 @@ if __name__ == "__main__":
             values = carried["values"]
             # Named profiles come from the saved-config folder, itself perhaps unsaved.
             self.inputs["SAVED_CONFIG_DIR"].setText(values["SAVED_CONFIG_DIR"])
+            self._cache_physics_profile_available = bool(
+                carried.get("cache_physics_profile_available", False)
+            )
+            carried_before = carried.get("saved_physics_profile_before_cache")
+            self._saved_physics_profile_before_cache = (
+                (carried_before[0], carried_before[1], dict(carried_before[2]))
+                if carried_before is not None
+                else None
+            )
             for tab_id in self.profile_selectors:
                 self._refresh_profile_combo(tab_id)
             previous_suppress = self._suppress_cache_autofill
@@ -2930,6 +3132,10 @@ if __name__ == "__main__":
                     translate("Config", "Selects the settings profile used for this tab."),
                     details=(translate("Config", "A named entry loads that profile from the Saved Config Directory."),),
                     options=(
+                        TipOption(
+                            CACHE_LOADED_PROFILE,
+                            translate("Config", "Uses the Simulation & Physics settings loaded from the selected layout cache."),
+                        ),
                         TipOption("(custom)", translate("Config", "Uses the current values in `{file}`.").format(
                             file=os.path.basename(DEFAULT_SETTINGS_FILE)
                         )),
@@ -3090,7 +3296,7 @@ if __name__ == "__main__":
                 "EDGE_COLOR": Tip(
                     translate("Config", "Color of connection lines (edges) drawn between similar nodes in the network."),
                     details=(
-                        translate("Config", "Set to `auto` to adapt to Light Mode (`#000000`) and Dark Mode (`#d4d4d8`); any chosen color stays fixed in both modes."),
+                        translate("Config", "Set to `auto` to adapt to Light Mode (`#52525b`) and Dark Mode (`#d4d4d8`); any chosen color stays fixed in both modes."),
                     ),
                     live=_current_color_note,
                 ),
@@ -3610,25 +3816,15 @@ if __name__ == "__main__":
                         self.spin_top.setOptionalValue(None)
                         self._set_edge_filter_mode(EDGE_FILTER_MODE_THRESHOLD, update=False)
 
-                # Tab 2 (Simulation & Physics) — unlock if read-only (default) so fields remain editable.
-                physics_selector = self.profile_selectors.get("simulation_physics")
-                if physics_selector is not None and combo_value(physics_selector) == "(default)":
-                    self._set_profile_selection("simulation_physics", "(custom)")
-                    self._profile_previous_selection["simulation_physics"] = "(custom)"
-                    self._set_profile_content_enabled("simulation_physics", True)
-                for key in PHYSICS_PROFILE_DEFAULTS:
-                    if key in mapped and key in self.inputs:
-                        val = mapped[key]
-                        if key == "PACKING_GEOMETRY" and isinstance(val, str):
-                            low = val.strip().lower()
-                            val = "Circle" if low == "circle" else "Square"
-                        elif key == "LAYOUT_DEVICE_SELECTION":
-                            val = Hardware_Utils.normalize_device_selection(val)
-                        self._set_widget_profile_value(key, val)
-                if "AUTO_DT" in self.inputs and "DT" in self.inputs:
-                    self.inputs["DT"].setEnabled(not bool(self.inputs["AUTO_DT"].isChecked()))
+                # Tab 2 (Simulation & Physics) — switch to transient (loaded from cache) profile when present.
+                has_cache_physics = _has_cache_physics(session_config)
+                if has_cache_physics:
+                    self._apply_cache_physics_only(session_config, mapped=mapped)
             finally:
                 self._applying_cache_autofill = False
+
+            if not has_cache_physics:
+                self._exit_cache_physics_profile()
 
             self._update_reference_controls()
             self._update_statistics_button()
@@ -3775,11 +3971,13 @@ if __name__ == "__main__":
             if not self.cb_cache_file.isEnabled() or index < 0:
                 self._active_cache_info = None
                 self._active_cache_session_config = None
+                self._exit_cache_physics_profile()
                 self._update_cache_override_indicators()
                 return
             if self._new_cache_selected(index):
                 self._active_cache_info = None
                 self._active_cache_session_config = None
+                self._exit_cache_physics_profile()
                 self._update_cache_override_indicators()
                 return
 
@@ -3814,6 +4012,17 @@ if __name__ == "__main__":
             self._active_cache_session_config = info.get("session_config") if isinstance(info, dict) else None
             if isinstance(self._active_cache_session_config, dict) and not self._suppress_cache_autofill:
                 self._autofill_from_session_config(self._active_cache_session_config)
+            elif not _has_cache_physics(self._active_cache_session_config):
+                self._exit_cache_physics_profile()
+            elif not self._cache_physics_profile_available:
+                self._cache_physics_profile_available = True
+                if "simulation_physics" in self.profile_selectors:
+                    previous_loading = self._profile_loading
+                    self._profile_loading = True
+                    try:
+                        self._refresh_profile_combo("simulation_physics")
+                    finally:
+                        self._profile_loading = previous_loading
             self._update_cache_override_indicators()
 
         def _cache_file_activated(self, index):
@@ -4025,6 +4234,7 @@ if __name__ == "__main__":
                     "Select a Sequence Set and Network Edges Input to view or create layout caches.",
                 )
             self.cache_card_list.setStatusMessage(card_msg, status)
+            self._exit_cache_physics_profile()
             self._update_cache_override_indicators()
 
         def _cache_paths_from_inputs(self):
@@ -4214,6 +4424,7 @@ if __name__ == "__main__":
                 self._show_cache_status(err_msg, "danger", bold=True)
                 self._update_cache_section_meta(err_msg, "danger", bold=True)
                 self.cache_card_list.setStatusMessage(err_msg, "danger")
+                self._exit_cache_physics_profile()
                 self._update_cache_override_indicators()
                 if folders != self._last_duplicate_signature:
                     print("ERROR: Multiple compatible cache folders were found:")
@@ -6287,6 +6498,8 @@ if __name__ == "__main__":
                 elif selection == "(default)":
                     default_tabs.append(tab_id)
                     continue
+                elif selection == CACHE_LOADED_PROFILE:
+                    continue
                 elif selection == "(new)":
                     existing = _discover_profile_names(self._saved_config_root(), tab_id)
                     name = _validate_profile_name(
@@ -6339,6 +6552,15 @@ if __name__ == "__main__":
                     self._set_profile_selection(tab_id, name)
                     self._profile_previous_selection[tab_id] = name
                     self._set_new_profile_field_visible(tab_id, False)
+                if self._saved_physics_profile_before_cache is not None:
+                    phys_selector = self.profile_selectors.get("simulation_physics")
+                    if phys_selector is not None and combo_value(phys_selector) not in (
+                        CACHE_LOADED_PROFILE,
+                        "(default)",
+                    ):
+                        self._saved_physics_profile_before_cache = (
+                            self._snapshot_physics_profile_state()
+                        )
                 self.tip_panel.setStatus(
                     "success", self._save_success_message(created_profiles, default_tabs)
                 )

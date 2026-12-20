@@ -1855,11 +1855,11 @@ class ConfigLiveInPlaceThemeTests(unittest.TestCase):
         self.assertEqual(light_card_corner.name(), TOKENS["tint"])
         self.assertGreater(light_card_corner.lightness(), 200)
 
-        # Show an active FieldTip with a live "auto" swatch (EDGE_COLOR light = #000000).
+        # Show an active FieldTip with a live "auto" swatch (EDGE_COLOR light = #52525b).
         self.app.sendEvent(window.labels["EDGE_COLOR"], left_press())
         flush(self.app)
         self.assertTrue(
-            any('fill="#000000"' in svg_of(img) for img in images(window.tip_panel.text()))
+            any('fill="#52525b"' in svg_of(img) for img in images(window.tip_panel.text()))
         )
 
         # Verify Light-mode starting values.

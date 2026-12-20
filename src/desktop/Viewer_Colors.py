@@ -28,7 +28,7 @@ AUTO_VIEWER_COLORS = {
     "light": {
         "BACKGROUND_COLOR": "#ffffff",
         "TEXT_COLOR": "#52525b",
-        "EDGE_COLOR": "#000000",
+        "EDGE_COLOR": "#52525b",
         "INITIAL_NODE_COLOR": "#4488ff",
         "HOVER_COLOR": "#ffaa00",
         "CONNECTED_NODE_COLOR": "#ff0000",

@@ -621,7 +621,11 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertEqual(window.edge_filter_mode(), "top_edge_percent")
             self.assertAlmostEqual(window.spin_top.optionalValue(), 10.0)
             self.assertAlmostEqual(window.spin_min_occ.value(), 12.5)
-            # Tab 2 unlocked and populated:
+            # Tab 2 shows transient (loaded from cache) profile, unlocked and populated:
+            self.assertEqual(
+                self.namespace["combo_value"](window.profile_selectors["simulation_physics"]),
+                self.namespace["CACHE_LOADED_PROFILE"],
+            )
             self.assertTrue(window.profile_content_widgets["simulation_physics"].isEnabled())
             self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 2.0)
             self.assertAlmostEqual(window.inputs["COULOMB_K"].value(), 18.0)
@@ -2384,6 +2388,209 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 self.assertTrue(window.tip_panel.shows_tip(), type(widget).__name__)
                 self.assertIsNone(window._active_cache_tip_data)
                 self.assertIn(expected_text, window.tip_panel.toPlainText(), type(widget).__name__)
+
+    def test_physics_saved_config_loaded_from_cache_profile_lifecycle(self):
+        from desktop.Desktop_App import combo_value, select_combo_value
+
+        cache_profile = self.namespace["CACHE_LOADED_PROFILE"]
+        self.assertEqual(cache_profile, "(loaded from cache)")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._create_workspace_fixture(root)
+            settings_file = root / "viewer_settings.json"
+            initial_custom = {
+                **directory_settings(root),
+                "SPRING_K": 15.5,
+                "DAMPING": 0.72,
+                "AUTO_DT": False,
+                "DT": 0.015,
+            }
+            settings_file.write_text(json.dumps(initial_custom, indent=2), encoding="utf-8")
+
+            gui_class = self.namespace["ConfigGUI"]
+            ns = gui_class._read_custom_settings.__globals__
+            with mock.patch.dict(
+                ns,
+                {**directory_globals(ns, root), "DEFAULT_SETTINGS_FILE": str(settings_file)},
+            ), mock.patch.object(
+                gui_class, "_read_custom_settings", return_value=dict(initial_custom)
+            ):
+                window = gui_class()
+                self.addCleanup(self._close_window, window)
+                window.resize(1280, 860)
+                window.show()
+                self._flush()
+
+                phys_combo = window.profile_selectors["simulation_physics"]
+                phys_content = window.profile_content_widgets["simulation_physics"]
+
+                # Before selecting a cache: (loaded from cache) is absent and custom values are active.
+                self.assertEqual(phys_combo.findData(cache_profile), -1)
+                self.assertEqual(combo_value(phys_combo), "(custom)")
+                self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 15.5)
+                self.assertAlmostEqual(window.inputs["DAMPING"].value(), 0.72)
+                self.assertEqual(window.inputs["DT"].text(), "0.015")
+                self.assertFalse(window.inputs["AUTO_DT"].isChecked())
+
+                # Selecting saved workspace auto-selects version_02.h5 and switches Tab 2 to (loaded from cache).
+                window.cb_fasta.setCurrentText("Fungal_Expansins.fasta")
+                window.cb_hdf5.setCurrentText("Fungal_[ankh_large].h5")
+                self._wait_discovery(window)
+
+                self.assertGreaterEqual(phys_combo.findData(cache_profile), 0)
+                self.assertEqual(combo_value(phys_combo), cache_profile)
+                self.assertEqual(phys_combo.currentText(), "(loaded from cache)")
+                self.assertTrue(phys_content.isEnabled())
+                self.assertTrue(window.inputs["SPRING_K"].isEnabled())
+                self.assertTrue(window.cb_layout_device.isEnabled())
+                self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 2.0)
+                self.assertAlmostEqual(window.inputs["COULOMB_K"].value(), 18.0)
+                self.assertTrue(window.inputs["AUTO_DT"].isChecked())
+                self.assertFalse(window.inputs["DT"].isEnabled())
+                self.assertEqual(window._active_cache_overrides, {})
+
+                # Tip panel for Tab 2 Saved Config lists the transient (loaded from cache) entry.
+                from tests.tip_panel_fixtures import left_press
+                window.eventFilter(window.profile_labels["simulation_physics"], left_press())
+                self._flush()
+                self.assertIn("(loaded from cache)", window.tip_panel.toPlainText())
+
+                # Editing a Tab 2 field keeps (loaded from cache) selected and marks the field with !.
+                window.inputs["SPRING_K"].setValue(9.5)
+                self._flush()
+                self.assertEqual(combo_value(phys_combo), cache_profile)
+                self.assertFalse(window.override_badges["SPRING_K"].isHidden())
+                self.assertIn("SPRING_K", window._active_cache_overrides)
+
+                # Also add a Tab 1 override (MSA_FILE) to verify Tab 2 re-selection does not clobber Tab 1.
+                window.cb_msa.setCurrentText("alt_msa.fasta")
+                self._flush()
+                self.assertFalse(window.override_badges["MSA_FILE"].isHidden())
+
+                # Explicitly picking (default) locks Tab 2 and shows amber ! badges where defaults differ from cache.
+                select_combo_value(phys_combo, "(default)")
+                self._flush()
+                self.assertEqual(combo_value(phys_combo), "(default)")
+                self.assertFalse(phys_content.isEnabled())
+                self.assertFalse(window.cb_layout_device.isEnabled())
+                default_spring_k = self.namespace["PHYSICS_PROFILE_DEFAULTS"]["SPRING_K"]
+                self.assertAlmostEqual(window.inputs["SPRING_K"].value(), default_spring_k)
+                self.assertFalse(window.override_badges["SPRING_K"].isHidden())
+                self.assertFalse(window.override_badges["COULOMB_K"].isHidden())
+                self.assertFalse(window.override_badges["AUTO_DT"].isHidden())
+
+                # Explicitly picking (custom) unlocks Tab 2, loads custom values, and flags differences from cache.
+                select_combo_value(phys_combo, "(custom)")
+                self._flush()
+                self.assertEqual(combo_value(phys_combo), "(custom)")
+                self.assertTrue(phys_content.isEnabled())
+                self.assertTrue(window.cb_layout_device.isEnabled())
+                self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 15.5)
+                self.assertAlmostEqual(window.inputs["DAMPING"].value(), 0.72)
+                self.assertTrue(window.inputs["DT"].isEnabled())
+                self.assertFalse(window.override_badges["SPRING_K"].isHidden())
+
+                # Explicitly re-selecting (loaded from cache) restores cache physics and clears ALL Tab 2 ! badges
+                # while keeping the Tab 1 MSA_FILE override intact.
+                select_combo_value(phys_combo, cache_profile)
+                self._flush()
+                self.assertEqual(combo_value(phys_combo), cache_profile)
+                self.assertTrue(phys_content.isEnabled())
+                self.assertTrue(window.cb_layout_device.isEnabled())
+                self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 2.0)
+                self.assertAlmostEqual(window.inputs["COULOMB_K"].value(), 18.0)
+                self.assertTrue(window.inputs["AUTO_DT"].isChecked())
+                self.assertFalse(window.inputs["DT"].isEnabled())
+                for key in self.namespace["PHYSICS_PROFILE_DEFAULTS"]:
+                    self.assertNotIn(key, window._active_cache_overrides, key)
+                self.assertIn("MSA_FILE", window._active_cache_overrides)
+                self.assertFalse(window.override_badges["MSA_FILE"].isHidden())
+
+                # Language carry-over preserves (loaded from cache), Tab 2 edits, override badges, and pre-cache state.
+                window.inputs["SPRING_K"].setValue(9.5)
+                self._flush()
+                carried = window.language_carry_over()
+                rebuilt = gui_class(carried=carried)
+                self.addCleanup(self._close_window, rebuilt)
+                self._wait_discovery(rebuilt)
+                rebuilt_combo = rebuilt.profile_selectors["simulation_physics"]
+                self.assertEqual(combo_value(rebuilt_combo), cache_profile)
+                self.assertTrue(rebuilt.profile_content_widgets["simulation_physics"].isEnabled())
+                self.assertAlmostEqual(rebuilt.inputs["SPRING_K"].value(), 9.5)
+                self.assertIn("SPRING_K", rebuilt._active_cache_overrides)
+                self.assertFalse(rebuilt.override_badges["SPRING_K"].isHidden())
+
+                # Save while (loaded from cache) is selected NEVER writes "(loaded from cache)" or overwrites
+                # the user's saved custom physics settings in viewer_settings.json!
+                self.assertTrue(window.save_settings())
+                saved_doc = json.loads(settings_file.read_text(encoding="utf-8"))
+                self.assertNotIn(cache_profile, json.dumps(saved_doc))
+                self.assertAlmostEqual(saved_doc["SPRING_K"], 15.5)
+                self.assertAlmostEqual(saved_doc["DAMPING"], 0.72)
+                self.assertFalse(saved_doc["AUTO_DT"])
+                self.assertAlmostEqual(saved_doc["DT"], 0.015)
+                saved_phys_dir = window._saved_config_root() / "simulation_physics"
+                self.assertFalse((saved_phys_dir / f"{cache_profile}.json").exists())
+
+                # Save & Run still launches with live Tab 2 widget values and accurate overrides.
+                captured = {}
+                def fake_handoff(_script_dir, env, settings_path=None):
+                    snap = Path(settings_path or env["SSN_VIEWER_SETTINGS_PATH"])
+                    captured["snapshot"] = json.loads(snap.read_text(encoding="utf-8"))
+                    snap.unlink(missing_ok=True)
+
+                from desktop.Viewer_State import decode_document
+
+                with mock.patch.dict(ns, {"_handoff_to_viewer": fake_handoff}), mock.patch.object(
+                    ns["Hardware_Utils"], "resolve_device_selection", return_value="cpu"
+                ):
+                    window.save_and_run()
+                self.assertIn("snapshot", captured)
+                self.assertAlmostEqual(captured["snapshot"]["overrides"]["SPRING_K"], 9.5)
+                decoded_launch = decode_document(captured["snapshot"], "viewer")
+                self.assertAlmostEqual(decoded_launch["SPRING_K"], 9.5)
+                # viewer_settings.json STILL preserves custom SPRING_K = 15.5!
+                saved_after_run = json.loads(settings_file.read_text(encoding="utf-8"))
+                self.assertAlmostEqual(saved_after_run["SPRING_K"], 15.5)
+
+                # Switching directly to version_01.h5 keeps (loaded from cache) and updates physics without
+                # losing the original pre-cache snapshot.
+                window.cb_cache_file.setCurrentIndex(1)
+                self._flush()
+                self.assertEqual(combo_value(phys_combo), cache_profile)
+                self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 3.5)
+                self.assertFalse(window.inputs["AUTO_DT"].isChecked())
+                self.assertTrue(window.inputs["DT"].isEnabled())
+                self.assertEqual(window.inputs["DT"].text(), "0.01")
+
+                # Switching back to New Layout removes (loaded from cache) and restores pre-cache (custom) values!
+                window.cb_cache_file.setCurrentIndex(window.cb_cache_file.new_layout_index())
+                self._flush()
+                self.assertEqual(phys_combo.findData(cache_profile), -1)
+                self.assertEqual(combo_value(phys_combo), "(custom)")
+                self.assertTrue(phys_content.isEnabled())
+                self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 15.5)
+                self.assertAlmostEqual(window.inputs["DAMPING"].value(), 0.72)
+                self.assertEqual(window.inputs["DT"].text(), "0.015")
+                self.assertFalse(window.inputs["AUTO_DT"].isChecked())
+
+                # Also verify pre-cache (default) read-only state round-trips across saved cache -> New Layout!
+                select_combo_value(phys_combo, "(default)")
+                self._flush()
+                self.assertFalse(phys_content.isEnabled())
+                window.cb_cache_file.setCurrentIndex(0)
+                self._flush()
+                self.assertEqual(combo_value(phys_combo), cache_profile)
+                self.assertTrue(phys_content.isEnabled())
+                self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 2.0)
+                window.cb_cache_file.setCurrentIndex(window.cb_cache_file.new_layout_index())
+                self._flush()
+                self.assertEqual(phys_combo.findData(cache_profile), -1)
+                self.assertEqual(combo_value(phys_combo), "(default)")
+                self.assertFalse(phys_content.isEnabled())
+                default_spring_k = self.namespace["PHYSICS_PROFILE_DEFAULTS"]["SPRING_K"]
+                self.assertAlmostEqual(window.inputs["SPRING_K"].value(), default_spring_k)
 
 
 if __name__ == "__main__":

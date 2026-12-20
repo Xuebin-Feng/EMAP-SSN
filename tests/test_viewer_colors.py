@@ -83,7 +83,7 @@ class ViewerColorsUnitTests(unittest.TestCase):
         expected_light = {
             "BACKGROUND_COLOR": "#ffffff",
             "TEXT_COLOR": "#52525b",
-            "EDGE_COLOR": "#000000",
+            "EDGE_COLOR": "#52525b",
             "INITIAL_NODE_COLOR": "#4488ff",
             "HOVER_COLOR": "#ffaa00",
             "CONNECTED_NODE_COLOR": "#ff0000",
@@ -424,8 +424,8 @@ class ConfigGUIColorAndDarkModeTests(unittest.TestCase):
         self.app.sendEvent(window.labels["EDGE_COLOR"], left_press())
         flush(self.app)
         tip_text = plain_text(window.tip_panel.text())
-        self.assertIn("Auto — Light: #000000, Dark: #d4d4d8", tip_text)
-        self.assertTrue(any('fill="#000000"' in svg_of(name) for name in images(window.tip_panel.text())))
+        self.assertIn("Auto — Light: #52525b, Dark: #d4d4d8", tip_text)
+        self.assertTrue(any('fill="#52525b"' in svg_of(name) for name in images(window.tip_panel.text())))
 
         # NODE_BOUNDARY_COLOR with "auto" produces no live swatch note.
         window.inputs["NODE_BOUNDARY_COLOR"].setText("auto")
