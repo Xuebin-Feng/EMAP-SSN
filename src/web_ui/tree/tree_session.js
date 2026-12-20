@@ -125,6 +125,12 @@ window.TreeView = window.TreeView || {};
             measureBanner();
             $("summary").textContent = "";
             TV.hideTooltip($("tooltip"));
+            const evoBtn = $("evo-btn");
+            if (evoBtn) {
+                if (which === "empty") evoBtn.hidden = true;
+                setDisabled(evoBtn, true);
+            }
+            if (which === "empty" && TV.evo && TV.evo.onTreeChanged) TV.evo.onTreeChanged(null, null);
         }
         document.body.dataset.view = which;
     }
@@ -782,11 +788,13 @@ window.TreeView = window.TreeView || {};
             keyPinTimer = setTimeout(() => {
                 showPinned(state.pinned);
                 syncFocus(state.pinned, true);
+                if (TV.evo && TV.evo.onPinChanged) TV.evo.onPinChanged(state.pinned);
             }, KEY_PIN_MS);
             return;
         }
         showPinned(node);
         syncFocus(node, options && options.click);
+        if (TV.evo && TV.evo.onPinChanged) TV.evo.onPinChanged(node);
     }
 
     // The hint at the foot of the page: what the keys do while the drawing has the keyboard's focus, else what the
@@ -1452,9 +1460,18 @@ window.TreeView = window.TreeView || {};
         }
         state.model = model;
         model.source = payload.source || "guide";
+        model.userRoot = payload.user_root || null;
+        model.isRooted = typeof payload.is_rooted === "boolean" ? payload.is_rooted : (model.rooted === true);
+        model.canEvolve = Boolean(payload.can_evolve);
+        model.evoMeta = {
+            hasAlignment: Boolean(payload.evo_has_alignment),
+            alignedLeaves: Number.isInteger(payload.evo_aligned_leaves) ? payload.evo_aligned_leaves : 0,
+            storageAvailable: Boolean(payload.evo_storage_available),
+        };
         // Where the threshold slider is, for the cut line of a tree built from the network's scores.
         state.cut = model.threshold && Number.isFinite(model.threshold.current) ? model.threshold.current : null;
         state.colors = null;
+        state.evoColors = null;
         state.removed = null;
         state.legendMark = null;
         state.legendRange = null;
@@ -1489,7 +1506,16 @@ window.TreeView = window.TreeView || {};
         TV.drawIfSeen();
         TV.loadColors();
         TV.loadSelection();
+        if (TV.evo && TV.evo.onTreeChanged) TV.evo.onTreeChanged(model, payload);
         return true;
+    };
+
+    // Reload the active uploaded tree (for example after persistent rooting changes its topology).
+    TV.reloadUploadedTree = function (treeId) {
+        const id = typeof treeId === "string" && treeId && treeId !== "current"
+            ? treeId
+            : (state.model && state.model.uploaded && state.model.uploaded.id ? state.model.uploaded.id : undefined);
+        return TV.loadTree("uploaded", id);
     };
 
     // Ask the Viewer for a tree, and show it: the one named (it keeps the choice), else the one it has kept, else its default
@@ -1571,6 +1597,7 @@ window.TreeView = window.TreeView || {};
         // The canvas draws in the theme's colours, read again whenever it changes.
         state.palette = TV.readPalette();
         if ($("support-ramp")) showSupportRamp();
+        if (TV.evo && TV.evo.onThemeChanged) TV.evo.onThemeChanged();
         TV.minimapChanged();
         TV.requestDraw();
     }
@@ -1600,8 +1627,14 @@ window.TreeView = window.TreeView || {};
             }
             // Only the events that matter here are read: the first message of a connection is the Viewer's whole state,
             // and most of what follows is for other pages.
-            const kind = /^\{"type":\s*"(tree_colors_changed|alignment_changed|selection_changed|highlight_row|threshold_changed)"/.exec(event.data);
+            const kind = /^\{"type":\s*"(tree_colors_changed|alignment_changed|selection_changed|highlight_row|threshold_changed|tree_evo_progress|tree_evo_done|tree_evo_error|tree_evo_cancelled|tree_evo_feedback)"/.exec(event.data);
             if (!kind) return;
+            if (kind[1].startsWith("tree_evo_")) {
+                let message = null;
+                try { message = JSON.parse(event.data); } catch (error) { return; }
+                if (TV.evo && TV.evo.onSseEvent) TV.evo.onSseEvent(kind[1], message);
+                return;
+            }
             if (kind[1] === "threshold_changed") {
                 // The Viewer's threshold slider moved: the cut line goes with it, and nothing else is drawn again.
                 let value = null;

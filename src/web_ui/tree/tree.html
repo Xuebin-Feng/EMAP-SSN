@@ -229,9 +229,9 @@
             border-bottom: 1px solid var(--border-color);
             flex-shrink: 0;
         }
-        /* The search box is 300 px wide while the row has room, and gives up to 100 px of it before the toolbar takes a second
+        /* The search box is 300 px wide while the row has room, and gives up width before the toolbar takes a second
            row (as when the Unmatched leaves button shows): it takes the row's free space before the spacer does. */
-        .search { position: relative; display: inline-flex; align-items: center; flex: 1000 1 200px; max-width: 300px; }
+        .search { position: relative; display: inline-flex; align-items: center; flex: 1000 1 150px; max-width: 300px; }
         .search .icon { position: absolute; left: 9px; color: var(--text-subtle); }
         .search input {
             min-height: 30px;
@@ -351,8 +351,9 @@
         .info-banner .info-close:hover { background-color: var(--bg-muted); color: var(--text-primary); }
         .info-banner .info-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-        /* The drawing */
-        .stage { position: relative; flex: 1; min-height: 0; background-color: var(--bg-card); }
+        /* The drawing and the collapsible Evolution side drawer */
+        .workspace { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+        .stage { position: relative; flex: 1; min-width: 0; min-height: 0; background-color: var(--bg-card); }
         .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: 2px solid transparent; outline-offset: -2px; }
         .stage canvas.dragging { cursor: grabbing; }
         .stage canvas.pointing { cursor: pointer; }
@@ -809,10 +810,272 @@
             resize: vertical;
         }
 
+        /* Collapsible Evolution & persistent rooting drawer (tree_evo.js), Studio Theme */
+        .evo-drawer {
+            width: 368px;
+            max-width: 48vw;
+            flex: none;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            border-left: 1px solid var(--border-color);
+            background-color: var(--bg-card);
+            color: var(--text-primary);
+            overflow: hidden;
+        }
+        .evo-drawer[hidden], .evo-drawer [hidden] { display: none; }
+        .evo-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 12px 10px 14px;
+            border-bottom: 1px solid var(--border-color);
+            flex-shrink: 0;
+        }
+        .evo-head h2 {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .evo-head h2 .icon { color: var(--accent); }
+        .evo-top {
+            padding: 10px 12px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+        .evo-card {
+            padding: 9px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            background-color: var(--bg-inset);
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+        .evo-card-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .evo-section-label { font-size: 11px; font-weight: 600; color: var(--text-secondary); letter-spacing: 0.01em; }
+        .evo-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 1px 8px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 600;
+            max-width: 195px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            background-color: var(--bg-muted);
+            color: var(--text-secondary);
+        }
+        .evo-pill.is-unrooted { background-color: var(--warning-soft); color: var(--warning); }
+        .evo-pill.is-rooted { background-color: var(--success-soft); color: var(--success); }
+        .evo-pill.is-accent { background-color: var(--accent-soft); color: var(--accent); }
+        .evo-saved-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-size: 11px;
+            color: var(--text-subtle);
+        }
+        .evo-saved-tag .icon { width: 12px; height: 12px; }
+        .evo-root-actions { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; }
+        .evo-drawer .btn-sm { min-height: 26px; padding: 0 8px; font-size: 12px; gap: 5px; }
+        .evo-drawer .btn-sm .icon { width: 13px; height: 13px; }
+        .evo-subtext { font-size: 11px; color: var(--text-subtle); line-height: 1.4; overflow-wrap: anywhere; }
+        .evo-run-row { display: flex; align-items: center; gap: 6px; }
+        .evo-drawer select, .evo-drawer input[type="text"], .evo-drawer input[type="number"] {
+            min-height: 28px;
+            padding: 0 8px;
+            font-family: var(--font-family);
+            font-size: 12px;
+            color: var(--input-text);
+            background-color: var(--input-bg);
+            border: 1px solid var(--field-border);
+            border-radius: 6px;
+            outline: 2px solid transparent;
+            min-width: 0;
+        }
+        .evo-drawer select:hover, .evo-drawer input:hover { border-color: var(--field-border-hover); }
+        .evo-drawer select:focus, .evo-drawer input:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+        .evo-drawer select { flex: 1; }
+        .evo-occ-field { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+        .evo-occ-field input { width: 48px; padding: 0 5px; font-variant-numeric: tabular-nums; text-align: right; }
+        .evo-run-meta { flex: 1; min-width: 0; font-size: 11px; color: var(--text-subtle); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .evo-progress { height: 4px; border-radius: 9999px; background-color: var(--bg-muted); overflow: hidden; }
+        .evo-progress-fill { height: 100%; width: 0%; background-color: var(--accent); transition: width 0.2s ease; }
+        .evo-msg {
+            padding: 6px 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            line-height: 1.4;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-inset);
+            color: var(--text-soft);
+        }
+        .evo-msg.is-error { background-color: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+        .evo-msg.is-warn { background-color: var(--warning-soft); color: var(--warning); }
+        .evo-msg.is-ok { background-color: var(--success-soft); color: var(--success); }
+        .evo-tabs-wrap { padding: 8px 12px; border-bottom: 1px solid var(--border-color); flex-shrink: 0; }
+        .evo-tabs { display: flex; width: 100%; }
+        .evo-tabs .btn { flex: 1; min-height: 28px; padding: 0 6px; font-size: 12px; border-radius: 0; }
+        .evo-tabs .btn:first-child { border-top-left-radius: var(--radius); border-bottom-left-radius: var(--radius); }
+        .evo-tabs .btn:last-child { border-top-right-radius: var(--radius); border-bottom-right-radius: var(--radius); }
+        .evo-tabs .btn + .btn { margin-left: -1px; }
+        .evo-body {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            padding: 10px 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .evo-panel { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+        .evo-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+        .evo-controls-col { display: flex; flex-direction: column; gap: 5px; }
+        .evo-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-soft); cursor: pointer; user-select: none; }
+        .evo-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+        .evo-seg-full { display: flex; width: 100%; }
+        .evo-seg-full .btn { flex: 1; min-height: 26px; padding: 0 6px; font-size: 12px; }
+        .evo-search-row { display: flex; align-items: center; gap: 6px; }
+        .evo-search-row input { flex: 1; }
+        .evo-branch-header {
+            padding: 8px 10px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            background-color: var(--bg-inset);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .evo-branch-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .evo-branch-title { font-size: 12px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .evo-link-btn {
+            border: 0;
+            background: none;
+            padding: 0 2px;
+            color: var(--accent);
+            font-family: var(--font-family);
+            font-size: 11px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .evo-link-btn:hover { text-decoration: underline; }
+        .evo-pair-bar {
+            padding: 8px 10px;
+            border: 1px solid var(--accent);
+            border-radius: var(--radius);
+            background-color: var(--accent-soft);
+            display: flex;
+            flex-direction: column;
+            gap: 7px;
+        }
+        .evo-pair-head { font-size: 12px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .evo-marker-key { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 11px; color: var(--text-soft); }
+        .evo-marker-item { display: inline-flex; align-items: center; gap: 4px; }
+        .evo-marker-svg { width: 12px; height: 12px; flex: none; display: block; }
+        .evo-actions-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .evo-table-wrap {
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            overflow: hidden;
+            background-color: var(--bg-card);
+        }
+        .evo-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+        }
+        .evo-table th {
+            text-align: left;
+            padding: 5px 7px;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-subtle);
+            background-color: var(--bg-inset);
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap;
+        }
+        .evo-table th.num, .evo-table td.num { text-align: right; }
+        .evo-table td {
+            padding: 5px 7px;
+            border-bottom: 1px solid var(--border-color);
+            color: var(--text-primary);
+            vertical-align: middle;
+        }
+        .evo-table tr:last-child td { border-bottom: 0; }
+        .evo-table tbody tr.is-clickable { cursor: pointer; }
+        .evo-table tbody tr.is-clickable:hover { background-color: var(--bg-muted); }
+        .evo-table tbody tr.is-selected { background-color: var(--accent-soft); }
+        .evo-mono { font-family: var(--font-mono); font-size: 11px; }
+        .evo-mut-cell { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
+        .evo-aa-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; border: 1px solid rgba(0, 0, 0, 0.15); }
+        .evo-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0 5px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 600;
+            background-color: var(--bg-muted);
+            color: var(--text-secondary);
+            white-space: nowrap;
+        }
+        .evo-badge.is-defining { background-color: var(--accent-soft); color: var(--accent); }
+        .evo-badge.is-conv { background-color: var(--warning-soft); color: var(--warning); }
+        .evo-badge.is-high { background-color: var(--success-soft); color: var(--success); }
+        .evo-branch-list { display: flex; flex-direction: column; gap: 6px; }
+        .evo-branch-item {
+            width: 100%;
+            text-align: left;
+            padding: 7px 9px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            background-color: var(--bg-inset);
+            color: var(--text-primary);
+            font-family: var(--font-family);
+            font-size: 12px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            transition: background-color 0.12s, border-color 0.12s;
+        }
+        .evo-branch-item:hover { background-color: var(--bg-muted); border-color: var(--field-border-hover); }
+        .evo-branch-item:focus-visible { border-color: var(--accent); outline: 2px solid transparent; box-shadow: 0 0 0 1px var(--accent); }
+        .evo-branch-item-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+        .evo-branch-item-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .evo-branch-item-muts { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .evo-state-list { display: flex; flex-direction: column; gap: 5px; }
+        .evo-state-row { display: grid; grid-template-columns: 12px minmax(0, 1fr) 52px auto; align-items: center; gap: 7px; font-size: 12px; }
+        .evo-state-swatch { width: 11px; height: 11px; border-radius: 3px; border: 1px solid var(--border-color); }
+        .evo-state-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+        .evo-state-bar { height: 6px; border-radius: 9999px; background-color: var(--bg-muted); overflow: hidden; }
+        .evo-state-bar-fill { height: 100%; border-radius: 9999px; }
+        .evo-state-count { font-size: 11px; color: var(--text-subtle); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+        .evo-group-title { font-size: 11px; font-weight: 600; color: var(--text-secondary); margin: 4px 0 0; }
+        .evo-empty { padding: 14px 10px; text-align: center; font-size: 12px; color: var(--text-subtle); border: 1px dashed var(--border-color); border-radius: var(--radius); line-height: 1.5; }
+
         /* Windows High Contrast drops box-shadows and backgrounds: what they say is said again with system colours. */
         @media (forced-colors: active) {
             /* Not adjusted, or the browser draws a Canvas backplate behind the HighlightText label and hides it. */
-            .btn[aria-pressed="true"], .legend-row[aria-pressed="true"] { forced-color-adjust: none; background-color: Highlight; border-color: Highlight; color: HighlightText; }
+            .btn[aria-pressed="true"], .legend-row[aria-pressed="true"], .evo-table tbody tr.is-selected { forced-color-adjust: none; background-color: Highlight; border-color: Highlight; color: HighlightText; }
             .btn[aria-pressed="true"]:disabled, .btn[aria-pressed="true"][aria-disabled="true"] { background-color: Canvas; border-color: GrayText; color: GrayText; }
             .legend-row[aria-pressed="true"] .count { color: HighlightText; }
             .support-legend .head[aria-pressed="true"]::before { background: Highlight; border-color: Highlight; }
@@ -857,6 +1120,13 @@
         <symbol id="i-rotate-ccw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
         <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
         <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+        <symbol id="i-dna" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 16 1.5 1.5"/><path d="m14 8-1.5-1.5"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/><path d="m16.5 10.5 1 1"/><path d="m17 6-2.891-2.891"/><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="m20 9 .891.891"/><path d="M3.109 14.109 4 15"/><path d="m6.5 12.5 1 1"/><path d="m7 18 2.891 2.891"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/></symbol>
+        <symbol id="i-crosshair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+        <symbol id="i-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+        <symbol id="i-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+        <symbol id="i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
     </svg>
 
     <header>
@@ -906,6 +1176,7 @@
         <!-- Only for a tree with leaves that are not nodes of the network (tree_session.js showUnmatchedControl). -->
         <button class="btn" id="unmatched-btn" aria-pressed="true" title="Show the leaves that are not nodes of this network, faded, or leave them out of the tree" hidden disabled><span data-i18n>Unmatched leaves</span></button>
         <button class="btn btn-icon" id="data-btn" title="Branch data: labels, support, colouring and selection" aria-label="Branch data" aria-expanded="false" aria-controls="data-card" disabled><svg class="icon" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg></button>
+        <button class="btn btn-icon" id="evo-btn" title="Evolution and rooting" aria-label="Evolution" aria-expanded="false" aria-controls="evo-drawer" hidden disabled><svg class="icon" aria-hidden="true"><use href="#i-dna"/></svg></button>
         <button class="btn btn-icon" id="fit-btn" title="Show the whole tree (Home)" aria-label="Fit" disabled><svg class="icon" aria-hidden="true"><use href="#i-maximize"/></svg></button>
         <button class="btn btn-icon" id="image-btn" title="Save the tree as it is in view as a PNG or SVG image" aria-label="Save an image" aria-expanded="false" aria-controls="image-card" disabled><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg></button>
         <button class="btn btn-icon" id="details-btn" title="How this tree was made, and how it fits the alignment and the network" aria-label="Details" aria-expanded="false" aria-controls="details" disabled><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></button>
@@ -925,6 +1196,7 @@
         <button class="btn" id="mismatch-btn" title="List the leaves and the nodes these warnings count" aria-expanded="false" aria-controls="mismatch-card" hidden><span data-i18n>Show Details</span></button>
     </div>
 
+    <div class="workspace">
     <main class="stage" id="stage">
         <!-- The drawing answers keys of its own (tree_nav.js), so it is an application to a screen reader, which passes the keys
              on; what they do is its description, which the page writes (TreeView.keyText). -->
@@ -1018,6 +1290,115 @@
             </div>
         </div>
     </main>
+    <aside class="evo-drawer" id="evo-drawer" hidden aria-label="Evolution analysis">
+        <div class="evo-head">
+            <h2><svg class="icon" aria-hidden="true"><use href="#i-dna"/></svg><span data-i18n>Evolution</span></h2>
+            <button type="button" class="btn btn-icon btn-ghost" id="evo-close" title="Close" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="evo-top">
+            <div class="evo-card" id="evo-root-card">
+                <div class="evo-card-head">
+                    <span class="evo-section-label" data-i18n>Rooting</span>
+                    <span class="evo-pill is-unrooted" id="evo-root-status"></span>
+                    <span class="evo-saved-tag" id="evo-root-saved" hidden title="Saved to layout cache"><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg><span data-i18n>Saved</span></span>
+                </div>
+                <div class="evo-root-actions">
+                    <button type="button" class="btn btn-sm" id="evo-root-midpoint" title="Root the tree at the midpoint of its longest path"><span data-i18n>Midpoint</span></button>
+                    <button type="button" class="btn btn-sm" id="evo-root-pinned" title="Left-click a leaf or clade on the tree to root there" disabled><svg class="icon" aria-hidden="true"><use href="#i-crosshair"/></svg><span data-i18n>Root at Pinned</span></button>
+                    <button type="button" class="btn btn-sm" id="evo-root-reset" title="Restore the original rooting from the tree file" disabled><svg class="icon" aria-hidden="true"><use href="#i-rotate-ccw"/></svg><span data-i18n>Reset</span></button>
+                </div>
+                <div class="evo-subtext" id="evo-root-hint"></div>
+            </div>
+            <div class="evo-card" id="evo-run-card">
+                <div class="evo-run-row">
+                    <select id="evo-method" aria-label="Ancestral reconstruction model">
+                        <option value="parsimony" data-i18n>Fitch Parsimony (Instant)</option>
+                        <option value="ml_lg" data-i18n>ML (LG + G4)</option>
+                        <option value="ml_wag" data-i18n>ML (WAG + G4)</option>
+                        <option value="ml_jtt" data-i18n>ML (JTT + G4)</option>
+                    </select>
+                    <label class="evo-occ-field" for="evo-min-occ" title="Minimum site occupancy in the alignment"><span data-i18n>Min Occ</span><input type="number" id="evo-min-occ" min="0" max="100" step="5" value="50"><span translate="no">%</span></label>
+                </div>
+                <div class="evo-run-row">
+                    <button type="button" class="btn btn-sm btn-primary" id="evo-run-btn"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span data-i18n>Analyze</span></button>
+                    <button type="button" class="btn btn-sm" id="evo-cancel-btn" hidden><svg class="icon" aria-hidden="true"><use href="#i-square"/></svg><span data-i18n>Cancel</span></button>
+                    <span class="evo-run-meta" id="evo-run-meta"></span>
+                </div>
+                <div id="evo-progress-wrap" hidden>
+                    <div class="evo-progress"><div class="evo-progress-fill" id="evo-progress-fill"></div></div>
+                    <div class="evo-subtext" id="evo-progress-text"></div>
+                </div>
+                <div class="evo-msg" id="evo-message" hidden aria-live="polite"></div>
+            </div>
+        </div>
+        <div class="evo-tabs-wrap">
+            <div class="segmented evo-tabs" role="tablist" aria-label="Evolution views">
+                <button type="button" class="btn" id="evo-tab-branches" role="tab" aria-pressed="true" aria-selected="true"><span data-i18n>Branches</span></button>
+                <button type="button" class="btn" id="evo-tab-coev" role="tab" aria-pressed="false" aria-selected="false"><span data-i18n>Co-Evol</span></button>
+                <button type="button" class="btn" id="evo-tab-site" role="tab" aria-pressed="false" aria-selected="false"><span data-i18n>Site / Trait</span></button>
+            </div>
+        </div>
+        <div class="evo-body">
+            <div class="evo-panel" id="evo-panel-branches" role="tabpanel">
+                <div class="evo-controls-col">
+                    <label class="evo-check"><input type="checkbox" id="evo-burst-toggle"><span data-i18n>Color by Mutation Burst</span></label>
+                    <label class="evo-check"><input type="checkbox" id="evo-callouts-toggle" checked><span data-i18n>Show Top Callouts</span></label>
+                </div>
+                <div class="evo-branch-header" id="evo-branch-controls" hidden>
+                    <div class="evo-branch-title-row">
+                        <span class="evo-branch-title" id="evo-branch-title"></span>
+                        <button type="button" class="evo-link-btn" id="evo-branch-unpin" data-i18n>Top branches</button>
+                    </div>
+                    <div class="evo-row">
+                        <label class="evo-check"><input type="checkbox" id="evo-defining-only"><span data-i18n>Clade-defining only</span></label>
+                        <button type="button" class="btn btn-sm" id="evo-branch-csv" title="Export branch mutations as CSV"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span translate="no">CSV</span></button>
+                    </div>
+                </div>
+                <div id="evo-branches-content"></div>
+            </div>
+            <div class="evo-panel" id="evo-panel-coev" role="tabpanel" hidden>
+                <div class="segmented evo-seg-full" role="group" aria-label="Co-evolution mode">
+                    <button type="button" class="btn" id="evo-coev-same" aria-pressed="true"><span data-i18n>Same Branch</span></button>
+                    <button type="button" class="btn" id="evo-coev-ordered" aria-pressed="false"><span data-i18n>Ordered</span></button>
+                </div>
+                <div class="evo-msg is-warn" id="evo-coev-root-note" hidden></div>
+                <div class="evo-search-row">
+                    <input type="text" id="evo-coev-filter" placeholder="Filter position (e.g. 106)" aria-label="Filter co-evolving positions" autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn btn-sm" id="evo-coev-csv" title="Export co-evolution table as CSV"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span translate="no">CSV</span></button>
+                </div>
+                <div class="evo-pair-bar" id="evo-pair-bar" hidden>
+                    <div class="evo-pair-head" id="evo-pair-head"></div>
+                    <div class="evo-marker-key" id="evo-pair-key"></div>
+                    <div class="evo-actions-wrap">
+                        <button type="button" class="btn btn-sm" id="evo-pair-paint" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-palette"/></svg><span data-i18n>Paint Tree by Pair</span></button>
+                        <button type="button" class="btn btn-sm" id="evo-pair-sync"><span data-i18n>Sync Colors to SSN</span></button>
+                        <button type="button" class="btn btn-sm btn-ghost" id="evo-pair-clear"><span data-i18n>Clear Overlay</span></button>
+                    </div>
+                </div>
+                <div id="evo-coev-content"></div>
+            </div>
+            <div class="evo-panel" id="evo-panel-site" role="tabpanel" hidden>
+                <div class="segmented evo-seg-full" role="group" aria-label="Site or trait mode">
+                    <button type="button" class="btn" id="evo-mode-site" aria-pressed="true"><span data-i18n>Alignment Site</span></button>
+                    <button type="button" class="btn" id="evo-mode-trait" aria-pressed="false"><span data-i18n>Meta Data / Trait</span></button>
+                </div>
+                <div class="evo-search-row" id="evo-site-picker">
+                    <input type="text" id="evo-site-input" list="evo-site-datalist" placeholder="Position (e.g. 106 or 106.1)" aria-label="Alignment site position" autocomplete="off" spellcheck="false">
+                    <datalist id="evo-site-datalist"></datalist>
+                    <button type="button" class="btn btn-sm" id="evo-site-go"><span data-i18n>Inspect</span></button>
+                </div>
+                <div class="evo-run-row" id="evo-trait-picker" hidden>
+                    <select id="evo-trait-select" aria-label="Meta Data or cluster trait"></select>
+                </div>
+                <div class="evo-actions-wrap" id="evo-st-actions" hidden>
+                    <button type="button" class="btn btn-sm" id="evo-st-sync"><svg class="icon" aria-hidden="true"><use href="#i-palette"/></svg><span data-i18n>Sync Colors to SSN</span></button>
+                    <button type="button" class="btn btn-sm btn-ghost" id="evo-st-clear"><span data-i18n>Clear Overlay</span></button>
+                </div>
+                <div id="evo-site-content"></div>
+            </div>
+        </div>
+    </aside>
+    </div>
 
     <div class="statusbar">
         <!-- What is pinned, or the counts: said when it changes, as a key or a click pins another node. -->
@@ -1038,6 +1419,7 @@
     <script src="/tree_read_json.js"></script>
     <script src="/tree_legend.js"></script>
     <script src="/tree_image.js"></script>
+    <script src="/tree_evo.js"></script>
     <script src="/tree_session.js"></script>
     <script src="/tree_open.js"></script>
 </body>

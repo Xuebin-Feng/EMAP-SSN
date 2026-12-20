@@ -19,7 +19,7 @@ WEB_PLUGIN = {
                 "files": [
                     "web_ui/tree/tree.html", "web_ui/tree/tree_session.js", "web_ui/tree/tree_nav.js", "web_ui/tree/tree_open.js",
                     "web_ui/tree/tree_data.js", "web_ui/tree/tree_read.js", "web_ui/tree/tree_read_xml.js", "web_ui/tree/tree_read_json.js",
-                    "web_ui/tree/tree_legend.js", "web_ui/tree/tree_image.js",
+                    "web_ui/tree/tree_legend.js", "web_ui/tree/tree_image.js", "web_ui/tree/tree_evo.js",
                 ],
             },
         },

@@ -130,6 +130,20 @@ window.TreeView = window.TreeView || {};
     // have a leaf in view, a gradient's bar when it has a value, and the unlabelled colours.
     function legendGroups(scene, width, height) {
         if (!scene.model) return [];
+        const evoLegend = scene.evoColors && scene.evoColors.legend;
+        if (evoLegend) {
+            if (evoLegend.kind === "gradient" && evoLegend.stops && evoLegend.stops.length) {
+                return [{ title: evoLegend.title, rows: [], gradient: { stops: evoLegend.stops, min: evoLegend.min, max: evoLegend.max } }];
+            }
+            if (evoLegend.rows && evoLegend.rows.length) {
+                const seen = leavesInView(scene, width, height);
+                const rows = evoLegend.rows
+                    .filter((row) => !row.leaves || !row.leaves.length || row.leaves.some((k) => seen[k]))
+                    .map((row) => ({ css: row.css, label: row.label }));
+                return rows.length ? [{ title: evoLegend.title, rows, gradient: null }] : [];
+            }
+            return [];
+        }
         const customLegend = scene.branchData && scene.branchData.customColors && scene.branchData.customColors.legend;
         if (customLegend) {
             const seen = leavesInView(scene, width, height);
@@ -337,6 +351,31 @@ window.TreeView = window.TreeView || {};
                         },
                     });
                 }
+            }
+            // Active Evolution overlay marker legend (e.g. co-evolution site markers) in exported PNG/SVG figures.
+            const evoOverlay = TV.evo && TV.evo.exportLegendSpec ? TV.evo.exportLegendSpec(scene) : null;
+            if (evoOverlay && evoOverlay.markers && evoOverlay.markers.length) {
+                const title = evoOverlay.title ? evoOverlay.title + ":" : "";
+                const titleWidth = title ? textWidth(title, true) + 8 : 0;
+                const pieces = evoOverlay.markers.map((m) => ({
+                    width: SWATCH_PX + 6 + textWidth(m.label),
+                    draw(ctx, x, y) {
+                        const p = TV.newPath(ctx);
+                        if (TV.drawEvoMarkerPath) TV.drawEvoMarkerPath(p, m.shape, x + SWATCH_PX / 2, y, SWATCH_PX * 0.48);
+                        ctx.fillStyle = m.color;
+                        ctx.fill(p);
+                        write(ctx, m.label, x + SWATCH_PX + 6, y);
+                    },
+                }));
+                const first = pieces[0];
+                items.push({
+                    width: titleWidth + first.width,
+                    draw(ctx, x, y) {
+                        if (title) write(ctx, title, x, y, true);
+                        first.draw(ctx, x + titleWidth, y);
+                    },
+                });
+                items.push(...pieces.slice(1));
             }
         }
         if (options.support) {
@@ -905,7 +944,11 @@ window.TreeView = window.TreeView || {};
             || bd.widthSource !== "off"
             || bd.lowSupportStyle !== "off"
         ));
-        $("image-legend").disabled = !(hasCustomLegend || hasOverlayLegend || (colors && ((colors.layers && colors.layers.length) || (colors.unlabelled && colors.unlabelled.length))));
+        const hasEvoLegend = Boolean(
+            (state.evoColors && state.evoColors.legend)
+            || (TV.evo && TV.evo.exportLegendSpec && TV.evo.exportLegendSpec(state))
+        );
+        $("image-legend").disabled = !(hasEvoLegend || hasCustomLegend || hasOverlayLegend || (colors && ((colors.layers && colors.layers.length) || (colors.unlabelled && colors.unlabelled.length))));
         $("image-support").disabled = !(model && TV.hasSupport(model) && state.showSupport);
         $("image-support-label").textContent = model && model.source === "uploaded" ? t("Support legend") : t("Split stability legend");
         for (const [id, key] of [["image-transparent", "transparent"], ["image-scale", "scale"], ["image-legend", "legend"], ["image-support", "support"]]) {

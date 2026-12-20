@@ -378,7 +378,7 @@ window.DcaStudio = window.DcaStudio || {};
             if (chip) {
                 const rows = Number(idx.total_rows || 0).toLocaleString();
                 const cols = Number(idx.n_cols || 0).toLocaleString();
-                chip.textContent = `${rows} \u00d7 ${cols}`;
+                chip.textContent = t("{rows} × {cols}", { rows, cols });
                 chip.title = t("{rows} sequences by {cols} columns", { rows, cols });
             }
         } catch (err) {
@@ -567,7 +567,7 @@ window.DcaStudio = window.DcaStudio || {};
             const meta = document.createElement("span");
             meta.className = "chip";
             const methodStr = String(result.method || "mfdca").toLowerCase() === "mi" ? "MI" : "mfDCA";
-            meta.textContent = `${methodStr} \u00b7 ${Number(result.elapsed_sec).toFixed(2)}s`;
+            meta.textContent = t("{method} · {seconds} s", { method: methodStr, seconds: Number(result.elapsed_sec).toFixed(2) });
             strip.appendChild(meta);
         }
     }
@@ -751,7 +751,7 @@ window.DcaStudio = window.DcaStudio || {};
 
             const tdPair = document.createElement("td");
             tdPair.className = "pair-col";
-            tdPair.textContent = `${tr.dataset.labelI} \u2194 ${tr.dataset.labelJ}`;
+            tdPair.textContent = t("{a} ↔ {b}", { a: tr.dataset.labelI, b: tr.dataset.labelJ });
             tr.appendChild(tdPair);
 
             const tdSep = document.createElement("td");
@@ -898,7 +898,7 @@ window.DcaStudio = window.DcaStudio || {};
         scoreChip.hidden = false;
         if (hasCompare && data.score_diff !== undefined && data.score_diff !== null) {
             const d = Number(data.score_diff);
-            scoreChip.textContent = `${fmtNum(data.score_a, 3)} (\u0394 ${d >= 0 ? "+" : ""}${fmtNum(d, 3)})`;
+            scoreChip.textContent = t("{score} (Δ {delta})", { score: fmtNum(data.score_a, 3), delta: (d >= 0 ? "+" : "") + fmtNum(d, 3) });
         } else {
             scoreChip.textContent = fmtNum(data.score_a, 3);
         }
@@ -988,7 +988,7 @@ window.DcaStudio = window.DcaStudio || {};
             if (hasCompare) {
                 const subB = document.createElement("span");
                 subB.className = "sub-b";
-                subB.textContent = `B ${pctB.toFixed(1)}% (${Number(st.count_b || 0).toLocaleString()})`;
+                subB.textContent = t("B {pct}% ({count})", { pct: pctB.toFixed(1), count: Number(st.count_b || 0).toLocaleString() });
                 stats.appendChild(subB);
             }
             btn.appendChild(stats);

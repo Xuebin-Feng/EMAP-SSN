@@ -42,9 +42,12 @@ selection follows it while the button is down (handle_tree_gesture).
 """
 
 import base64
+from collections import OrderedDict
+from dataclasses import dataclass
 import datetime
 import gzip
 import json
+import math
 import os
 import re
 import threading
@@ -57,11 +60,15 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import numpy as np
+from scipy import sparse
 
 from desktop.Desktop_App import translate
-from desktop.Node_Colors import key_state
+from desktop.Node_Colors import NOISE_COLOR, declare_categories, key_state
 from desktop.Viewer_Selection_Gesture import PHASES as GESTURE_PHASES, selection_gesture_of
-from utilities.Localization import Message
+from utilities import Alignment_Profiles, Phylo_Evolution
+from utilities.Direct_Coupling import PAIR_STATE_PALETTE, RESIDUE_COLORS, STANDARD_AAS, hex_to_rgba
+from utilities.Job_Cancellation import JobCancelled, JobHandle, bound_to, raise_if_cancelled
+from utilities.Localization import Message, display_text
 from utilities.Guide_Tree_File import (
     MAX_LABEL_CHARACTERS, MAX_LEAVES, GuideTreeError, guide_tree_path_for_alignment, read_guide_tree,
 )
@@ -73,6 +80,32 @@ SELECTION_ROUTE = "/api/tree/selection"
 UPLOAD_ROUTE = "/api/tree/upload"
 MANAGE_ROUTE = "/api/tree/manage"
 MISMATCH_ROUTE = "/api/tree/mismatch"
+ROOT_ROUTE = "/api/tree/root"
+EVO_STATE_ROUTE = "/api/tree/evo/state"
+EVO_RUN_ROUTE = "/api/tree/evo/run"
+EVO_CANCEL_ROUTE = "/api/tree/evo/cancel"
+EVO_SUMMARY_ROUTE = "/api/tree/evo/summary"
+EVO_BRANCH_ROUTE = "/api/tree/evo/branch"
+EVO_SITE_ROUTE = "/api/tree/evo/site"
+EVO_PAIR_ROUTE = "/api/tree/evo/pair"
+EVO_TRAIT_ROUTE = "/api/tree/evo/trait"
+EVO_EXPORT_CSV_ROUTE = "/api/tree/evo/export/csv"
+
+EVO_LANE = "tree_evo"
+EVO_FAST_PATH_CELLS = 1_500_000
+EVO_MAX_RUN_CACHE = 4
+EVO_PROGRESS_COALESCE_SECONDS = 0.15
+EVO_MAX_DISCRETE_CARDINALITY = 24
+EVO_METHOD_LABELS = {
+    "parsimony": "Fitch Parsimony",
+    "ml_lg": "ML (LG + G4)",
+    "ml_wag": "ML (WAG + G4)",
+    "ml_jtt": "ML (JTT + G4)",
+}
+_EVO_SESSION_INIT_LOCK = threading.Lock()
+_EVO_RESIDUE_RGBA = {aa: hex_to_rgba(color, 1.0) for aa, color in RESIDUE_COLORS.items()}
+_EVO_PAIR_PALETTE_RGBA = tuple(hex_to_rgba(color, 1.0) for color in PAIR_STATE_PALETTE)
+_EVO_NOISE_RGBA = tuple(float(c) for c in NOISE_COLOR)
 # The ways a tree_select request combines its nodes with the selection the network has.
 SELECT_MODES = ("replace", "add", "toggle")
 # What a gesture's id may be made of: letters, digits, "_" and "-" (the page's events quote it, so no escapes).
@@ -1080,9 +1113,111 @@ def _tree_storage_dir(viewer):
     return None
 
 
-def _serialize_upload_archive(upload):
-    """Canonical JSON-safe dict for persisting a validated upload to ``<id>.tree.json.gz``."""
+def _clamp_root_position(raw_pos) -> float:
+    """Validate and clamp an outgroup root split fraction to [0.05, 0.95]."""
+    if raw_pos is None or raw_pos == "":
+        return 0.5
+    if isinstance(raw_pos, bool):
+        raise ValueError(Message("Root split position must be a number."))
+    try:
+        pos = float(raw_pos)
+    except (TypeError, ValueError) as error:
+        raise ValueError(Message("Root split position must be a number.")) from error
+    if not math.isfinite(pos):
+        raise ValueError(Message("Root split position must be finite."))
+    return min(max(pos, 0.05), 0.95)
+
+
+def _normalize_user_root(raw_root):
+    """Normalize a stored ``user_root`` dict from disk or memory; returns None if absent or invalid."""
+    if not isinstance(raw_root, dict):
+        return None
+    mode = str(raw_root.get("mode") or "").strip().lower()
+    if mode == "midpoint":
+        return {"mode": "midpoint", "label": "Midpoint root", "leaves_count": 0}
+    if mode == "outgroup":
+        raw_leaves = raw_root.get("leaves")
+        if not isinstance(raw_leaves, list) or not raw_leaves:
+            return None
+        cleaned = sorted({str(item) for item in raw_leaves if isinstance(item, str) and item})
+        if not cleaned:
+            return None
+        try:
+            pos = _clamp_root_position(raw_root.get("position", 0.5))
+        except ValueError:
+            pos = 0.5
+        raw_label = raw_root.get("label")
+        label = _text_of(raw_label) if isinstance(raw_label, str) else ""
+        if not label:
+            label = cleaned[0] if len(cleaned) == 1 else f"{len(cleaned)} leaves"
+        return {
+            "mode": "outgroup",
+            "leaves": cleaned,
+            "position": pos,
+            "label": label,
+            "leaves_count": len(cleaned),
+        }
+    return None
+
+
+def _archive_user_root(user_root):
+    """Compact JSON representation of ``user_root`` stored inside ``<id>.tree.json.gz``."""
+    if user_root is None:
+        return None
+    if user_root.get("mode") == "midpoint":
+        return {"mode": "midpoint"}
+    if user_root.get("mode") == "outgroup":
+        return {
+            "mode": "outgroup",
+            "leaves": list(user_root["leaves"]),
+            "position": float(user_root.get("position", 0.5)),
+            "label": str(user_root.get("label", "")),
+        }
+    return None
+
+
+def _public_user_root(user_root, *, saved_to_disk: bool):
+    """Compact summary of ``user_root`` sent to the Tree View page."""
+    if user_root is None:
+        return None
     return {
+        "mode": str(user_root["mode"]),
+        "label": str(user_root.get("label") or ("Midpoint root" if user_root["mode"] == "midpoint" else "Outgroup")),
+        "leaves_count": int(user_root.get("leaves_count", 0)),
+        "saved_to_disk": bool(saved_to_disk),
+    }
+
+
+def _apply_user_root_to_upload(original_upload, user_root):
+    """Apply ``user_root`` losslessly to ``original_upload``, preserving identity metadata and fingerprint."""
+    if user_root is None:
+        return original_upload
+    mode = user_root["mode"]
+    if mode == "midpoint":
+        rerooted_dict = Phylo_Evolution.reroot_tree_dict(
+            original_upload,
+            mode="midpoint",
+            pack_arrays=True,
+        )
+    elif mode == "outgroup":
+        rerooted_dict = Phylo_Evolution.reroot_tree_dict(
+            original_upload,
+            mode="outgroup",
+            outgroup_leaves=user_root["leaves"],
+            position=float(user_root.get("position", 0.5)),
+            pack_arrays=True,
+        )
+    else:
+        raise ValueError(Message("Unsupported rooting mode."))
+    effective = validate_upload(rerooted_dict)
+    effective.name = original_upload.name
+    effective.fingerprint = original_upload.fingerprint
+    return effective
+
+
+def _serialize_upload_archive(upload, user_root=None):
+    """Canonical JSON-safe dict for persisting a validated original upload to ``<id>.tree.json.gz``."""
+    payload = {
         "name": upload.name,
         "format": upload.format,
         "tree_name": upload.tree_name,
@@ -1112,6 +1247,10 @@ def _serialize_upload_archive(upload):
             "rgb": _packed(upload.node_colors.rgb, "u1"),
         },
     }
+    archived_root = _archive_user_root(user_root)
+    if archived_root is not None:
+        payload["user_root"] = archived_root
+    return payload
 
 
 def _atomic_write_bytes(path, raw_bytes):
@@ -1152,17 +1291,23 @@ def _write_library_index(storage_dir, entries, active_id):
     _atomic_write_bytes(storage_dir / "index.json", json.dumps(manifest, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
-def _save_entry_archive(storage_dir, entry_id, upload):
+def _save_entry_archive(storage_dir, entry_id, upload, user_root=None):
     if storage_dir is None:
         return False
-    archive = json.dumps(_serialize_upload_archive(upload), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    archive = json.dumps(
+        _serialize_upload_archive(upload, user_root=user_root),
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
     _atomic_write_bytes(storage_dir / f"{entry_id}.tree.json.gz", gzip.compress(archive, compresslevel=5))
     return True
 
 
 def _load_entry_upload(viewer, entry):
-    """Hydrate ``entry["upload"]`` from its on-disk archive when lazily loaded; returns SimpleNamespace or None."""
+    """Hydrate ``entry["upload"]`` (and original upload + ``user_root``) from disk; returns effective upload or None."""
     if entry.get("upload") is not None:
+        entry.setdefault("original_upload", entry["upload"])
+        entry.setdefault("user_root", None)
         return entry["upload"]
     storage_dir = _tree_storage_dir(viewer)
     if storage_dir is None or not _TREE_ID_RE.fullmatch(entry["id"]):
@@ -1173,13 +1318,24 @@ def _load_entry_upload(viewer, entry):
     try:
         raw = gzip.decompress(archive_path.read_bytes())
         data = json.loads(raw.decode("utf-8"))
-        upload = validate_upload(data)
+        original = validate_upload(data)
     except (OSError, UnicodeDecodeError, ValueError, UploadRefused):
         return None
     # Keep the manifest's display name (which rename updates in index.json).
-    upload.name = entry["name"]
-    entry["upload"] = upload
-    return upload
+    original.name = entry["name"]
+    entry["original_upload"] = original
+    user_root = _normalize_user_root(data.get("user_root"))
+    if user_root is not None:
+        try:
+            effective = _apply_user_root_to_upload(original, user_root)
+        except (ValueError, UploadRefused, TypeError, KeyError):
+            user_root = None
+            effective = original
+    else:
+        effective = original
+    entry["user_root"] = user_root
+    entry["upload"] = effective
+    return effective
 
 
 def _ensure_library(viewer):
@@ -1220,6 +1376,8 @@ def _ensure_library(viewer):
                             "added_at": item.get("added_at") or "",
                             "saved": True,
                             "upload": None,
+                            "original_upload": None,
+                            "user_root": None,
                         })
                 saved_active = manifest.get("active_id") if isinstance(manifest, dict) else None
                 if isinstance(saved_active, str) and any(e["id"] == saved_active for e in entries):
@@ -1349,11 +1507,14 @@ def uploaded_state(viewer, tree_id=None):
     """
     upload = stored_upload(viewer, tree_id=tree_id)
     if upload is None:
-        return {"status": "no_upload", "source": SOURCE_UPLOADED}
+        return {"status": "no_upload", "source": SOURCE_UPLOADED, "can_evolve": False}
     with _UPLOAD_LOCK:
         entries, active_id = _ensure_library(viewer)
         target_id = tree_id if tree_id is not None else active_id
         entry = _find_entry(entries, target_id) if target_id else None
+        raw_user_root = entry.get("user_root") if entry is not None else getattr(viewer, "_tree_user_root", None)
+        storage_available = _tree_storage_dir(viewer) is not None
+        saved_to_disk = bool(storage_available and (entry is not None and entry.get("saved")))
     headers = list(getattr(viewer, "full_headers", ()) or ())
     viewer_node, report = match_labels(upload.labels, headers)
     leaves = len(upload.labels)
@@ -1380,10 +1541,23 @@ def uploaded_state(viewer, tree_id=None):
         "attributes": len(upload.attributes),
         "has_node_colors": upload.node_colors is not None,
     }
+    user_root_pub = _public_user_root(raw_user_root, saved_to_disk=saved_to_disk)
+    is_rooted = bool(raw_user_root is not None or upload.rooted is True)
     base = {"source": SOURCE_UPLOADED, "counts": counts, "match": report, "uploaded": info}
     if not report["matched"]:
         report = {**report, "tree_examples": list(upload.labels[:MAX_EXAMPLES]), "network_examples": [str(h) for h in headers[:MAX_EXAMPLES]]}
-        return {"status": "no_overlap", **base, "match": report}
+        return {
+            "status": "no_overlap",
+            **base,
+            "match": report,
+            "user_root": user_root_pub,
+            "is_rooted": is_rooted,
+            "can_evolve": False,
+            "evo_has_alignment": False,
+            "evo_aligned_leaves": 0,
+            "evo_storage_available": storage_available,
+        }
+    evo_meta = _evo_data_meta(viewer, viewer_node)
     warnings = [dict(item) for item in upload.warnings]
     if report["unmatched"]:
         warnings.append({"code": "leaves_not_in_network", "count": report["unmatched"]})
@@ -1396,6 +1570,12 @@ def uploaded_state(viewer, tree_id=None):
         **base,
         "name": upload.tree_name or None,
         "rooted": upload.rooted,
+        "is_rooted": is_rooted,
+        "user_root": user_root_pub,
+        "can_evolve": evo_meta["can_evolve"],
+        "evo_has_alignment": evo_meta["evo_has_alignment"],
+        "evo_aligned_leaves": evo_meta["evo_aligned_leaves"],
+        "evo_storage_available": storage_available,
         "has_lengths": upload.has_lengths,
         "notes": {},
         "warnings": warnings,
@@ -1447,6 +1627,8 @@ def handle_tree_upload(viewer, data):
         if existing is not None:
             loaded = _load_entry_upload(viewer, existing) or upload
             existing["upload"] = loaded
+            existing.setdefault("original_upload", upload)
+            existing.setdefault("user_root", None)
             viewer._tree_upload = loaded
             viewer._tree_active_id = existing["id"]
             viewer._tree_source = SOURCE_UPLOADED
@@ -1468,7 +1650,7 @@ def handle_tree_upload(viewer, data):
             saved = False
             if storage_dir is not None:
                 try:
-                    saved = _save_entry_archive(storage_dir, entry_id, upload)
+                    saved = _save_entry_archive(storage_dir, entry_id, upload, user_root=None)
                 except OSError:
                     saved = False
             entry = {
@@ -1482,6 +1664,8 @@ def handle_tree_upload(viewer, data):
                 "added_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 "saved": saved,
                 "upload": upload,
+                "original_upload": upload,
+                "user_root": None,
             }
             entries.append(entry)
             viewer._tree_upload = upload
@@ -1532,6 +1716,8 @@ def handle_tree_manage(viewer, data):
             entry["name"] = final_name
             if entry.get("upload") is not None:
                 entry["upload"].name = final_name
+            if entry.get("original_upload") is not None:
+                entry["original_upload"].name = final_name
             if storage_dir is not None and entry.get("saved"):
                 try:
                     _write_library_index(storage_dir, entries, active_id)
@@ -1568,6 +1754,7 @@ def handle_tree_manage(viewer, data):
                     _write_library_index(storage_dir, entries, new_active)
                 except OSError:
                     pass
+            _invalidate_evo_for_tree(viewer, tree_id)
             return {"ok": True, "id": tree_id}
     return {"ok": False, "note": "bad_request"}
 
@@ -1679,11 +1866,11 @@ def tree_state(viewer, source=None, tree_id=None):
     else:
         chosen = default_source(getattr(viewer, "_tree_source", None), available)
     if chosen == SOURCE_THRESHOLD:
-        answer = threshold_state(viewer)
+        answer = {**threshold_state(viewer), "can_evolve": False}
     elif chosen == SOURCE_UPLOADED:
         answer = uploaded_state(viewer)
     else:
-        answer = {**guide, "source": SOURCE_GUIDE}
+        answer = {**guide, "source": SOURCE_GUIDE, "can_evolve": False}
     return {
         **answer,
         "sources": sources,
@@ -2639,6 +2826,1953 @@ def resolve_snapshot_clade(frozen, snapshot, value):
     return _clade_nodes(frozen["index"], frozen["viewer_node"], len(snapshot["headers"]), value, tree)
 
 
+# ---- Persistent Rooting & Phylogenetic Evolutionary Analysis (uploaded trees only) ------------------------------------
+
+
+def _read_on_viewer_thread(viewer, reader):
+    """Run a short read-only snapshot callable via the Viewer's Qt bridge when available."""
+    web_server = getattr(viewer, "web_server", None)
+    bridge = getattr(web_server, "inspection_bridge", None)
+    call_fn = getattr(bridge, "call", None)
+    if callable(call_fn):
+        return call_fn(reader)
+    return reader()
+
+
+def _broadcast_event(viewer, payload: dict):
+    broadcast = getattr(viewer, "broadcast_event", None)
+    if callable(broadcast):
+        broadcast(payload)
+
+
+def _parse_json_body(request) -> dict:
+    raw = getattr(request, "body", b"")
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError(Message("Invalid JSON request body: {error}", error=str(error))) from error
+    if not isinstance(data, dict):
+        raise ValueError(Message("Request body must be a JSON object."))
+    return data
+
+
+def _query_str(qs: dict, key: str, default=None):
+    values = qs.get(key)
+    if not values:
+        return default
+    val = str(values[0]).strip()
+    return val if val else default
+
+
+def _query_int(qs: dict, key: str, default=None, *, required: bool = False, min_value=None, max_value=None):
+    raw = _query_str(qs, key, None)
+    if raw is None:
+        if required:
+            raise ValueError(Message("Missing required query parameter '{name}'.", name=key))
+        return default
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise ValueError(Message("Query parameter '{name}' must be an integer.", name=key)) from error
+    if min_value is not None and value < min_value:
+        raise ValueError(Message("Query parameter '{name}' is out of range.", name=key))
+    if max_value is not None and value > max_value:
+        raise ValueError(Message("Query parameter '{name}' is out of range.", name=key))
+    return value
+
+
+def _parse_float_param(params: dict, name: str, default: float) -> float:
+    raw = params.get(name, default)
+    if raw is None or raw == "":
+        return float(default)
+    if isinstance(raw, bool):
+        raise ValueError(Message("Parameter '{name}' must be a number.", name=name))
+    try:
+        val = float(raw)
+    except (TypeError, ValueError) as error:
+        raise ValueError(Message("Parameter '{name}' must be a number.", name=name)) from error
+    if not math.isfinite(val):
+        raise ValueError(Message("Parameter '{name}' must be finite.", name=name))
+    return val
+
+
+def _parse_int_param(params: dict, name: str, default: int, *, min_value=None, max_value=None) -> int:
+    raw = params.get(name, default)
+    if raw is None or raw == "":
+        val = int(default)
+    elif isinstance(raw, bool):
+        raise ValueError(Message("Parameter '{name}' must be an integer.", name=name))
+    else:
+        try:
+            val = int(raw)
+        except (TypeError, ValueError) as error:
+            raise ValueError(Message("Parameter '{name}' must be an integer.", name=name)) from error
+    if min_value is not None:
+        val = max(int(min_value), val)
+    if max_value is not None:
+        val = min(int(max_value), val)
+    return val
+
+
+def _leaf_nodes_of_parent(parent: np.ndarray) -> np.ndarray:
+    n = int(len(parent))
+    counts = np.bincount(parent[:-1], minlength=n) if n > 1 else np.zeros(n, dtype=np.int64)
+    return np.flatnonzero(counts == 0).astype(np.int32, copy=False)
+
+
+def _subtree_leaf_counts_arr(parent: np.ndarray, leaf_nodes: np.ndarray) -> np.ndarray:
+    n = int(len(parent))
+    counts = np.zeros(n, dtype=np.int32)
+    counts[leaf_nodes] = 1
+    for u in range(n - 1):
+        counts[int(parent[u])] += counts[u]
+    return counts
+
+
+def _viewer_to_aln_map(viewer, n_nodes: int) -> np.ndarray:
+    """Return length-``n_nodes`` int64 array mapping each Viewer node to its alignment matrix row (or -1)."""
+    alignment = getattr(viewer, "alignment", None)
+    if alignment is None or getattr(alignment, "aln", None) is None:
+        return np.full(n_nodes, -1, dtype=np.int64)
+    stored = getattr(alignment, "viewer_to_aln", None)
+    if stored is not None:
+        arr = np.asarray(stored, dtype=np.int64)
+        if arr.shape == (n_nodes,):
+            return arr.copy()
+    aln = alignment.aln
+    seq_map = getattr(alignment, "seq_map", None) or getattr(aln, "header_map", None) or {}
+    headers = getattr(viewer, "full_headers", None) or ()
+    out = np.full(n_nodes, -1, dtype=np.int64)
+    for idx, hdr in enumerate(headers):
+        if idx >= n_nodes:
+            break
+        row = seq_map.get(hdr)
+        if row is not None:
+            out[idx] = int(row)
+    return out
+
+
+def _extract_alignment_info(viewer) -> dict:
+    """Inspect whether ``viewer`` has a usable alignment matrix on the owning thread."""
+    alignment = getattr(viewer, "alignment", None)
+    aln = getattr(alignment, "aln", None) if alignment is not None else None
+    matrix = getattr(aln, "matrix", None) if aln is not None else None
+    shape = getattr(matrix, "shape", None) if matrix is not None else None
+    has_alignment = bool(
+        alignment is not None
+        and aln is not None
+        and matrix is not None
+        and isinstance(shape, tuple)
+        and len(shape) == 2
+        and int(shape[0]) > 0
+        and int(shape[1]) > 0
+    )
+    if not has_alignment:
+        return {
+            "has_alignment": False,
+            "msa_file": None,
+            "matrix": None,
+            "int_to_aa": {},
+            "col_indices": [],
+            "col_labels": [],
+            "col_to_label": {},
+        }
+    raw_msa = getattr(alignment, "msa_file", None)
+    msa_file = os.fspath(raw_msa) if (raw_msa and str(raw_msa).strip()) else None
+    int_to_aa = dict(getattr(aln, "int_to_aa", None) or {})
+    n_raw_cols = int(shape[1])
+    raw_map = getattr(alignment, "col_to_label", None) or {}
+    if raw_map:
+        col_indices = sorted(int(c) for c in raw_map.keys() if 0 <= int(c) < n_raw_cols)
+        col_labels = [str(raw_map[c]) for c in col_indices]
+        col_to_label = {int(c): str(raw_map[c]) for c in col_indices}
+    else:
+        col_indices = list(range(n_raw_cols))
+        col_labels = [str(c + 1) for c in col_indices]
+        col_to_label = {c: str(c + 1) for c in col_indices}
+    return {
+        "has_alignment": True,
+        "msa_file": msa_file,
+        "matrix": matrix,
+        "int_to_aa": int_to_aa,
+        "col_indices": col_indices,
+        "col_labels": col_labels,
+        "col_to_label": col_to_label,
+    }
+
+
+def _clean_metadata_cell(val, col_type: str = "text"):
+    if val is None:
+        return None
+    if isinstance(val, (float, np.floating)):
+        fval = float(val)
+        if not math.isfinite(fval):
+            return None
+        if col_type == "number":
+            return str(int(fval)) if fval.is_integer() else f"{fval:g}"
+        return f"{fval:g}"
+    if isinstance(val, (int, np.integer)) and not isinstance(val, (bool, np.bool_)):
+        return str(int(val))
+    text = str(val).strip()
+    return text if text else None
+
+
+def _cluster_label_str(cid):
+    if cid is None:
+        return None
+    val = int(cid)
+    return f"Cluster {val}" if val >= 0 else None
+
+
+def _discover_discrete_traits(viewer_node: np.ndarray, cluster_labels, metadata, n_nodes: int) -> list[dict]:
+    """List discrete SSN cluster and Meta Data traits with >= 2 categories across matched tree leaves."""
+    matched = viewer_node[(viewer_node >= 0) & (viewer_node < n_nodes)]
+    if matched.size < 2:
+        return []
+    matched_list = matched.tolist()
+    traits: list[dict] = []
+
+    if cluster_labels is not None and len(cluster_labels) == n_nodes:
+        counts: dict[str, int] = {}
+        for vnode in matched_list:
+            lbl = _cluster_label_str(cluster_labels[vnode])
+            if lbl is not None:
+                counts[lbl] = counts.get(lbl, 0) + 1
+        if len(counts) >= 2:
+            ranked = [name for name, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+            traits.append({
+                "id": "cluster",
+                "label": "SSN Clusters",
+                "kind": "category",
+                "categories": ranked[:32],
+                "category_count": len(ranked),
+            })
+
+    if isinstance(metadata, dict):
+        for col_name, meta_entry in metadata.items():
+            if not isinstance(meta_entry, dict):
+                continue
+            vals = meta_entry.get("values")
+            if vals is None or len(vals) != n_nodes:
+                continue
+            col_type = str(meta_entry.get("type") or "text").strip().lower()
+            counts = {}
+            too_many = False
+            for vnode in matched_list:
+                cleaned = _clean_metadata_cell(vals[vnode], col_type)
+                if cleaned is None:
+                    continue
+                counts[cleaned] = counts.get(cleaned, 0) + 1
+                if col_type != "text" and len(counts) > EVO_MAX_DISCRETE_CARDINALITY:
+                    too_many = True
+                    break
+            if too_many or len(counts) < 2:
+                continue
+            ranked = [name for name, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+            traits.append({
+                "id": f"meta:{col_name}",
+                "label": str(col_name),
+                "kind": "category",
+                "categories": ranked[:32],
+                "category_count": len(ranked),
+            })
+
+    return traits
+
+
+def _has_any_discrete_trait(viewer_node: np.ndarray, cluster_labels, metadata, n_nodes: int) -> bool:
+    """Fast O(1)-exit check for whether at least one discrete trait exists on matched tree leaves."""
+    matched = viewer_node[(viewer_node >= 0) & (viewer_node < n_nodes)]
+    if matched.size < 2:
+        return False
+    matched_list = matched.tolist()
+
+    if cluster_labels is not None and len(cluster_labels) == n_nodes:
+        seen = set()
+        for vnode in matched_list:
+            lbl = _cluster_label_str(cluster_labels[vnode])
+            if lbl is not None:
+                seen.add(lbl)
+                if len(seen) >= 2:
+                    return True
+
+    if isinstance(metadata, dict):
+        for meta_entry in metadata.values():
+            if not isinstance(meta_entry, dict):
+                continue
+            vals = meta_entry.get("values")
+            if vals is None or len(vals) != n_nodes:
+                continue
+            col_type = str(meta_entry.get("type") or "text").strip().lower()
+            seen = set()
+            too_many = False
+            for vnode in matched_list:
+                cleaned = _clean_metadata_cell(vals[vnode], col_type)
+                if cleaned is None:
+                    continue
+                seen.add(cleaned)
+                if col_type == "text" and len(seen) >= 2:
+                    return True
+                if col_type != "text" and len(seen) > EVO_MAX_DISCRETE_CARDINALITY:
+                    too_many = True
+                    break
+            if not too_many and len(seen) >= 2:
+                return True
+    return False
+
+
+def _evo_data_meta(viewer, viewer_node: np.ndarray) -> dict:
+    """Compute lightweight evolution availability flags for ``GET /api/tree/data``."""
+
+    def _read():
+        headers = getattr(viewer, "full_headers", None) or ()
+        n_nodes = len(headers)
+        aln_info = _extract_alignment_info(viewer)
+        has_aln = aln_info["has_alignment"]
+        n_aligned = 0
+        if has_aln and n_nodes > 0:
+            v2a = _viewer_to_aln_map(viewer, n_nodes)
+            n_rows = int(aln_info["matrix"].shape[0])
+            matched = viewer_node[(viewer_node >= 0) & (viewer_node < n_nodes)]
+            if matched.size:
+                rows = v2a[matched]
+                n_aligned = int(np.count_nonzero((rows >= 0) & (rows < n_rows)))
+        has_traits = _has_any_discrete_trait(
+            viewer_node,
+            getattr(viewer, "cluster_labels", None),
+            getattr(viewer, "metadata", None),
+            n_nodes,
+        )
+        return {
+            "evo_has_alignment": has_aln,
+            "evo_aligned_leaves": n_aligned,
+            "can_evolve": bool(has_aln or has_traits),
+        }
+
+    return _read_on_viewer_thread(viewer, _read)
+
+
+def _extract_trait_for_nodes(trait_id: str, node_indices: np.ndarray, cluster_labels, metadata, n_nodes: int):
+    """Extract ``(trait_label, list[str | None])`` for ``node_indices`` (entries ``< 0`` yield None)."""
+    tid = str(trait_id or "").strip()
+    if tid == "cluster":
+        if cluster_labels is None or len(cluster_labels) != n_nodes:
+            raise ValueError(Message("No SSN cluster labels are available in the Viewer."))
+        values = [
+            _cluster_label_str(cluster_labels[int(vn)]) if 0 <= int(vn) < n_nodes else None
+            for vn in node_indices.tolist()
+        ]
+        return "SSN Clusters", values
+
+    if tid.startswith("meta:"):
+        col_name = tid[len("meta:"):]
+        if not isinstance(metadata, dict) or col_name not in metadata:
+            raise ValueError(Message("Metadata column '{name}' was not found.", name=col_name))
+        meta_entry = metadata[col_name]
+        if not isinstance(meta_entry, dict):
+            raise ValueError(Message("Metadata column '{name}' has an unsupported format.", name=col_name))
+        vals = meta_entry.get("values")
+        if vals is None or len(vals) != n_nodes:
+            raise ValueError(Message("Metadata column '{name}' does not match the network size.", name=col_name))
+        col_type = str(meta_entry.get("type") or "text").strip().lower()
+        values = [
+            _clean_metadata_cell(vals[int(vn)], col_type) if 0 <= int(vn) < n_nodes else None
+            for vn in node_indices.tolist()
+        ]
+        return str(col_name), values
+
+    raise ValueError(Message("Unsupported trait identifier '{trait}'.", trait=tid))
+
+
+@dataclass
+class _TreeEvoRun:
+    run_id: str
+    tree_id: str
+    method: str
+    method_label: str
+    is_rooted: bool
+    elapsed_sec: float
+    n_aligned_leaves: int
+    parent: np.ndarray
+    length: np.ndarray
+    leaf_nodes: np.ndarray
+    col_indices: list[int]
+    col_labels: list[str]
+    col_to_site: dict[int, int]
+    states: np.ndarray
+    support: np.ndarray
+    ambiguous: np.ndarray
+    summary_payload: dict
+
+
+class _TreeEvoSession:
+    """Lazy per-viewer LRU cache of completed evolutionary runs and active job state."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._runs: OrderedDict[str, _TreeEvoRun] = OrderedDict()
+        self._last_by_tree: dict[str, tuple[str, str]] = {}
+        self._tree_epochs: dict[str, int] = {}
+        self._fallback_job_seq = 0
+        self._active_job: dict | None = None
+        self._active_tree_id: str | None = None
+        self._active_scheduler_job_id = None
+        self._active_fallback_handle: JobHandle | None = None
+        self._last_progress_emit = 0.0
+
+    def tree_epoch(self, tree_id: str) -> int:
+        with self._lock:
+            return int(self._tree_epochs.get(tree_id, 0))
+
+    def is_epoch_current(self, tree_id: str, epoch: int) -> bool:
+        with self._lock:
+            return int(self._tree_epochs.get(tree_id, 0)) == int(epoch)
+
+    def put_run(self, entry: _TreeEvoRun, *, expected_epoch: int | None = None) -> bool:
+        with self._lock:
+            if expected_epoch is not None and int(self._tree_epochs.get(entry.tree_id, 0)) != int(expected_epoch):
+                return False
+            self._runs[entry.run_id] = entry
+            self._runs.move_to_end(entry.run_id)
+            while len(self._runs) > EVO_MAX_RUN_CACHE:
+                evicted_id, evicted = self._runs.popitem(last=False)
+                last_info = self._last_by_tree.get(evicted.tree_id)
+                if last_info is not None and last_info[0] == evicted_id:
+                    self._last_by_tree.pop(evicted.tree_id, None)
+            self._last_by_tree[entry.tree_id] = (entry.run_id, entry.method)
+            return True
+
+    def get_run(self, tree_id: str, run_id: str | None = None) -> _TreeEvoRun | None:
+        with self._lock:
+            target = run_id
+            if not target:
+                last_info = self._last_by_tree.get(tree_id)
+                target = last_info[0] if last_info is not None else None
+            if not target:
+                return None
+            entry = self._runs.get(target)
+            if entry is None or entry.tree_id != tree_id:
+                return None
+            self._runs.move_to_end(target)
+            return entry
+
+    def last_for_tree(self, tree_id: str) -> tuple[str | None, str | None]:
+        with self._lock:
+            info = self._last_by_tree.get(tree_id)
+            if info is None or info[0] not in self._runs:
+                return None, None
+            return info[0], info[1]
+
+    def invalidate_tree(self, tree_id: str):
+        """Evict cached runs for ``tree_id`` and return any cancellation target for an active job on it."""
+        with self._lock:
+            self._tree_epochs[tree_id] = int(self._tree_epochs.get(tree_id, 0)) + 1
+            stale = [rid for rid, run in self._runs.items() if run.tree_id == tree_id]
+            for rid in stale:
+                self._runs.pop(rid, None)
+            self._last_by_tree.pop(tree_id, None)
+            if self._active_job is not None and self._active_tree_id == tree_id:
+                return True, self._active_scheduler_job_id, self._active_fallback_handle
+            return False, None, None
+
+    def has_active_job(self) -> bool:
+        with self._lock:
+            return self._active_job is not None
+
+    def try_begin_job(self, *, tree_id: str, method: str) -> bool:
+        with self._lock:
+            if self._active_job is not None:
+                return False
+            self._active_job = {
+                "job_id": None,
+                "tree_id": tree_id,
+                "stage": "queued",
+                "pct": 0,
+                "progress": 0,
+                "message": "",
+                "method": method,
+            }
+            self._active_tree_id = tree_id
+            self._active_scheduler_job_id = None
+            self._active_fallback_handle = None
+            self._last_progress_emit = 0.0
+            return True
+
+    def bind_job(self, job_id, *, scheduler_job_id=None, fallback_handle: JobHandle | None = None):
+        with self._lock:
+            if self._active_job is not None:
+                self._active_job["job_id"] = job_id
+            self._active_scheduler_job_id = scheduler_job_id
+            self._active_fallback_handle = fallback_handle
+
+    def next_fallback_job_id(self) -> str:
+        with self._lock:
+            self._fallback_job_seq += 1
+            return f"tree-evo-{self._fallback_job_seq}"
+
+    def update_progress(self, stage: str, pct: int, message: str) -> tuple[bool, dict | None]:
+        now = time.monotonic()
+        with self._lock:
+            if self._active_job is None:
+                return False, None
+            stage_changed = stage != self._active_job["stage"]
+            pct_i = int(max(0, min(100, pct)))
+            pct_changed = pct_i != self._active_job["pct"]
+            msg_s = str(message)
+            msg_changed = msg_s != self._active_job["message"]
+            self._active_job["stage"] = str(stage)
+            self._active_job["pct"] = pct_i
+            self._active_job["progress"] = pct_i
+            self._active_job["message"] = msg_s
+            should_emit = (
+                stage_changed
+                or pct_i >= 100
+                or ((pct_changed or msg_changed) and (now - self._last_progress_emit >= EVO_PROGRESS_COALESCE_SECONDS))
+            )
+            if should_emit:
+                self._last_progress_emit = now
+            return should_emit, dict(self._active_job)
+
+    def clear_active_job(self):
+        with self._lock:
+            self._active_job = None
+            self._active_tree_id = None
+            self._active_scheduler_job_id = None
+            self._active_fallback_handle = None
+
+    def active_job_snapshot(self, tree_id: str | None = None) -> dict | None:
+        with self._lock:
+            if self._active_job is None:
+                return None
+            if tree_id is not None and self._active_tree_id != tree_id:
+                return None
+            return dict(self._active_job)
+
+    def cancellation_target(self):
+        with self._lock:
+            if self._active_job is None:
+                return False, None, None
+            return True, self._active_scheduler_job_id, self._active_fallback_handle
+
+
+def _get_evo_session(viewer) -> _TreeEvoSession:
+    session = getattr(viewer, "_tree_evo_session", None)
+    if session is not None:
+        return session
+    with _EVO_SESSION_INIT_LOCK:
+        session = getattr(viewer, "_tree_evo_session", None)
+        if session is None:
+            session = _TreeEvoSession()
+            viewer._tree_evo_session = session
+        return session
+
+
+def _cancel_target(viewer, scheduler_job_id, fallback_handle) -> bool:
+    scheduler = getattr(viewer, "background_job_scheduler", None)
+    if scheduler_job_id is not None and scheduler is not None and hasattr(scheduler, "cancel"):
+        return bool(scheduler.cancel(scheduler_job_id))
+    if fallback_handle is not None:
+        fallback_handle.request()
+        return True
+    return False
+
+
+def _invalidate_evo_for_tree(viewer, tree_id: str):
+    session = getattr(viewer, "_tree_evo_session", None)
+    if session is None or not tree_id:
+        return
+    running, scheduler_job_id, fallback_handle = session.invalidate_tree(tree_id)
+    if running:
+        _cancel_target(viewer, scheduler_job_id, fallback_handle)
+
+
+def _active_uploaded_entry(viewer):
+    """Return ``(entry, upload, user_root, saved_to_disk, tree_id)`` when active source is uploaded, else all None."""
+    src = getattr(viewer, "_tree_source", None)
+    if src is not None and src != SOURCE_UPLOADED:
+        return None, None, None, False, None
+    upload = stored_upload(viewer)
+    if upload is None:
+        return None, None, None, False, None
+    if src != SOURCE_UPLOADED and opening_source(viewer)[0] != SOURCE_UPLOADED:
+        return None, None, None, False, None
+    with _UPLOAD_LOCK:
+        entries, active_id = _ensure_library(viewer)
+        entry = _find_entry(entries, active_id) if active_id else None
+        if entry is None and entries:
+            entry = entries[-1]
+        user_root = entry.get("user_root") if entry is not None else getattr(viewer, "_tree_user_root", None)
+        storage_available = _tree_storage_dir(viewer) is not None
+        saved_to_disk = bool(storage_available and entry is not None and entry.get("saved"))
+        tree_id = entry["id"] if entry is not None else "current"
+    return entry, upload, user_root, saved_to_disk, tree_id
+
+
+def _require_active_uploaded(viewer):
+    entry, upload, user_root, saved_to_disk, tree_id = _active_uploaded_entry(viewer)
+    if upload is None:
+        raise ValueError(Message("Evolutionary analysis is only available for uploaded phylogenetic trees."))
+    return entry, upload, user_root, saved_to_disk, tree_id
+
+
+def handle_tree_root(viewer, request):
+    """POST /api/tree/root: persistently root (midpoint/outgroup) or restore original root on the active uploaded tree."""
+    src = getattr(viewer, "_tree_source", None)
+    if src is not None and src != SOURCE_UPLOADED:
+        raise ValueError(Message("Tree rooting is only available for uploaded phylogenetic trees."))
+    if stored_upload(viewer) is None:
+        raise ValueError(Message("Tree rooting is only available for uploaded phylogenetic trees."))
+    if src != SOURCE_UPLOADED and opening_source(viewer)[0] != SOURCE_UPLOADED:
+        raise ValueError(Message("Tree rooting is only available for uploaded phylogenetic trees."))
+
+    params = _parse_json_body(request)
+    mode = str(params.get("mode") or "").strip().lower()
+    if mode not in ("midpoint", "outgroup", "original"):
+        raise ValueError(Message("Unsupported rooting mode. Choose midpoint, outgroup, or original."))
+
+    with _UPLOAD_LOCK:
+        entries, active_id = _ensure_library(viewer)
+        entry = _find_entry(entries, active_id) if active_id else (entries[-1] if entries else None)
+        if entry is not None:
+            effective = _load_entry_upload(viewer, entry)
+            if effective is None:
+                raise ValueError(Message("The active uploaded tree could not be read."))
+            original = entry.get("original_upload") or effective
+            tid = entry["id"]
+        else:
+            effective = getattr(viewer, "_tree_upload", None)
+            if effective is None:
+                raise ValueError(Message("Tree rooting is only available for uploaded phylogenetic trees."))
+            original = getattr(viewer, "_tree_upload_original", None) or effective
+            viewer._tree_upload_original = original
+            tid = "current"
+
+        if mode == "original":
+            new_user_root = None
+            new_effective = original
+        elif mode == "midpoint":
+            new_user_root = {"mode": "midpoint", "label": "Midpoint root", "leaves_count": 0}
+            new_effective = _apply_user_root_to_upload(original, new_user_root)
+        else:
+            raw_node = params.get("node")
+            if not _is_node_number(raw_node) or not (0 <= int(raw_node) < len(effective.parent) - 1):
+                raise ValueError(Message("Outgroup node must be a non-root node index of the active tree."))
+            pos = _clamp_root_position(params.get("position", 0.5))
+            outgroup_leaves = Phylo_Evolution.subtree_leaf_labels(
+                effective.parent, effective.labels, int(raw_node)
+            )
+            label = outgroup_leaves[0] if len(outgroup_leaves) == 1 else f"{len(outgroup_leaves)} leaves"
+            new_user_root = {
+                "mode": "outgroup",
+                "leaves": outgroup_leaves,
+                "position": pos,
+                "label": label,
+                "leaves_count": len(outgroup_leaves),
+            }
+            new_effective = _apply_user_root_to_upload(original, new_user_root)
+
+        saved_to_disk = False
+        storage_dir = _tree_storage_dir(viewer)
+        if entry is not None:
+            entry["original_upload"] = original
+            entry["user_root"] = new_user_root
+            entry["upload"] = new_effective
+            viewer._tree_upload = new_effective
+            if storage_dir is not None:
+                try:
+                    saved_to_disk = _save_entry_archive(storage_dir, entry["id"], original, user_root=new_user_root)
+                    if saved_to_disk and not entry.get("saved"):
+                        entry["saved"] = True
+                        _write_library_index(storage_dir, entries, entry["id"])
+                except OSError:
+                    saved_to_disk = False
+        else:
+            viewer._tree_user_root = new_user_root
+            viewer._tree_upload = new_effective
+
+    _invalidate_evo_for_tree(viewer, tid)
+    return 200, {
+        "status": "ok",
+        "tree_id": tid,
+        "user_root": _public_user_root(new_user_root, saved_to_disk=saved_to_disk),
+        "saved_to_disk": saved_to_disk,
+    }
+
+
+def handle_tree_evo_state(viewer, _request=None):
+    """GET /api/tree/evo/state: overview of rooting, alignment coverage, discrete traits, and job state."""
+    entry, upload, user_root, saved_to_disk, tree_id = _active_uploaded_entry(viewer)
+    if upload is None:
+        return 200, {
+            "available": False,
+            "reason": display_text(Message("Evolutionary analysis is only available for uploaded phylogenetic trees.")),
+            "tree_id": None,
+            "is_rooted": False,
+            "user_root": None,
+            "has_alignment": False,
+            "msa_file": None,
+            "n_leaves": 0,
+            "n_aligned_leaves": 0,
+            "n_cols": 0,
+            "col_labels": [],
+            "col_indices": [],
+            "traits": [],
+            "active_job": None,
+            "last_run_id": None,
+            "last_method": None,
+        }
+
+    def _read():
+        headers = [str(h) for h in (getattr(viewer, "full_headers", None) or ())]
+        n_nodes = len(headers)
+        viewer_node, _report = match_labels(upload.labels, headers)
+        aln_info = _extract_alignment_info(viewer)
+        n_aligned = 0
+        if aln_info["has_alignment"] and n_nodes > 0:
+            v2a = _viewer_to_aln_map(viewer, n_nodes)
+            n_rows = int(aln_info["matrix"].shape[0])
+            matched = viewer_node[(viewer_node >= 0) & (viewer_node < n_nodes)]
+            if matched.size:
+                rows = v2a[matched]
+                n_aligned = int(np.count_nonzero((rows >= 0) & (rows < n_rows)))
+        traits = _discover_discrete_traits(
+            viewer_node,
+            getattr(viewer, "cluster_labels", None),
+            getattr(viewer, "metadata", None),
+            n_nodes,
+        )
+        return {
+            "has_alignment": aln_info["has_alignment"],
+            "msa_file": aln_info["msa_file"],
+            "n_aligned_leaves": n_aligned,
+            "col_indices": aln_info["col_indices"],
+            "col_labels": aln_info["col_labels"],
+            "traits": traits,
+        }
+
+    snap = _read_on_viewer_thread(viewer, _read)
+    session = _get_evo_session(viewer)
+    last_run_id, last_method = session.last_for_tree(tree_id)
+    is_rooted = bool(user_root is not None or upload.rooted is True)
+
+    return 200, {
+        "available": True,
+        "reason": None,
+        "tree_id": tree_id,
+        "is_rooted": is_rooted,
+        "user_root": _public_user_root(user_root, saved_to_disk=saved_to_disk),
+        "has_alignment": snap["has_alignment"],
+        "msa_file": snap["msa_file"],
+        "n_leaves": len(upload.labels),
+        "n_aligned_leaves": snap["n_aligned_leaves"],
+        "n_cols": len(snap["col_indices"]),
+        "col_labels": snap["col_labels"],
+        "col_indices": snap["col_indices"],
+        "traits": snap["traits"],
+        "active_job": session.active_job_snapshot(tree_id),
+        "last_run_id": last_run_id,
+        "last_method": last_method,
+    }
+
+
+def _extract_raw_submatrix(matrix, rows: np.ndarray, cols: list[int] | np.ndarray) -> np.ndarray:
+    rows_arr = np.asarray(rows, dtype=np.intp)
+    cols_arr = np.asarray(cols, dtype=np.intp)
+    if rows_arr.size == 0 or cols_arr.size == 0:
+        return np.zeros((rows_arr.size, cols_arr.size), dtype=np.uint8)
+    if sparse.issparse(matrix):
+        sub = matrix[rows_arr]
+        if sub.shape[1] != cols_arr.size or not np.array_equal(cols_arr, np.arange(sub.shape[1])):
+            sub = sub[:, cols_arr]
+        return np.asarray(sub.toarray(), dtype=np.uint8)
+    return np.asarray(matrix[np.ix_(rows_arr, cols_arr)], dtype=np.uint8)
+
+
+def _compute_evo_run(
+    *,
+    tree_id: str,
+    method: str,
+    is_rooted: bool,
+    parent: np.ndarray,
+    length: np.ndarray,
+    leaf_nodes: np.ndarray,
+    leaf_aa_matrix: np.ndarray,
+    n_aligned_leaves: int,
+    col_indices: list[int],
+    col_labels: list[str],
+    ignore_gaps: bool,
+    min_transitions: int,
+    min_separation: int,
+    max_pairs: int,
+    progress_cb=None,
+) -> _TreeEvoRun:
+    started = time.perf_counter()
+    raise_if_cancelled()
+
+    def _scaled_cb(stage, pct, msg):
+        if callable(progress_cb):
+            progress_cb(stage, int(5 + float(pct) * 0.75), msg)
+
+    if method == "parsimony":
+        asr = Phylo_Evolution.run_parsimony_asr(
+            parent,
+            leaf_nodes,
+            leaf_aa_matrix,
+            ignore_gaps=ignore_gaps,
+            progress_cb=_scaled_cb,
+        )
+    else:
+        model_key = method[len("ml_"):]
+        asr = Phylo_Evolution.run_ml_asr(
+            parent,
+            length,
+            leaf_nodes,
+            leaf_aa_matrix,
+            model=model_key,
+            progress_cb=_scaled_cb,
+        )
+    raise_if_cancelled()
+
+    states = asr["states"]
+    support = asr["support"]
+    ambiguous = asr["ambiguous"]
+
+    if callable(progress_cb):
+        progress_cb("branches", 84, Message("Summarizing branch substitutions..."))
+    branch_summary = Phylo_Evolution.summarize_branches(
+        parent,
+        length,
+        states,
+        support,
+        ambiguous,
+        leaf_nodes,
+        col_indices,
+        col_labels,
+        is_rooted=is_rooted,
+    )
+    raise_if_cancelled()
+
+    enriched_top_branches = []
+    for tb in branch_summary["top_branches"]:
+        raise_if_cancelled()
+        b_info = Phylo_Evolution.inspect_branch_mutations(
+            tb["node"],
+            parent,
+            length,
+            states,
+            support,
+            ambiguous,
+            leaf_nodes,
+            col_indices,
+            col_labels,
+            is_rooted=is_rooted,
+        )
+        enriched_top_branches.append({
+            **tb,
+            "sub_count": int(tb["count"]),
+            "defining_count": int(b_info["clade_defining_count"]),
+        })
+
+    if callable(progress_cb):
+        progress_cb("coevolution", 92, Message("Detecting co-evolving alignment sites..."))
+    coev = Phylo_Evolution.compute_coevolution(
+        parent,
+        states,
+        col_indices,
+        col_labels,
+        is_rooted=is_rooted,
+        min_transitions=min_transitions,
+        min_separation=min_separation,
+        max_pairs=max_pairs,
+    )
+    raise_if_cancelled()
+
+    coev_same = [
+        {
+            **row,
+            "shared_branches": int(row["observed"]),
+            "i_only_count": len(row["i_only_nodes"]),
+            "j_only_count": len(row["j_only_nodes"]),
+        }
+        for row in coev["coev_same_branch"]
+    ]
+    coev_ordered = [
+        {
+            **row,
+            "ordered_stems": int(row["observed"]),
+        }
+        for row in coev["coev_ordered"]
+    ]
+
+    branch_counts = branch_summary["branch_counts"]
+    elapsed_sec = round(time.perf_counter() - started, 3)
+    run_id = uuid.uuid4().hex[:16]
+    method_label = EVO_METHOD_LABELS.get(method, method)
+    summary_payload = {
+        "run_id": run_id,
+        "tree_id": tree_id,
+        "method": method,
+        "method_label": method_label,
+        "is_rooted": bool(is_rooted),
+        "elapsed_sec": elapsed_sec,
+        "n_aligned_leaves": int(n_aligned_leaves),
+        "n_sites": len(col_indices),
+        "total_substitutions": int(branch_summary["total_substitutions"]),
+        "branch_counts_b64": _packed(branch_counts, "<u2"),
+        "max_branch_count": int(branch_counts.max()) if branch_counts.size else 0,
+        "top_branches": enriched_top_branches,
+        "coev_same_branch": coev_same,
+        "coev_ordered": coev_ordered,
+        "ordered_requires_root": not bool(is_rooted),
+    }
+
+    if callable(progress_cb):
+        progress_cb("done", 100, Message("Evolutionary analysis complete."))
+
+    return _TreeEvoRun(
+        run_id=run_id,
+        tree_id=tree_id,
+        method=method,
+        method_label=method_label,
+        is_rooted=bool(is_rooted),
+        elapsed_sec=elapsed_sec,
+        n_aligned_leaves=int(n_aligned_leaves),
+        parent=parent,
+        length=length,
+        leaf_nodes=leaf_nodes,
+        col_indices=list(col_indices),
+        col_labels=list(col_labels),
+        col_to_site={int(c): idx for idx, c in enumerate(col_indices)},
+        states=states,
+        support=support,
+        ambiguous=ambiguous,
+        summary_payload=summary_payload,
+    )
+
+
+def handle_tree_evo_run(viewer, request):
+    """POST /api/tree/evo/run: run Fitch parsimony (sync fast path) or background ML/large evolutionary analysis."""
+    _entry, upload, user_root, _saved_to_disk, tree_id = _require_active_uploaded(viewer)
+    params = _parse_json_body(request)
+
+    method = str(params.get("method") or "parsimony").strip().lower()
+    if method not in EVO_METHOD_LABELS:
+        raise ValueError(Message("Unsupported reconstruction method '{method}'.", method=method))
+
+    min_occupancy = _parse_float_param(params, "min_occupancy", 0.5)
+    if 1.0 < min_occupancy <= 100.0:
+        min_occupancy /= 100.0
+    if not (0.0 <= min_occupancy <= 1.0):
+        raise ValueError(Message("Minimum occupancy must be between 0.0 and 1.0 (or 0 to 100%)."))
+
+    raw_ignore = params.get("ignore_gaps", True)
+    ignore_gaps = bool(raw_ignore) if raw_ignore is not None else True
+    min_transitions = _parse_int_param(params, "min_transitions", 2, min_value=1, max_value=10000)
+    max_pairs = _parse_int_param(params, "max_pairs", 200, min_value=1, max_value=2000)
+    min_separation = _parse_int_param(params, "min_separation", 1, min_value=1, max_value=100000)
+
+    is_rooted = bool(user_root is not None or upload.rooted is True)
+    parent_copy = np.array(upload.parent, dtype="<i4", copy=True)
+    length_copy = np.array(upload.length, dtype="<f4", copy=True)
+    leaf_nodes = _leaf_nodes_of_parent(parent_copy)
+    labels_copy = list(upload.labels)
+
+    def _snapshot_alignment():
+        aln_info = _extract_alignment_info(viewer)
+        if not aln_info["has_alignment"]:
+            raise ValueError(Message("No alignment is currently loaded in the Viewer."))
+        headers = [str(h) for h in (getattr(viewer, "full_headers", None) or ())]
+        n_nodes = len(headers)
+        viewer_node, _report = match_labels(labels_copy, headers)
+        v2a = _viewer_to_aln_map(viewer, n_nodes)
+        matrix = aln_info["matrix"]
+        n_rows = int(matrix.shape[0])
+
+        n_leaves = len(labels_copy)
+        leaf_aln_rows = np.full(n_leaves, -1, dtype=np.int64)
+        for k in range(n_leaves):
+            vn = int(viewer_node[k])
+            if 0 <= vn < n_nodes:
+                row = int(v2a[vn])
+                if 0 <= row < n_rows:
+                    leaf_aln_rows[k] = row
+
+        aligned_leaf_pos = np.flatnonzero(leaf_aln_rows >= 0)
+        n_aligned = int(aligned_leaf_pos.size)
+        if n_aligned < 3:
+            raise ValueError(
+                Message(
+                    "At least 3 tree leaves must match sequences in the loaded alignment; found %n match(es).",
+                    n=n_aligned,
+                )
+            )
+
+        all_cols = aln_info["col_indices"]
+        col_to_label = aln_info["col_to_label"]
+        int_to_aa = aln_info["int_to_aa"]
+        aligned_rows = leaf_aln_rows[aligned_leaf_pos]
+        sub_raw = _extract_raw_submatrix(matrix, aligned_rows, all_cols)
+
+        max_code = int(sub_raw.max()) if sub_raw.size else 0
+        max_lut_key = max((int(k) for k in int_to_aa.keys()), default=0)
+        code_limit = max(256, max_code + 1, max_lut_key + 1)
+        std_table = Alignment_Profiles.standard_residue_table(int_to_aa, code_limit)
+        encoded_aligned = std_table[sub_raw]
+
+        occ = np.mean(encoded_aligned >= 0, axis=0) if encoded_aligned.size else np.zeros(0, dtype=np.float64)
+        kept_pos = np.flatnonzero(occ >= (min_occupancy - 1e-9))
+        if kept_pos.size < 1:
+            raise ValueError(
+                Message("No alignment columns passed the minimum occupancy filter. Lower Min Occupancy and try again.")
+            )
+
+        kept_col_indices = [int(all_cols[p]) for p in kept_pos.tolist()]
+        kept_col_labels = [col_to_label.get(c, str(c + 1)) for c in kept_col_indices]
+        leaf_aa = np.full((n_leaves, len(kept_col_indices)), -2, dtype=np.int8)
+        leaf_aa[aligned_leaf_pos, :] = encoded_aligned[:, kept_pos]
+
+        return {
+            "leaf_aa": leaf_aa,
+            "n_aligned_leaves": n_aligned,
+            "col_indices": kept_col_indices,
+            "col_labels": kept_col_labels,
+        }
+
+    snap = _read_on_viewer_thread(viewer, _snapshot_alignment)
+    session = _get_evo_session(viewer)
+    n_leaves = len(labels_copy)
+    l_kept = len(snap["col_indices"])
+    start_epoch = session.tree_epoch(tree_id)
+
+    # Fast synchronous path for Fitch parsimony on small/medium matrices.
+    if method == "parsimony" and (n_leaves * l_kept <= EVO_FAST_PATH_CELLS):
+        if session.has_active_job():
+            return 409, {
+                "error": display_text(
+                    Message("An evolutionary analysis job is already running. Cancel it before starting a new run.")
+                )
+            }
+        run_entry = _compute_evo_run(
+            tree_id=tree_id,
+            method=method,
+            is_rooted=is_rooted,
+            parent=parent_copy,
+            length=length_copy,
+            leaf_nodes=leaf_nodes,
+            leaf_aa_matrix=snap["leaf_aa"],
+            n_aligned_leaves=snap["n_aligned_leaves"],
+            col_indices=snap["col_indices"],
+            col_labels=snap["col_labels"],
+            ignore_gaps=ignore_gaps,
+            min_transitions=min_transitions,
+            min_separation=min_separation,
+            max_pairs=max_pairs,
+        )
+        session.put_run(run_entry, expected_epoch=start_epoch)
+        return 200, {
+            "status": "done",
+            "run_id": run_entry.run_id,
+            "summary": run_entry.summary_payload,
+        }
+
+    if not session.try_begin_job(tree_id=tree_id, method=method):
+        return 409, {
+            "error": display_text(
+                Message("An evolutionary analysis job is already running. Cancel it before starting a new run.")
+            )
+        }
+
+    result_holder: dict = {}
+    job_ref: dict = {"id": None}
+    ready_event = threading.Event()
+    finish_lock = threading.Lock()
+    finished = {"done": False}
+
+    def _emit_progress(stage: str, pct: int, message):
+        msg_str = display_text(message)
+        should_emit, snap_job = session.update_progress(stage, pct, msg_str)
+        if should_emit and snap_job is not None:
+            _broadcast_event(
+                viewer,
+                {
+                    "type": "tree_evo_progress",
+                    "job_id": snap_job["job_id"] if snap_job["job_id"] is not None else job_ref["id"],
+                    "stage": stage,
+                    "pct": snap_job["pct"],
+                    "progress": snap_job["pct"],
+                    "message": msg_str,
+                },
+            )
+
+    def _worker(_payload, job=None):
+        ready_event.wait(timeout=5.0)
+        raise_if_cancelled()
+
+        def _cb(stage, pct, msg):
+            text = display_text(msg)
+            if job is not None and hasattr(job, "progress"):
+                job.progress(text)
+            _emit_progress(stage, int(pct), text)
+
+        run_entry = _compute_evo_run(
+            tree_id=tree_id,
+            method=method,
+            is_rooted=is_rooted,
+            parent=parent_copy,
+            length=length_copy,
+            leaf_nodes=leaf_nodes,
+            leaf_aa_matrix=snap["leaf_aa"],
+            n_aligned_leaves=snap["n_aligned_leaves"],
+            col_indices=snap["col_indices"],
+            col_labels=snap["col_labels"],
+            ignore_gaps=ignore_gaps,
+            min_transitions=min_transitions,
+            min_separation=min_separation,
+            max_pairs=max_pairs,
+            progress_cb=_cb,
+        )
+        if not session.put_run(run_entry, expected_epoch=start_epoch):
+            raise JobCancelled()
+        result_holder["entry"] = run_entry
+        return {
+            "run_id": run_entry.run_id,
+            "message": Message(
+                "Evolutionary analysis ({method}) completed on {sites} sites.",
+                method=run_entry.method_label,
+                sites=len(run_entry.col_indices),
+            ),
+        }
+
+    def _on_finished(_job, outcome, error=None):
+        with finish_lock:
+            if finished["done"]:
+                return
+            finished["done"] = True
+        active_snap = session.active_job_snapshot()
+        job_id_val = (
+            getattr(_job, "job_id", None)
+            if getattr(_job, "job_id", None) is not None
+            else (
+                active_snap["job_id"]
+                if active_snap is not None and active_snap["job_id"] is not None
+                else job_ref["id"]
+            )
+        )
+        session.clear_active_job()
+        if outcome == "succeeded":
+            run_entry = result_holder.get("entry")
+            if run_entry is None:
+                _broadcast_event(viewer, {"type": "tree_evo_cancelled", "job_id": job_id_val})
+                return
+            _broadcast_event(
+                viewer,
+                {
+                    "type": "tree_evo_done",
+                    "job_id": job_id_val,
+                    "run_id": run_entry.run_id,
+                },
+            )
+        elif outcome == "cancelled":
+            _broadcast_event(
+                viewer,
+                {
+                    "type": "tree_evo_cancelled",
+                    "job_id": job_id_val,
+                },
+            )
+        else:
+            err_text = (
+                display_text(error)
+                if error is not None
+                else display_text(Message("Evolutionary analysis failed."))
+            )
+            _broadcast_event(
+                viewer,
+                {
+                    "type": "tree_evo_error",
+                    "job_id": job_id_val,
+                    "error": err_text,
+                    "message": err_text,
+                },
+            )
+
+    scheduler = getattr(viewer, "background_job_scheduler", None)
+    if scheduler is not None and hasattr(scheduler, "enqueue"):
+        if hasattr(scheduler, "register_lane"):
+            scheduler.register_lane(EVO_LANE, Message("Phylogenetic Evolution"))
+        try:
+            job_id = scheduler.enqueue(
+                command_name="tree_evo",
+                description=Message(
+                    "Phylogenetic evolution ({method}, {sites} sites)",
+                    method=EVO_METHOD_LABELS.get(method, method),
+                    sites=l_kept,
+                ),
+                payload={"tree_id": tree_id, "method": method, "n_sites": l_kept},
+                worker=_worker,
+                output_path=None,
+                lane=EVO_LANE,
+                lane_title=Message("Phylogenetic Evolution"),
+                on_finished=_on_finished,
+            )
+            job_ref["id"] = job_id
+            session.bind_job(job_id, scheduler_job_id=job_id)
+            _emit_progress("queued", 0, Message("Queued evolutionary analysis..."))
+            ready_event.set()
+            return 202, {"status": "queued", "job_id": job_id}
+        except Exception as error:
+            ready_event.set()
+            session.clear_active_job()
+            raise ValueError(Message("Could not queue evolutionary analysis: {error}", error=str(error))) from error
+
+    handle = JobHandle()
+    job_id = session.next_fallback_job_id()
+    job_ref["id"] = job_id
+    session.bind_job(job_id, fallback_handle=handle)
+    _emit_progress("queued", 0, Message("Queued evolutionary analysis..."))
+    ready_event.set()
+
+    def _run_direct():
+        try:
+            with bound_to(handle):
+                _worker({}, job=handle)
+            _on_finished(None, "succeeded", None)
+        except JobCancelled:
+            _on_finished(None, "cancelled", None)
+        except Exception as error:
+            _on_finished(None, "failed", error)
+
+    thread = threading.Thread(target=_run_direct, name="SSN-TreeEvo-Worker", daemon=True)
+    thread.start()
+    return 202, {"status": "queued", "job_id": job_id}
+
+
+def handle_tree_evo_cancel(viewer, _request=None):
+    """POST /api/tree/evo/cancel: cancel any queued or running phylogenetic evolution job."""
+    _require_active_uploaded(viewer)
+    session = _get_evo_session(viewer)
+    running, scheduler_job_id, fallback_handle = session.cancellation_target()
+    if not running:
+        return 200, {"status": "ok", "cancelled": False}
+    cancelled = _cancel_target(viewer, scheduler_job_id, fallback_handle)
+    return 200, {"status": "ok", "cancelled": bool(cancelled)}
+
+
+def _get_evo_run_or_404(viewer, tree_id: str, run_id: str | None):
+    entry = _get_evo_session(viewer).get_run(tree_id, run_id)
+    if entry is None:
+        return None, (404, {"error": display_text(Message("No evolutionary analysis run found for this tree."))})
+    return entry, None
+
+
+def handle_tree_evo_summary(viewer, request):
+    """GET /api/tree/evo/summary[?run_id=...]: return branch substitution and co-evolution summary."""
+    _entry, _upload, _user_root, _saved, tree_id = _require_active_uploaded(viewer)
+    qs = parse_qs(getattr(request, "query", "") or "")
+    run_id = _query_str(qs, "run_id", None)
+    run_entry, err = _get_evo_run_or_404(viewer, tree_id, run_id)
+    if err is not None:
+        return err
+    return 200, run_entry.summary_payload
+
+
+def handle_tree_evo_branch(viewer, request):
+    """GET /api/tree/evo/branch?run_id=...&node=...: inspect substitutions on branch ``parent[node] -> node``."""
+    _entry, _upload, _user_root, _saved, tree_id = _require_active_uploaded(viewer)
+    qs = parse_qs(getattr(request, "query", "") or "")
+    run_id = _query_str(qs, "run_id", None)
+    run_entry, err = _get_evo_run_or_404(viewer, tree_id, run_id)
+    if err is not None:
+        return err
+    n_nodes = int(len(run_entry.parent))
+    node = _query_int(qs, "node", required=True, min_value=0, max_value=n_nodes - 2)
+    res = Phylo_Evolution.inspect_branch_mutations(
+        node,
+        run_entry.parent,
+        run_entry.length,
+        run_entry.states,
+        run_entry.support,
+        run_entry.ambiguous,
+        run_entry.leaf_nodes,
+        run_entry.col_indices,
+        run_entry.col_labels,
+        is_rooted=run_entry.is_rooted,
+    )
+    mutations = [
+        {
+            **m,
+            "col": int(m["col_idx"]),
+            "label": str(m["col_label"]),
+        }
+        for m in res["mutations"]
+    ]
+    return 200, {
+        "run_id": run_entry.run_id,
+        "node": res["node"],
+        "parent": res["parent"],
+        "leaf_count": res["leaf_count"],
+        "sister_leaf_count": res["sister_leaf_count"],
+        "branch_length": res["length"],
+        "is_rooted": res["is_rooted"],
+        "mutations": mutations,
+    }
+
+
+def handle_tree_evo_site(viewer, request):
+    """GET /api/tree/evo/site?run_id=...&col=...: return reconstructed states and transitions for one MSA column."""
+    _entry, _upload, _user_root, _saved, tree_id = _require_active_uploaded(viewer)
+    qs = parse_qs(getattr(request, "query", "") or "")
+    run_id = _query_str(qs, "run_id", None)
+    run_entry, err = _get_evo_run_or_404(viewer, tree_id, run_id)
+    if err is not None:
+        return err
+    col = _query_int(qs, "col", required=True, min_value=0)
+    site_idx = run_entry.col_to_site.get(col)
+    if site_idx is None:
+        raise ValueError(Message("Column {col} was not included in this evolutionary analysis run.", col=col))
+
+    res = Phylo_Evolution.compute_site_history(
+        site_idx,
+        run_entry.parent,
+        run_entry.states,
+        run_entry.support,
+        run_entry.ambiguous,
+        run_entry.leaf_nodes,
+        run_entry.col_indices,
+        run_entry.col_labels,
+        is_rooted=run_entry.is_rooted,
+    )
+    node_states_str = "".join(
+        STANDARD_AAS[int(st)] if int(st) >= 0 else "-" for st in res["node_states"].tolist()
+    )
+    legend = [
+        {
+            "state": item["aa"],
+            "label": item["aa"],
+            "color": item["color"],
+            "leaf_count": int(item["count"]),
+            "pct": float(item["pct"]),
+        }
+        for item in res["state_distribution"]
+    ]
+    conv_nodes = {
+        int(node)
+        for group in res["convergent_transitions"]
+        for node in group.get("nodes", ())
+    }
+    transitions = [
+        {
+            **tr,
+            "convergent": int(tr["node"]) in conv_nodes,
+        }
+        for tr in res["transitions"]
+    ]
+    return 200, {
+        "run_id": run_entry.run_id,
+        "col": int(col),
+        "label": res["col_label"],
+        "is_rooted": res["is_rooted"],
+        "node_states": node_states_str,
+        "state_palette": dict(RESIDUE_COLORS),
+        "legend": legend,
+        "transitions": transitions,
+        "convergent_transitions": res["convergent_transitions"],
+        "root_state": res["root_state"],
+        "root_support": res["root_support"],
+    }
+
+
+def handle_tree_evo_pair(viewer, request):
+    """GET /api/tree/evo/pair?run_id=...&col_i=...&col_j=...: joint pair-state tree history & co-transitions."""
+    _entry, _upload, _user_root, _saved, tree_id = _require_active_uploaded(viewer)
+    qs = parse_qs(getattr(request, "query", "") or "")
+    run_id = _query_str(qs, "run_id", None)
+    run_entry, err = _get_evo_run_or_404(viewer, tree_id, run_id)
+    if err is not None:
+        return err
+    col_i = _query_int(qs, "col_i", required=True, min_value=0)
+    col_j = _query_int(qs, "col_j", required=True, min_value=0)
+    if col_i == col_j:
+        raise ValueError(Message("Pair inspection requires two distinct alignment columns."))
+    site_i = run_entry.col_to_site.get(col_i)
+    site_j = run_entry.col_to_site.get(col_j)
+    if site_i is None or site_j is None:
+        raise ValueError(Message("Requested columns were not included in this evolutionary analysis run."))
+
+    res = Phylo_Evolution.compute_pair_history(
+        site_i,
+        site_j,
+        run_entry.parent,
+        run_entry.states,
+        run_entry.support,
+        run_entry.ambiguous,
+        run_entry.leaf_nodes,
+        run_entry.col_indices,
+        run_entry.col_labels,
+        is_rooted=run_entry.is_rooted,
+    )
+
+    max_named = len(PAIR_STATE_PALETTE)
+    pair_dist = res["pair_distribution"]
+    total_aligned = sum(int(item["count"]) for item in pair_dist)
+    legend = []
+    pair_to_idx: dict[str, int] = {}
+    for idx, item in enumerate(pair_dist[:max_named]):
+        pk = str(item["pair"])
+        pair_to_idx[pk] = idx
+        legend.append({
+            "idx": idx,
+            "state": pk,
+            "label": pk,
+            "color": item["color"],
+            "leaf_count": int(item["count"]),
+            "pct": float(item["pct"]),
+        })
+    other_idx = None
+    if len(pair_dist) > max_named:
+        other_count = sum(int(item["count"]) for item in pair_dist[max_named:])
+        other_idx = len(legend)
+        legend.append({
+            "idx": other_idx,
+            "state": "Other",
+            "label": "Other",
+            "color": Phylo_Evolution.NOISE_HEX,
+            "leaf_count": other_count,
+            "pct": round(100.0 * other_count / float(total_aligned), 2) if total_aligned > 0 else 0.0,
+        })
+
+    n_nodes = int(len(run_entry.parent))
+    node_state_idx = np.full(n_nodes, -1, dtype=np.int8)
+    for u, pk in enumerate(res["node_pair_labels"]):
+        if pk is None:
+            continue
+        mapped = pair_to_idx.get(pk)
+        if mapped is not None:
+            node_state_idx[u] = mapped
+        elif other_idx is not None:
+            node_state_idx[u] = other_idx
+
+    transitions = [
+        {
+            **ev,
+            "kind": "both",
+            "notation": ev["swap"],
+        }
+        for ev in res["shared_events"]
+    ]
+    si = run_entry.states[:, site_i]
+    sj = run_entry.states[:, site_j]
+    leaf_counts = _subtree_leaf_counts_arr(run_entry.parent, run_entry.leaf_nodes)
+    arrow = " → " if run_entry.is_rooted else " ↔ "
+    for kind_name, nodes_list in (("i_only", res["i_only_nodes"]), ("j_only", res["j_only_nodes"])):
+        for b in nodes_list:
+            p = int(run_entry.parent[b])
+            fp = f"{STANDARD_AAS[int(si[p])] if int(si[p]) >= 0 else '-'}-{STANDARD_AAS[int(sj[p])] if int(sj[p]) >= 0 else '-'}"
+            tp = f"{STANDARD_AAS[int(si[b])] if int(si[b]) >= 0 else '-'}-{STANDARD_AAS[int(sj[b])] if int(sj[b]) >= 0 else '-'}"
+            transitions.append({
+                "node": int(b),
+                "parent": p,
+                "kind": kind_name,
+                "from_pair": fp,
+                "to_pair": tp,
+                "swap": f"{fp}{arrow}{tp}",
+                "notation": f"{fp}{arrow}{tp}",
+                "leaf_count": int(leaf_counts[b]),
+            })
+
+    return 200, {
+        "run_id": run_entry.run_id,
+        "col_i": int(col_i),
+        "col_j": int(col_j),
+        "label_i": res["label_i"],
+        "label_j": res["label_j"],
+        "is_rooted": res["is_rooted"],
+        "both_nodes": res["both_nodes"],
+        "i_only_nodes": res["i_only_nodes"],
+        "j_only_nodes": res["j_only_nodes"],
+        "node_state_idx_b64": _packed(node_state_idx, "i1"),
+        "legend": legend,
+        "transitions": transitions,
+        "i_then_j_stems": res["i_then_j_stems"],
+        "i_then_j_follows": res["i_then_j_follows"],
+        "j_then_i_stems": res["j_then_i_stems"],
+        "j_then_i_follows": res["j_then_i_follows"],
+    }
+
+
+def handle_tree_evo_trait(viewer, request):
+    """GET /api/tree/evo/trait?trait_id=...[&run_id=...]: reconstruct discrete trait transitions & associated MSA sites."""
+    _entry, upload, user_root, _saved, tree_id = _require_active_uploaded(viewer)
+    qs = parse_qs(getattr(request, "query", "") or "")
+    trait_id = _query_str(qs, "trait_id", None)
+    if not trait_id:
+        raise ValueError(Message("Missing required query parameter '{name}'.", name="trait_id"))
+    run_id = _query_str(qs, "run_id", None)
+
+    is_rooted = bool(user_root is not None or upload.rooted is True)
+    parent_copy = np.array(upload.parent, dtype="<i4", copy=True)
+    leaf_nodes = _leaf_nodes_of_parent(parent_copy)
+    labels_copy = list(upload.labels)
+
+    def _read_trait():
+        headers = [str(h) for h in (getattr(viewer, "full_headers", None) or ())]
+        n_nodes = len(headers)
+        viewer_node, _report = match_labels(labels_copy, headers)
+        return _extract_trait_for_nodes(
+            trait_id,
+            viewer_node,
+            getattr(viewer, "cluster_labels", None),
+            getattr(viewer, "metadata", None),
+            n_nodes,
+        )
+
+    trait_label, leaf_trait_values = _read_on_viewer_thread(viewer, _read_trait)
+
+    run_entry = _get_evo_session(viewer).get_run(tree_id, run_id)
+    if run_entry is not None and len(run_entry.parent) != len(parent_copy):
+        run_entry = None
+
+    asr_kwargs = {}
+    if run_entry is not None:
+        asr_kwargs = {
+            "states": run_entry.states,
+            "col_indices": run_entry.col_indices,
+            "col_labels": run_entry.col_labels,
+        }
+
+    res = Phylo_Evolution.compute_trait_evolution(
+        parent_copy,
+        leaf_nodes,
+        leaf_trait_values,
+        is_rooted=is_rooted,
+        max_categories=32,
+        **asr_kwargs,
+    )
+    if run_entry is not None and res["switch_count"] == 1 and not res["associated_sites"]:
+        res = Phylo_Evolution.compute_trait_evolution(
+            parent_copy,
+            leaf_nodes,
+            leaf_trait_values,
+            is_rooted=is_rooted,
+            max_categories=32,
+            min_co_transitions=1,
+            **asr_kwargs,
+        )
+
+    node_state_idx = np.asarray(res["trait_states"], dtype=np.int8)
+    total_assigned = sum(int(v) for v in res["category_counts"].values())
+    legend = [
+        {
+            "idx": idx,
+            "state": cat,
+            "label": cat,
+            "color": res["category_colors"][cat],
+            "leaf_count": int(res["category_counts"].get(cat, 0)),
+            "pct": round(100.0 * int(res["category_counts"].get(cat, 0)) / float(total_assigned), 2)
+            if total_assigned > 0
+            else 0.0,
+        }
+        for idx, cat in enumerate(res["categories"])
+    ]
+    transitions = [
+        {
+            **sw,
+            "from_label": sw["from_trait"],
+            "to_label": sw["to_trait"],
+        }
+        for sw in res["switches"]
+    ]
+    associated_sites = [
+        {
+            **item,
+            "col": int(item["col_idx"]),
+            "label": str(item["col_label"]),
+            "shared_branches": int(item["observed"]),
+            "top_mutation": str(item["main_mutation"]),
+        }
+        for item in res["associated_sites"]
+    ]
+
+    return 200, {
+        "trait_id": trait_id,
+        "trait_label": trait_label,
+        "is_rooted": bool(res["is_rooted"]),
+        "node_state_idx_b64": _packed(node_state_idx, "i1"),
+        "legend": legend,
+        "transitions": transitions,
+        "associated_sites": associated_sites,
+        "trait_steps": int(res["trait_steps"]),
+        "switch_count": int(res["switch_count"]),
+    }
+
+
+def handle_tree_evo_export_csv(viewer, request):
+    """GET /api/tree/evo/export/csv?run_id=...&kind=same_branch|ordered|branch[&node=...]: export UTF-8 CSV."""
+    _entry, _upload, _user_root, _saved, tree_id = _require_active_uploaded(viewer)
+    qs = parse_qs(getattr(request, "query", "") or "")
+    run_id = _query_str(qs, "run_id", None)
+    kind = str(_query_str(qs, "kind", "") or "").strip().lower()
+    run_entry, err = _get_evo_run_or_404(viewer, tree_id, run_id)
+    if err is not None:
+        return err
+
+    if kind in ("same_branch", "coev_same_branch"):
+        csv_text = Phylo_Evolution.format_evo_csv("coev_same_branch", run_entry.summary_payload)
+        safe_kind = "same_branch"
+    elif kind in ("ordered", "coev_ordered"):
+        csv_text = Phylo_Evolution.format_evo_csv("coev_ordered", run_entry.summary_payload)
+        safe_kind = "ordered"
+    elif kind in ("branch", "branch_mutations"):
+        n_nodes = int(len(run_entry.parent))
+        node = _query_int(qs, "node", required=True, min_value=0, max_value=n_nodes - 2)
+        branch_res = Phylo_Evolution.inspect_branch_mutations(
+            node,
+            run_entry.parent,
+            run_entry.length,
+            run_entry.states,
+            run_entry.support,
+            run_entry.ambiguous,
+            run_entry.leaf_nodes,
+            run_entry.col_indices,
+            run_entry.col_labels,
+            is_rooted=run_entry.is_rooted,
+        )
+        csv_text = Phylo_Evolution.format_evo_csv("branch_mutations", branch_res)
+        safe_kind = "branch"
+    elif kind == "branches":
+        csv_text = Phylo_Evolution.format_evo_csv("branches", run_entry.summary_payload)
+        safe_kind = "branches"
+    else:
+        raise ValueError(Message("Unknown evolutionary CSV export type '{kind}'.", kind=kind))
+
+    return (
+        200,
+        csv_text.encode("utf-8"),
+        {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": f'attachment; filename="tree_evo_{safe_kind}.csv"',
+        },
+    )
+
+
+def _emit_evo_feedback(viewer, ok: bool, message, *, colored_count: int | None = None) -> dict:
+    text = display_text(message)
+    payload = {
+        "type": "tree_evo_feedback",
+        "ok": bool(ok),
+        "message": text,
+    }
+    if colored_count is not None:
+        payload["colored_count"] = int(colored_count)
+    _broadcast_event(viewer, payload)
+    out = {"ok": bool(ok), "message": text}
+    if colored_count is not None:
+        out["colored_count"] = int(colored_count)
+    return out
+
+
+def _apply_evo_colors_to_viewer(viewer, n_nodes: int, nodes: np.ndarray, colors: np.ndarray, title, categories, slots):
+    save_state = getattr(viewer, "_save_state", None)
+    if callable(save_state):
+        save_state()
+    viewer.current_colors[nodes] = colors
+    declare_categories(viewer, title, categories, slots, nodes=nodes)
+    colored_mask = np.zeros(n_nodes, dtype=bool)
+    colored_mask[nodes] = True
+    promote = getattr(viewer, "promote_nodes", None)
+    if callable(promote):
+        promote(colored_mask)
+    update_nodes = getattr(viewer, "update_nodes", None)
+    if callable(update_nodes):
+        update_nodes()
+
+
+def handle_tree_evo_color(viewer, data):
+    """GUI-thread action ``tree_evo_color``: sync site, residue-pair, or discrete-trait colors onto the SSN."""
+    if not isinstance(data, dict):
+        return _emit_evo_feedback(viewer, False, Message("Invalid color synchronization request."))
+    mode = str(data.get("mode") or "").strip().lower()
+    if mode not in ("site", "pair", "trait"):
+        return _emit_evo_feedback(viewer, False, Message("Unsupported color mode."))
+
+    headers = list(getattr(viewer, "full_headers", None) or ())
+    n_nodes = len(headers)
+    current_colors = getattr(viewer, "current_colors", None)
+    if n_nodes < 1 or current_colors is None or len(current_colors) != n_nodes:
+        return _emit_evo_feedback(viewer, False, Message("No network is loaded to color."))
+
+    vis_raw = getattr(viewer, "visible_mask", None)
+    if vis_raw is not None and len(vis_raw) == n_nodes:
+        visible_mask = np.asarray(vis_raw, dtype=bool)
+    else:
+        visible_mask = np.ones(n_nodes, dtype=bool)
+
+    raw_top_n = data.get("top_n", 10)
+    if isinstance(raw_top_n, bool):
+        top_n = 10
+    else:
+        try:
+            top_n = max(1, min(len(PAIR_STATE_PALETTE), int(raw_top_n)))
+        except (TypeError, ValueError):
+            top_n = 10
+
+    if mode == "site":
+        col = data.get("col")
+        if not _is_node_number(col):
+            return _emit_evo_feedback(viewer, False, Message("Invalid alignment column index."))
+        col_idx = int(col)
+        aln_info = _extract_alignment_info(viewer)
+        if not aln_info["has_alignment"]:
+            return _emit_evo_feedback(viewer, False, Message("No alignment is currently loaded in the Viewer."))
+        matrix = aln_info["matrix"]
+        if not (0 <= col_idx < int(matrix.shape[1])):
+            return _emit_evo_feedback(viewer, False, Message("Requested column index is out of alignment bounds."))
+        v2a = _viewer_to_aln_map(viewer, n_nodes)
+        nodes = np.flatnonzero(visible_mask & (v2a >= 0) & (v2a < int(matrix.shape[0]))).astype(np.int64)
+        if nodes.size == 0:
+            return _emit_evo_feedback(viewer, False, Message("No visible aligned nodes are available to color."))
+
+        aln_rows = v2a[nodes]
+        raw_col = _extract_raw_submatrix(matrix, aln_rows, [col_idx]).ravel()
+        int_to_aa = aln_info["int_to_aa"]
+        unique_codes = np.unique(raw_col)
+        code_to_letter = {
+            int(code): (str(int_to_aa.get(int(code), "X")).upper() if int(code) != 0 else None)
+            for code in unique_codes.tolist()
+        }
+        colors = np.empty((nodes.size, 4), dtype=np.float64)
+        counts: dict[str | None, int] = {}
+        for code, letter in code_to_letter.items():
+            hit = raw_col == code
+            colors[hit] = _EVO_RESIDUE_RGBA.get(letter, _EVO_NOISE_RGBA)
+            counts[letter] = counts.get(letter, 0) + int(np.count_nonzero(hit))
+
+        residues = sorted(
+            ((cnt, letter) for letter, cnt in counts.items() if letter in _EVO_RESIDUE_RGBA),
+            key=lambda item: (-item[0], item[1]),
+        )
+        n_gap = counts.get(None, 0)
+        n_other = sum(
+            cnt for letter, cnt in counts.items() if letter is not None and letter not in _EVO_RESIDUE_RGBA
+        )
+        categories = [(letter, _EVO_RESIDUE_RGBA[letter]) for _, letter in residues]
+        slot_of: dict[str | None, int] = {letter: slot for slot, (_, letter) in enumerate(residues)}
+        if n_gap:
+            slot_of[None] = len(categories)
+            categories.append((Message("Gap"), _EVO_NOISE_RGBA))
+        other_slot = None
+        if n_other:
+            other_slot = len(categories)
+            categories.append((Message("Other"), _EVO_NOISE_RGBA))
+
+        slots = np.empty(nodes.size, dtype=np.int32)
+        for code, letter in code_to_letter.items():
+            slots[raw_col == code] = slot_of[letter] if letter in slot_of else other_slot
+
+        label = aln_info["col_to_label"].get(col_idx, str(col_idx + 1))
+        _apply_evo_colors_to_viewer(
+            viewer,
+            n_nodes,
+            nodes,
+            colors,
+            Message("Residue at {position}", position=label),
+            categories,
+            slots,
+        )
+        return _emit_evo_feedback(
+            viewer,
+            True,
+            Message("Colored %n node(s) by residue at position {position}.", n=int(nodes.size), position=label),
+            colored_count=int(nodes.size),
+        )
+
+    if mode == "pair":
+        col_i = data.get("col_i")
+        col_j = data.get("col_j")
+        if not _is_node_number(col_i) or not _is_node_number(col_j):
+            return _emit_evo_feedback(viewer, False, Message("Invalid alignment column indices."))
+        ci, cj = int(col_i), int(col_j)
+        aln_info = _extract_alignment_info(viewer)
+        if not aln_info["has_alignment"]:
+            return _emit_evo_feedback(viewer, False, Message("No alignment is currently loaded in the Viewer."))
+        matrix = aln_info["matrix"]
+        n_raw_cols = int(matrix.shape[1])
+        if not (0 <= ci < n_raw_cols and 0 <= cj < n_raw_cols):
+            return _emit_evo_feedback(viewer, False, Message("Requested column index is out of alignment bounds."))
+        v2a = _viewer_to_aln_map(viewer, n_nodes)
+        nodes = np.flatnonzero(visible_mask & (v2a >= 0) & (v2a < int(matrix.shape[0]))).astype(np.int64)
+        if nodes.size == 0:
+            return _emit_evo_feedback(viewer, False, Message("No visible aligned nodes are available to color."))
+
+        aln_rows = v2a[nodes]
+        raw_pair = _extract_raw_submatrix(matrix, aln_rows, [ci, cj])
+        int_to_aa = aln_info["int_to_aa"]
+        max_code = int(raw_pair.max()) if raw_pair.size else 0
+        max_lut_key = max((int(k) for k in int_to_aa.keys()), default=0)
+        std_table = Alignment_Profiles.standard_residue_table(int_to_aa, max(256, max_code + 1, max_lut_key + 1))
+        encoded = std_table[raw_pair]
+        si = encoded[:, 0]
+        sj = encoded[:, 1]
+        is_non_gap = (si >= 0) & (sj >= 0)
+
+        non_gap_codes = si[is_non_gap].astype(np.int64) * 20 + sj[is_non_gap].astype(np.int64)
+        counts = np.bincount(non_gap_codes, minlength=400) if non_gap_codes.size else np.zeros(400, dtype=np.int64)
+        nonzero = np.flatnonzero(counts)
+        ranked_codes = sorted(
+            nonzero.tolist(),
+            key=lambda c: (-int(counts[c]), STANDARD_AAS[c // 20], STANDARD_AAS[c % 20]),
+        )
+        top_codes = ranked_codes[:top_n]
+        has_other = len(ranked_codes) > top_n
+        has_gap = bool(np.any(~is_non_gap))
+
+        categories = []
+        code_to_slot: dict[int, int] = {}
+        for slot, pair_code in enumerate(top_codes):
+            pair_lbl = f"{STANDARD_AAS[pair_code // 20]}-{STANDARD_AAS[pair_code % 20]}"
+            categories.append((pair_lbl, _EVO_PAIR_PALETTE_RGBA[slot]))
+            code_to_slot[pair_code] = slot
+
+        other_slot = None
+        if has_other:
+            other_slot = len(categories)
+            categories.append((Message("Other"), _EVO_NOISE_RGBA))
+        gap_slot = None
+        if has_gap:
+            gap_slot = len(categories)
+            categories.append((Message("Gap"), _EVO_NOISE_RGBA))
+
+        colors = np.empty((nodes.size, 4), dtype=np.float64)
+        slots = np.empty(nodes.size, dtype=np.int32)
+        full_codes = np.where(is_non_gap, si.astype(np.int64) * 20 + sj.astype(np.int64), -1)
+        if has_gap:
+            gap_mask = ~is_non_gap
+            colors[gap_mask] = _EVO_NOISE_RGBA
+            slots[gap_mask] = gap_slot
+        if has_other:
+            colors[is_non_gap] = _EVO_NOISE_RGBA
+            slots[is_non_gap] = other_slot
+        for pair_code, slot in code_to_slot.items():
+            hit = full_codes == pair_code
+            colors[hit] = _EVO_PAIR_PALETTE_RGBA[slot]
+            slots[hit] = slot
+
+        label_i = aln_info["col_to_label"].get(ci, str(ci + 1))
+        label_j = aln_info["col_to_label"].get(cj, str(cj + 1))
+        _apply_evo_colors_to_viewer(
+            viewer,
+            n_nodes,
+            nodes,
+            colors,
+            Message("Pair {pos_i}–{pos_j}", pos_i=label_i, pos_j=label_j),
+            categories,
+            slots,
+        )
+        return _emit_evo_feedback(
+            viewer,
+            True,
+            Message(
+                "Colored %n node(s) by residue pair {pos_i}–{pos_j}.",
+                n=int(nodes.size),
+                pos_i=label_i,
+                pos_j=label_j,
+            ),
+            colored_count=int(nodes.size),
+        )
+
+    # mode == "trait"
+    trait_id = str(data.get("trait_id") or "").strip()
+    if not trait_id:
+        return _emit_evo_feedback(viewer, False, Message("Missing trait identifier."))
+    nodes = np.flatnonzero(visible_mask).astype(np.int64)
+    if nodes.size == 0:
+        return _emit_evo_feedback(viewer, False, Message("No visible nodes are available to color."))
+
+    cluster_labels = getattr(viewer, "cluster_labels", None)
+    metadata = getattr(viewer, "metadata", None)
+    try:
+        trait_label, vis_values = _extract_trait_for_nodes(trait_id, nodes, cluster_labels, metadata, n_nodes)
+    except ValueError as error:
+        return _emit_evo_feedback(viewer, False, error)
+
+    # Match the tree legend's deterministic category ranking when an uploaded tree is active.
+    vis_counts: dict[str, int] = {}
+    for val in vis_values:
+        if val is not None:
+            vis_counts[val] = vis_counts.get(val, 0) + 1
+
+    ranked_cats: list[str] = []
+    _ent, active_upload, _ur, _saved, _tid = _active_uploaded_entry(viewer)
+    if active_upload is not None:
+        v_node, _rep = match_labels(active_upload.labels, headers)
+        try:
+            _lbl, tree_vals = _extract_trait_for_nodes(trait_id, v_node, cluster_labels, metadata, n_nodes)
+        except ValueError:
+            tree_vals = []
+        tree_counts: dict[str, int] = {}
+        for val in tree_vals:
+            if val is not None:
+                tree_counts[val] = tree_counts.get(val, 0) + 1
+        ranked_cats.extend(name for name, _ in sorted(tree_counts.items(), key=lambda kv: (-kv[1], kv[0])))
+    seen_ranked = set(ranked_cats)
+    extra_cats = [name for name, _ in sorted(vis_counts.items(), key=lambda kv: (-kv[1], kv[0])) if name not in seen_ranked]
+    ranked_cats.extend(extra_cats)
+
+    top_cats = ranked_cats[:top_n]
+    has_other = any(val is not None and val not in set(top_cats) for val in vis_values)
+    has_missing = any(val is None for val in vis_values)
+
+    categories = []
+    cat_to_slot: dict[str, int] = {}
+    for slot, cat in enumerate(top_cats):
+        categories.append((cat, _EVO_PAIR_PALETTE_RGBA[slot]))
+        cat_to_slot[cat] = slot
+
+    other_slot = None
+    if has_other:
+        other_slot = len(categories)
+        categories.append((Message("Other"), _EVO_NOISE_RGBA))
+    missing_slot = None
+    if has_missing:
+        missing_slot = len(categories)
+        categories.append((Message("Unassigned"), _EVO_NOISE_RGBA))
+
+    if not categories:
+        return _emit_evo_feedback(viewer, False, Message("No trait values are available for visible nodes."))
+
+    colors = np.empty((nodes.size, 4), dtype=np.float64)
+    slots = np.empty(nodes.size, dtype=np.int32)
+    for idx, val in enumerate(vis_values):
+        if val is None:
+            colors[idx] = _EVO_NOISE_RGBA
+            slots[idx] = missing_slot
+        elif val in cat_to_slot:
+            slot = cat_to_slot[val]
+            colors[idx] = _EVO_PAIR_PALETTE_RGBA[slot]
+            slots[idx] = slot
+        else:
+            colors[idx] = _EVO_NOISE_RGBA
+            slots[idx] = other_slot
+
+    _apply_evo_colors_to_viewer(
+        viewer,
+        n_nodes,
+        nodes,
+        colors,
+        Message("Trait: {name}", name=trait_label),
+        categories,
+        slots,
+    )
+    return _emit_evo_feedback(
+        viewer,
+        True,
+        Message("Colored %n node(s) by trait {name}.", n=int(nodes.size), name=trait_label),
+        colored_count=int(nodes.size),
+    )
+
+
 def register_snapshot_part(registry):
     """Declare Tree View's part of an inspection snapshot: ``include_tree`` asks for it, ``tree_source`` picks the tree."""
     from web_ui.tree import tree_snapshot
@@ -2656,6 +4790,7 @@ def register_snapshot_part(registry):
 
 def register_backend(registry, viewer):
     """Register Tree View's web capabilities without adding a Console button."""
+    _get_evo_session(viewer)
     registry.register_api_route("tree", DATA_ROUTE, lambda request: handle_tree_data(viewer, request))
     registry.register_api_route("tree", COLORS_ROUTE, lambda request: handle_tree_colors(viewer, request))
     registry.register_api_route("tree", MISMATCH_ROUTE, lambda request: handle_tree_mismatch(viewer, request))
@@ -2663,6 +4798,7 @@ def register_backend(registry, viewer):
     registry.register_action("tree", "tree_select", lambda data: handle_tree_select(viewer, data))
     registry.register_action("tree", "tree_focus", lambda data: handle_tree_focus(viewer, data))
     registry.register_action("tree", "tree_upload", lambda data: handle_tree_upload(viewer, data))
+    registry.register_action("tree", "tree_evo_color", lambda data: handle_tree_evo_color(viewer, data))
     from web_ui import Web_Server
 
     registry.register_api_route(
@@ -2672,6 +4808,39 @@ def register_backend(registry, viewer):
     registry.register_api_route(
         "tree", MANAGE_ROUTE, lambda request: handle_tree_manage_request(viewer, request), ("POST",),
         max_body=64 * 1024, content_types=("application/json",),
+    )
+    registry.register_api_route(
+        "tree", ROOT_ROUTE, lambda request: handle_tree_root(viewer, request), ("POST",),
+        max_body=65536, content_types=("application/json",),
+    )
+    registry.register_api_route(
+        "tree", EVO_STATE_ROUTE, lambda request: handle_tree_evo_state(viewer, request), ("GET",),
+    )
+    registry.register_api_route(
+        "tree", EVO_RUN_ROUTE, lambda request: handle_tree_evo_run(viewer, request), ("POST",),
+        max_body=65536, content_types=("application/json",),
+    )
+    registry.register_api_route(
+        "tree", EVO_CANCEL_ROUTE, lambda request: handle_tree_evo_cancel(viewer, request), ("POST",),
+        max_body=8192, content_types=("application/json",),
+    )
+    registry.register_api_route(
+        "tree", EVO_SUMMARY_ROUTE, lambda request: handle_tree_evo_summary(viewer, request), ("GET",),
+    )
+    registry.register_api_route(
+        "tree", EVO_BRANCH_ROUTE, lambda request: handle_tree_evo_branch(viewer, request), ("GET",),
+    )
+    registry.register_api_route(
+        "tree", EVO_SITE_ROUTE, lambda request: handle_tree_evo_site(viewer, request), ("GET",),
+    )
+    registry.register_api_route(
+        "tree", EVO_PAIR_ROUTE, lambda request: handle_tree_evo_pair(viewer, request), ("GET",),
+    )
+    registry.register_api_route(
+        "tree", EVO_TRAIT_ROUTE, lambda request: handle_tree_evo_trait(viewer, request), ("GET",),
+    )
+    registry.register_api_route(
+        "tree", EVO_EXPORT_CSV_ROUTE, lambda request: handle_tree_evo_export_csv(viewer, request), ("GET",),
     )
     register_snapshot_part(registry)
     registry.register_label_namespace("tree", CLADE_NAMESPACE, resolve_live_clade)

@@ -509,10 +509,11 @@ window.TreeView = window.TreeView || {};
         const styledInks = styledBranches ? new Map() : null;
         drawW = width;
         drawH = height;
-        // Network colours govern which leaves are hidden/shown; opt-in custom branch colours override only the drawn ink.
+        // Network colours govern which leaves are hidden/shown; evolutionary or opt-in custom branch colours override only the drawn ink.
         const netColors = scene.colors && scene.colors.nodeClass.length === model.nodeCount ? scene.colors : null;
+        const evoColors = scene.evoColors && scene.evoColors.nodeClass.length === model.nodeCount ? scene.evoColors : null;
         const customColors = bd && bd.customColors && bd.customColors.nodeClass.length === model.nodeCount ? bd.customColors : null;
-        const drawColors = customColors || netColors;
+        const drawColors = evoColors || customColors || netColors;
         const nodeClass = drawColors ? drawColors.nodeClass : null;
         const NO = TV.NO_CLASS;
 
@@ -1063,6 +1064,7 @@ window.TreeView = window.TreeView || {};
         }
         TV.drawMatches(ctx, scene, width, height, fullTree);
         TV.drawNodeHighlights(ctx, scene, width, height);
+        if (TV.drawEvolutionOverlay) TV.drawEvolutionOverlay(ctx, scene, width, height, fullTree, figure);
         stats.selected = TV.drawSelection(ctx, scene, width, height, fullTree);
         if (figure) return stats;
         if (layout.kind === "rectangular") TV.drawRuler(ctx, scene, width, height);

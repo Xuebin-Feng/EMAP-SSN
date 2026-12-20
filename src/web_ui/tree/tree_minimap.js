@@ -55,8 +55,8 @@ window.TreeView = window.TreeView || {};
         map = fitMap(state.layout, width, height);
         const scene = {
             model: state.model, layout: state.layout, view: map, palette: state.palette,
-            collapsed: state.collapsed, matches: state.matches, colors: state.colors, selection: state.selection,
-            marks: state.marks, branchData: state.branchData,
+            collapsed: state.collapsed, matches: state.matches, colors: state.colors, evoColors: state.evoColors,
+            selection: state.selection, marks: state.marks, branchData: state.branchData,
         };
         TV.paintTree(ctx, scene, width, height, true);
         // The leaves the network has selected, and those next to them, as points, one to a pixel; the matches go over them.

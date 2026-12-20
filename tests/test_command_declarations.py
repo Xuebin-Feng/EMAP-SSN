@@ -571,6 +571,10 @@ ALLOWED = {
         ("_band_dict", "table", "cluster, label"): (1, "cluster-band JSON payload keys for the MSA gutter, not commands"),
         ("handle_dca_msa_slice", "table", "cluster, label"): (1, "MSA slice row JSON payload keys (sequence label and cluster id)"),
     },
+    "src/web_ui/tree/tree_backend.py": {
+        ("_discover_discrete_traits", "table", "cluster, label"): (
+            1, "discrete trait JSON payload keys (label text and cluster trait id), not commands"),
+    },
 }
 
 

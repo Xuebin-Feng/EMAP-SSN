@@ -2386,6 +2386,10 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{rows} × {cols}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>{rows} sequences by {cols} columns</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2446,6 +2450,10 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{method} · {seconds} s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Score A</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2486,6 +2494,10 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{a} ↔ {b}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Pair Inspector</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2506,6 +2518,10 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>{score} (Δ {delta})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Subset A</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2519,6 +2535,10 @@ Command-line usage:
     </message>
     <message>
         <source>Click to select sequences carrying {pair} in the 2D SSN (Shift+click to add)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>B {pct}% ({count})</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -8358,6 +8378,122 @@ The EMAP-SSN integration code is Apache-2.0, but the separately downloaded model
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Unsupported ML substitution model &apos;{model}&apos;. Choose lg, wag, or jtt.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tree parent array must be 1D with at least 2 nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tree parent array must be in post-order with parent[-1] == -1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tree parent array violates strict post-order (parent[i] &gt; i).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsupported tree array representation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Node index {node} is out of range for a tree of {count} nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Leaf label count ({labels}) does not match tree leaf count ({leaves}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch length array length does not match parent array.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Support array length does not match parent array.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unknown outgroup leaf label(s): {labels}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Outgroup must be a non-empty proper subset of the tree&apos;s leaves.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Selected outgroup leaves do not form a monophyletic bipartition on this tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Support set array length does not match tree node count.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tree arrays (parent, length, support) must have equal length.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Outgroup rerooting requires at least one outgroup leaf label.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsupported reroot mode &apos;{mode}&apos;. Choose &apos;midpoint&apos; or &apos;outgroup&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>leaf_nodes must be a non-empty 1D integer array.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>leaf_nodes contains an out-of-range node index.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>leaf_aa_matrix row count ({rows}) must match leaf_nodes count ({leaves}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running bottom-up Fitch parsimony pass...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Resolving ancestral states top-down...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fitch parsimony ancestral state reconstruction complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running marginal ML ancestral state reconstruction...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reconstructing ancestral states (ML)...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ML ancestral state reconstruction complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Site index {site} is out of range.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair site indices ({i}, {j}) are out of range.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Trait value count ({values}) must match leaf count ({leaves}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unknown evolutionary CSV export type &apos;{kind}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Negative position &apos;{position}&apos; must be written as &apos;({position})&apos;. Parentheses are required around negative positions.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9025,6 +9161,18 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Root split position must be a number.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Root split position must be finite.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsupported rooting mode.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>the network threshold tree</source>
         <translation type="unfinished"></translation>
     </message>
@@ -9047,6 +9195,162 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <source>Clade {clade} of {tree}.</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Query parameter &apos;{name}&apos; is out of range.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No SSN cluster labels are available in the Viewer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Metadata column &apos;{name}&apos; was not found.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Metadata column &apos;{name}&apos; has an unsupported format.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Metadata column &apos;{name}&apos; does not match the network size.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsupported trait identifier &apos;{trait}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Evolutionary analysis is only available for uploaded phylogenetic trees.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tree rooting is only available for uploaded phylogenetic trees.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsupported rooting mode. Choose midpoint, outgroup, or original.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The active uploaded tree could not be read.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Outgroup node must be a non-root node index of the active tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Summarizing branch substitutions...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Detecting co-evolving alignment sites...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Evolutionary analysis complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsupported reconstruction method &apos;{method}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>At least 3 tree leaves must match sequences in the loaded alignment; found %n match(es).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No alignment columns passed the minimum occupancy filter. Lower Min Occupancy and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>An evolutionary analysis job is already running. Cancel it before starting a new run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Evolutionary analysis ({method}) completed on {sites} sites.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Evolutionary analysis failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Phylogenetic Evolution</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Phylogenetic evolution ({method}, {sites} sites)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Queued evolutionary analysis...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not queue evolutionary analysis: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No evolutionary analysis run found for this tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Column {col} was not included in this evolutionary analysis run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair inspection requires two distinct alignment columns.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Requested columns were not included in this evolutionary analysis run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid color synchronization request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsupported color mode.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No network is loaded to color.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No visible aligned nodes are available to color.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Missing trait identifier.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No visible nodes are available to color.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unassigned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No trait values are available for visible nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Trait: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Colored %n node(s) by trait {name}.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -12725,15 +13029,443 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Branch {node}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Leaf {node}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clade {node}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Substitutions per branch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Site {site}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Trait</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair {a} and {b}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Co-evolution ({a} -&gt; {b})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stem site {site}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Descendant site {site}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Co-evolution ({a}, {b})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Both {a} and {b}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Site {site} only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not re-root the tree ({reason}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rooted tree at midpoint.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rooted tree at the pinned outgroup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restored the original tree rooting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not reach the Viewer to re-root the tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting reconstruction...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Analysis could not start ({reason}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running ancestral reconstruction...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Analysis could not finish ({reason}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Analysis could not finish.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not reach the Viewer to run analysis.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancelling...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not send cancel request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not load alignment site {site}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not reach the Viewer for site details.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not reconstruct trait states.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not reach the Viewer for trait reconstruction.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not sync colours to the network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sent colours to the SSN network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not reach the Viewer to sync colours.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not export CSV ({status}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved {file}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not export CSV.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Midpoint root</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Outgroup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Outgroup: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Outgroup {name} ({count} leaves)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rooted (file)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rooted according to the tree file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unrooted / Original</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unrooted tree; use Midpoint or Root at Pinned to orient branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Root the tree using the pinned leaf or clade as outgroup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Left-click a leaf or clade on the tree to select it as the outgroup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Outgroup target: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Outgroup target: {name} ({count} leaves)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Left-click a leaf or clade on the tree to root there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reconstructing ({percent}%)...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No MSA loaded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Load a multiple sequence alignment in the Viewer to run ancestral reconstruction.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{sites} sites · {subs} subs · {sec}s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} aligned leaves</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No discrete traits available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a trait or cluster...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{name} ({count})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click Analyze above to reconstruct ancestral substitutions along every branch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Load an alignment (MSA) in the Viewer to run ancestral reconstruction. Tree rooting above works without an alignment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{name} ({count} leaves)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Loading branch mutations...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No clade-defining mutations on this branch ({total} total).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No amino-acid substitutions reconstructed on this branch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mutation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fixation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Inspect alignment site {site}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Def</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ambig</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Convergent across {count} independent branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No substitutions found at this occupancy threshold.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top divergent branches (click to inspect)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} subs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} def</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ordered co-evolution requires a rooted tree. Use Midpoint or Root at Pinned above, then click Analyze.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click Analyze above to detect co-evolving alignment sites.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No co-evolving pairs match that filter.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No co-evolving site pairs met the transition threshold.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stems</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shared</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Main Swap</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>State breakdown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click Analyze above to inspect ancestral states at any alignment site.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enter an alignment position above (for example 106) and click Inspect to paint the tree by reconstructed amino-acid state.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Transition branches ({count})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This site is invariant across the aligned leaves.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Leaves</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Zoom to this branch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Conv</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose a Meta Data column or SSN cluster above to reconstruct discrete trait transitions and find associated MSA sites.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top co-evolving MSA sites (click to inspect)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Site</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top Change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click Analyze above to discover MSA sites co-evolving with this trait.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Trait switch branches ({count})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reconstructing site {done} of {total}...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Evolution analysis finished.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Evolution analysis failed ({reason}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Evolution analysis failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Analysis cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coloured {count} network nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Updated network colours.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not update network colours.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment position not found.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Unlabelled colours</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Low support (&lt; {cutoff})</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Saved {file}.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -12821,7 +13553,7 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Branch colour</source>
+        <source>Evolution</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -12830,6 +13562,10 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Mark these leaves</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branch colour</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13833,10 +14569,6 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Leaves</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Leaves in this network</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13994,10 +14726,6 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>This network&apos;s edges (single linkage)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Score</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -14229,6 +14957,10 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Evolution and rooting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Show the whole tree (Home)</source>
         <translation type="unfinished"></translation>
     </message>
@@ -14390,6 +15122,170 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Copy the path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Evolution analysis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved to layout cache</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Root the tree at the midpoint of its longest path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Midpoint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Left-click a leaf or clade on the tree to root there</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Root at Pinned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Restore the original rooting from the tree file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ancestral reconstruction model</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Fitch Parsimony (Instant)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ML (LG + G4)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ML (WAG + G4)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ML (JTT + G4)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Minimum site occupancy in the alignment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min Occ</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Analyze</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Evolution views</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Co-Evol</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Site / Trait</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Color by Mutation Burst</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show Top Callouts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clade-defining only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export branch mutations as CSV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Co-evolution mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Same Branch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ordered</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filter position (e.g. 106)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filter co-evolving positions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export co-evolution table as CSV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Paint Tree by Pair</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sync Colors to SSN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear Overlay</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Site or trait mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment Site</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Meta Data / Trait</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Position (e.g. 106 or 106.1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment site position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Inspect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Meta Data or cluster trait</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

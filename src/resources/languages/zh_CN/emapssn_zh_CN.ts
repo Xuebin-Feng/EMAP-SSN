@@ -4020,7 +4020,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../../../web_ui/dca/dca.html" line="+1186"/>
+        <location filename="../../../web_ui/dca/dca.html" line="+1189"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
@@ -4078,7 +4078,12 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+32"/>
+        <source>{rows} × {cols}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>{rows} sequences by {cols} columns</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4153,9 +4158,14 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+10"/>
+        <source>{method} · {seconds} s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <location line="+7"/>
-        <location filename="../../../web_ui/dca/dca_heatmap.js" line="+680"/>
+        <location filename="../../../web_ui/dca/dca_heatmap.js" line="+686"/>
         <location filename="../../../web_ui/dca/dca.html" line="+131"/>
         <source>Score A</source>
         <translation type="unfinished"></translation>
@@ -4215,7 +4225,12 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+27"/>
+        <source>{a} ↔ {b}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+78"/>
         <location filename="../../../web_ui/dca/dca.html" line="+8"/>
         <source>Pair Inspector</source>
         <translation type="unfinished"></translation>
@@ -4243,7 +4258,12 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+15"/>
+        <source>{score} (Δ {delta})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
         <location filename="../../../web_ui/dca/dca_heatmap.js" line="-147"/>
         <location line="+303"/>
         <location line="+136"/>
@@ -4272,7 +4292,12 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+42"/>
+        <source>B {pct}% ({count})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
         <source>Click any state row to select those sequences in the 2D SSN (Shift+click adds to selection).</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4448,12 +4473,12 @@ Command-line usage:
         <translation type="unfinished">噪声</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/dca/dca.html" line="-1200"/>
+        <location filename="../../../web_ui/dca/dca.html" line="-1203"/>
         <source>EMAP-SSN MSA &amp;amp; DCA Studio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1127"/>
+        <location line="+1130"/>
         <source>MSA &amp;amp; DCA Studio</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8631,6 +8656,8 @@ Command-line usage:
         <location line="+43"/>
         <location filename="../../../web_ui/dca/dca_backend.py" line="+1868"/>
         <location line="+169"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+4564"/>
+        <location line="+81"/>
         <source>Gap</source>
         <translation type="unfinished">空位</translation>
     </message>
@@ -8638,12 +8665,16 @@ Command-line usage:
         <location line="+3"/>
         <location filename="../../../web_ui/dca/dca_backend.py" line="-174"/>
         <location line="+178"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-77"/>
+        <location line="+73"/>
+        <location line="+95"/>
         <source>Other</source>
         <translation type="unfinished">其他</translation>
     </message>
     <message>
         <location line="+4"/>
         <location filename="../../../web_ui/dca/dca_backend.py" line="+14"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-156"/>
         <source>Residue at {position}</source>
         <translation type="unfinished">位置 {position} 的残基</translation>
     </message>
@@ -12381,7 +12412,23 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">树视图界面</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="+2582"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-3459"/>
+        <location line="+4"/>
+        <source>Root split position must be a number.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Root split position must be finite.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+84"/>
+        <source>Unsupported rooting mode.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1558"/>
         <source>the network threshold tree</source>
         <translation type="unfinished">网络阈值树</translation>
     </message>
@@ -12409,6 +12456,209 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+28"/>
         <source>Clade {clade} of {tree}.</source>
         <translation type="unfinished">{tree}的进化枝 {clade}。</translation>
+    </message>
+    <message>
+        <location line="+61"/>
+        <location line="+2"/>
+        <source>Query parameter &apos;{name}&apos; is out of range.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+280"/>
+        <source>No SSN cluster labels are available in the Viewer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Metadata column &apos;{name}&apos; was not found.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Metadata column &apos;{name}&apos; has an unsupported format.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Metadata column &apos;{name}&apos; does not match the network size.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unsupported trait identifier &apos;{trait}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+230"/>
+        <location line="+94"/>
+        <source>Evolutionary analysis is only available for uploaded phylogenetic trees.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-86"/>
+        <location line="+2"/>
+        <location line="+2"/>
+        <location line="+19"/>
+        <source>Tree rooting is only available for uploaded phylogenetic trees.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-14"/>
+        <source>Unsupported rooting mode. Choose midpoint, outgroup, or original.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The active uploaded tree could not be read.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Outgroup node must be a non-root node index of the active tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+182"/>
+        <source>Summarizing branch substitutions...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Detecting co-evolving alignment sites...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>Evolutionary analysis complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <source>Unsupported reconstruction method &apos;{method}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+44"/>
+        <source>At least 3 tree leaves must match sequences in the loaded alignment; found %n match(es).</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>No alignment columns passed the minimum occupancy filter. Lower Min Occupancy and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <location line="+29"/>
+        <source>An evolutionary analysis job is already running. Cancel it before starting a new run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+58"/>
+        <source>Evolutionary analysis ({method}) completed on {sites} sites.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <source>Evolutionary analysis failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location line="+13"/>
+        <source>Phylogenetic Evolution</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-9"/>
+        <source>Phylogenetic evolution ({method}, {sites} sites)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <location line="+12"/>
+        <source>Queued evolutionary analysis...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-6"/>
+        <source>Could not queue evolutionary analysis: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+38"/>
+        <source>No evolutionary analysis run found for this tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+68"/>
+        <source>Column {col} was not included in this evolutionary analysis run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+64"/>
+        <source>Pair inspection requires two distinct alignment columns.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Requested columns were not included in this evolutionary analysis run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+293"/>
+        <source>Invalid color synchronization request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Unsupported color mode.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>No network is loaded to color.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <location line="+72"/>
+        <source>No visible aligned nodes are available to color.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+81"/>
+        <source>Missing trait identifier.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>No visible nodes are available to color.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+49"/>
+        <source>Unassigned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>No trait values are available for visible nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Trait: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <location line="+7"/>
+        <source>Colored %n node(s) by trait {name}.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <location filename="../../../desktop/Viewer_Repack.py" line="+320"/>
@@ -12887,22 +13137,27 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location filename="../../../web_ui/dca/dca_backend.py" line="-1012"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-1916"/>
         <source>Invalid JSON request body: {error}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+2"/>
         <source>Request body must be a JSON object.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+24"/>
         <location line="+829"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+16"/>
+        <location line="+1438"/>
         <source>Missing required query parameter &apos;{name}&apos;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="-823"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-1433"/>
         <source>Query parameter &apos;{name}&apos; must be an integer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12911,6 +13166,9 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+450"/>
         <location line="+115"/>
         <location line="+597"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+907"/>
+        <location line="+743"/>
+        <location line="+71"/>
         <source>No alignment is currently loaded in the Viewer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12957,22 +13215,28 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="+48"/>
         <location line="+4"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-1708"/>
+        <location line="+4"/>
         <source>Parameter &apos;{name}&apos; must be a number.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+2"/>
         <source>Parameter &apos;{name}&apos; must be finite.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+31"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+871"/>
         <source>Minimum occupancy must be between 0.0 and 1.0 (or 0 to 100%).</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+4"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-862"/>
+        <location line="+5"/>
         <source>Parameter &apos;{name}&apos; must be an integer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13060,6 +13324,8 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+204"/>
         <location line="+124"/>
         <location line="+46"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+1620"/>
+        <location line="+72"/>
         <source>Requested column index is out of alignment bounds.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13071,6 +13337,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="+4"/>
         <location line="+128"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-8"/>
         <source>Invalid alignment column indices.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13082,11 +13349,13 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="-108"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+74"/>
         <source>Pair {pos_i}–{pos_j}</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
         <location line="+17"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+7"/>
         <source>Colored %n node(s) by residue pair {pos_i}–{pos_j}.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -13121,11 +13390,13 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+3"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-152"/>
         <source>Invalid alignment column index.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
         <location line="+81"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+63"/>
         <source>Colored %n node(s) by residue at position {position}.</source>
         <translation type="unfinished">
             <numerusform></numerusform>
@@ -13134,6 +13405,159 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location filename="../../../web_ui/dca/plugin.py" line="+13"/>
         <source>MSA &amp; DCA Studio</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../utilities/Phylo_Evolution.py" line="+194"/>
+        <source>Unsupported ML substitution model &apos;{model}&apos;. Choose lg, wag, or jtt.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+100"/>
+        <source>Tree parent array must be 1D with at least 2 nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Tree parent array must be in post-order with parent[-1] == -1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Tree parent array violates strict post-order (parent[i] &gt; i).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Unsupported tree array representation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+71"/>
+        <location line="+1500"/>
+        <source>Node index {node} is out of range for a tree of {count} nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1496"/>
+        <location line="+236"/>
+        <location line="+369"/>
+        <source>Leaf label count ({labels}) does not match tree leaf count ({leaves}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-539"/>
+        <location line="+1098"/>
+        <source>Branch length array length does not match parent array.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1095"/>
+        <source>Support array length does not match parent array.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+178"/>
+        <source>Unknown outgroup leaf label(s): {labels}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Outgroup must be a non-empty proper subset of the tree&apos;s leaves.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Selected outgroup leaves do not form a monophyletic bipartition on this tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Support set array length does not match tree node count.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+286"/>
+        <source>Tree arrays (parent, length, support) must have equal length.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Outgroup rerooting requires at least one outgroup leaf label.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unsupported reroot mode &apos;{mode}&apos;. Choose &apos;midpoint&apos; or &apos;outgroup&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+309"/>
+        <location line="+1198"/>
+        <source>leaf_nodes must be a non-empty 1D integer array.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1196"/>
+        <source>leaf_nodes contains an out-of-range node index.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>leaf_aa_matrix row count ({rows}) must match leaf_nodes count ({leaves}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+59"/>
+        <location line="+46"/>
+        <source>Running bottom-up Fitch parsimony pass...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <location line="+16"/>
+        <source>Resolving ancestral states top-down...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Fitch parsimony ancestral state reconstruction complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+92"/>
+        <source>Running marginal ML ancestral state reconstruction...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Reconstructing ancestral states (ML)...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+135"/>
+        <source>ML ancestral state reconstruction complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+496"/>
+        <source>Site index {site} is out of range.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+118"/>
+        <source>Pair site indices ({i}, {j}) are out of range.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+165"/>
+        <source>Trait value count ({values}) must match leaf count ({leaves}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+423"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-139"/>
+        <source>Unknown evolutionary CSV export type &apos;{kind}&apos;.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -18565,7 +18989,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+7"/>
-        <location filename="../../../web_ui/tree/tree_session.js" line="+1416"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+1424"/>
         <source>{count} groups share no kept edge</source>
         <translation type="unfinished">{count} 个组之间没有保留的边</translation>
     </message>
@@ -18628,7 +19052,7 @@ Fedora / RHEL：
         <translation type="obsolete">滚轮：缩放行。Shift+滚轮：缩放宽度。拖动：移动。双击进化枝：缩放到该进化枝。点击其方块可折叠。右键点击：在网络中选择。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_session.js" line="-1231"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-1233"/>
         <source>No alignment is loaded</source>
         <translation type="unfinished">未加载比对</translation>
     </message>
@@ -18684,7 +19108,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree/tree.html" line="+874"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+1144"/>
         <location line="+2"/>
         <source>Open a tree file</source>
         <translation type="unfinished">打开树文件</translation>
@@ -18883,9 +19307,11 @@ Fedora / RHEL：
         <translation type="obsolete">树与网络的匹配情况</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_session.js" line="+982"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+984"/>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree/tree.html" line="+93"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+95"/>
+        <location line="+0"/>
+        <location line="+55"/>
         <location line="+0"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
@@ -18940,7 +19366,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+9"/>
-        <location filename="../../../web_ui/tree/tree.html" line="-5"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-60"/>
         <source>The leaves and nodes the warnings count</source>
         <translation type="unfinished">警告所统计的叶节点和节点</translation>
     </message>
@@ -18981,14 +19407,14 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+229"/>
-        <location filename="../../../web_ui/tree/tree_session.js" line="-979"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-981"/>
         <source>Tree View could not reach the Viewer</source>
         <translation type="unfinished">树视图无法连接到查看器</translation>
     </message>
     <message>
         <location line="+1"/>
         <location filename="../../../web_ui/tree/tree_session.js" line="+1"/>
-        <location line="+802"/>
+        <location line="+804"/>
         <source>The Viewer did not answer: {reason}</source>
         <translation type="unfinished">查看器没有响应：{reason}</translation>
     </message>
@@ -19043,7 +19469,7 @@ Fedora / RHEL：
         <translation type="unfinished">粘贴的文本</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_session.js" line="-801"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-803"/>
         <source>Check that the Viewer is still running, and press Check again.</source>
         <translation type="unfinished">请确认查看器仍在运行，然后点击“重新检查”。</translation>
     </message>
@@ -19064,7 +19490,7 @@ Fedora / RHEL：
         <translation type="unfinished">已打开的树</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_legend.js" line="+135"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="+136"/>
         <location line="+7"/>
         <source>{low} to {high}</source>
         <translation type="unfinished">{low} 至 {high}</translation>
@@ -19082,7 +19508,7 @@ Fedora / RHEL：
     <message>
         <location filename="../../../web_ui/tree/tree_data.js" line="+283"/>
         <location line="+1011"/>
-        <location filename="../../../web_ui/tree/tree_session.js" line="+1083"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+1085"/>
         <source>File colours</source>
         <translation type="unfinished">文件颜色</translation>
     </message>
@@ -19118,7 +19544,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+23"/>
-        <location filename="../../../web_ui/tree/tree.html" line="-56"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-58"/>
         <source>Branch data</source>
         <translation type="unfinished">分支数据</translation>
     </message>
@@ -19202,7 +19628,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+3"/>
-        <location filename="../../../web_ui/tree/tree.html" line="+46"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+48"/>
         <source>Support metric</source>
         <translation type="unfinished">支持度指标</translation>
     </message>
@@ -19240,7 +19666,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../../../web_ui/tree/tree_legend.js" line="+296"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="+305"/>
         <source>Error bars</source>
         <translation type="unfinished">误差棒</translation>
     </message>
@@ -19367,9 +19793,9 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+3"/>
-        <location filename="../../../web_ui/tree/tree_legend.js" line="-299"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="-308"/>
         <location line="+125"/>
-        <location line="+130"/>
+        <location line="+139"/>
         <source>Clear</source>
         <translation type="unfinished">清除</translation>
     </message>
@@ -19527,24 +19953,24 @@ Fedora / RHEL：
         <translation type="unfinished">在网络中选择</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_legend.js" line="-238"/>
+        <location filename="../../../web_ui/tree/tree_legend.js" line="-247"/>
         <location line="+125"/>
         <source>Take the marks off</source>
         <translation type="unfinished">取消标记</translation>
     </message>
     <message>
         <location line="-53"/>
-        <location line="+148"/>
+        <location line="+157"/>
         <source>Mark these nodes</source>
         <translation type="unfinished">标记这些节点</translation>
     </message>
     <message>
-        <location line="-112"/>
+        <location line="-121"/>
         <source>Press or drag to mark nodes with a value in that range</source>
         <translation type="unfinished">点击或拖动以标记值在此范围内的节点</translation>
     </message>
     <message>
-        <location line="+161"/>
+        <location line="+170"/>
         <source>Node shapes: {name}</source>
         <translation type="unfinished">节点形状：{name}</translation>
     </message>
@@ -19569,27 +19995,36 @@ Fedora / RHEL：
         <translation type="unfinished">淡化并虚线显示（&lt; {cutoff}）</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+61"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-47"/>
+        <location line="+116"/>
+        <source>Evolution</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+48"/>
         <source>Branch colour</source>
         <translation type="unfinished">分支颜色</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-47"/>
+        <location line="+48"/>
         <source>Network colours</source>
         <translation type="unfinished">网络颜色</translation>
     </message>
     <message>
-        <location line="-81"/>
+        <location line="-170"/>
         <source>Select the marked leaves in the network</source>
         <translation type="unfinished">在网络中选择已标记的叶节点</translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+136"/>
+        <location line="+67"/>
         <source>Mark these leaves</source>
         <translation type="unfinished">标出这些叶节点</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_image.js" line="+164"/>
+        <location filename="../../../web_ui/tree/tree_image.js" line="+178"/>
         <location filename="../../../web_ui/tree/tree_legend.js" line="+20"/>
         <source>Unlabelled colours</source>
         <translation type="unfinished">未标注的颜色</translation>
@@ -19600,12 +20035,542 @@ Fedora / RHEL：
         <translation type="unfinished">低支持度（&lt; {cutoff}）</translation>
     </message>
     <message>
-        <location line="+484"/>
+        <location filename="../../../web_ui/tree/tree_evo.js" line="+126"/>
+        <source>Branch {node}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Leaf {node}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Clade {node}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+214"/>
+        <source>Substitutions per branch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+70"/>
+        <source>Site {site}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+106"/>
+        <source>Trait</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Pair {a} and {b}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
+        <source>Co-evolution ({a} -&gt; {b})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Stem site {site}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Descendant site {site}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Co-evolution ({a}, {b})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Both {a} and {b}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+6"/>
+        <source>Site {site} only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+388"/>
+        <source>Could not re-root the tree ({reason}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Rooted tree at midpoint.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Rooted tree at the pinned outgroup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Restored the original tree rooting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Could not reach the Viewer to re-root the tree.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Starting reconstruction...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Analysis could not start ({reason}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Running ancestral reconstruction...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Analysis could not finish ({reason}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Analysis could not finish.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Could not reach the Viewer to run analysis.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Cancelling...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Could not send cancel request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+137"/>
+        <source>Could not load alignment site {site}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Could not reach the Viewer for site details.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Could not reconstruct trait states.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Could not reach the Viewer for trait reconstruction.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Could not sync colours to the network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Sent colours to the SSN network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Could not reach the Viewer to sync colours.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Could not export CSV ({status}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <location filename="../../../web_ui/tree/tree_image.js" line="+509"/>
         <source>Saved {file}.</source>
         <translation type="unfinished">已保存 {file}。</translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>Could not export CSV.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <location line="+1"/>
+        <source>Midpoint root</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+3"/>
+        <source>Outgroup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Outgroup: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Outgroup {name} ({count} leaves)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Rooted (file)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Rooted according to the tree file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Unrooted / Original</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unrooted tree; use Midpoint or Root at Pinned to orient branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Root the tree using the pinned leaf or clade as outgroup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Left-click a leaf or clade on the tree to select it as the outgroup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Outgroup target: {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Outgroup target: {name} ({count} leaves)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Left-click a leaf or clade on the tree to root there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Reconstructing ({percent}%)...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>No MSA loaded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Load a multiple sequence alignment in the Viewer to run ancestral reconstruction.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>{sites} sites · {subs} subs · {sec}s</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>{count} aligned leaves</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+33"/>
+        <source>No discrete traits available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Choose a trait or cluster...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>{name} ({count})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+73"/>
+        <source>Click Analyze above to reconstruct ancestral substitutions along every branch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Load an alignment (MSA) in the Viewer to run ancestral reconstruction. Tree rooting above works without an alignment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <location line="+100"/>
+        <source>{name} ({count} leaves)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-96"/>
+        <source>Loading branch mutations...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>No clade-defining mutations on this branch ({total} total).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No amino-acid substitutions reconstructed on this branch.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Mutation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Fixation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Inspect alignment site {site}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Def</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Ambig</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Convergent across {count} independent branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>No substitutions found at this occupancy threshold.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Top divergent branches (click to inspect)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>{count} subs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>{count} def</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Ordered co-evolution requires a rooted tree. Use Midpoint or Root at Pinned above, then click Analyze.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Click Analyze above to detect co-evolving alignment sites.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>No co-evolving pairs match that filter.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No co-evolving site pairs met the transition threshold.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Pair</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stems</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <location line="+162"/>
+        <source>Shared</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-160"/>
+        <source>Main Swap</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>State breakdown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+44"/>
+        <source>Click Analyze above to inspect ancestral states at any alignment site.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Enter an alignment position above (for example 106) and click Inspect to paint the tree by reconstructed amino-acid state.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Transition branches ({count})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>This site is invariant across the aligned leaves.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Branch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Zoom to this branch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Conv</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Choose a Meta Data column or SSN cluster above to reconstruct discrete trait transitions and find associated MSA sites.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Top co-evolving MSA sites (click to inspect)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Site</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Top Change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Click Analyze above to discover MSA sites co-evolving with this trait.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Trait switch branches ({count})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Switch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+170"/>
+        <source>Reconstructing site {done} of {total}...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Evolution analysis finished.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Evolution analysis failed ({reason}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Evolution analysis failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Analysis cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Coloured {count} network nodes.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Updated network colours.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Could not update network colours.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+198"/>
+        <source>Alignment position not found.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../web_ui/tree/tree_image.js" line="+3"/>
         <source>The image could not be made. A smaller size may work.</source>
         <translation type="unfinished">无法生成图片。可尝试较小的尺寸。</translation>
     </message>
@@ -19636,8 +20601,8 @@ Fedora / RHEL：
         <translation type="unfinished">当前缩放下 PNG 尺寸过大。请调低缩放或切换为 SVG。</translation>
     </message>
     <message>
-        <location line="+53"/>
-        <location filename="../../../web_ui/tree/tree.html" line="+41"/>
+        <location line="+57"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-28"/>
         <source>Support legend</source>
         <translation type="unfinished">支持度图例</translation>
     </message>
@@ -19656,7 +20621,7 @@ Fedora / RHEL：
         <translation type="obsolete">另有 {count} 种颜色</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_session.js" line="-1060"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-1062"/>
         <source>{name} ({reason})</source>
         <translation type="unfinished">{name}（{reason}）</translation>
     </message>
@@ -19748,7 +20713,7 @@ Fedora / RHEL：
     <message>
         <location line="+30"/>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree/tree.html" line="-75"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-76"/>
         <location line="+0"/>
         <source>Hide this note</source>
         <translation type="unfinished">隐藏此提示</translation>
@@ -19787,7 +20752,8 @@ Fedora / RHEL：
         <location line="+74"/>
         <location line="+0"/>
         <location line="+108"/>
-        <location filename="../../../web_ui/tree/tree_session.js" line="+154"/>
+        <location filename="../../../web_ui/tree/tree_evo.js" line="-803"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+156"/>
         <location line="+403"/>
         <source>Support</source>
         <translation type="unfinished">支持度</translation>
@@ -19858,11 +20824,12 @@ Fedora / RHEL：
     <message>
         <location line="-99"/>
         <location line="+100"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+112"/>
         <source>Saved</source>
         <translation type="unfinished">保存时间</translation>
     </message>
     <message>
-        <location line="-720"/>
+        <location line="-722"/>
         <source>Single-linkage clustering of network edges, not a phylogenetic tree. For phylogenetic analysis, infer a tree with a dedicated tool (e.g. IQ-TREE, FastTree, RAxML) and open it here.</source>
         <translation type="unfinished">基于网络边的单链接聚类结果，并非系统发育树。如需进行系统发育分析，请使用专用工具（如 IQ-TREE、FastTree、RAxML）构建进化树并在此打开。</translation>
     </message>
@@ -19872,7 +20839,7 @@ Fedora / RHEL：
         <translation type="unfinished">用于探索性查看的嵌入距离引导树，并非正式系统发育树。如需进行系统发育分析，请使用专用工具（如 IQ-TREE、FastTree、RAxML）构建进化树并在此打开。</translation>
     </message>
     <message>
-        <location line="+502"/>
+        <location line="+504"/>
         <location line="+57"/>
         <source>Enter a tree name before saving.</source>
         <translation type="unfinished">保存前请输入树的名称。</translation>
@@ -19981,14 +20948,16 @@ Fedora / RHEL：
         <translation type="unfinished">匹配情况</translation>
     </message>
     <message>
-        <location line="-148"/>
+        <location filename="../../../web_ui/tree/tree_evo.js" line="+300"/>
+        <location line="+88"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-148"/>
         <location line="+34"/>
         <location line="+115"/>
         <source>Leaves</source>
         <translation type="unfinished">叶节点</translation>
     </message>
     <message>
-        <location line="-148"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-148"/>
         <location line="+92"/>
         <source>Leaves in this network</source>
         <translation type="unfinished">在此网络中的叶节点</translation>
@@ -20039,7 +21008,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../../../web_ui/tree/tree.html" line="+58"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-53"/>
         <source>Format</source>
         <translation type="unfinished">格式</translation>
     </message>
@@ -20060,6 +21029,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+2"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+51"/>
         <source>Rooting</source>
         <translation type="unfinished">有根或无根</translation>
     </message>
@@ -20208,12 +21178,14 @@ Fedora / RHEL：
         <translation type="unfinished">此网络的边（单连接聚类）</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../../../web_ui/tree/tree_evo.js" line="-202"/>
+        <location line="+162"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+1"/>
         <source>Score</source>
         <translation type="unfinished">得分</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="+0"/>
         <source>BLAST score</source>
         <translation type="unfinished">BLAST 得分</translation>
     </message>
@@ -20273,7 +21245,7 @@ Fedora / RHEL：
         <translation type="unfinished">没有共享保留边的各组挂在最低得分之下的同一个根上；断开的分支表示它们的长度不对应任何得分。</translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+116"/>
         <source>No match</source>
         <translation type="unfinished">无匹配</translation>
     </message>
@@ -20295,12 +21267,12 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../../../web_ui/tree/tree.html" line="-101"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-154"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+19"/>
         <source>Connected</source>
         <translation type="unfinished">已连接</translation>
     </message>
@@ -20310,13 +21282,13 @@ Fedora / RHEL：
         <translation type="unfinished">正在重新连接…</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+97"/>
         <source>Zoom level (100% resolves every leaf; labels appear at 300%)</source>
         <translation type="unfinished">缩放级别（100% 时所有叶节点彼此分辨；300% 时显示标签）</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree/tree.html" line="+57"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+59"/>
         <source>Zoom level</source>
         <translation type="unfinished">缩放级别</translation>
     </message>
@@ -20348,8 +21320,8 @@ Fedora / RHEL：
         <translation type="unfinished">复制路径</translation>
     </message>
     <message>
-        <location line="-994"/>
-        <location line="+841"/>
+        <location line="-1266"/>
+        <location line="+1111"/>
         <source>EMAP-SSN Tree View</source>
         <translation type="unfinished">EMAP-SSN 树视图</translation>
     </message>
@@ -20430,7 +21402,7 @@ Fedora / RHEL：
         <translation type="unfinished">显示哪一棵树</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_session.js" line="-1472"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-1499"/>
         <source>Network threshold tree</source>
         <translation type="unfinished">网络阈值树</translation>
     </message>
@@ -20504,18 +21476,23 @@ Fedora / RHEL：
         <translation type="unfinished">分支数据：标签、支持度、着色与选择</translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>Evolution and rooting</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+2"/>
         <source>Save the tree as it is in view as a PNG or SVG image</source>
         <translation type="unfinished">将视图中的树保存为 PNG 或 SVG 图片</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+58"/>
+        <location line="+59"/>
         <source>Save an image</source>
         <translation type="unfinished">保存图片</translation>
     </message>
     <message>
-        <location line="-51"/>
+        <location line="-52"/>
         <source>Note about this tree</source>
         <translation type="unfinished">关于此树的说明</translation>
     </message>
@@ -20535,7 +21512,7 @@ Fedora / RHEL：
         <translation type="unfinished">显示详情</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Tree beside the network</source>
         <translation type="unfinished">网络旁的树</translation>
     </message>
@@ -20585,8 +21562,215 @@ Fedora / RHEL：
         <translation type="unfinished">整棵树</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_image.js" line="-79"/>
-        <location filename="../../../web_ui/tree/tree.html" line="-5"/>
+        <location line="+45"/>
+        <source>Evolution analysis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Saved to layout cache</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Root the tree at the midpoint of its longest path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Midpoint</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Left-click a leaf or clade on the tree to root there</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Root at Pinned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Restore the original rooting from the tree file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Reset</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Ancestral reconstruction model</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Fitch Parsimony (Instant)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ML (LG + G4)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ML (WAG + G4)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ML (JTT + G4)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Minimum site occupancy in the alignment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Min Occ</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Analyze</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Evolution views</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Co-Evol</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Site / Trait</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Color by Mutation Burst</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show Top Callouts</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Top branches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Clade-defining only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Export branch mutations as CSV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Co-evolution mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Same Branch</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Ordered</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Filter position (e.g. 106)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Filter co-evolving positions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Export co-evolution table as CSV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Paint Tree by Pair</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+20"/>
+        <source>Sync Colors to SSN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-19"/>
+        <location line="+20"/>
+        <source>Clear Overlay</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-14"/>
+        <source>Site or trait mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Alignment Site</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Meta Data / Trait</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Position (e.g. 106 or 106.1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Alignment site position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Inspect</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Meta Data or cluster trait</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../../../web_ui/tree/tree_image.js" line="-83"/>
+        <location filename="../../../web_ui/tree/tree.html" line="-148"/>
         <source>The tree as it is in view, in light colours, without the overview map, the strip at the right edge or the pointer&apos;s highlight.</source>
         <translation type="unfinished">视图中的树，以浅色绘制，不含概览图、右侧边缘的条带和指针处的高亮。</translation>
     </message>
@@ -20627,16 +21811,17 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+6"/>
+        <location line="+52"/>
         <source>Cancel</source>
         <translation type="unfinished">取消</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-51"/>
         <source>Save image</source>
         <translation type="unfinished">保存图片</translation>
     </message>
     <message>
-        <location line="-97"/>
+        <location line="-99"/>
         <source>Open every clade that is folded up</source>
         <translation type="unfinished">展开所有已折叠的进化枝</translation>
     </message>
@@ -20673,7 +21858,7 @@ Fedora / RHEL：
         <translation type="unfinished">概览</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Show the whole tree (Home)</source>
         <translation type="unfinished">显示整棵树（Home）</translation>
     </message>
@@ -20697,7 +21882,7 @@ Fedora / RHEL：
         <translation type="obsolete">已加载比对的引导树</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>The whole tree. Press or drag to move there.</source>
         <translation type="unfinished">整棵树。按下或拖动可移动到该处。</translation>
     </message>
@@ -21408,7 +22593,7 @@ Fedora / RHEL：
         <translation type="unfinished">使用 Biohub 折叠需要你的 Biohub API 令牌。它会被保存供以后的折叠使用，且不会再次显示。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="-1307"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-2965"/>
         <source>Tree View does not know a saved tree called {name}.</source>
         <translation type="unfinished">Tree View 不存在名为 {name} 的已保存树。</translation>
     </message>
@@ -21418,7 +22603,7 @@ Fedora / RHEL：
         <translation type="unfinished">无法读取已保存的树 {name}。</translation>
     </message>
     <message>
-        <location line="+338"/>
+        <location line="+367"/>
         <location line="+3"/>
         <location line="+65"/>
         <source>Tree View does not know a tree called {name}.</source>
@@ -21430,7 +22615,7 @@ Fedora / RHEL：
         <translation type="unfinished">树视图需要指定一棵树的名称。</translation>
     </message>
     <message>
-        <location line="+903"/>
+        <location line="+2885"/>
         <source>Tree View</source>
         <translation type="unfinished">树视图</translation>
     </message>

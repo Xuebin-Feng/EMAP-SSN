@@ -322,7 +322,7 @@ EXPECTED_PAGE_CONTEXTS = {
     "web_ui/tree/tree.html": "TreePage",
     "web_ui/tree/tree_session.js": "TreePage",
     "web_ui/tree/tree_nav.js": "TreePage",
-    **{f"web_ui/tree/tree_{name}.js": "TreePage" for name in ("open", "data", "read", "read_xml", "read_json", "legend", "image")},
+    **{f"web_ui/tree/tree_{name}.js": "TreePage" for name in ("open", "data", "read", "read_xml", "read_json", "legend", "image", "evo")},
 }
 
 
@@ -1444,7 +1444,7 @@ class EveryPageIsDeclaredTests(unittest.TestCase):
             staged = {path.relative_to(stage).as_posix() for path in Path(stage).rglob("*") if path.is_file()}
             manifests = {f"web_ui/{Path(d.source_path).relative_to(WEB_DIR).as_posix()}" for d in self.descriptors}
         self.assertEqual(staged - manifests, set(PAGE_CONTEXTS))
-        self.assertEqual(len(staged - manifests), 29)
+        self.assertEqual(len(staged - manifests), 30)
         self.assertEqual(staged & manifests, manifests)  # each manifest, for its pages' labels
 
     def test_the_labels_the_update_lists_are_the_ones_the_pages_are_opened_with(self):

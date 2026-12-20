@@ -98,6 +98,7 @@ window.TreeView = window.TreeView || {};
             button.setAttribute("aria-pressed", String(pressed));
         }
         for (const wrap of $("legend-list").querySelectorAll(".legend-scale")) {
+            if (!wrap.querySelector(".legend-band")) continue;
             const range = activeRange && String(activeRange.layer) === wrap.dataset.layer ? activeRange : null;
             showRange(wrap, range);
         }
@@ -381,6 +382,15 @@ window.TreeView = window.TreeView || {};
         } else if (shape === "hexagon") {
             glyph = document.createElementNS(NS, "polygon");
             glyph.setAttribute("points", "7,1.5 11.8,4.25 11.8,9.75 7,12.5 2.2,9.75 2.2,4.25");
+        } else if (shape === "star") {
+            const pts = [];
+            for (let k = 0; k < 10; k++) {
+                const r = k % 2 === 0 ? 5.8 : 2.5;
+                const a = -Math.PI / 2 + (Math.PI / 5) * k;
+                pts.push((7 + r * Math.cos(a)).toFixed(2) + "," + (7 + r * Math.sin(a)).toFixed(2));
+            }
+            glyph = document.createElementNS(NS, "polygon");
+            glyph.setAttribute("points", pts.join(" "));
         } else {
             glyph = document.createElementNS(NS, "circle");
             glyph.setAttribute("cx", "7");
@@ -489,14 +499,103 @@ window.TreeView = window.TreeView || {};
         return { any, hasInteractive };
     }
 
-    // The legend: when opt-in branch colouring is active, show that palette with a reset to network colours;
+    // Append active Evolution marker overlay legend (e.g. co-evolution site markers) cleanly without disturbing SSN colours.
+    function appendEvoOverlayLegend(list) {
+        const spec = TV.evo && TV.evo.legendOverlaySpec ? TV.evo.legendOverlaySpec() : null;
+        if (!spec || !spec.markers || !spec.markers.length) return false;
+        const group = groupOf(spec.title);
+        const rows = element("ul", "legend-rows");
+        for (const m of spec.markers) {
+            const item = element("li");
+            const row = element("div", "legend-row");
+            const glyph = shapeIconOf(m.shape, m.color);
+            const name = element("span", "name", m.label);
+            name.title = m.label;
+            row.append(glyph, name);
+            if (m.count !== undefined && m.count !== null) {
+                row.appendChild(element("span", "count", Number(m.count).toLocaleString()));
+            }
+            item.appendChild(row);
+            rows.appendChild(item);
+        }
+        group.appendChild(rows);
+        list.appendChild(group);
+        return true;
+    }
+
+    // Build a static gradient bar for evolutionary branch coloring (e.g. Mutation Burst).
+    function evoGradientOf(evoLegend) {
+        const wrap = element("div", "legend-scale");
+        const bar = element("div", "legend-bar");
+        bar.style.cursor = "default";
+        bar.style.backgroundImage = evoLegend.stops.length > 1
+            ? "linear-gradient(to right, " + evoLegend.stops.join(", ") + ")"
+            : "none";
+        if (evoLegend.stops.length === 1) bar.style.backgroundColor = evoLegend.stops[0];
+        const ends = element("div", "legend-ends");
+        const low = element("span", "", number(evoLegend.min));
+        const high = element("span", "", number(evoLegend.max));
+        ends.append(low, high);
+        wrap.append(bar, ends);
+        return wrap;
+    }
+
+    // The legend: when evolutionary branch colouring or opt-in branch colouring is active, show that palette with a reset to network colours;
     // otherwise show the layers of the network colour key, newest first, then unlabelled colours. Active visual
-    // overlays (node shapes, HPD bars, branch width, low support) append cleanly underneath.
+    // overlays (node shapes, HPD bars, branch width, low support, evolution markers) append cleanly underneath.
     TV.showLegend = function () {
         const legend = $("legend");
         const list = $("legend-list");
         list.replaceChildren();
         const bd = state.branchData;
+        const evoLegend = state.evoColors && state.evoColors.legend;
+        if (evoLegend) {
+            legend.classList.toggle("shown", true);
+            const topBar = element("div", "legend-custom-bar");
+            topBar.appendChild(element("span", "", t("Evolution")));
+            const reset = element("button", "btn btn-sm", t("Network colours"));
+            reset.type = "button";
+            reset.id = "legend-reset-evo";
+            reset.addEventListener("click", () => {
+                if (TV.evo && TV.evo.clearColoring) TV.evo.clearColoring();
+            });
+            topBar.appendChild(reset);
+            list.appendChild(topBar);
+
+            const group = groupOf(evoLegend.title);
+            if (evoLegend.kind === "gradient" && evoLegend.stops && evoLegend.stops.length) {
+                group.appendChild(evoGradientOf(evoLegend));
+            } else if (evoLegend.rows && evoLegend.rows.length) {
+                const rows = element("ul", "legend-rows");
+                const markTitle = t("Mark these leaves");
+                evoLegend.rows.forEach((row, idx) => {
+                    if (row.leaves && row.leaves.length) {
+                        rows.appendChild(rowOf("evo-row:" + idx, row.css, row.label, row.count, markTitle, () => row.leaves));
+                    } else {
+                        const item = element("li");
+                        const div = element("div", "legend-row");
+                        const swatch = element("span", "swatch");
+                        swatch.style.backgroundColor = row.css;
+                        const name = element("span", "name", row.label);
+                        name.title = row.label;
+                        div.append(swatch, name);
+                        if (row.count !== undefined) div.appendChild(element("span", "count", Number(row.count).toLocaleString()));
+                        item.appendChild(div);
+                        rows.appendChild(item);
+                    }
+                });
+                group.appendChild(rows);
+            }
+            list.appendChild(group);
+            appendEvoOverlayLegend(list);
+            appendOverlayLegends(list);
+
+            list.hidden = !legendOpen;
+            $("legend-toggle").setAttribute("aria-expanded", String(legendOpen));
+            setIconOf($("legend-icon"), legendOpen ? "chevron-up" : "chevron-down");
+            refreshLegendMarks();
+            return;
+        }
         const customLegend = bd && bd.customColors && bd.customColors.legend;
         if (customLegend) {
             legend.classList.toggle("shown", true);
@@ -521,6 +620,7 @@ window.TreeView = window.TreeView || {};
                 group.appendChild(rows);
             }
             list.appendChild(group);
+            appendEvoOverlayLegend(list);
             appendOverlayLegends(list);
             list.appendChild(customActionsBar(bd));
 
@@ -565,8 +665,9 @@ window.TreeView = window.TreeView || {};
             }
         }
         const overlays = appendOverlayLegends(list);
+        const hasEvoOverlay = appendEvoOverlayLegend(list);
         if (overlays.hasInteractive) list.appendChild(customActionsBar(bd));
-        legend.classList.toggle("shown", layers.length > 0 || unlabelled.length > 0 || overlays.any);
+        legend.classList.toggle("shown", layers.length > 0 || unlabelled.length > 0 || overlays.any || hasEvoOverlay);
         list.hidden = !legendOpen;
         $("legend-toggle").setAttribute("aria-expanded", String(legendOpen));
         setIconOf($("legend-icon"), legendOpen ? "chevron-up" : "chevron-down");
