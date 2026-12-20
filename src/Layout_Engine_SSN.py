@@ -100,7 +100,7 @@ class SSNSimulationCPU:
         self.active_mask = _normalize_active_mask(active_mask, len(self.pos))
         self.active_nodes = np.flatnonzero(self.active_mask).astype(np.int32)
         self.box_limits = _normalize_box_limits(box_limit, len(self.pos))
-        self.params = params
+        self.params = dict(params)
         self.cutoff = float(self.params.get('COULOMB_CUTOFF', 15.0))
         self._max_step_disp = 0.0
         # Dimensionality is carried by the position array itself, so the
@@ -142,6 +142,39 @@ class SSNSimulationCPU:
     def set_max_step_disp(self, value):
         """Set optional per-step displacement clamp for merge-settle damping (0 disables)."""
         self._max_step_disp = max(0.0, float(value or 0.0))
+
+    def update_force_params(
+        self,
+        *,
+        spring_k=None,
+        coulomb_k=None,
+        coulomb_cutoff=None,
+        damping=None,
+    ):
+        """Update live force scalars between steps without reallocating buffers or resetting state."""
+        if spring_k is not None:
+            val = float(spring_k)
+            if not math.isfinite(val) or val < 0.0:
+                raise ValueError(f"SPRING_K must be a finite non-negative number, got {spring_k!r}.")
+            self.params['SPRING_K'] = val
+        if coulomb_k is not None:
+            val = float(coulomb_k)
+            if not math.isfinite(val) or val < 0.0:
+                raise ValueError(f"COULOMB_K must be a finite non-negative number, got {coulomb_k!r}.")
+            self.params['COULOMB_K'] = val
+        if coulomb_cutoff is not None:
+            val = float(coulomb_cutoff)
+            if not math.isfinite(val) or val < 0.0:
+                raise ValueError(
+                    f"COULOMB_CUTOFF must be a finite non-negative number, got {coulomb_cutoff!r}."
+                )
+            self.params['COULOMB_CUTOFF'] = val
+            self.cutoff = val
+        if damping is not None:
+            val = float(damping)
+            if not math.isfinite(val) or val < 0.0:
+                raise ValueError(f"DAMPING must be a finite non-negative number, got {damping!r}.")
+            self.params['DAMPING'] = val
 
     def update_topology_in_place(
         self,
@@ -318,7 +351,7 @@ if HAS_TORCH:
                 dtype=torch.float32,
                 device=self.device
             )
-            self.params = params
+            self.params = dict(params)
             self.cutoff = float(self.params.get('COULOMB_CUTOFF', 15.0))
             self._build_ranked = bool(build_ranked)
             self._max_step_disp = 0.0
@@ -376,6 +409,60 @@ if HAS_TORCH:
             self._max_step_disp = max(0.0, float(value or 0.0))
             if self._stepper is not None:
                 self._stepper.set_max_step_disp(self._max_step_disp)
+
+        @torch.inference_mode()
+        def update_force_params(
+            self,
+            *,
+            spring_k=None,
+            coulomb_k=None,
+            coulomb_cutoff=None,
+            damping=None,
+        ):
+            """Update live force scalars between steps without reallocating buffers or resetting state."""
+            if spring_k is not None:
+                val = float(spring_k)
+                if not math.isfinite(val) or val < 0.0:
+                    raise ValueError(
+                        f"SPRING_K must be a finite non-negative number, got {spring_k!r}."
+                    )
+                self.params['SPRING_K'] = val
+                if self._stepper is not None:
+                    self._stepper._int_h[16].value = val
+            if coulomb_k is not None:
+                val = float(coulomb_k)
+                if not math.isfinite(val) or val < 0.0:
+                    raise ValueError(
+                        f"COULOMB_K must be a finite non-negative number, got {coulomb_k!r}."
+                    )
+                self.params['COULOMB_K'] = val
+                if self._stepper is not None:
+                    self._stepper._rep_h[11].value = val
+            if coulomb_cutoff is not None:
+                val = float(coulomb_cutoff)
+                if not math.isfinite(val) or val < 0.0:
+                    raise ValueError(
+                        f"COULOMB_CUTOFF must be a finite non-negative number, got {coulomb_cutoff!r}."
+                    )
+                self.params['COULOMB_CUTOFF'] = val
+                self.cutoff = val
+                if getattr(self._repulsion, "use_skip", False) and hasattr(
+                    self._repulsion, "_steps_since_sort"
+                ):
+                    self._repulsion._steps_since_sort = None
+                if hasattr(self._repulsion, "_cutoff"):
+                    self._repulsion._cutoff = val
+                if self._stepper is not None:
+                    self._stepper._rep_h[14].value = val
+            if damping is not None:
+                val = float(damping)
+                if not math.isfinite(val) or val < 0.0:
+                    raise ValueError(
+                        f"DAMPING must be a finite non-negative number, got {damping!r}."
+                    )
+                self.params['DAMPING'] = val
+                if self._stepper is not None:
+                    self._stepper._int_h[17].value = val
 
         @torch.inference_mode()
         def update_topology_in_place(

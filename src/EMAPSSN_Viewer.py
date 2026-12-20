@@ -203,7 +203,13 @@ from desktop.Desktop_App import (
     vispy_points_for_logical_pixels,
 )
 from desktop.Studio_Theme import TOKENS, is_dark
-from desktop.Viewer_Colors import is_auto_color, resolve_viewer_color
+from desktop.Viewer_Colors import (
+    VIEWER_COLOR_SETTINGS,
+    is_auto_color,
+    is_valid_viewer_color,
+    normalize_color_setting,
+    resolve_viewer_color,
+)
 from desktop.Viewer_Zoom import SmoothWheelZoom
 from desktop.Viewer_Widgets import (
     PERCENT_READOUT_SAMPLES,
@@ -221,24 +227,35 @@ from desktop.Viewer_Widgets import (
     score_scale_decimals,
 )
 from desktop.Viewer_State import (
+    DESKTOP_VISUAL_PROFILE_DEFAULTS,
+    DIRECTORY_PROFILE_DEFAULTS,
+    INPUT_PROFILE_DEFAULTS,
+    PHYSICS_PROFILE_DEFAULTS,
+    PROFILE_ENUM_VALUES,
+    PROFILE_RANGES,
+    VISUAL_PROFILE_DEFAULTS,
     apply_provenance_overrides,
     build_maximum_spanning_forest,
     capture_cutoff_snapshot,
     count_scores_at_or_above,
     edge_opacity_follows_score,
     edge_settings_differ_from_session,
+    extract_ssn_packing_params,
     fewer_edges_while_moving,
     filter_network_headers,
     format_cutoff_summary,
     knn_topology_layout,
+    layout_method,
     low_resource_animations,
     low_resource_drawing,
     low_resource_webserver,
+    migrate_low_resource_mode,
     percent_to_score_threshold,
     prepare_network,
     read_cached_edges,
     resolve_selected_cache,
     score_threshold_to_percent,
+    session_config_to_viewer_settings,
     slice_edges_at_cutoff,
     top_edge_percent,
 )
@@ -255,7 +272,16 @@ from desktop.Viewer_History import HISTORY_BUTTON_SIZE, HistoryButtons, history_
 from desktop.Viewer_Legend import LegendCard
 from desktop.Viewer_Selection_Gesture import cancel_selection_gesture, gesture_is_open
 from desktop.Viewer_Jobs import BADGE_GAP, BADGE_HEIGHT, JobsBadge, ViewerJobs, job_lines
-from desktop.Viewer_Live_Sim import LiveSimController, LiveSimOverlay, RMSD_GAP, RMSD_HEIGHT
+from desktop.Viewer_Live_Sim import (
+    LiveSimController,
+    LiveSimOverlay,
+    ManifoldRecomputeSession,
+    RMSD_GAP,
+    RMSD_HEIGHT,
+    active_layout_mode,
+    make_edge_layer_motion,
+    sync_edge_layer_motion,
+)
 from desktop.Viewer_Repack import RepackController
 from desktop.Viewer_Markers import (HoverMarkers, MarkerPicker, clamp_marker_sizes, read_point_size_limit,
                                   recolor_hovered_markers, symbol_codes_of, uniform_symbol,
@@ -1341,6 +1367,9 @@ class MainViewer:
         self.background_job_scheduler.changed.connect(self._on_background_jobs_changed)
         if hasattr(self.canvas.events, "close"):
             self.canvas.events.close.connect(
+                lambda _event: self.cancel_manifold_recompute()
+            )
+            self.canvas.events.close.connect(
                 lambda _event: self.command_queue.shutdown()
             )
             self.canvas.events.close.connect(
@@ -1350,6 +1379,7 @@ class MainViewer:
                 lambda _event: self.shutdown_web_server()
             )
         if qapp:
+            qapp.aboutToQuit.connect(self.cancel_manifold_recompute)
             qapp.aboutToQuit.connect(self.command_queue.shutdown)
             qapp.aboutToQuit.connect(self.background_job_scheduler.shutdown)
             qapp.aboutToQuit.connect(self.shutdown_web_server)
@@ -1655,6 +1685,8 @@ class MainViewer:
             jobs=ViewerJobs(self),
             # The legend card, when open, shares the room with this card (_place_legend).
             card_changed=self._place_legend,
+            # Live controller backing the tabbed Session / Physics / Visual / Jobs / Info card.
+            session_controller=self._make_session_card_controller(),
         )
         overlay_layout.addWidget(self.controls_button)
 
@@ -1861,6 +1893,9 @@ class MainViewer:
         """
         button = getattr(self, 'controls_button', None)
         if button is not None:
+            sim = getattr(self, 'live_sim', None)
+            if sim is not None:
+                button.set_sim_running(bool(getattr(sim, 'is_running', getattr(sim, 'running', False))))
             button.refresh_card()
 
     def _zoom_to_box(self, percent):
@@ -1995,10 +2030,8 @@ class MainViewer:
             QWidget#zoomBox QDoubleSpinBox { font-family: %(font)s; font-size: 12pt; }
         """ % {"font": UI_QSS_FONT_STACK, "text_color": resolved})
 
-    def _refresh_auto_initial_node_colors(self, *, dark=None):
-        """Update unmodified auto-colored default nodes on Light/Dark switch, preserving alpha."""
-        if not is_auto_color(getattr(cfg, "INITIAL_NODE_COLOR", None)):
-            return False
+    def _apply_initial_node_color_change(self, *, dark=None):
+        """Update unmodified default-colored nodes to the newly resolved INITIAL_NODE_COLOR, preserving alpha."""
         import matplotlib.colors as mcolors
         new_rgb = np.asarray(
             mcolors.to_rgba(self._viewer_color("INITIAL_NODE_COLOR", dark=dark))[:3],
@@ -2017,6 +2050,12 @@ class MainViewer:
             return False
         colors[matches, :3] = new_rgb
         return True
+
+    def _refresh_auto_initial_node_colors(self, *, dark=None):
+        """Update unmodified auto-colored default nodes on Light/Dark switch, preserving alpha."""
+        if not is_auto_color(getattr(cfg, "INITIAL_NODE_COLOR", None)):
+            return False
+        return self._apply_initial_node_color_change(dark=dark)
 
     def _sync_viewer_theme_visuals(self, *, dark=None):
         """Re-resolve canvas background, default nodes, edges, markers, HUD, and Zoom box."""
@@ -2068,6 +2107,7 @@ class MainViewer:
             apply_window_titlebar_theme(target_window, use_dark)
         self._sync_viewer_theme_visuals(dark=use_dark)
         refresh_viewer_overlays_theme(self)
+        self._refresh_session_card()
         canvas = getattr(self, "canvas", None)
         if canvas is not None:
             canvas.update()
@@ -2806,6 +2846,7 @@ class MainViewer:
         
         n_rgba = mcolors.to_rgba(self._viewer_color("INITIAL_NODE_COLOR"))
         self._resolved_initial_node_rgb = np.asarray(n_rgba[:3], dtype=np.float32)
+        self._node_size_base = float(getattr(cfg, "NODE_SIZE", 10) or 10)
         # Only initialize if they weren't loaded from the cache
         if not hasattr(self, 'current_colors'):
             self.current_colors = np.tile(n_rgba, (self.n_nodes, 1)).astype(np.float32)
@@ -4871,7 +4912,7 @@ class MainViewer:
             if buttons is not None:
                 buttons.place(self._top_row_right(left), 25)
             overlay = getattr(self, 'fps_overlay', None)
-            if overlay is not None:
+            if overlay is not None and not getattr(overlay, 'isHidden', lambda: False)():
                 command_left = getattr(self, 'hud_layout', {}).get("console_bg_left_offset", 20.0)
                 full_right = self._fps_overlay_right(left) - overlay.widest_width(rate_only=False) - FPS_GAP
                 overlay.show_rate_only(full_right - command_left < COMMAND_LINE_MIN_WIDTH)
@@ -4952,7 +4993,21 @@ class MainViewer:
     def _build_jobs_badge(self):
         """The jobs badge (desktop.Viewer_Jobs): shown while a background job waits or runs."""
         self.jobs_badge = JobsBadge(self.canvas)
+        self.jobs_badge.clicked.connect(self._open_jobs_tab)
         self.reposition_expand_btn()
+
+    def _open_jobs_tab(self):
+        """Open the tabbed Session card directly to the Jobs tab when the Jobs badge is clicked."""
+        button = getattr(self, 'controls_button', None)
+        if button is not None:
+            button.open_to_tab("jobs")
+
+    def _on_live_sim_state_changed(self, running):
+        """Sync the open Session card when live physics simulation starts or stops."""
+        button = getattr(self, 'controls_button', None)
+        if button is not None:
+            button.set_sim_running(bool(running))
+        self._refresh_session_card()
 
     def _build_live_sim(self):
         """Real-time SSN physics simulation (desktop.Viewer_Live_Sim): SSN mode only."""
@@ -4964,6 +5019,7 @@ class MainViewer:
         target_width = buttons.width() if buttons is not None else None
         self.live_sim_overlay = LiveSimOverlay(self.canvas, target_width=target_width)
         self.live_sim = LiveSimController(self, self.live_sim_overlay)
+        self.live_sim.add_state_callback(self._on_live_sim_state_changed)
         self._sync_simulate_button_availability()
         events = getattr(self.canvas, 'events', None)
         if events is not None and hasattr(events, 'close'):
@@ -5037,7 +5093,8 @@ class MainViewer:
         return _resume_viewer_live_sim(self)
 
     def _shutdown_live_sim(self):
-        """Cleanly terminate any running live simulation or repack animation when the Viewer closes."""
+        """Cleanly terminate any running live simulation, manifold recompute, or repack animation."""
+        self.cancel_manifold_recompute()
         repack = getattr(self, 'repack_controller', None)
         if repack is not None:
             repack.shutdown()
@@ -5265,8 +5322,23 @@ class MainViewer:
 
     def _build_fps_overlay(self):
         """The frame rate over the canvas's top right, if Config's Show Frame Rate (FPS) is on (desktop.Viewer_Fps)."""
-        self.fps_overlay = None
+        existing = getattr(self, 'fps_overlay', None)
         if not getattr(cfg, 'SHOW_FPS', False):
+            if existing is not None:
+                if hasattr(existing, 'timer'):
+                    existing.timer.stop()
+                existing.hide()
+                self._update_window_minimum_width()
+                self.reposition_expand_btn()
+            else:
+                self.fps_overlay = None
+            return
+
+        if existing is not None:
+            existing.show()
+            existing.raise_()
+            self._update_window_minimum_width()
+            self.reposition_expand_btn()
             return
 
         def edge_detail():
@@ -5301,7 +5373,7 @@ class MainViewer:
         right = left + room_left - 40.0
         overlay = getattr(self, 'fps_overlay', None)
         buttons = getattr(self, 'history_buttons', None)
-        if overlay is not None:
+        if overlay is not None and not getattr(overlay, 'isHidden', lambda: False)():
             right = min(right, self._fps_overlay_right(room_left) - overlay.widest_width() - FPS_GAP)
         elif buttons is not None:
             right = min(right, self._top_row_right(room_left) - buttons.width() - FPS_GAP)
@@ -5444,7 +5516,7 @@ class MainViewer:
         command_left = getattr(self, 'hud_layout', {}).get("console_bg_left_offset", 20.0)
         need = command_left + COMMAND_LINE_MIN_WIDTH + FPS_GAP + buttons.width()
         overlay = getattr(self, 'fps_overlay', None)
-        if overlay is not None:
+        if overlay is not None and not getattr(overlay, 'isHidden', lambda: False)():
             need += FPS_GAP + overlay.widest_width(rate_only=True)
         need += 10
         return math.ceil(need)
@@ -5455,7 +5527,9 @@ class MainViewer:
         The slider row needs _slider_row_width and the top-right row _top_row_width (the command line's
         least width beside the frame rate, the Legend, Undo and Redo buttons).
         """
-        self.main_window.setMinimumWidth(max(self._slider_row_width(), self._top_row_width()))
+        window = getattr(self, 'main_window', None)
+        if window is not None:
+            window.setMinimumWidth(max(self._slider_row_width(), self._top_row_width()))
 
 
     def start_web_server(self):
@@ -6147,7 +6221,1307 @@ class MainViewer:
                 
             event.handled = True
             return
-        
+
+    # =====================================================================
+    # Live In-Session Controls (Reload Edges, Physics, Visual, Recompute)
+    # =====================================================================
+
+    def _selected_fasta_headers_for_reload(self):
+        records = getattr(self, "_selected_fasta_records", None)
+        if records:
+            return [header for header, _ in records]
+        fasta_path = getattr(cfg, "NODE_FASTA_FILE", "")
+        if fasta_path and os.path.isfile(fasta_path):
+            records = _load_selected_fasta_records(fasta_path)
+            self._selected_fasta_records = records
+            return [header for header, _ in records]
+        return list(getattr(self, "full_headers", ()))
+
+    def _rebuild_edge_layer_and_caches(self, new_edges, new_edge_scores):
+        """Swap loaded topology arrays, invalidate caches, and rebuild the VisPy edge layer."""
+        old_layer = getattr(self, "edge_layer", None)
+        use_pos_tex = None
+        if old_layer is not None:
+            use_pos_tex = getattr(old_layer, "uses_position_texture", None)
+            old_visual = getattr(old_layer, "visual", None)
+            if old_visual is not None:
+                try:
+                    old_visual.parent = None
+                except Exception:
+                    pass
+            old_cache = getattr(old_layer, "image_cache", None)
+            if old_cache is not None and hasattr(old_cache, "free"):
+                try:
+                    old_cache.free()
+                except Exception:
+                    pass
+
+        edges_arr = np.ascontiguousarray(
+            np.asarray(new_edges, dtype=np.int32).reshape(-1, 2)
+            if len(new_edges)
+            else np.zeros((0, 2), dtype=np.int32)
+        )
+        scores_arr = np.ascontiguousarray(
+            np.asarray(new_edge_scores, dtype=np.float32).reshape(-1)
+            if len(new_edge_scores)
+            else np.zeros((0,), dtype=np.float32)
+        )
+        self.edges = edges_arr
+        self.edge_scores = scores_arr
+        self.connectivity = (
+            np.column_stack((edges_arr, scores_arr)).astype(np.float32)
+            if len(edges_arr)
+            else np.zeros((0, 3), dtype=np.float32)
+        )
+
+        # Invalidate every topology-keyed cache so selection, MSF, and edge filters rebuild cleanly.
+        self._adjacency_index_cache = None
+        self._selection_neighbours = None
+        self._msf_cache = None
+        self._slider_sorted_scores_cache = None
+        self._edge_filter_cache = None
+
+        view = getattr(self, "view", None)
+        if len(self.edges) > 0 and view is not None and getattr(view, "scene", None) is not None:
+            edge_rgba = self._resolved_edge_rgba()
+            self.edge_layer = ViewerEdges(
+                view.scene,
+                self.edges,
+                self.edge_scores,
+                self.pos,
+                color=edge_rgba,
+                width=float(getattr(cfg, "EDGE_WIDTH", 1.0)),
+                use_position_texture=use_pos_tex,
+                motion=make_edge_layer_motion(cfg),
+            )
+            self.edge_layer._applied_color = edge_rgba
+            visual = getattr(self.edge_layer, "visual", None)
+            if visual is not None and hasattr(visual, "order"):
+                # Keep edges behind markers (whose default order is 0).
+                visual.order = -1
+        else:
+            self.edge_layer = None
+
+    def _rebuild_slider_for_edges(self, *, top_percent, similarity_threshold):
+        """Reset bottom threshold slider bounds and mode (`Top %` vs `Score`) for reloaded edges."""
+        scores = getattr(self, "edge_scores", None)
+        if top_percent is not None:
+            min_val = float(np.min(scores)) if scores is not None and len(scores) > 0 else 0.0
+        elif similarity_threshold is not None:
+            min_val = float(similarity_threshold)
+        elif scores is not None and len(scores) > 0:
+            min_val = float(np.min(scores))
+        else:
+            min_val = 0.0
+
+        max_val = float(np.max(scores)) if scores is not None and len(scores) > 0 else (min_val + 1.0)
+        if min_val >= max_val:
+            max_val = min_val + 1.0
+
+        self.min_threshold = float(min_val)
+        self.max_threshold = float(max_val)
+        self.current_slider_threshold = float(min_val)
+        self._slider_top_edge_percent = None if top_percent is None else float(top_percent)
+        self._slider_percent_mode = top_percent is not None
+        self._slider_sorted_scores_cache = None
+        self._score_readout_decimals = score_scale_decimals(self.min_threshold, self.max_threshold)
+
+        box = getattr(self, "threshold_box", None)
+        slider = getattr(self, "slider", None)
+        if box is not None and slider is not None:
+            box_blocked = box.blockSignals(True)
+            slider_blocked = slider.blockSignals(True)
+            try:
+                if self._slider_percent_mode:
+                    box.set_percent_scale(self._slider_top_edge_percent)
+                    box.setToolTip(translate(
+                        "Viewer",
+                        "Top percentage of all possible node pairs to display (from {top}% down to 0%). "
+                        "Type a percentage, or use the arrows or the mouse wheel over the box.",
+                    ).format(top=f"{self._slider_top_edge_percent:g}"))
+                    start = 0
+                    self.current_slider_percent = box.value_at(start)
+                    self.current_slider_threshold = self._threshold_for_edge_percent(
+                        self.current_slider_percent
+                    )
+                else:
+                    box.set_scale(self.min_threshold, self.max_threshold)
+                    box.setToolTip(translate(
+                        "Viewer",
+                        "Minimum edge score to display. "
+                        "Type a threshold, or use the arrows or the mouse wheel over the box.",
+                    ))
+                    start = box.position_of(self.current_slider_threshold)
+                    self.current_slider_percent = None
+                    self.current_slider_threshold = box.value_at(start)
+
+                positions = box.positions
+                slider.setRange(0, positions)
+                slider.setSingleStep(max(1, positions // 1000))
+                slider.setPageStep(max(1, positions // 100))
+                slider.setValue(start)
+                box.show_value(box.value_at(start))
+            finally:
+                box.blockSignals(box_blocked)
+                slider.blockSignals(slider_blocked)
+
+            readout = getattr(self, "threshold_drag_readout", None)
+            if readout is not None:
+                box.ensurePolished()
+                if self._slider_percent_mode:
+                    samples = score_readout_samples(
+                        self.min_threshold, self.max_threshold, self._score_readout_decimals
+                    )
+                else:
+                    samples = PERCENT_READOUT_SAMPLES
+                readout.configure_width(samples, min_width=box.sizeHint().width())
+        else:
+            self.current_slider_percent = (
+                float(top_percent) if self._slider_percent_mode else None
+            )
+
+        self._update_threshold_box_cutoff_style()
+        self._update_window_minimum_width()
+        if hasattr(self, "slider_overlay"):
+            self.position_slider_overlay()
+
+    def reload_network_edges(
+        self,
+        *,
+        alignment_score=None,
+        normalization=None,
+        top_edge_percent=None,
+        similarity_threshold=None,
+    ):
+        """Explicit, non-undoable SSN edge reload from ``INPUT_HDF5``.
+
+        Preserves current node positions, colors, sizes, shapes, visibility, render
+        order, clusters, groups, and selection while swapping edges and updating
+        ``cfg``, ``_session_config``, ``_cache_provenance``, and the bottom slider.
+        Atomic on error: leaves existing edges untouched if extraction fails.
+        """
+        from types import SimpleNamespace
+
+        if active_layout_mode(cfg) != "ssn":
+            return False, "Reload Edges is only available for SSN layouts."
+
+        hdf5_path = getattr(cfg, "INPUT_HDF5", "")
+        if not hdf5_path or not os.path.isfile(hdf5_path):
+            return False, f"Network file not found: {hdf5_path or '(none)'}"
+
+        if top_edge_percent is not None and similarity_threshold is not None:
+            return False, "Specify either Top Edge % or Similarity Threshold, not both."
+
+        try:
+            net_meta = cache_manifest.validate_network_schema(hdf5_path)
+            network_type = net_meta.network_type
+        except Exception as error:
+            return False, f"Invalid network file: {error}"
+
+        if network_type == "blast":
+            eff_align = "global"
+            eff_norm = "alignment_length"
+        else:
+            raw_align = (
+                alignment_score
+                if alignment_score is not None
+                else getattr(cfg, "ALIGNMENT_SCORE", "global")
+            )
+            raw_norm = (
+                normalization
+                if normalization is not None
+                else getattr(cfg, "NORM_MODE", "alignment_length")
+            )
+            eff_align = str(raw_align).strip().lower()
+            eff_norm = str(raw_norm).strip().lower()
+            if eff_align not in PROFILE_ENUM_VALUES["ALIGNMENT_SCORE"]:
+                return False, f"Invalid alignment score mode: {raw_align!r}."
+            if eff_norm not in PROFILE_ENUM_VALUES["NORM_MODE"]:
+                return False, f"Invalid normalization mode: {raw_norm!r}."
+            if eff_align == "local" and eff_norm == "alignment_length":
+                return False, "Normalization 'alignment_length' is unavailable for local alignment scores."
+
+        eff_top = None
+        eff_thr = None
+        if top_edge_percent is not None:
+            if isinstance(top_edge_percent, bool):
+                return False, "Top Edge % must be a number."
+            try:
+                eff_top = float(top_edge_percent)
+            except (TypeError, ValueError):
+                return False, f"Invalid Top Edge %: {top_edge_percent!r}."
+            lo, hi = PROFILE_RANGES["TOP_EDGE_PERCENT"]
+            if not math.isfinite(eff_top) or eff_top <= lo or eff_top > hi:
+                return False, f"Top Edge % must be greater than {lo:g} and at most {hi:g}."
+        elif similarity_threshold is not None:
+            if isinstance(similarity_threshold, bool):
+                return False, "Similarity Threshold must be a number."
+            try:
+                eff_thr = float(similarity_threshold)
+            except (TypeError, ValueError):
+                return False, f"Invalid Similarity Threshold: {similarity_threshold!r}."
+            if not math.isfinite(eff_thr):
+                return False, "Similarity Threshold must be finite."
+        else:
+            from desktop.Viewer_State import top_edge_percent as _cfg_top_edge_percent
+            cur_top = _cfg_top_edge_percent(cfg)
+            if cur_top is not None:
+                eff_top = float(cur_top)
+            else:
+                cur_thr = getattr(cfg, "SIMILARITY_THRESHOLD", None)
+                if cur_thr is None or cur_thr == "None":
+                    return False, "Provide Top Edge % or Similarity Threshold."
+                eff_thr = float(cur_thr)
+
+        # Extract edges atomically on a local namespace before mutating any live state.
+        prep_dict = session_config_to_viewer_settings({
+            "layout_method": "ssn",
+            "network_type": network_type,
+            "alignment_score": eff_align,
+            "normalization": eff_norm,
+            "top_edge_percent": eff_top,
+            "similarity_threshold": eff_thr,
+        })
+        prep_dict.update({
+            "NODE_FASTA_FILE": getattr(cfg, "NODE_FASTA_FILE", ""),
+            "INPUT_HDF5": hdf5_path,
+            "INPUT_IS_EVALUE": (network_type == "blast"),
+            "ALIGNMENT_SCORE": eff_align,
+            "NORM_MODE": eff_norm,
+            "TOP_EDGE_PERCENT": eff_top,
+            "SIMILARITY_THRESHOLD": eff_thr,
+        })
+        prep_settings = SimpleNamespace(**prep_dict)
+        selected_fasta_headers = self._selected_fasta_headers_for_reload()
+        try:
+            with h5py.File(hdf5_path, "r") as raw_data:
+                expected_headers, new_edges, new_scores = prepare_network(
+                    raw_data,
+                    settings=prep_settings,
+                    selected_fasta_headers=selected_fasta_headers,
+                )
+            if len(expected_headers) != int(getattr(self, "n_nodes", len(self.pos))):
+                raise RuntimeError(
+                    f"Reloaded network has {len(expected_headers)} nodes, expected {self.n_nodes}."
+                )
+        except Exception as error:
+            return False, f"Failed to reload network edges: {error}"
+
+        # Commit cleanly (non-undoable): stop active live simulation / repack first.
+        _finalize_viewer_repack(self)
+        _stop_viewer_live_sim(self)
+
+        cfg.INPUT_IS_EVALUE = (network_type == "blast")
+        if network_type != "blast":
+            cfg.ALIGNMENT_SCORE = eff_align
+            cfg.NORM_MODE = eff_norm
+        cfg.TOP_EDGE_PERCENT = eff_top
+        cfg.SIMILARITY_THRESHOLD = (
+            float(prep_settings.SIMILARITY_THRESHOLD)
+            if prep_settings.SIMILARITY_THRESHOLD is not None
+            else None
+        )
+
+        self._rebuild_edge_layer_and_caches(new_edges, new_scores)
+        self._rebuild_slider_for_edges(
+            top_percent=eff_top,
+            similarity_threshold=cfg.SIMILARITY_THRESHOLD,
+        )
+
+        prov = getattr(self, "_cache_provenance", None)
+        if isinstance(prov, dict):
+            self._cache_provenance = apply_provenance_overrides(
+                prov,
+                {
+                    "ALIGNMENT_SCORE": eff_align,
+                    "NORM_MODE": eff_norm,
+                    "TOP_EDGE_PERCENT": eff_top,
+                    "SIMILARITY_THRESHOLD": None if eff_top is not None else eff_thr,
+                },
+            )
+
+        sc = getattr(self, "_session_config", None)
+        if isinstance(sc, dict):
+            if network_type == "blast":
+                sc["alignment_score"] = None
+                sc["normalization"] = None
+            else:
+                sc["alignment_score"] = eff_align
+                sc["normalization"] = eff_norm
+            sc["top_edge_percent"] = eff_top
+            sc["similarity_threshold"] = None if eff_top is not None else eff_thr
+            sc["edge_count"] = int(len(self.edges))
+
+        if hasattr(self, "update_edges"):
+            self.update_edges()
+        if hasattr(self, "update_nodes"):
+            self.update_nodes()
+        self._sync_simulate_button_availability()
+        self._refresh_session_card()
+        canvas = getattr(self, "canvas", None)
+        if canvas is not None and hasattr(canvas, "update"):
+            canvas.update()
+        return True, f"Reloaded {len(self.edges):,} edges."
+
+    @staticmethod
+    def _coerce_profile_value(key, raw, default):
+        """Coerce and validate one Physics or Visual profile value against Viewer_State bounds."""
+        if key in VIEWER_COLOR_SETTINGS:
+            normalized = normalize_color_setting(raw, key=key)
+            if not is_valid_viewer_color(normalized, key=key):
+                raise ValueError(f"{key}: invalid color {raw!r}.")
+            return normalized
+        if isinstance(default, bool):
+            if isinstance(raw, bool):
+                val = raw
+            elif isinstance(raw, str) and raw.strip().lower() in {"true", "1", "t", "y", "yes"}:
+                val = True
+            elif isinstance(raw, str) and raw.strip().lower() in {"false", "0", "f", "n", "no"}:
+                val = False
+            else:
+                raise ValueError(f"{key}: expected a boolean, got {raw!r}.")
+            return val
+        if isinstance(default, int):
+            if isinstance(raw, bool):
+                raise ValueError(f"{key}: expected an integer, got {raw!r}.")
+            try:
+                num = float(raw)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{key}: expected an integer, got {raw!r}.") from exc
+            if not math.isfinite(num) or not num.is_integer():
+                raise ValueError(f"{key}: expected an integer, got {raw!r}.")
+            val = int(num)
+        elif isinstance(default, float):
+            if isinstance(raw, bool):
+                raise ValueError(f"{key}: expected a number, got {raw!r}.")
+            try:
+                val = float(raw)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{key}: expected a number, got {raw!r}.") from exc
+            if not math.isfinite(val):
+                raise ValueError(f"{key}: expected a finite number, got {raw!r}.")
+        else:
+            if not isinstance(raw, str):
+                raise ValueError(f"{key}: expected text, got {raw!r}.")
+            val = raw.strip()
+            if key == "PACKING_GEOMETRY":
+                low = val.lower()
+                if low == "square":
+                    val = "Square"
+                elif low == "circle":
+                    val = "Circle"
+            elif key == "LAYOUT_DEVICE_SELECTION":
+                try:
+                    from utilities import Hardware_Acceleration as hw
+                    val = hw.normalize_device_selection(val)
+                except Exception:
+                    val = val.lower() or "auto"
+
+        if key in PROFILE_ENUM_VALUES and val not in PROFILE_ENUM_VALUES[key]:
+            allowed = ", ".join(sorted(PROFILE_ENUM_VALUES[key]))
+            raise ValueError(f"{key}: expected one of {allowed}, got {val!r}.")
+        if key in PROFILE_RANGES:
+            lo, hi = PROFILE_RANGES[key]
+            if not (lo <= val <= hi):
+                raise ValueError(f"{key}: expected value between {lo} and {hi}, got {val!r}.")
+        if key == "DT" and val <= 0.0:
+            raise ValueError(f"DT: expected a positive number, got {val!r}.")
+        if key == "MAX_STEPS" and val < 1:
+            raise ValueError(f"MAX_STEPS: expected at least 1, got {val!r}.")
+        if key in ("RMSD_THRESHOLD", "PERCENTAGE_DROP_THRESHOLD") and val < 0.0:
+            raise ValueError(f"{key}: cannot be negative, got {val!r}.")
+        return val
+
+    def _current_physics_settings_dict(self):
+        sc = getattr(self, "_session_config", None)
+        sc_phys = sc.get("physics") if isinstance(sc, dict) and isinstance(sc.get("physics"), dict) else {}
+        result = {}
+        for key, default in PHYSICS_PROFILE_DEFAULTS.items():
+            raw = getattr(cfg, key, sc_phys.get(key, default))
+            try:
+                result[key] = self._coerce_profile_value(key, raw, default)
+            except ValueError:
+                result[key] = default
+        return result
+
+    def apply_physics_settings(self, updates):
+        """Validate and apply Physics tab updates live, hot-pushing forces during active ``play``."""
+        if not isinstance(updates, dict):
+            raise ValueError("Physics updates must be a mapping.")
+
+        sim = getattr(self, "live_sim", None)
+        sim_running = bool(sim is not None and getattr(sim, "is_running", getattr(sim, "running", False)))
+
+        validated = {}
+        for key, raw in updates.items():
+            if key not in PHYSICS_PROFILE_DEFAULTS:
+                continue
+            if key == "LAYOUT_DEVICE_SELECTION" and sim_running:
+                # Compute Device is gated while simulation is running.
+                continue
+            validated[key] = self._coerce_profile_value(key, raw, PHYSICS_PROFILE_DEFAULTS[key])
+
+        if validated:
+            for key, value in validated.items():
+                setattr(cfg, key, value)
+
+            sc = getattr(self, "_session_config", None)
+            if isinstance(sc, dict):
+                phys = sc.get("physics")
+                if not isinstance(phys, dict):
+                    phys = {}
+                    sc["physics"] = phys
+                phys.update(validated)
+
+            prov = getattr(self, "_cache_provenance", None)
+            if isinstance(prov, dict):
+                self._cache_provenance = apply_provenance_overrides(prov, validated)
+
+            repack = getattr(self, "repack_controller", None)
+            if repack is not None and any(
+                k in validated for k in ("PACKING_GEOMETRY", "PACKING_GRID_SIZE")
+            ):
+                new_packing, packing_err = extract_ssn_packing_params(
+                    getattr(self, "_cache_provenance", None)
+                )
+                if new_packing is not None:
+                    repack._packing_params = new_packing
+                    repack._params_error = None
+                elif isinstance(getattr(repack, "_packing_params", None), dict):
+                    for pk in ("PACKING_GEOMETRY", "PACKING_GRID_SIZE"):
+                        if pk in validated:
+                            repack._packing_params[pk] = validated[pk]
+                else:
+                    repack._params_error = packing_err
+
+            if sim is not None:
+                if hasattr(sim, "refresh_physics_params"):
+                    sim.refresh_physics_params(validated)
+                elif sim_running and hasattr(sim, "update_force_params"):
+                    sim.update_force_params(
+                        spring_k=validated.get("SPRING_K"),
+                        coulomb_k=validated.get("COULOMB_K"),
+                        coulomb_cutoff=validated.get("COULOMB_CUTOFF"),
+                        damping=validated.get("DAMPING"),
+                    )
+
+            self._active_physics_profile = "(custom)"
+
+        return self._current_physics_settings_dict()
+
+    def _current_visual_settings_dict(self):
+        all_defaults = {**VISUAL_PROFILE_DEFAULTS, **DESKTOP_VISUAL_PROFILE_DEFAULTS}
+        result = {}
+        for key, default in all_defaults.items():
+            raw = getattr(cfg, key, default)
+            try:
+                result[key] = self._coerce_profile_value(key, raw, default)
+            except ValueError:
+                result[key] = default
+        return result
+
+    def apply_visual_settings(self, updates):
+        """Apply Visual Effects settings live to the open canvas (session-only, never writes disk)."""
+        if not isinstance(updates, dict):
+            raise ValueError("Visual updates must be a mapping.")
+
+        all_defaults = {**VISUAL_PROFILE_DEFAULTS, **DESKTOP_VISUAL_PROFILE_DEFAULTS}
+        validated = {}
+        for key, raw in updates.items():
+            if key not in all_defaults:
+                continue
+            validated[key] = self._coerce_profile_value(key, raw, all_defaults[key])
+
+        if not validated:
+            return self._current_visual_settings_dict()
+
+        old_base = float(getattr(self, "_node_size_base", getattr(cfg, "NODE_SIZE", 10)) or 10)
+        for key, value in validated.items():
+            setattr(cfg, key, value)
+
+        need_nodes = False
+        need_edges = False
+        need_canvas = False
+
+        # 1. Node Size: proportional rescaling preserves relative per-node `style` ratios.
+        if "NODE_SIZE" in validated:
+            new_size = int(validated["NODE_SIZE"])
+            self._node_size_base = float(new_size)
+            sizes = getattr(self, "current_sizes", None)
+            if sizes is not None and old_base > 0.0 and float(new_size) != old_base:
+                self.current_sizes = (np.asarray(sizes, dtype=np.float32) * (float(new_size) / old_base)).astype(
+                    np.float32
+                )
+            need_nodes = True
+
+        # 2. Text Size: refresh tooltip, HUD, and any group/cluster label visuals.
+        if "TEXT_SIZE" in validated:
+            if hasattr(self, "_apply_vispy_text_scaling"):
+                self._apply_vispy_text_scaling()
+            tip_pts = self._tooltip_font_size_points() if hasattr(self, "canvas") else None
+            if tip_pts is not None:
+                for visual in getattr(self, "label_visuals", ()):
+                    if hasattr(visual, "font_size"):
+                        visual.font_size = tip_pts
+            if hasattr(self, "console_bg") and hasattr(self, "console_text"):
+                self.update_console_background()
+            need_canvas = True
+
+        # 3. Edge Width: update VisPy edge visual width directly.
+        if "EDGE_WIDTH" in validated:
+            width_val = float(validated["EDGE_WIDTH"])
+            visual = getattr(getattr(self, "edge_layer", None), "visual", None)
+            if visual is not None:
+                if hasattr(visual, "set_width"):
+                    visual.set_width(width_val)
+                elif hasattr(visual, "set_data"):
+                    visual.set_data(width=width_val)
+            need_canvas = True
+
+        # 4. Node Boundary Width
+        if "NODE_BOUNDARY_WIDTH" in validated:
+            need_nodes = True
+
+        # 5. Edge Alpha & Auto Edge Alpha (SSN only)
+        if "EDGE_ALPHA" in validated or "AUTO_EDGE_ALPHA" in validated:
+            need_edges = True
+
+        # 6. Viewer Colors (all 7, supporting "auto")
+        if "BACKGROUND_COLOR" in validated:
+            canvas = getattr(self, "canvas", None)
+            if canvas is not None:
+                canvas.bgcolor = self._viewer_color("BACKGROUND_COLOR")
+            need_canvas = True
+
+        if "TEXT_COLOR" in validated:
+            text_color = self._viewer_color("TEXT_COLOR")
+            for attr in ("console_text", "background_job_status_text", "tooltip"):
+                visual = getattr(self, attr, None)
+                if visual is not None:
+                    visual.color = text_color
+            for display in getattr(self, "hud_displays", {}).values():
+                visual = getattr(display, "text_visual", None)
+                if visual is not None:
+                    visual.color = text_color
+            for visual in getattr(self, "label_visuals", ()):
+                if hasattr(visual, "color"):
+                    visual.color = text_color
+            if hasattr(self, "hidden_text") and hasattr(self, "visible_mask"):
+                self._color_hidden_count()
+            if getattr(self, "zoom_box", None) is not None:
+                self._style_zoom_box(text_color=text_color)
+            need_canvas = True
+
+        if "EDGE_COLOR" in validated:
+            need_edges = True
+
+        if "INITIAL_NODE_COLOR" in validated:
+            self._apply_initial_node_color_change()
+            need_nodes = True
+
+        for marker_color_key in ("HOVER_COLOR", "CONNECTED_NODE_COLOR", "NODE_BOUNDARY_COLOR"):
+            if marker_color_key in validated:
+                need_nodes = True
+
+        # 7. Performance & Diagnostics Toggles (all cfg flags were updated above)
+        if sync_edge_layer_motion(getattr(self, "edge_layer", None), cfg):
+            need_edges = True
+
+        if "SHOW_FPS" in validated:
+            if getattr(self, "canvas", None) is not None:
+                self._build_fps_overlay()
+                if hasattr(self, "console_bg") and hasattr(self, "console_text"):
+                    self.update_console_background()
+            need_canvas = True
+
+        if need_edges and getattr(self, "edge_layer", None) is not None:
+            self.update_edges()
+        if need_nodes and getattr(self, "markers", None) is not None and hasattr(self, "current_colors"):
+            self.update_nodes()
+        if need_canvas:
+            canvas = getattr(self, "canvas", None)
+            if canvas is not None and hasattr(canvas, "update"):
+                canvas.update()
+
+        self._active_visual_profile = "(custom)"
+        return self._current_visual_settings_dict()
+
+    def save_visual_settings_to_custom(self, *, settings_path=None):
+        """Persist current live Visual Effects settings to Config's ``(custom)`` profile atomically."""
+        from pathlib import Path
+
+        target = Path(settings_path or getattr(cfg, "DEFAULT_SETTINGS_FILE", "viewer_settings.json"))
+        existing = {}
+        if target.exists():
+            try:
+                with open(target, "r", encoding="utf-8") as handle:
+                    loaded = json.load(handle)
+                if not isinstance(loaded, dict):
+                    return False, f"Settings file '{target.name}' does not hold a JSON object."
+                existing = dict(migrate_low_resource_mode(loaded))
+            except (OSError, UnicodeError, ValueError) as error:
+                return False, f"Could not read '{target.name}': {error}"
+
+        visual_values = self._current_visual_settings_dict()
+        existing.update(visual_values)
+        try:
+            cfg._atomic_write_json(target, existing)
+        except Exception as error:
+            return False, f"Failed to save visual settings: {error}"
+
+        self._active_visual_profile = "(custom)"
+        return True, f"Saved visual settings to (custom) in {target.name}."
+
+    def apply_alignment_occupancy(self, min_occupancy):
+        """Validate ``FILTER_MIN_OCCUPANCY`` in ``[0, 100]`` and refresh any loaded alignment live."""
+        if isinstance(min_occupancy, bool):
+            return False, "Min Occupancy % must be a number between 0 and 100."
+        try:
+            value = float(min_occupancy)
+        except (TypeError, ValueError):
+            return False, f"Invalid Min Occupancy %: {min_occupancy!r}."
+        lo, hi = PROFILE_RANGES["FILTER_MIN_OCCUPANCY"]
+        if not math.isfinite(value) or not (lo <= value <= hi):
+            return False, f"Min Occupancy % must be between {lo:g} and {hi:g}."
+
+        cfg.FILTER_MIN_OCCUPANCY = value
+        sc = getattr(self, "_session_config", None)
+        if isinstance(sc, dict):
+            sc["min_occupancy_percent"] = value
+
+        alignment = getattr(self, "alignment", None)
+        if alignment is not None and getattr(alignment, "aln", None) is not None:
+            self.load_global_alignment(reuse_loaded=True)
+            raw_valid_cols = getattr(self.alignment, "valid_cols", None)
+            valid_count = 0 if raw_valid_cols is None else len(raw_valid_cols)
+            self._refresh_session_card()
+            return True, f"Min occupancy updated to {value:g}% ({valid_count} valid columns)."
+
+        self._refresh_session_card()
+        return True, f"Min occupancy set to {value:g}%."
+
+    def _apply_manifold_recompute_result(self, result):
+        """Commit recomputed UMAP/PaCMAP edges, config, provenance, and session state on GUI thread."""
+        if result.network_type != "blast":
+            if result.alignment_score is not None:
+                cfg.ALIGNMENT_SCORE = result.alignment_score
+            if result.normalization is not None:
+                cfg.NORM_MODE = result.normalization
+        if result.method == "umap":
+            if result.umap_neighbors is not None:
+                cfg.UMAP_NEIGHBORS = int(result.umap_neighbors)
+            if result.umap_min_dist is not None:
+                cfg.UMAP_MIN_DIST = float(result.umap_min_dist)
+        elif result.method == "pacmap":
+            if result.pacmap_neighbors is not None:
+                cfg.PACMAP_NEIGHBORS = int(result.pacmap_neighbors)
+
+        if result.edges is not None and result.edge_scores is not None:
+            self._rebuild_edge_layer_and_caches(result.edges, result.edge_scores)
+
+        prov = getattr(self, "_cache_provenance", None)
+        if isinstance(prov, dict):
+            override_map = {
+                "UMAP_NEIGHBORS": getattr(cfg, "UMAP_NEIGHBORS", INPUT_PROFILE_DEFAULTS["UMAP_NEIGHBORS"]),
+                "UMAP_MIN_DIST": getattr(cfg, "UMAP_MIN_DIST", INPUT_PROFILE_DEFAULTS["UMAP_MIN_DIST"]),
+                "PACMAP_NEIGHBORS": getattr(cfg, "PACMAP_NEIGHBORS", INPUT_PROFILE_DEFAULTS["PACMAP_NEIGHBORS"]),
+            }
+            if result.network_type != "blast":
+                override_map["ALIGNMENT_SCORE"] = getattr(cfg, "ALIGNMENT_SCORE", "global")
+                override_map["NORM_MODE"] = getattr(cfg, "NORM_MODE", "alignment_length")
+            self._cache_provenance = apply_provenance_overrides(prov, override_map)
+
+        sc = getattr(self, "_session_config", None)
+        if isinstance(sc, dict):
+            if result.network_type == "blast":
+                sc["alignment_score"] = None
+                sc["normalization"] = None
+            else:
+                sc["alignment_score"] = result.alignment_score
+                sc["normalization"] = result.normalization
+            if result.method == "umap":
+                sc["umap_neighbors"] = int(result.umap_neighbors)
+                sc["umap_min_dist"] = float(result.umap_min_dist)
+            elif result.method == "pacmap":
+                sc["pacmap_neighbors"] = int(result.pacmap_neighbors)
+            if result.edges is not None:
+                sc["edge_count"] = int(len(result.edges))
+
+        if hasattr(self, "update_nodes"):
+            self.update_nodes()
+        if hasattr(self, "update_edges"):
+            self.update_edges()
+        if hasattr(self, "_refresh_history_buttons"):
+            self._refresh_history_buttons()
+        self._refresh_session_card()
+
+        # Fit view to the newly scaled manifold coordinates when a real camera is attached.
+        camera = getattr(getattr(self, "view", None), "camera", None)
+        if camera is not None and hasattr(camera, "set_range"):
+            try:
+                from desktop.Viewer_Zoom import fit_zoom
+                fit_zoom(self)
+            except Exception:
+                pass
+
+        canvas = getattr(self, "canvas", None)
+        if canvas is not None and hasattr(canvas, "update"):
+            canvas.update()
+
+    def start_manifold_recompute(
+        self,
+        *,
+        alignment_score=None,
+        normalization=None,
+        umap_neighbors=None,
+        umap_min_dist=None,
+        pacmap_neighbors=None,
+        on_progress=None,
+        on_finished=None,
+        frame_interval=5,
+    ):
+        """Launch an off-UI-thread UMAP or PaCMAP layout recompute session."""
+        method = active_layout_mode(cfg)
+        if method == "ssn":
+            return False, "Recompute Layout is only available for UMAP and PaCMAP layouts."
+
+        active = getattr(self, "_manifold_recompute_session", None)
+        if active is not None and getattr(active, "running", False):
+            return False, "A manifold layout recompute is already running."
+
+        hdf5_path = getattr(cfg, "INPUT_HDF5", "")
+        if not hdf5_path or not os.path.isfile(hdf5_path):
+            return False, f"Network file not found: {hdf5_path or '(none)'}"
+
+        try:
+            net_meta = cache_manifest.validate_network_schema(hdf5_path)
+            network_type = net_meta.network_type
+        except Exception as error:
+            return False, f"Invalid network file: {error}"
+
+        if network_type == "blast":
+            eff_align = None
+            eff_norm = None
+        else:
+            raw_align = (
+                alignment_score
+                if alignment_score is not None
+                else getattr(cfg, "ALIGNMENT_SCORE", "global")
+            )
+            raw_norm = (
+                normalization
+                if normalization is not None
+                else getattr(cfg, "NORM_MODE", "alignment_length")
+            )
+            eff_align = str(raw_align).strip().lower()
+            eff_norm = str(raw_norm).strip().lower()
+            if eff_align not in PROFILE_ENUM_VALUES["ALIGNMENT_SCORE"]:
+                return False, f"Invalid alignment score mode: {raw_align!r}."
+            if eff_norm not in PROFILE_ENUM_VALUES["NORM_MODE"]:
+                return False, f"Invalid normalization mode: {raw_norm!r}."
+            if eff_align == "local" and eff_norm == "alignment_length":
+                return False, "Normalization 'alignment_length' is unavailable for local alignment scores."
+
+        try:
+            eff_umap_k = self._coerce_profile_value(
+                "UMAP_NEIGHBORS",
+                getattr(cfg, "UMAP_NEIGHBORS", INPUT_PROFILE_DEFAULTS["UMAP_NEIGHBORS"])
+                if umap_neighbors is None else umap_neighbors,
+                INPUT_PROFILE_DEFAULTS["UMAP_NEIGHBORS"],
+            )
+            eff_umap_md = self._coerce_profile_value(
+                "UMAP_MIN_DIST",
+                getattr(cfg, "UMAP_MIN_DIST", INPUT_PROFILE_DEFAULTS["UMAP_MIN_DIST"])
+                if umap_min_dist is None else umap_min_dist,
+                INPUT_PROFILE_DEFAULTS["UMAP_MIN_DIST"],
+            )
+            eff_pacmap_k = self._coerce_profile_value(
+                "PACMAP_NEIGHBORS",
+                getattr(cfg, "PACMAP_NEIGHBORS", INPUT_PROFILE_DEFAULTS["PACMAP_NEIGHBORS"])
+                if pacmap_neighbors is None else pacmap_neighbors,
+                INPUT_PROFILE_DEFAULTS["PACMAP_NEIGHBORS"],
+            )
+        except ValueError as error:
+            return False, str(error)
+
+        layout_seed = getattr(cfg, "LAYOUT_SEED", 42)
+        prov = getattr(self, "_cache_provenance", None)
+        if isinstance(prov, dict) and isinstance(prov.get("layout_compatibility_json"), str):
+            try:
+                parsed_prov = json.loads(prov["layout_compatibility_json"])
+                if isinstance(parsed_prov, dict) and "LAYOUT_SEED" in parsed_prov:
+                    layout_seed = parsed_prov["LAYOUT_SEED"]
+            except (TypeError, ValueError):
+                pass
+
+        session = ManifoldRecomputeSession(
+            self,
+            method=method,
+            input_hdf5=hdf5_path,
+            node_fasta_file=getattr(cfg, "NODE_FASTA_FILE", ""),
+            selected_fasta_headers=self._selected_fasta_headers_for_reload(),
+            network_type=network_type,
+            alignment_score=eff_align,
+            normalization=eff_norm,
+            umap_neighbors=eff_umap_k,
+            umap_min_dist=eff_umap_md,
+            pacmap_neighbors=eff_pacmap_k,
+            box_scale=float(getattr(cfg, "BOX_SCALE", 2.0)),
+            layout_seed=layout_seed,
+            frame_interval=frame_interval,
+            on_progress=on_progress,
+            on_finished=on_finished,
+        )
+        self._manifold_recompute_session = session
+        session.start()
+        label = "PaCMAP" if method == "pacmap" else "UMAP"
+        return True, f"Started {label} layout recompute."
+
+    def cancel_manifold_recompute(self):
+        """Cancel any active UMAP/PaCMAP recompute session cleanly."""
+        session = getattr(self, "_manifold_recompute_session", None)
+        if session is not None:
+            session.cancel()
+
+    def _make_session_card_controller(self):
+        """Return the duck-typed Session Card controller bound to this Viewer."""
+        ctrl = getattr(self, "_session_card_controller", None)
+        if ctrl is None:
+            ctrl = ViewerSessionCardController(self)
+            self._session_card_controller = ctrl
+        return ctrl
+
+
+class ViewerSessionCardController:
+    """Duck-typed controller bridging the tabbed Viewer Session Card to live Viewer APIs."""
+
+    _SECTION_MAP = {
+        "physics": ("simulation_physics", PHYSICS_PROFILE_DEFAULTS),
+        "simulation_physics": ("simulation_physics", PHYSICS_PROFILE_DEFAULTS),
+        "visual": ("visual_effects", {**VISUAL_PROFILE_DEFAULTS, **DESKTOP_VISUAL_PROFILE_DEFAULTS}),
+        "visual_effects": ("visual_effects", {**VISUAL_PROFILE_DEFAULTS, **DESKTOP_VISUAL_PROFILE_DEFAULTS}),
+    }
+
+    def __init__(self, viewer):
+        self._viewer = viewer
+
+    def layout_mode(self) -> str:
+        """Return ``'ssn'``, ``'umap'``, or ``'pacmap'``."""
+        return active_layout_mode(cfg)
+
+    def network_type(self) -> str:
+        """Return ``'alignment'`` or ``'blast'``."""
+        sc = getattr(self._viewer, "_session_config", None)
+        if isinstance(sc, dict) and sc.get("network_type") in ("alignment", "blast"):
+            return sc["network_type"]
+        return "blast" if getattr(cfg, "INPUT_IS_EVALUE", False) else "alignment"
+
+    def score_kind(self) -> str:
+        """Return ``'evalue'`` or ``'efi_alignment_score'``."""
+        sc = getattr(self._viewer, "_session_config", None)
+        if isinstance(sc, dict) and sc.get("score_kind") in cache_manifest.SCORE_KINDS:
+            return sc["score_kind"]
+        manifest = getattr(self._viewer, "cache_manifest", None)
+        if isinstance(manifest, dict) and manifest.get("score_kind") in cache_manifest.SCORE_KINDS:
+            return manifest["score_kind"]
+        return cache_manifest.SCORE_KIND_EVALUE
+
+    def is_sim_running(self) -> bool:
+        """Whether live SSN simulation (interactive or target run) is currently active."""
+        sim = getattr(self._viewer, "live_sim", None)
+        return bool(sim is not None and getattr(sim, "is_running", getattr(sim, "running", False)))
+
+    def is_manifold_running(self) -> bool:
+        """Whether an off-UI-thread UMAP/PaCMAP recompute is currently active."""
+        sess = getattr(self._viewer, "_manifold_recompute_session", None)
+        return bool(sess is not None and getattr(sess, "running", False))
+
+    def register_sim_state_callback(self, callback):
+        """Subscribe ``callback(is_running: bool)`` to live simulation start/stop transitions."""
+        sim = getattr(self._viewer, "live_sim", None)
+        if sim is not None and hasattr(sim, "add_state_callback"):
+            sim.add_state_callback(callback)
+
+    def unregister_sim_state_callback(self, callback):
+        """Unsubscribe a previously registered simulation state callback."""
+        sim = getattr(self._viewer, "live_sim", None)
+        if sim is not None and hasattr(sim, "remove_state_callback"):
+            sim.remove_state_callback(callback)
+
+    def get_session_settings(self) -> dict:
+        """Return current Tab 1 session settings, attachment flags, and loaded edge pool."""
+        viewer = self._viewer
+        alignment = getattr(viewer, "alignment", None)
+        has_alignment = bool(alignment is not None and getattr(alignment, "aln", None) is not None)
+        has_reference = bool(has_alignment and getattr(alignment, "has_reference", False))
+        raw_ref = getattr(viewer, "active_reference", getattr(cfg, "ALIGNMENT_REFERENCE", ""))
+        if has_reference and getattr(alignment, "resolved_ref_full", None):
+            ref_id = str(alignment.resolved_ref_full)
+        else:
+            ref_id = "" if raw_ref is None or str(raw_ref).strip().lower() == "none" else str(raw_ref).strip()
+        offset = (
+            int(getattr(alignment, "offset", 0))
+            if has_reference
+            else int(getattr(viewer, "alignment_offset", getattr(cfg, "ALIGNMENT_OFFSET", 0)) or 0)
+        )
+
+        net_type = self.network_type()
+        mode = self.layout_mode()
+        raw_align = getattr(cfg, "ALIGNMENT_SCORE", None)
+        raw_norm = getattr(cfg, "NORM_MODE", None)
+        align_score = None if net_type == "blast" else (raw_align or INPUT_PROFILE_DEFAULTS["ALIGNMENT_SCORE"])
+        norm_mode = None if net_type == "blast" else (raw_norm or INPUT_PROFILE_DEFAULTS["NORM_MODE"])
+        top_pct = None if mode != "ssn" else top_edge_percent(cfg)
+        raw_thr = getattr(cfg, "SIMILARITY_THRESHOLD", None)
+        if mode != "ssn" or top_pct is not None or raw_thr is None or str(raw_thr).strip() in ("", "None"):
+            sim_thr = None
+        else:
+            try:
+                sim_thr = float(raw_thr)
+            except (TypeError, ValueError):
+                sim_thr = None
+
+        def _cfg_int(attr, default):
+            raw = getattr(cfg, attr, None)
+            if raw is None:
+                return int(default)
+            try:
+                return int(raw)
+            except (TypeError, ValueError):
+                return int(default)
+
+        def _cfg_float(attr, default):
+            raw = getattr(cfg, attr, None)
+            if raw is None:
+                return float(default)
+            try:
+                return float(raw)
+            except (TypeError, ValueError):
+                return float(default)
+
+        umap_k = _cfg_int("UMAP_NEIGHBORS", INPUT_PROFILE_DEFAULTS["UMAP_NEIGHBORS"])
+        umap_md = _cfg_float("UMAP_MIN_DIST", INPUT_PROFILE_DEFAULTS["UMAP_MIN_DIST"])
+        pacmap_k = _cfg_int("PACMAP_NEIGHBORS", INPUT_PROFILE_DEFAULTS["PACMAP_NEIGHBORS"])
+        min_occ = _cfg_float("FILTER_MIN_OCCUPANCY", INPUT_PROFILE_DEFAULTS["FILTER_MIN_OCCUPANCY"])
+
+        raw_edges = getattr(viewer, "edges", None)
+        edge_count = 0 if raw_edges is None else int(len(raw_edges))
+        loaded_pool = {
+            "ALIGNMENT_SCORE": align_score,
+            "NORM_MODE": norm_mode,
+            "TOP_EDGE_PERCENT": top_pct,
+            "SIMILARITY_THRESHOLD": sim_thr,
+            "UMAP_NEIGHBORS": umap_k,
+            "UMAP_MIN_DIST": umap_md,
+            "PACMAP_NEIGHBORS": pacmap_k,
+            "EDGE_COUNT": edge_count,
+        }
+        return {
+            "MSA_FILE": str(getattr(cfg, "MSA_FILE", "") or ""),
+            "EMBED_FILE": str(getattr(cfg, "EMBED_FILE", "") or ""),
+            "ALIGNMENT_REFERENCE": ref_id,
+            "ALIGNMENT_OFFSET": offset,
+            "FILTER_MIN_OCCUPANCY": min_occ,
+            "ALIGNMENT_SCORE": align_score,
+            "NORM_MODE": norm_mode,
+            "TOP_EDGE_PERCENT": top_pct,
+            "SIMILARITY_THRESHOLD": sim_thr,
+            "UMAP_NEIGHBORS": umap_k,
+            "UMAP_MIN_DIST": umap_md,
+            "PACMAP_NEIGHBORS": pacmap_k,
+            "LAYOUT_MODE": mode,
+            "NETWORK_TYPE": net_type,
+            "SCORE_KIND": self.score_kind(),
+            "HAS_ALIGNMENT": has_alignment,
+            "HAS_REFERENCE": has_reference,
+            "LOADED_EDGE_POOL": loaded_pool,
+        }
+
+    def get_physics_settings(self) -> dict:
+        """Return current Tab 2 physics settings plus available devices and active profile."""
+        data = self._viewer._current_physics_settings_dict()
+        try:
+            from utilities import Hardware_Acceleration as hw
+            devices = list(hw.device_selection_options())
+        except Exception:
+            devices = [("Auto Benchmark", "auto"), ("CPU [cpu]", "cpu")]
+        data["_available_devices"] = devices
+        data["_active_profile"] = getattr(self._viewer, "_active_physics_profile", "(custom)")
+        return data
+
+    def get_visual_settings(self) -> dict:
+        """Return current Tab 3 visual settings plus active profile and appearance flag."""
+        data = self._viewer._current_visual_settings_dict()
+        data["_active_profile"] = getattr(self._viewer, "_active_visual_profile", "(custom)")
+        data["_is_dark"] = bool(self._viewer._is_dark_theme())
+        return data
+
+    def _saved_config_root(self):
+        base_dirs = {
+            key: getattr(cfg, key, DIRECTORY_PROFILE_DEFAULTS[key])
+            for key in ("INPUT_FILE_DIR", "CACHE_FILE_DIR", "ANALYSIS_RESULT_DIR", "EMBED_DIR")
+        }
+        return cfg._resolved_saved_config_root(
+            getattr(cfg, "SAVED_CONFIG_DIR", cfg.DEFAULT_SAVED_CONFIG_DIR),
+            base_directories=base_dirs,
+        )
+
+    def _resolve_section(self, section: str):
+        key = str(section or "").strip().lower()
+        if key not in self._SECTION_MAP:
+            raise ValueError(f"Unknown profile section: {section!r}. Expected 'physics' or 'visual'.")
+        return self._SECTION_MAP[key]
+
+    def list_profiles(self, section: str) -> list[str]:
+        """List available Config profiles for ``'physics'`` or ``'visual'``."""
+        tab_id, _defaults = self._resolve_section(section)
+        named = cfg._discover_profile_names(self._saved_config_root(), tab_id)
+        return ["(custom)", "(default)", *named]
+
+    def _profile_file_path(self, tab_id: str, name: str):
+        folder = self._saved_config_root() / tab_id
+        candidate = folder / f"{name}.json"
+        if candidate.exists():
+            return candidate
+        try:
+            for entry in folder.iterdir():
+                if (
+                    entry.is_file()
+                    and entry.suffix.lower() == ".json"
+                    and entry.stem.casefold() == str(name).casefold()
+                ):
+                    return entry
+        except (FileNotFoundError, NotADirectoryError, OSError):
+            pass
+        return candidate
+
+    def load_profile(self, section: str, name: str) -> dict:
+        """Load a saved Config profile (``(custom)``, ``(default)``, or named) and apply live."""
+        from pathlib import Path
+
+        tab_id, defaults = self._resolve_section(section)
+        profile_name = str(name or "").strip()
+        if not profile_name:
+            raise ValueError("Profile name cannot be empty.")
+
+        if profile_name == "(default)":
+            raw_data = dict(defaults)
+        elif profile_name == "(custom)":
+            settings_file = Path(getattr(cfg, "DEFAULT_SETTINGS_FILE", "viewer_settings.json"))
+            raw_data = dict(defaults)
+            if settings_file.is_file():
+                with open(settings_file, "r", encoding="utf-8") as handle:
+                    loaded = json.load(handle)
+                if not isinstance(loaded, dict):
+                    raise ValueError(f"Settings file '{settings_file.name}' is not a JSON object.")
+                loaded = migrate_low_resource_mode(loaded)
+                for key in defaults:
+                    if key in loaded:
+                        raw_data[key] = loaded[key]
+        else:
+            path = self._profile_file_path(tab_id, profile_name)
+            if not path.is_file():
+                raise FileNotFoundError(f"Profile '{profile_name}' not found for {section}.")
+            with open(path, "r", encoding="utf-8") as handle:
+                loaded = json.load(handle)
+            if not isinstance(loaded, dict):
+                raise ValueError(f"Profile '{profile_name}' is not a JSON object.")
+            if tab_id == "visual_effects":
+                loaded = migrate_low_resource_mode(loaded)
+            raw_data = dict(defaults)
+            for key in defaults:
+                if key in loaded:
+                    raw_data[key] = loaded[key]
+
+        if tab_id == "simulation_physics":
+            self._viewer.apply_physics_settings(raw_data)
+            self._viewer._active_physics_profile = profile_name
+            return self.get_physics_settings()
+
+        self._viewer.apply_visual_settings(raw_data)
+        self._viewer._active_visual_profile = profile_name
+        return self.get_visual_settings()
+
+    def apply_reference_and_offset(self, reference_id: str, offset: int) -> tuple[bool, str]:
+        """Update Alignment Reference ID and Alignment Offset directly on the active Viewer."""
+        from utilities.Sequence_Utils import reference_header_matches
+
+        viewer = self._viewer
+        if isinstance(offset, bool):
+            return False, "Alignment offset must be an integer."
+        try:
+            off_val = int(offset)
+        except (TypeError, ValueError):
+            return False, f"Invalid alignment offset: {offset!r}."
+        lo, hi = PROFILE_RANGES["ALIGNMENT_OFFSET"]
+        if not (lo <= off_val <= hi):
+            return False, f"Alignment offset must be between {lo} and {hi}."
+
+        ref_text = "" if reference_id is None else str(reference_id).strip()
+        if ref_text.lower() == "none":
+            ref_text = ""
+
+        alignment = getattr(viewer, "alignment", None)
+        has_alignment = bool(alignment is not None and getattr(alignment, "aln", None) is not None)
+        cur_ref = getattr(viewer, "active_reference", "")
+        cur_ref = "" if cur_ref is None or str(cur_ref).strip().lower() == "none" else str(cur_ref).strip()
+        cur_resolved = getattr(alignment, "resolved_ref_full", "") if (has_alignment and getattr(alignment, "has_reference", False)) else ""
+
+        messages = []
+        if ref_text == "":
+            # Clear reference -> revert to pure occupancy mode.
+            if cur_ref or cur_resolved:
+                viewer.active_reference = ""
+                viewer.resolved_ref_full = None
+                cfg.ALIGNMENT_REFERENCE = ""
+                viewer.alignment_offset = 0
+                cfg.ALIGNMENT_OFFSET = 0
+                if has_alignment:
+                    viewer.load_global_alignment(reuse_loaded=True)
+                messages.append("Alignment reference cleared (occupancy mode).")
+            elif off_val != 0 and has_alignment:
+                return False, "Alignment offset requires an active alignment reference."
+            else:
+                viewer.alignment_offset = off_val
+                cfg.ALIGNMENT_OFFSET = off_val
+        else:
+            ref_changed = (ref_text != cur_ref and ref_text != cur_resolved) or not (
+                has_alignment and getattr(alignment, "has_reference", False)
+            )
+            if ref_changed:
+                matches = reference_header_matches(getattr(viewer, "full_headers", ()), ref_text)
+                aln = getattr(alignment, "aln", None) if has_alignment else None
+                if aln is None:
+                    resolved_header = matches[0] if matches else None
+                else:
+                    resolved_header = next(
+                        (match for match in matches if aln.find_reference_index(match) != -1),
+                        None,
+                    )
+                if resolved_header is None:
+                    if matches:
+                        missing = matches[0] if len(matches) == 1 else ref_text
+                        return False, f"Error: '{missing}' is not in the loaded alignment, so it cannot be the reference."
+                    return False, f"Error: Reference '{ref_text}' not found."
+
+                if has_alignment:
+                    backup_alignment = viewer.alignment
+                    backup_active_ref = getattr(viewer, "active_reference", "")
+                    backup_resolved_ref = getattr(viewer, "resolved_ref_full", None)
+                    viewer.active_reference = resolved_header
+                    try:
+                        viewer.load_global_alignment(reuse_loaded=True)
+                    except Exception as error:
+                        viewer.alignment = backup_alignment
+                        viewer.active_reference = backup_active_ref
+                        viewer.resolved_ref_full = backup_resolved_ref
+                        return False, str(error)
+
+                    reloaded = getattr(viewer, "alignment", None)
+                    if (
+                        reloaded is not None
+                        and getattr(reloaded, "aln", None) is not None
+                        and getattr(reloaded, "has_reference", False)
+                    ):
+                        viewer.resolved_ref_full = reloaded.resolved_ref_full
+                        cfg.ALIGNMENT_REFERENCE = reloaded.resolved_ref_full
+                        messages.append(f"Reference set to {cfg.ALIGNMENT_REFERENCE}.")
+                    else:
+                        reason = getattr(reloaded, "load_failure", None)
+                        viewer.alignment = backup_alignment
+                        viewer.active_reference = backup_active_ref
+                        viewer.resolved_ref_full = backup_resolved_ref
+                        if reason is not None:
+                            return False, f"Error: Could not reload the current MSA for reference '{ref_text}'. {reason}"
+                        return False, f"Error: '{resolved_header}' is not in the loaded alignment, so it cannot be the reference."
+                else:
+                    viewer.active_reference = resolved_header
+                    cfg.ALIGNMENT_REFERENCE = resolved_header
+                    messages.append(f"Reference set to {resolved_header}.")
+
+            # Apply offset directly to the active alignment manager when a reference is active.
+            alignment = getattr(viewer, "alignment", None)
+            has_ref_now = bool(alignment is not None and getattr(alignment, "has_reference", False))
+            cur_off = (
+                int(getattr(alignment, "offset", 0))
+                if has_ref_now
+                else int(getattr(viewer, "alignment_offset", 0) or 0)
+            )
+            if off_val != cur_off:
+                if has_ref_now:
+                    if not alignment.set_offset(off_val):
+                        return False, f"Failed to set offset {off_val}."
+                    viewer.alignment_offset = off_val
+                    cfg.ALIGNMENT_OFFSET = off_val
+                    messages.append(f"Offset set to {off_val}.")
+                elif not has_alignment:
+                    viewer.alignment_offset = off_val
+                    cfg.ALIGNMENT_OFFSET = off_val
+                    messages.append(f"Offset set to {off_val}.")
+                else:
+                    return False, "Alignment offset requires an active alignment reference."
+
+        sc = getattr(viewer, "_session_config", None)
+        if isinstance(sc, dict):
+            sc["alignment_reference_id"] = str(getattr(viewer, "active_reference", "") or "")
+            sc["alignment_offset"] = int(getattr(viewer, "alignment_offset", 0) or 0)
+        viewer._refresh_session_card()
+        return True, " ".join(messages) if messages else "Alignment reference and offset unchanged."
+
+    def apply_min_occupancy(self, value: float) -> tuple[bool, str]:
+        return self._viewer.apply_alignment_occupancy(value)
+
+    def reload_edges(
+        self,
+        *,
+        alignment_score=None,
+        normalization=None,
+        top_edge_percent=None,
+        similarity_threshold=None,
+    ) -> tuple[bool, str]:
+        return self._viewer.reload_network_edges(
+            alignment_score=alignment_score,
+            normalization=normalization,
+            top_edge_percent=top_edge_percent,
+            similarity_threshold=similarity_threshold,
+        )
+
+    def start_manifold_recompute(
+        self,
+        *,
+        alignment_score=None,
+        normalization=None,
+        umap_neighbors=None,
+        umap_min_dist=None,
+        pacmap_neighbors=None,
+        on_progress=None,
+        on_finished=None,
+    ) -> tuple[bool, str]:
+        return self._viewer.start_manifold_recompute(
+            alignment_score=alignment_score,
+            normalization=normalization,
+            umap_neighbors=umap_neighbors,
+            umap_min_dist=umap_min_dist,
+            pacmap_neighbors=pacmap_neighbors,
+            on_progress=on_progress,
+            on_finished=on_finished,
+        )
+
+    def cancel_manifold_recompute(self) -> None:
+        self._viewer.cancel_manifold_recompute()
+
+    def apply_physics_settings(self, updates: dict) -> dict:
+        self._viewer.apply_physics_settings(updates)
+        return self.get_physics_settings()
+
+    def apply_visual_settings(self, updates: dict) -> dict:
+        self._viewer.apply_visual_settings(updates)
+        return self.get_visual_settings()
+
+    def save_visual_to_custom(self) -> tuple[bool, str]:
+        return self._viewer.save_visual_settings_to_custom()
+
+
 if __name__ == '__main__':
     from utilities.Console_Capture import install_qt_message_handler
     install_qt_message_handler()  # Qt's warnings reach the Console tagged; a no-op without a capture

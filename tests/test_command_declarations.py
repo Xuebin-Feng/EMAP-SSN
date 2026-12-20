@@ -484,6 +484,7 @@ SELECTION_GRAMMAR = "the selection grammar's own vocabulary: what a #label# or a
 RESET_DELEGATE = ("the one place the engine hands a reset to the reset command (commands/reset.py reads each module's "
                   "RESET_TARGETS and does the rest); the other commands call this and the VR viewer aliases it")
 JOBS_KEY = "the 'jobs' entry of a command request's record"
+JOBS_TAB = "the Session card's Jobs tab identifier, a UI tab key and not the jobs command"
 ENTRY_POINT = "'run', the entry point every command module has: hasattr(module, 'run')"
 ALIGNMENT_SETTINGS = "the keys of an alignment's settings (its reference and its offset), nouns that are not commands"
 LABEL_KINDS = "the two kinds of label a node can have (a cluster and a group), nouns that are not commands"
@@ -536,6 +537,12 @@ ALLOWED = {
     "src/desktop/Viewer_State.py": {
         ("<module>", "table", "alignment, embedding"): (1, "VIEWER_SECTIONS: the sections of a Viewer settings document, "
                                                            "named for the files they set"),
+    },
+    "src/desktop/Viewer_Session_Card.py": {
+        ("<module>", "string", "jobs"): (1, JOBS_TAB),
+    },
+    "src/EMAPSSN_Viewer.py": {
+        ("MainViewer._open_jobs_tab", "string", "jobs"): (1, JOBS_TAB),
     },
     "src/mcp_server/viewer/Viewer_Operations.py": {
         ("_wait_line", "string", "jobs"): (1, JOBS_KEY),

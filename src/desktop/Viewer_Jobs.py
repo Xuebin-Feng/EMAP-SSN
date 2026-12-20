@@ -24,7 +24,7 @@ from dataclasses import dataclass
 import os
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QLabel
 
 from desktop.Studio_Theme import TOKENS
@@ -164,11 +164,15 @@ def open_log_file(viewer, path):
 class JobsBadge(QLabel):
     """A small card counting the jobs; place() puts it under the top-right row."""
 
+    clicked = Signal()
+
     def __init__(self, canvas):
         super().__init__(canvas.native)
         self.setObjectName("jobsBadge")
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setFixedHeight(BADGE_HEIGHT)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
         t = TOKENS
         self.setStyleSheet(f"""
             QLabel#jobsBadge {{
@@ -176,9 +180,26 @@ class JobsBadge(QLabel):
                 border: 1px solid {t['accent']}; border-radius: {t['radius']}px;
                 padding: 0px 8px;
             }}
+            QLabel#jobsBadge:hover {{
+                background: {t['tint_hover']};
+            }}
         """)
         self._right = None
         self.hide()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            event.accept()
+            if self.rect().contains(event.position().toPoint()):
+                self.clicked.emit()
+            return
+        super().mouseReleaseEvent(event)
 
     def show_jobs(self, lines):
         """Show the count of lines (one per job), or hide when there are none."""

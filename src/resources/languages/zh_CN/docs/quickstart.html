@@ -513,7 +513,7 @@
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="a518a91dcb38f9d67678c482c023256dfbc0ef8dee5e5818514a93db4d1cadc1">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="6a660566c693a244a69c5cee70b6ec6824845f73643a931627df7aad5eddff42">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -540,7 +540,17 @@
 
                 <h3>1. OpenGL 画布与相机导航</h3>
                 <p>
-                    主视口是一个可平移、可缩放的 2D 画布。阈值滑块起始处的信息按钮会在画布上打开一张卡片。卡片显示会话信息（节点和边的数量，以及序列集、网络、布局缓存、比对和 embedding 文件，每个路径均以所属文件夹的别名写出），在可滚动的 5 行控件列表中列出这些鼠标和键盘操作，并链接到查看器命令参考。比对和 embedding 可通过卡片上各自旁边的按钮更改。其下的<strong>后台任务</strong>部分在三条并行队列中列出与命令同时运行的耗时任务，并给出各自的用时或排队位置：<code>print</code>、<code>label</code>、<code>logo</code> 和 <code>identity</code> 写入的文件在<em>文件</em>队列中依次进行；<code>esmfold</code> 折叠的结构在<em>折叠</em>队列中依次进行；通过<strong>从数据库获取</strong>或 <code>meta fetch</code> 发起的 UniProt/UniParc/NCBI 注释查询则在<em>数据库元数据</em>队列中依次进行。运行中的任务排在最前，其后是等待中的任务；没有任务时，以一行灰色文字说明。等待中的任务可以上移、下移或移除；运行中的任务可在确认后停止并移除：它会在下一步停止，在停止之前一直列为“正在停止”，正在写入的未完成文件会被删除。失败的任务会连同原因一直列出，若有日志还带有<em>打开日志</em>按钮，直到被清除。<code>jobs</code> 列出并取消的是同一批任务。<code>cluster</code> 这类耗时命令不是后台任务：这里不会列出它，<code>jobs</code> 也不会列出或取消它；它计算期间，可用 <code>undo</code>、Ctrl+Z（macOS 上为 Cmd+Z）或“撤销”按钮将其撤回。在对网络进行操作期间，卡片保持打开，只能通过其 × 或再次点击信息按钮关闭。<strong>图例</strong>按钮位于画布右上角按钮行的最左端（从左到右依次为：<strong>图例</strong>、SSN 模式下的<strong>播放 / 停止</strong>和<strong>重新排布</strong>，以及<strong>撤销</strong>和<strong>重做</strong>），会在该行下方打开一张卡片，说明节点颜色的含义，内容来自 Viewer 的颜色键：最新命令的分组在最前，每个类别一行，并给出其可见节点数；渐变（如 <code>spectrum</code>）显示一条带最小值与最大值的色条；颜色键未涵盖的颜色列在<strong>未标注的颜色</strong>之下。点击一行即选中其节点（Ctrl+点击（macOS 上为 Cmd+点击）为添加，点击恰为当前选择的那一行则清除选择），在色条上按下或拖动则选中数值在该范围内的节点；隐藏的节点永远不会被选中。该卡片跟随当前浅色或深色 Studio 表面色；在你操作网络时、以及本卡片同时打开时，它都保持打开，只能通过其 × 或再次点击图例按钮关闭。它不会自行打开，在尚未描述任何颜色时以一行文字说明，<code>print</code> 生成的图片中也不会出现它。
+                    主视口是一个可平移、可缩放的 2D 画布。阈值滑块起始处的信息按钮会在画布上打开带选项卡的<strong>会话卡片</strong>，在你操作网络期间保持打开并记住上次选中的选项卡，只能通过其 &times; 按钮或再次点击信息按钮关闭。在 <strong>SSN</strong> 模式下，卡片包含五个选项卡（<strong>会话</strong> | <strong>物理</strong> | <strong>视觉</strong> | <strong>任务</strong> | <strong>信息</strong>）；在 <strong>UMAP</strong> 和 <strong>PaCMAP</strong> 模式下，则会打开独立的四选项卡卡片（<strong>会话</strong> | <strong>视觉</strong> | <strong>任务</strong> | <strong>信息</strong>，不包含<strong>物理</strong>选项卡，也不显示仅限 SSN 的边透明度<em>自动</em>开关）：
+                </p>
+                <ul>
+                    <li><strong>会话：</strong>显示实时节点与边数量、当前布局方法徽章，以及序列集、网络、布局缓存、比对和 embedding 文件路径（以所属文件夹的别名写出，比对和 embedding 旁带有选择按钮可实时更换）。文件路径下方可直接编辑<strong>比对参考 ID</strong>、<strong>比对偏移量</strong>和<strong>最低占有率 %</strong>。在 SSN 模式下，可调整比对得分/归一化方式和边过滤条件（<strong>相似性阈值</strong>或<strong>高分边百分比</strong>），并点击显式的<strong>重新加载边</strong>按钮在不重置节点位置、样式、簇和分组的前提下原地刷新已加载边池（不记入撤销历史）。在 UMAP 与 PaCMAP 模式下，可调整 k-NN 参数（<strong>邻居数</strong>，UMAP 还包括<strong>最小距离</strong>），并点击<strong>重新计算布局</strong>（计算期间变为<strong>取消</strong>）以实时流式播放 PaCMAP 迭代轨迹，或在后台完成 UMAP 后平滑过渡至新布局（均记录为一步撤销）。</li>
+                    <li><strong>物理</strong><em>（仅 SSN 模式）</em><strong>：</strong>通过<strong>已保存配置：</strong>下拉列表切换物理配置方案，选择<strong>计算设备</strong>（实时模拟运行期间锁定），调节实时力参数（<strong>弹簧系数 K</strong>、<strong>库仑斥力 K</strong>、<strong>库仑截断距离</strong>、<strong>阻尼系数</strong>——即使在 <code>play</code> 模拟运行期间也会立即生效），并配置积分、停止与排布参数（<strong>步长（DT）</strong>/<strong>自动</strong>、<strong>最大步数</strong>、<strong>RMSD 阈值</strong>、<strong>百分比下降阈值</strong>、<strong>RMSD 窗口</strong>、<strong>渐进式模拟</strong>、<strong>排布几何形状</strong>与<strong>排布网格大小</strong>）。</li>
+                    <li><strong>视觉：</strong>通过<strong>已保存配置：</strong>下拉列表切换视觉效果配置方案，在当前会话中实时调节文字大小、节点大小、边宽、节点边界宽度、边透明度（SSN 模式支持<em>自动</em>）、全部七项查看器颜色（支持自适应深/浅色的 <code>"auto"</code> 配色色块）以及性能/帧率开关，且不会自动写入磁盘。需要保留当前实时视觉设置时，点击<strong>已保存配置：</strong>旁的<strong>保存</strong>按钮即可写入配置窗口的 <code>(custom)</code> 方案。</li>
+                    <li><strong>任务：</strong>在三条并行队列中列出与命令同时运行的耗时后台任务，并给出各自的用时或排队位置：<code>print</code>、<code>label</code>、<code>logo</code> 和 <code>identity</code> 写入的文件在<em>文件</em>队列中依次进行；<code>esmfold</code> 折叠的结构在<em>折叠</em>队列中依次进行；通过<strong>从数据库获取</strong>或 <code>meta fetch</code> 发起的 UniProt/UniParc/NCBI 注释查询则在<em>数据库元数据</em>队列中依次进行。选项卡胶囊会显示实时任务计数徽章（失败时高亮提示），点击画布右上角的<strong>任务</strong>角标也会直接跳转到此选项卡。运行中的任务排在最前，其后是等待中的任务；没有任务时，以一行灰色文字说明。等待中的任务可以上移、下移或移除；运行中的任务可在确认后停止并移除：它会在下一步停止，在停止之前一直列为“正在停止”，正在写入的未完成文件会被删除。失败的任务会连同原因一直列出，若有日志还带有<em>打开日志</em>按钮，直到被清除。<code>jobs</code> 列出并取消的是同一批任务。<code>cluster</code> 这类耗时命令不是后台任务：这里不会列出它，<code>jobs</code> 也不会列出或取消它；它计算期间，可用 <code>undo</code>、Ctrl+Z（macOS 上为 Cmd+Z）或“撤销”按钮将其撤回。</li>
+                    <li><strong>信息：</strong>显示鼠标与键盘操作对照表，并提供<strong>命令列表</strong>按钮以在网页浏览器中打开查看器命令参考。</li>
+                </ul>
+                <p>
+                    <strong>图例</strong>按钮位于画布右上角按钮行的最左端（从左到右依次为：<strong>图例</strong>、SSN 模式下的<strong>播放 / 停止</strong>和<strong>重新排布</strong>，以及<strong>撤销</strong>和<strong>重做</strong>），会在该行下方打开一张卡片，说明节点颜色的含义，内容来自 Viewer 的颜色键：最新命令的分组在最前，每个类别一行，并给出其可见节点数；渐变（如 <code>spectrum</code>）显示一条带最小值与最大值的色条；颜色键未涵盖的颜色列在<strong>未标注的颜色</strong>之下。点击一行即选中其节点（Ctrl+点击（macOS 上为 Cmd+点击）为添加，点击恰为当前选择的那一行则清除选择），在色条上按下或拖动则选中数值在该范围内的节点；隐藏的节点永远不会被选中。该卡片跟随当前浅色或深色 Studio 表面色；在你操作网络时、以及会话卡片同时打开时，它都保持打开，只能通过其 &times; 或再次点击图例按钮关闭。它不会自行打开，在尚未描述任何颜色时以一行文字说明，<code>print</code> 生成的图片中也不会出现它。
                 </p>
                 <div class="table-responsive">
                     <table>
@@ -710,7 +720,7 @@
                     <li><strong>缩放：</strong>阈值滑块旁的输入框显示当前缩放比例。100% 时，每个布局单位对应 4 个逻辑像素。输入百分比并按 Enter，或使用箭头或滚轮调整数值。缩放范围与 <code>zoom</code> 命令相同。手动缩放或平移后，放大窗口即可在相同缩放比例下查看更多网络区域。执行 <code>zoom reset</code>（或 <code>reset zoom</code>）可让整个网络重新适应窗口。</li>
                     <li><strong>隐藏节点：</strong>在 <code>Hidden Nodes:</code> 左侧带有无边框隐藏眼睛图标，显示当前被 <code>hide</code> 命令隐藏的节点数（可用 <code>unhide</code> / <code>show</code>、<code>hide reset</code> 或 <code>reset hide</code> 恢复显示）。</li>
                     <li><strong>当前元数据：</strong>由 <code>meta show &lt;property&gt;</code> 启用的点击式元数据读数，以 <code>&lt;Property&gt;: &lt;Value&gt;</code> 形式显示当前点击或选中节点的属性值（<code>spectrum</code> 会在图例卡片中显示其色条或分类，也可能同时打开该点击节点 HUD）。</li>
-                    <li><strong>任务状态：</strong>命令行旁的状态行会说明命令队列和后台任务正在做什么，例如一条命令正在运行而其他命令在等待，或某个文件任务已排队或已完成。有后台任务等待或运行时，右上角的角标会显示其数目，会话卡片则列出这些任务。</li>
+                    <li><strong>任务状态：</strong>命令行旁的状态行会说明命令队列和后台任务正在做什么，例如一条命令正在运行而其他命令在等待，或某个文件任务已排队或已完成。有后台任务等待或运行时，右上角的可点击角标会显示其数目，点击可直接跳转到会话卡片的<strong>任务</strong>选项卡。</li>
                 </ul>
             </div>
 

@@ -75,6 +75,11 @@ START_SCALE = 1e-4
 DEFAULT_NEIGHBORS = 10
 
 
+class LayoutCancelledError(RuntimeError):
+    """Raised when a live PaCMAP layout computation is cancelled between iterations."""
+
+
+
 def _resolve_seed(params):
     """Return the layout seed, or None for non-reproducible behaviour.
 
@@ -176,24 +181,47 @@ def _adam_step(position, gradient, first_moment, second_moment, step_size):
             )
 
 
-def optimise(count, dimensions, near, mid, far, seed, *, report=None):
+def optimise(
+    count,
+    dimensions,
+    near,
+    mid,
+    far,
+    seed,
+    *,
+    report=None,
+    on_frame=None,
+    cancel_check=None,
+    frame_interval=5,
+):
     """The PaCMAP optimisation of ``count`` nodes: (count, dimensions) float32 coordinates.
 
     near, mid and far are the pair sets' incidence lists, each a (pointer, partners) pair.
+    When ``on_frame`` is provided, calls ``on_frame(position_copy, step, total)`` every
+    ``frame_interval`` iterations and on the final iteration. When ``cancel_check`` returns
+    True between iterations, raises ``LayoutCancelledError``.
     """
+    if cancel_check is not None and cancel_check():
+        raise LayoutCancelledError("PaCMAP layout cancelled.")
     position = pairs.normal_start(count, dimensions, seed, START_SCALE)
     gradient = np.zeros_like(position)
     first_moment = np.zeros_like(position)
     second_moment = np.zeros_like(position)
     total = sum(ITERATIONS)
+    interval = max(1, int(frame_interval)) if on_frame is not None else 0
     for iteration in range(total):
+        if cancel_check is not None and cancel_check():
+            raise LayoutCancelledError("PaCMAP layout cancelled.")
         mid_weight, near_weight, far_weight = phase_weights(iteration)
         _gradient(position, near[0], near[1], mid[0], mid[1], far[0], far[1],
                   near_weight, mid_weight, far_weight, gradient)
         step_size = LEARNING_RATE * math.sqrt(1.0 - BETA_2 ** (iteration + 1)) / (1.0 - BETA_1 ** (iteration + 1))
         _adam_step(position, gradient, first_moment, second_moment, step_size)
-        if report is not None and (iteration + 1) % 50 == 0:
-            report(iteration + 1, total)
+        step = iteration + 1
+        if report is not None and step % 50 == 0:
+            report(step, total)
+        if on_frame is not None and (step % interval == 0 or step == total):
+            on_frame(position.copy(), step, total)
     return position
 
 
@@ -224,7 +252,49 @@ def build_pairs(connectivity, n_nodes, neighbors, seed, mid_near=None):
     return ids, near, mid, far
 
 
-def calculate_layout(connectivity, n_nodes, params):
+def _scale_embedding_to_layout(
+    embedding,
+    ids,
+    nan_mask,
+    connected_mask,
+    n_nodes,
+    dimensions,
+    final_box_limit,
+    isolated_clump,
+):
+    """Center and scale connected coordinates into ``final_box_limit`` and place isolated nodes."""
+    final_pos = np.empty((n_nodes, dimensions), dtype=np.float32)
+    final_pos[ids] = embedding
+
+    # --- Scale and Center the Connected Vertices ---
+    # The centre and the scale come from the connected vertices alone (as in the UMAP engine),
+    # so the others cannot move or stretch the layout.
+    connected = final_pos[connected_mask]
+    center = (np.max(connected, axis=0) + np.min(connected, axis=0)) / 2.0
+    connected -= center
+    spread = float(np.max(np.ptp(connected, axis=0))) + 1e-9  # avoid division by zero
+    # Two connected vertices, or vertices that coincide, have no spread to scale by.
+    scale_factor = (final_box_limit * 1.6) / spread if spread > 1e-6 else 1.0
+    final_pos[connected_mask] = connected * scale_factor
+
+    # --- Place the Disconnected Vertices (no edge to any node) ---
+    # The rule of the UMAP engine: a seeded random clump in the unit box, centred on the middle
+    # of the layout, at the scale of the connected vertices but never wider than a fifth of the box.
+    if isolated_clump is not None:
+        final_pos[nan_mask] = isolated_clump * min(scale_factor, 0.2 * final_box_limit)
+
+    return final_pos
+
+
+def calculate_layout(
+    connectivity,
+    n_nodes,
+    params,
+    *,
+    on_frame=None,
+    cancel_check=None,
+    frame_interval=5,
+):
     """
     Alternative layout generation pipeline using PaCMAP on a network's strongest edges.
 
@@ -234,6 +304,11 @@ def calculate_layout(connectivity, n_nodes, params):
         near pairs per node (and the number of strongest edges the caller kept per
         node); PACMAP_MID_NEAR optionally holds the mid-near pairs found from the stored
         scores (utilities.PaCMAP_Pairs.mid_near_pairs).
+    on_frame: Optional callable ``(frame_pos, step, total)`` receiving scaled full
+        ``(n_nodes, LAYOUT_DIMENSIONS)`` float32 frames every ``frame_interval`` iterations
+        and on the final iteration.
+    cancel_check: Optional zero-argument callable returning True to abort with
+        ``LayoutCancelledError`` between iterations.
 
     Returns:
         pos (np.ndarray): Final coordinates, (n_nodes, LAYOUT_DIMENSIONS)
@@ -241,6 +316,9 @@ def calculate_layout(connectivity, n_nodes, params):
     """
     if not NUMBA_AVAILABLE:
         raise ImportError("Numba is not installed. Please install 'numba' to use the PaCMAP layout engine.")
+
+    if cancel_check is not None and cancel_check():
+        raise LayoutCancelledError("PaCMAP layout cancelled.")
 
     print(f"Running PaCMAP global layout on {n_nodes} nodes...")
 
@@ -265,6 +343,9 @@ def calculate_layout(connectivity, n_nodes, params):
         pos = np.random.default_rng(layout_seed).uniform(
             -final_box_limit / 2.0, final_box_limit / 2.0, (n_nodes, dimensions)
         ).astype(np.float32)
+        if on_frame is not None:
+            total = sum(ITERATIONS)
+            on_frame(pos.copy(), total, total)
         return pos, final_box_limit
 
     seed = pairs.random_seed() if layout_seed is None else layout_seed
@@ -275,37 +356,59 @@ def calculate_layout(connectivity, n_nodes, params):
 
     started = time.perf_counter()
     ids, near, mid, far = build_pairs(connectivity, n_nodes, neighbors, seed, mid_near)
+    if cancel_check is not None and cancel_check():
+        raise LayoutCancelledError("PaCMAP layout cancelled.")
     count = len(ids)
     print(f"  > Initializing PaCMAP (K={neighbors} near pairs per node; {len(near[1]) // 2} near, "
           f"{len(mid[1]) // 2} mid-near and {len(far[1]) // 2} further pairs among {count} connected nodes)")
-    with Numba_Threads.limited_threads(Numba_Threads.default_thread_count()):
-        embedding = optimise(count, dimensions, near, mid, far, seed)
-    print(f"  > Optimised in {time.perf_counter() - started:.1f} s")
 
-    final_pos = np.empty((n_nodes, dimensions), dtype=np.float32)
     nan_mask = np.ones(n_nodes, dtype=bool)
     nan_mask[ids] = False
-    final_pos[ids] = embedding
-
-    # --- Scale and Center the Connected Vertices ---
-    # The centre and the scale come from the connected vertices alone (as in the UMAP engine),
-    # so the others cannot move or stretch the layout.
     connected_mask = ~nan_mask
-    connected = final_pos[connected_mask]
-    center = (np.max(connected, axis=0) + np.min(connected, axis=0)) / 2.0
-    connected -= center
-    spread = float(np.max(np.ptp(connected, axis=0))) + 1e-9  # avoid division by zero
-    # Two connected vertices, or vertices that coincide, have no spread to scale by.
-    scale_factor = (final_box_limit * 1.6) / spread if spread > 1e-6 else 1.0
-    final_pos[connected_mask] = connected * scale_factor
-
-    # --- Place the Disconnected Vertices (no edge to any node) ---
-    # The rule of the UMAP engine: a seeded random clump in the unit box, centred on the middle
-    # of the layout, at the scale of the connected vertices but never wider than a fifth of the box.
+    isolated_clump = None
     if np.any(nan_mask):
         rng = np.random.RandomState(layout_seed)
-        clump = rng.uniform(-0.5, 0.5, (np.sum(nan_mask), dimensions)).astype(np.float32)
-        final_pos[nan_mask] = clump * min(scale_factor, 0.2 * final_box_limit)
+        isolated_clump = rng.uniform(-0.5, 0.5, (np.sum(nan_mask), dimensions)).astype(np.float32)
+
+    frame_callback = None
+    if on_frame is not None:
+        def frame_callback(raw_embedding, step, total):
+            frame_pos = _scale_embedding_to_layout(
+                raw_embedding,
+                ids,
+                nan_mask,
+                connected_mask,
+                n_nodes,
+                dimensions,
+                final_box_limit,
+                isolated_clump,
+            )
+            on_frame(frame_pos, step, total)
+
+    with Numba_Threads.limited_threads(Numba_Threads.default_thread_count()):
+        embedding = optimise(
+            count,
+            dimensions,
+            near,
+            mid,
+            far,
+            seed,
+            on_frame=frame_callback,
+            cancel_check=cancel_check,
+            frame_interval=frame_interval,
+        )
+    print(f"  > Optimised in {time.perf_counter() - started:.1f} s")
+
+    final_pos = _scale_embedding_to_layout(
+        embedding,
+        ids,
+        nan_mask,
+        connected_mask,
+        n_nodes,
+        dimensions,
+        final_box_limit,
+        isolated_clump,
+    )
 
     print("PaCMAP layout calculation complete.")
     return final_pos, final_box_limit

@@ -531,6 +531,170 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Background Color:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Text Color:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Initial Node Color:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Highlight Color:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected Node Color:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Edge Color:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Node Boundary Color:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Text Size:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Node Size:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Edge Width:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Node Boundary Width:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Edge Opacity:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>global (Needleman-Wunsch)</source>
+        <comment>alignment score mode</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>local (Smith-Waterman)</source>
+        <comment>alignment score mode</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment Length</source>
+        <comment>normalization</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shorter Sequence</source>
+        <comment>normalization</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Longer Sequence</source>
+        <comment>normalization</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Average Sequence</source>
+        <comment>normalization</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto ON</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto OFF</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pick</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment Reference ID:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment Offset:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min Occupancy %:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment Score Mode:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Normalization Mode:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Similarity Threshold:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Top %</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top Edge %:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Use Score</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved Config:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Max Steps:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>RMSD Threshold:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>RMSD Window:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Packing Geometry:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <comment>packing geometry</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <comment>packing geometry</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Packing Grid Size:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto Benchmark</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Input File Directory:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -624,26 +788,6 @@
     </message>
     <message>
         <source>(new)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Alignment Length</source>
-        <comment>normalization</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Shorter Sequence</source>
-        <comment>normalization</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Longer Sequence</source>
-        <comment>normalization</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Average Sequence</source>
-        <comment>normalization</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -870,10 +1014,6 @@
     </message>
     <message>
         <source>Open this tab&apos;s saved config folder</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Saved Config:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1602,25 +1742,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>global (Needleman-Wunsch)</source>
-        <comment>alignment score mode</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>local (Smith-Waterman)</source>
-        <comment>alignment score mode</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>ON</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>OFF</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Auto Benchmark</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1633,14 +1759,6 @@
     </message>
     <message>
         <source>Overridden from cache (saved: {saved})</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Auto ON</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Auto OFF</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1849,26 +1967,6 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Alignment Score Mode:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Normalization Mode:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Alignment Offset:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Min Occupancy %:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Alignment Reference ID:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>UMAP Nearest Neighbors:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1881,23 +1979,7 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Use Top %</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Use Score</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Switch the SSN edge filter between Similarity Threshold and Top Edge % when Layout Method is SSN.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Similarity Threshold:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Top Edge %:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1929,58 +2011,6 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Text Size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Node Size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Edge Width:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Node Boundary Width:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Edge Opacity:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Background Color:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Text Color:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Initial Node Color:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Highlight Color:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Connected Node Color:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Edge Color:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Node Boundary Color:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Pick</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Layout Device:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2005,41 +2035,11 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Max Steps:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>RMSD Threshold:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Min % Drop Threshold:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>RMSD Window:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Progressive Annealing:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Packing Geometry:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Square</source>
-        <comment>packing geometry</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Circle</source>
-        <comment>packing geometry</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Packing Grid Size:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13397,6 +13397,10 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Mouse and keyboard controls</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Esc] Cancel Drag | Nodes keep their layout positions</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13406,10 +13410,6 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Session and controls</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Mouse and keyboard controls</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13618,6 +13618,202 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Fewer Edges Drawn While Moving:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No Zoom Animation:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Update Colors After Mouse Release:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Update Web Pages After Mouse Release:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show FPS:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Spring K:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coulomb K:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coulomb Cutoff:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Damping:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nodes:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Edges:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reload Edges</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Neighbors:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min Dist:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recompute Layout</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Not applicable to BLAST / E-value networks.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Edges reloaded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Edge reload failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancelling…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Computing layout…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not start layout recomputation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout updated.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout recomputation stopped.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to apply alignment reference.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to apply minimum occupancy.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Load an alignment file first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{total} ({visible} visible)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{total} ({shown} shown)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop live simulation to change compute device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compute Device:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Step Size (DT):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Percentage Drop Threshold:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Progressive Simulation:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compute device used for live physics simulation and repack.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save current visual settings to the (custom) Visual Effects profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved to (custom)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to save visual profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>List of commands</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open the list of commands in your web browser</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The list of commands is not installed: docs/list_of_commands.html is missing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Session</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Physics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Visual</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Jobs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Info</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Sequence Set:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13647,42 +13843,6 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     </message>
     <message>
         <source>Fixed for this Viewer session.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>None</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Session</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Nodes:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Edges:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>List of commands</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>{total} ({visible} visible)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>{total} ({shown} shown)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open the list of commands in your web browser</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>The list of commands is not installed: docs/list_of_commands.html is missing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

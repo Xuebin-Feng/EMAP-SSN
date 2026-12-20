@@ -973,12 +973,14 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
         <translation type="unfinished">打开此选项卡的已保存配置文件夹</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+1644"/>
+        <location line="+425"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+6"/>
         <source>Saved Config:</source>
         <translation type="unfinished">已保存配置：</translation>
     </message>
     <message>
-        <location line="+232"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+232"/>
         <location line="+3473"/>
         <source>Unavailable saved device [{device}]</source>
         <translation type="unfinished">不可用的已保存设备 [{device}]</translation>
@@ -1606,32 +1608,37 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">局部</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-1085"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+28"/>
         <source>Alignment Score Mode:</source>
         <translation type="unfinished">比对得分模式：</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+13"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Normalization Mode:</source>
         <translation type="unfinished">归一化模式：</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="-53"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+29"/>
         <source>Alignment Offset:</source>
         <translation type="unfinished">比对偏移量：</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+9"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+21"/>
         <source>Min Occupancy %:</source>
         <translation type="unfinished">最低占有率 %：</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-18"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+2"/>
         <source>Alignment Reference ID:</source>
         <translation type="unfinished">比对参考 ID：</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+15"/>
         <source>UMAP Nearest Neighbors:</source>
         <translation type="unfinished">UMAP 最近邻数：</translation>
     </message>
@@ -1652,17 +1659,22 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">UMAP 关闭时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+150"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+89"/>
+        <location line="+203"/>
+        <location line="+314"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+150"/>
         <source>Similarity Threshold:</source>
         <translation type="unfinished">相似性阈值：</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-314"/>
+        <location line="+314"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Top Edge %:</source>
         <translation type="unfinished">保留高分边 %：</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+82"/>
         <source>Compute Network Statistics</source>
         <translation type="unfinished">计算网络统计</translation>
     </message>
@@ -1757,7 +1769,8 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">局部</translation>
     </message>
     <message>
-        <location line="-51"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-1382"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-51"/>
         <source>Alignment Length</source>
         <comment>normalization</comment>
         <translation type="unfinished">比对长度</translation>
@@ -1767,7 +1780,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">无缩放和侧边栏动画：</translation>
     </message>
     <message>
-        <location line="-633"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-633"/>
         <source>Update Colors After Mouse Release:</source>
         <translation type="unfinished">松开鼠标后再更新颜色：</translation>
     </message>
@@ -1782,25 +1795,28 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">显示帧率（FPS）：</translation>
     </message>
     <message>
-        <location line="+632"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+632"/>
         <source>Shorter Sequence</source>
         <comment>normalization</comment>
         <translation type="unfinished">较短序列长度</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Longer Sequence</source>
         <comment>normalization</comment>
         <translation type="unfinished">较长序列长度</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Average Sequence</source>
         <comment>normalization</comment>
         <translation type="unfinished">平均序列长度</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+27"/>
         <source>SSN</source>
         <comment>layout method</comment>
         <translation type="unfinished">SSN</translation>
@@ -1887,7 +1903,8 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">Embedding 输入（.h5）：</translation>
     </message>
     <message>
-        <location line="-1387"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-10"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1387"/>
         <location line="+301"/>
         <location line="+1094"/>
         <source>global (Needleman-Wunsch)</source>
@@ -1895,7 +1912,8 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">全局（Needleman-Wunsch）</translation>
     </message>
     <message>
-        <location line="-1394"/>
+        <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1394"/>
         <location line="+301"/>
         <location line="+1094"/>
         <source>local (Smith-Waterman)</source>
@@ -1907,7 +1925,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">布局方法为 SSN 时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+593"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+593"/>
         <source>Network statistics computed successfully.</source>
         <translation type="unfinished">网络统计计算完成。</translation>
     </message>
@@ -1933,62 +1951,74 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">生成直方图时出错：{error}</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-17"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+70"/>
         <source>Node Size:</source>
         <translation type="unfinished">节点大小：</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Edge Width:</source>
         <translation type="unfinished">边宽度：</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Node Boundary Width:</source>
         <translation type="unfinished">节点边框宽度：</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Edge Opacity:</source>
         <translation type="unfinished">边不透明度：</translation>
     </message>
     <message>
         <location line="-4"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-4"/>
         <source>Text Size:</source>
         <translation type="unfinished">文字大小：</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="-17"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+77"/>
         <source>Text Color:</source>
         <translation type="unfinished">文字颜色：</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Initial Node Color:</source>
         <translation type="unfinished">初始节点颜色：</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Highlight Color:</source>
         <translation type="unfinished">高亮颜色：</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Connected Node Color:</source>
         <translation type="unfinished">相连节点颜色：</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Edge Color:</source>
         <translation type="unfinished">边颜色：</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Node Boundary Color:</source>
         <translation type="unfinished">节点边框颜色：</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+569"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+29"/>
         <source>Pick</source>
         <translation type="unfinished">选取</translation>
     </message>
@@ -1997,7 +2027,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">选择颜色</translation>
     </message>
     <message>
-        <location line="-5183"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5183"/>
         <source>No Zoom Animation:</source>
         <translation type="unfinished">无缩放动画：</translation>
     </message>
@@ -3138,13 +3168,14 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="obsolete">低资源模式：</translation>
     </message>
     <message>
-        <location line="-1927"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+1227"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1927"/>
         <location line="+2350"/>
         <source>Auto Benchmark</source>
         <translation type="unfinished">自动基准测试</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+15"/>
         <source>Layout Device:</source>
         <translation type="unfinished">布局设备：</translation>
     </message>
@@ -3174,7 +3205,9 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">步长：</translation>
     </message>
     <message>
-        <location line="-2431"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-1402"/>
+        <location line="+1194"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-2431"/>
         <location line="+6"/>
         <location line="+2167"/>
         <location line="+265"/>
@@ -3182,7 +3215,7 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">自动</translation>
     </message>
     <message>
-        <location line="-5514"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5514"/>
         <source>Database Metadata Directory:</source>
         <translation type="unfinished">数据库元数据目录：</translation>
     </message>
@@ -3315,17 +3348,22 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">最小距离：</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-662"/>
+        <location line="+181"/>
+        <location line="+314"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+77"/>
         <source>Use Top %</source>
         <translation type="unfinished">改用高分边 %</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-314"/>
+        <location line="+314"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Use Score</source>
         <translation type="unfinished">改用阈值</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+16"/>
         <source>Switch the SSN edge filter between Similarity Threshold and Top Edge % when Layout Method is SSN.</source>
         <translation type="unfinished">当“布局方法”为 SSN 时，在“相似性阈值”和“保留高分边 %”之间切换 SSN 边过滤方式。</translation>
     </message>
@@ -3335,12 +3373,15 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">输入与布局</translation>
     </message>
     <message>
-        <location line="+415"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-1427"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+415"/>
         <source>Background Color:</source>
         <translation type="unfinished">背景颜色：</translation>
     </message>
     <message>
-        <location line="-2079"/>
+        <location line="+401"/>
+        <location line="+1194"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-2079"/>
         <location line="+6"/>
         <location line="+2167"/>
         <location line="+265"/>
@@ -3348,54 +3389,61 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">自动</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+24"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+27"/>
         <source>Max Steps:</source>
         <translation type="unfinished">最大步数：</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+12"/>
         <source>RMSD Threshold:</source>
         <translation type="unfinished">RMSD 阈值：</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+5"/>
         <source>Min % Drop Threshold:</source>
         <translation type="unfinished">最小下降 % 阈值：</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+28"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+66"/>
         <source>RMSD Window:</source>
         <translation type="unfinished">RMSD 窗口：</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+7"/>
         <source>Progressive Annealing:</source>
         <translation type="unfinished">渐进退火：</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+36"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+24"/>
         <source>Packing Geometry:</source>
         <translation type="unfinished">排布形状：</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+8"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+3"/>
         <source>Square</source>
         <comment>packing geometry</comment>
         <translation type="unfinished">正方形</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Circle</source>
         <comment>packing geometry</comment>
         <translation type="unfinished">圆形</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+10"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+64"/>
         <source>Packing Grid Size:</source>
         <translation type="unfinished">排布网格大小：</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+41"/>
         <source>Simulation &amp;&amp; Physics</source>
         <translation type="unfinished">模拟与物理</translation>
     </message>
@@ -5614,7 +5662,7 @@ Command-line usage:
         <location filename="../../../Core_Commands.py" line="-1584"/>
         <location line="+2107"/>
         <location line="+19"/>
-        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+1852"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+2027"/>
         <location filename="../../../Metadata_Fetch.py" line="+461"/>
         <location line="+165"/>
         <location filename="../../../web_ui/agent/agent_backend.py" line="+373"/>
@@ -8380,12 +8428,12 @@ The whole output is in {log}.</source>
         <translation type="unfinished">{key} 的颜色值无效：{value}</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+2081"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+2121"/>
         <source>Cmd: {command}</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
     <message>
-        <location line="+1021"/>
+        <location line="+1022"/>
         <source>Undo successful.</source>
         <translation type="unfinished">已撤销。</translation>
     </message>
@@ -8460,12 +8508,12 @@ The whole output is in {log}.</source>
         <translation type="obsolete">智能体界面</translation>
     </message>
     <message>
-        <location line="+753"/>
+        <location line="+784"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+127"/>
         <source>This Viewer instance&apos;s web server is unavailable: {error}</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用：{error}</translation>
     </message>
@@ -8475,14 +8523,14 @@ The whole output is in {log}.</source>
         <translation type="unfinished">旋转 {angle}°</translation>
     </message>
     <message numerus="yes">
-        <location line="-438"/>
+        <location line="-455"/>
         <source>Selected %n node(s).</source>
         <translation type="unfinished">
             <numerusform>已选择 %n 个节点。</numerusform>
         </translation>
     </message>
     <message>
-        <location line="-604"/>
+        <location line="-620"/>
         <source>Clicked: {node}</source>
         <translation type="unfinished">已点击：{node}</translation>
     </message>
@@ -8499,7 +8547,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="+606"/>
+        <location line="+622"/>
         <source>Selection cleared.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
@@ -19579,7 +19627,8 @@ Fedora / RHEL：
         <translation type="obsolete">隐藏交互说明</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3612"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+566"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3639"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -19588,7 +19637,7 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [右键] 选择/清除 | [滚轮] 缩放 | [左键 + Shift/Ctrl] 复制节点标题/序列 | [左键 + 拖动] 平移 | [右键 + 拖动] 框选/移动节点</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-4"/>
         <source>Session and controls</source>
         <translation type="unfinished">会话与操作</translation>
     </message>
@@ -19597,7 +19646,7 @@ Fedora / RHEL：
         <translation type="obsolete">[回车] 命令 | [左键] 高亮 | [右键] 选择/清除 | [滚轮] 缩放 | [左键 + Shift/Ctrl] 复制节点标题/序列 | [左键 + 拖动] 平移 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动 | [右键 + 拖动 + 滚轮] 旋转节点（Shift：精细） | [Esc] 取消拖动</translation>
     </message>
     <message>
-        <location line="+159"/>
+        <location line="+161"/>
         <source>Zoom: {zoom}%</source>
         <translation type="unfinished">缩放：{zoom}%</translation>
     </message>
@@ -19607,7 +19656,7 @@ Fedora / RHEL：
         <translation type="unfinished">控制台</translation>
     </message>
     <message>
-        <location line="-31"/>
+        <location line="-33"/>
         <source>[ENTER] Command | [LeftClick] Highlight | [LeftClick + Drag] Pan | [LeftClick + Shift] Copy Node Header | [LeftDoubleClick + Shift] Copy Node Sequence | [RightClick] Select/Clear | [RightClick + Shift] Add/Remove Nodes | [RightClick + Drag] GroupSelect | [Scroll] Zoom | [Esc] Cancel Drag | Nodes keep their layout positions</source>
         <translation type="unfinished">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 选择/清除 | [右键 + Shift] 添加/移除节点 | [右键 + 拖动] 框选 | [滚轮] 缩放 | [Esc] 取消拖动 | 节点保持其布局位置</translation>
     </message>
@@ -19617,7 +19666,7 @@ Fedora / RHEL：
         <translation type="unfinished">[回车] 命令 | [左键] 高亮 | [左键 + 拖动] 平移 | [左键 + Shift] 复制节点标题 | [左键双击 + Shift] 复制节点序列 | [右键] 选择/清除 | [右键 + Shift] 添加/移除节点 | [右键 + 拖动] 框选/移动节点 | [右键 + 拖动 + Shift] 直线移动（45° 步进） | [右键 + 拖动 + 滚轮] 绕抓取点旋转 | [右键 + 拖动 + Ctrl] 旋转节点（Shift：15° 步进） | [滚轮] 缩放 | [滚轮 + Ctrl] 绕光标旋转 | [Esc] 取消拖动</translation>
     </message>
     <message>
-        <location line="+173"/>
+        <location line="+175"/>
         <source>A bigger zoom is closer. 100% is {scale} logical pixels per layout unit. Type a percentage, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">缩放比例越大，视图越近。100% 时，每个布局单位对应 {scale} 个逻辑像素。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
@@ -19644,11 +19693,13 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+30"/>
+        <location line="+4610"/>
         <source>Top percentage of all possible node pairs to display (from {top}% down to 0%). Type a percentage, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">显示所有可能节点对中得分最高的前百分之几的边（从 {top}% 降至 0%）。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="-4601"/>
+        <location line="+4613"/>
         <source>Minimum edge score to display. Type a threshold, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">显示的最低边得分阈值。可输入阈值，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
@@ -19657,7 +19708,7 @@ Fedora / RHEL：
         <translation type="obsolete">{zoom}%</translation>
     </message>
     <message>
-        <location line="+102"/>
+        <location line="-4511"/>
         <source>Zoom</source>
         <translation type="unfinished">缩放</translation>
     </message>
@@ -19674,7 +19725,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+2867"/>
+        <location line="+2876"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -19918,17 +19969,18 @@ Fedora / RHEL：
         <translation type="unfinished">在本次查看器会话中固定不变。</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-1459"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+49"/>
         <source>None</source>
         <translation type="unfinished">无</translation>
     </message>
     <message>
-        <location line="+758"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+782"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="+679"/>
+        <location line="+726"/>
         <source>Apply</source>
         <translation type="unfinished">应用</translation>
     </message>
@@ -19938,26 +19990,182 @@ Fedora / RHEL：
         <translation type="unfinished">将滑块阈值应用于实时模拟、hide single/free、cluster、subcluster 以及相连节点高亮。关闭时，滑块仅控制边的显示。</translation>
     </message>
     <message>
-        <location line="-1289"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+1703"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="-1336"/>
         <source>Session</source>
         <translation type="unfinished">会话</translation>
     </message>
     <message>
-        <location line="+128"/>
+        <location line="-1775"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+128"/>
         <source>Nodes:</source>
         <translation type="unfinished">节点：</translation>
     </message>
     <message>
+        <location line="-740"/>
+        <source>Fewer Edges Drawn While Moving:</source>
+        <translation type="unfinished">移动时减少绘制的边：</translation>
+    </message>
+    <message>
         <location line="+1"/>
+        <source>No Zoom Animation:</source>
+        <translation type="unfinished">无缩放动画：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Update Colors After Mouse Release:</source>
+        <translation type="unfinished">松开鼠标后再更新颜色：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Update Web Pages After Mouse Release:</source>
+        <translation type="unfinished">松开鼠标后再更新网页：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show FPS:</source>
+        <translation type="unfinished">显示帧率：</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Spring K:</source>
+        <translation type="unfinished">弹簧系数 K：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Coulomb K:</source>
+        <translation type="unfinished">库仑斥力 K：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Coulomb Cutoff:</source>
+        <translation type="unfinished">库仑截断距离：</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Damping:</source>
+        <translation type="unfinished">阻尼系数：</translation>
+    </message>
+    <message>
+        <location line="+722"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+1"/>
         <source>Edges:</source>
         <translation type="unfinished">边：</translation>
+    </message>
+    <message>
+        <location line="+202"/>
+        <source>Reload Edges</source>
+        <translation type="unfinished">重新加载边</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <location line="+26"/>
+        <source>Neighbors:</source>
+        <translation type="unfinished">最近邻数：</translation>
+    </message>
+    <message>
+        <location line="-19"/>
+        <source>Min Dist:</source>
+        <translation type="unfinished">最小距离：</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <location line="+193"/>
+        <source>Recompute Layout</source>
+        <translation type="unfinished">重新计算布局</translation>
+    </message>
+    <message>
+        <location line="-144"/>
+        <source>Not applicable to BLAST / E-value networks.</source>
+        <translation type="unfinished">不适用于 BLAST / 期望值网络。</translation>
+    </message>
+    <message>
+        <location line="+126"/>
+        <source>Edges reloaded.</source>
+        <translation type="unfinished">边已重新加载。</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Edge reload failed.</source>
+        <translation type="unfinished">边重新加载失败。</translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Cancel</source>
+        <translation type="unfinished">取消</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Cancelled.</source>
+        <translation type="unfinished">已取消。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Cancelling…</source>
+        <translation type="unfinished">正在取消…</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Computing layout…</source>
+        <translation type="unfinished">正在计算布局…</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Could not start layout recomputation.</source>
+        <translation type="unfinished">无法启动布局重新计算。</translation>
+    </message>
+    <message>
+        <location line="+68"/>
+        <source>Layout updated.</source>
+        <translation type="unfinished">布局已更新。</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Layout recomputation stopped.</source>
+        <translation type="unfinished">布局重新计算已停止。</translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Failed to apply alignment reference.</source>
+        <translation type="unfinished">无法应用比对参考。</translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Failed to apply minimum occupancy.</source>
+        <translation type="unfinished">无法应用最低占有率。</translation>
+    </message>
+    <message>
+        <location line="+27"/>
+        <source>Load an alignment file first.</source>
+        <translation type="unfinished">请先加载比对文件。</translation>
+    </message>
+    <message>
+        <location line="+1137"/>
+        <source>Physics</source>
+        <translation type="unfinished">物理</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Visual</source>
+        <translation type="unfinished">视觉</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Jobs</source>
+        <translation type="unfinished">任务</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Info</source>
+        <translation type="unfinished">信息</translation>
     </message>
     <message>
         <source>Open Folder</source>
         <translation type="obsolete">打开文件夹</translation>
     </message>
     <message>
-        <location line="+137"/>
+        <location line="-242"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+137"/>
         <source>List of commands</source>
         <translation type="unfinished">命令列表</translation>
     </message>
@@ -19970,22 +20178,76 @@ Fedora / RHEL：
         <translation type="obsolete">显示此查看器打印的全部内容：进度、警告和错误</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="-826"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+55"/>
         <source>{total} ({visible} visible)</source>
         <translation type="unfinished">{total}（可见 {visible}）</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+8"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+3"/>
         <source>{total} ({shown} shown)</source>
         <translation type="unfinished">{total}（显示 {shown}）</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+38"/>
+        <source>Stop live simulation to change compute device</source>
+        <translation type="unfinished">请先停止实时模拟再更改计算设备</translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <source>Compute Device:</source>
+        <translation type="unfinished">计算设备：</translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Step Size (DT):</source>
+        <translation type="unfinished">步长（DT）：</translation>
+    </message>
+    <message>
+        <location line="+58"/>
+        <source>Percentage Drop Threshold:</source>
+        <translation type="unfinished">百分比下降阈值：</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Progressive Simulation:</source>
+        <translation type="unfinished">渐进式模拟：</translation>
+    </message>
+    <message>
+        <location line="+68"/>
+        <source>Compute device used for live physics simulation and repack.</source>
+        <translation type="unfinished">用于实时物理模拟与重新排布的计算设备。</translation>
+    </message>
+    <message>
+        <location line="+213"/>
+        <source>Save</source>
+        <translation type="unfinished">保存</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Save current visual settings to the (custom) Visual Effects profile.</source>
+        <translation type="unfinished">将当前视觉设置保存到（自定义）视觉效果配置方案。</translation>
+    </message>
+    <message>
+        <location line="+129"/>
+        <source>Saved to (custom)</source>
+        <translation type="unfinished">已保存到（自定义）</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Failed to save visual profile.</source>
+        <translation type="unfinished">保存视觉配置方案失败。</translation>
+    </message>
+    <message>
+        <location line="+247"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+101"/>
         <source>Open the list of commands in your web browser</source>
         <translation type="unfinished">在网页浏览器中打开命令列表</translation>
     </message>
     <message>
         <location line="+2"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+2"/>
         <source>The list of commands is not installed: docs/list_of_commands.html is missing.</source>
         <translation type="unfinished">未安装命令列表：缺少 docs/list_of_commands.html。</translation>
     </message>
@@ -20107,11 +20369,13 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     </message>
     <message>
         <location line="+71"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-126"/>
         <source>Background jobs</source>
         <translation type="unfinished">后台任务</translation>
     </message>
     <message>
         <location line="+3"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+3"/>
         <source>No background jobs.</source>
         <translation type="unfinished">没有后台任务。</translation>
     </message>
@@ -20229,7 +20493,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     <message>
         <location filename="../../../desktop/Viewer_History.py" line="+11"/>
         <location line="+63"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+312"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+327"/>
         <source>Play real-time SSN simulation</source>
         <translation type="unfinished">运行实时 SSN 模拟</translation>
     </message>
@@ -20243,13 +20507,13 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="obsolete">RMSD：正在启动...</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Live_Sim.py" line="-1500"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="-1671"/>
         <location line="+187"/>
         <source>RMSD: {value}</source>
         <translation type="unfinished">RMSD：{value}</translation>
     </message>
     <message>
-        <location line="+776"/>
+        <location line="+945"/>
         <source>Play unavailable: this layout cache does not contain SSN physics parameters.</source>
         <translation type="unfinished">无法播放：此布局缓存不包含 SSN 物理参数。</translation>
     </message>

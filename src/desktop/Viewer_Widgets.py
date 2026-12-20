@@ -305,8 +305,32 @@ class ControlsCard(QWidget):
     # Asks the card to measure itself again, in a call queued behind those Qt queued before (_jobs_resized).
     _measure_requested = QtCore.Signal()
 
+    def __new__(cls, title, text, anchor=None, parent=None, *, session=None, controls_title=None,
+                area=None, command=None, command_line_open=None, jobs=None, confirm_stop=None,
+                session_controller=None, initial_tab=None):
+        if cls is ControlsCard and session_controller is not None:
+            from desktop.Viewer_Session_Card import create_session_card
+
+            return create_session_card(
+                title,
+                text,
+                anchor=anchor,
+                parent=parent,
+                session=session,
+                controls_title=controls_title,
+                area=area,
+                command=command,
+                command_line_open=command_line_open,
+                jobs=jobs,
+                confirm_stop=confirm_stop,
+                session_controller=session_controller,
+                initial_tab=initial_tab,
+            )
+        return super().__new__(cls)
+
     def __init__(self, title, text, anchor=None, parent=None, *, session=None, controls_title=None,
-                 area=None, command=None, command_line_open=None, jobs=None, confirm_stop=None):
+                 area=None, command=None, command_line_open=None, jobs=None, confirm_stop=None,
+                 session_controller=None, initial_tab=None):
         super().__init__(parent)
         self.setObjectName("viewerControlsCard")
         self.on_closed = None   # called when the card is closed (its owner re-places what sits near it)
@@ -1055,7 +1079,7 @@ class ControlsButton(QPushButton):
 
     def __init__(self, title, text, parent=None, *, host=None, session=None, controls_title=None,
                  area=None, command=None, command_line_open=None, jobs=None, confirm_stop=None,
-                 card_changed=None):
+                 card_changed=None, session_controller=None):
         super().__init__(parent)
         self.setObjectName("viewerControlsButton")
         self.card_changed = card_changed   # called after the card opens or closes
@@ -1069,6 +1093,8 @@ class ControlsButton(QPushButton):
         self.command_line_open = command_line_open
         self.jobs = jobs
         self.confirm_stop = confirm_stop
+        self.session_controller = session_controller
+        self._last_tab = "session"
         self.card = None
         self.setIcon(studio_icon("info", TOKENS["text_muted"]))
         self.setIconSize(QSize(16, 16))
@@ -1109,25 +1135,70 @@ class ControlsButton(QPushButton):
         except RuntimeError:  # deleted on close
             return False
 
-    def toggle_card(self):
-        """Open the card above the button, or close it if it is open; returns it or None."""
-        if self.card_is_open():
-            self.card.close()
-            return None
+    def _remember_tab(self, tab_key):
+        if tab_key:
+            self._last_tab = str(tab_key)
+
+    def _open_card(self, initial_tab=None):
         host = self.host or self.parentWidget() or self.window()
-        self.card = ControlsCard(self.title, self.text_source, anchor=self, parent=host,
-                                 session=self.session, controls_title=self.controls_title,
-                                 area=self.area, command=self.command,
-                                 command_line_open=self.command_line_open,
-                                 jobs=self.jobs, confirm_stop=self.confirm_stop)
+        target_tab = self._last_tab if initial_tab is None else initial_tab
+        self.card = ControlsCard(
+            self.title,
+            self.text_source,
+            anchor=self,
+            parent=host,
+            session=self.session,
+            controls_title=self.controls_title,
+            area=self.area,
+            command=self.command,
+            command_line_open=self.command_line_open,
+            jobs=self.jobs,
+            confirm_stop=self.confirm_stop,
+            session_controller=self.session_controller,
+            initial_tab=target_tab,
+        )
+        if hasattr(self.card, "tab_changed"):
+            self.card.tab_changed.connect(self._remember_tab)
+        if hasattr(self.card, "active_tab"):
+            self._last_tab = self.card.active_tab()
         self.card.on_closed = self._card_closed
         opened = self.card.open()
         if self.card_changed is not None:
             self.card_changed()
         return opened
 
+    def toggle_card(self):
+        """Open the card above the button, or close it if it is open; returns it or None."""
+        if self.card_is_open():
+            if hasattr(self.card, "active_tab"):
+                self._last_tab = self.card.active_tab()
+            self.card.close()
+            return None
+        return self._open_card(initial_tab=self._last_tab)
+
+    def open_to_tab(self, tab_key):
+        """Open the card directly to ``tab_key`` (or switch an already-open card to ``tab_key``)."""
+        if self.card_is_open():
+            if hasattr(self.card, "set_active_tab"):
+                self.card.set_active_tab(tab_key)
+                self._last_tab = self.card.active_tab()
+            self.card.raise_()
+            return self.card
+        return self._open_card(initial_tab=tab_key)
+
+    def set_sim_running(self, running):
+        """Notify an open tabbed card that live physics simulation started or stopped."""
+        if self.card_is_open() and hasattr(self.card, "set_sim_running"):
+            self.card.set_sim_running(running)
+
     def _card_closed(self):
         # The card is hidden only after its close event: tell the owner once that has happened.
+        card = self.card
+        try:
+            if card is not None and hasattr(card, "active_tab"):
+                self._last_tab = card.active_tab()
+        except RuntimeError:
+            pass
         if self.card_changed is not None:
             QtCore.QTimer.singleShot(0, self.card_changed)
 
@@ -1925,6 +1996,9 @@ def refresh_viewer_overlays_theme(viewer):
                 background: {t['tint']}; color: {t['text']};
                 border: 1px solid {t['accent']}; border-radius: {t['radius']}px;
                 padding: 0px 8px;
+            }}
+            QLabel#jobsBadge:hover {{
+                background: {t['tint_hover']};
             }}
         """)
         jobs_badge.update()

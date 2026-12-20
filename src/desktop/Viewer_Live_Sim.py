@@ -35,6 +35,10 @@ from desktop.Viewer_State import (
     capture_cutoff_snapshot,
     components_from_msf,
     extract_ssn_physics_params,
+    fewer_edges_while_moving,
+    knn_topology_layout,
+    layout_method,
+    session_config_to_viewer_settings,
 )
 from utilities.Localization import Message
 
@@ -395,6 +399,13 @@ class LiveSimWorker:
         # Pending real-time cutoff update from the GUI thread:
         # (cutoff_gen, edge_count, threshold_or_None)
         self._pending_cutoff = None
+        # Pending live force-parameter updates from the GUI thread (latest-wins).
+        self._pending_force_params = None
+        self._applied_force_params = {
+            key: float(self._physics_params[key])
+            for key in ("SPRING_K", "COULOMB_K", "COULOMB_CUTOFF", "DAMPING")
+            if key in self._physics_params and self._physics_params[key] is not None
+        }
 
         self._thread = threading.Thread(
             target=self._run,
@@ -411,6 +422,11 @@ class LiveSimWorker:
     def rmsd_window(self):
         with self._lock:
             return self._rmsd_window
+
+    @property
+    def applied_force_params(self):
+        with self._lock:
+            return dict(self._applied_force_params)
 
     def start(self):
         self._thread.start()
@@ -464,6 +480,39 @@ class LiveSimWorker:
                 max(0, int(edge_count)),
                 None if threshold is None else float(threshold),
             )
+        self._wake_event.set()
+
+    def update_force_params(
+        self,
+        *,
+        spring_k=None,
+        coulomb_k=None,
+        coulomb_cutoff=None,
+        damping=None,
+    ):
+        """Schedule a thread-safe latest-wins update of live force scalars."""
+        updates = {}
+        key_map = (
+            ("spring_k", "SPRING_K", spring_k),
+            ("coulomb_k", "COULOMB_K", coulomb_k),
+            ("coulomb_cutoff", "COULOMB_CUTOFF", coulomb_cutoff),
+            ("damping", "DAMPING", damping),
+        )
+        for arg_name, param_key, raw in key_map:
+            if raw is None:
+                continue
+            val = float(raw)
+            if not math.isfinite(val) or val < 0.0:
+                raise ValueError(f"{param_key} must be a finite non-negative number, got {raw!r}.")
+            updates[arg_name] = (param_key, val)
+        if not updates:
+            return
+        with self._lock:
+            if self._pending_force_params is None:
+                self._pending_force_params = {}
+            for arg_name, (param_key, val) in updates.items():
+                self._pending_force_params[arg_name] = val
+                self._physics_params[param_key] = val
         self._wake_event.set()
 
     def set_pin(self, pin_gen, indices, world_positions):
@@ -688,8 +737,10 @@ class LiveSimWorker:
             # Compute DT and RMSD_WINDOW ONCE from the full loaded network so
             # every subgraph stays unconditionally stable with no RMSD window
             # jumps or Console spam during slider drags.
+            with self._lock:
+                physics_snapshot = dict(self._physics_params)
             stage_params = ssn_engine._stage_params(
-                self._n_nodes, full_edges, self._physics_params
+                self._n_nodes, full_edges, physics_snapshot
             )
             rmsd_window = max(1, int(stage_params.get("RMSD_WINDOW", 50)))
             with self._lock:
@@ -705,6 +756,11 @@ class LiveSimWorker:
             device_spec = candidate.spec if candidate is not None else "cpu"
             with self._lock:
                 self._used_device_spec = device_spec
+                self._applied_force_params = {
+                    key: float(sim.params[key])
+                    for key in ("SPRING_K", "COULOMB_K", "COULOMB_CUTOFF", "DAMPING")
+                    if key in sim.params and sim.params[key] is not None
+                }
 
             # Preallocate pinned host staging memory on CUDA/ROCm for fast DMA D2H copies.
             pinned_host = None
@@ -822,12 +878,26 @@ class LiveSimWorker:
                     merge_settle_steps = MERGE_SETTLE_STEPS
                 return True
 
+            def _apply_pending_force_params():
+                with self._lock:
+                    pending = self._pending_force_params
+                    self._pending_force_params = None
+                if not pending:
+                    return False
+                sim.update_force_params(**pending)
+                with self._lock:
+                    for key in ("SPRING_K", "COULOMB_K", "COULOMB_CUTOFF", "DAMPING"):
+                        if key in sim.params and sim.params[key] is not None:
+                            self._applied_force_params[key] = float(sim.params[key])
+                return True
+
             def _wait_for_wake():
                 self._wake_event.clear()
                 with self._lock:
                     has_work = (
                         self._pending_cutoff is not None
                         or self._pending_pin is not None
+                        or self._pending_force_params is not None
                     )
                 if (
                     has_work
@@ -847,6 +917,7 @@ class LiveSimWorker:
                     continue
 
                 cutoff_changed = _apply_pending_cutoff()
+                _apply_pending_force_params()
                 pin_applied = self._apply_pending_pin(sim, frame)
                 new_pin_gen = None
                 if pin_applied is not None:
@@ -897,8 +968,9 @@ class LiveSimWorker:
                         break
                     if self._pause_requested.is_set():
                         continue
-                    # Re-check pending cutoff or pin that may have arrived while waiting.
+                    # Re-check pending cutoff, force updates, or pin that may have arrived while waiting.
                     extra_cutoff = _apply_pending_cutoff()
+                    _apply_pending_force_params()
                     extra_pin = self._apply_pending_pin(sim, frame)
                     if extra_pin is not None:
                         applied_pin_gen, extra_pin_kind = extra_pin
@@ -1009,6 +1081,7 @@ class LiveSimController(QtCore.QObject):
         self._last_rmsd_ui_at = 0.0
         self._last_avg_rmsd = None
         self._last_step_count = 0
+        self._state_callbacks = []
 
         # Pin-and-drag and cutoff synchronization state (GUI thread).
         self._pin_generation = 0
@@ -1035,6 +1108,11 @@ class LiveSimController(QtCore.QObject):
         return self._running
 
     @property
+    def is_running(self):
+        """Whether either interactive ``play`` or an external target run is currently active."""
+        return bool(self._running or self._external_stop is not None)
+
+    @property
     def paused(self):
         return self._running and self._paused
 
@@ -1042,14 +1120,109 @@ class LiveSimController(QtCore.QObject):
     def external_running(self):
         return self._external_stop is not None
 
+    def add_state_callback(self, callback):
+        """Register ``callback(is_running: bool)`` invoked when simulation starts or stops."""
+        if callable(callback) and callback not in self._state_callbacks:
+            self._state_callbacks.append(callback)
+
+    def remove_state_callback(self, callback):
+        """Unregister a previously registered simulation state callback."""
+        try:
+            self._state_callbacks.remove(callback)
+        except ValueError:
+            pass
+
+    def _notify_state_changed(self, running):
+        state = bool(running)
+        for callback in list(self._state_callbacks):
+            try:
+                callback(state)
+            except Exception as error:
+                print(f"Warning: simulation state callback failed: {error}")
+
+    def update_force_params(
+        self,
+        *,
+        spring_k=None,
+        coulomb_k=None,
+        coulomb_cutoff=None,
+        damping=None,
+    ):
+        """Hot-update live force parameters on any active worker and persist for future starts."""
+        mapping = (
+            ("SPRING_K", spring_k),
+            ("COULOMB_K", coulomb_k),
+            ("COULOMB_CUTOFF", coulomb_cutoff),
+            ("DAMPING", damping),
+        )
+        validated = {}
+        for key, raw in mapping:
+            if raw is None:
+                continue
+            val = float(raw)
+            if not math.isfinite(val) or val < 0.0:
+                raise ValueError(f"{key} must be a finite non-negative number, got {raw!r}.")
+            validated[key] = val
+        if not validated:
+            return
+        if isinstance(self.physics_params, dict):
+            self.physics_params.update(validated)
+        if self._running and self._worker is not None:
+            self._worker.update_force_params(
+                spring_k=validated.get("SPRING_K"),
+                coulomb_k=validated.get("COULOMB_K"),
+                coulomb_cutoff=validated.get("COULOMB_CUTOFF"),
+                damping=validated.get("DAMPING"),
+            )
+
+    def refresh_physics_params(self, updates=None):
+        """Sync physics parameters (e.g. edited from the Physics tab) for live and future runs."""
+        if self.physics_params is None:
+            self.physics_params, self._physics_problem = extract_ssn_physics_params(
+                getattr(self._viewer, "_cache_provenance", None)
+            )
+        if not isinstance(updates, dict) or not updates:
+            return
+        if isinstance(self.physics_params, dict):
+            if (
+                "LAYOUT_DEVICE_SELECTION" in updates
+                and not self.is_running
+                and updates["LAYOUT_DEVICE_SELECTION"] != self.physics_params.get("LAYOUT_DEVICE_SELECTION")
+            ):
+                self._cached_device_spec = None
+            for key, val in updates.items():
+                if key == "LAYOUT_DEVICE_SELECTION" and self.is_running:
+                    continue
+                if key in self.physics_params or key in ("LAYOUT_DEVICE_SELECTION", "AUTO_DT"):
+                    self.physics_params[key] = val
+        live_keys = {}
+        if "SPRING_K" in updates:
+            live_keys["spring_k"] = updates["SPRING_K"]
+        if "COULOMB_K" in updates:
+            live_keys["coulomb_k"] = updates["COULOMB_K"]
+        if "COULOMB_CUTOFF" in updates:
+            live_keys["coulomb_cutoff"] = updates["COULOMB_CUTOFF"]
+        if "DAMPING" in updates:
+            live_keys["damping"] = updates["DAMPING"]
+        if live_keys and self._running and self._worker is not None:
+            self._worker.update_force_params(**live_keys)
+
     def set_external_stop_callback(self, callback):
         """Register a stop handler for an externally coordinated simulation run."""
+        was_running = self.is_running
         self._external_stop = callback
+        now_running = self.is_running
+        if now_running != was_running:
+            self._notify_state_changed(now_running)
 
     def clear_external_stop_callback(self, callback=None):
         """Clear the external stop handler if it matches ``callback`` (or unconditionally when None)."""
+        was_running = self.is_running
         if callback is None or self._external_stop is callback:
             self._external_stop = None
+        now_running = self.is_running
+        if now_running != was_running:
+            self._notify_state_changed(now_running)
 
     @property
     def available(self):
@@ -1161,6 +1334,7 @@ class LiveSimController(QtCore.QObject):
             viewer.reposition_expand_btn()
 
         self._timer.start()
+        self._notify_state_changed(True)
         return True
 
     def notify_cutoff_changed(self):
@@ -1465,6 +1639,7 @@ class LiveSimController(QtCore.QObject):
             viewer.update_nodes()
         if hasattr(viewer, "update_edges"):
             viewer.update_edges()
+        self._notify_state_changed(False)
 
         steps = int(final["step_count"]) if final is not None else int(self._last_step_count)
         avg_rmsd = final["avg_rmsd"] if final is not None else self._last_avg_rmsd
@@ -2221,6 +2396,697 @@ _PlayTargetInputs = PlayTargetInputs
 _PlayTargetResult = PlayTargetResult
 
 
+# --- Off-UI-thread Manifold Recompute (UMAP / PaCMAP) ----------------------------------
+
+_MANIFOLD_GLIDE_DURATION_S = 0.35
+
+
+def _ease_out_cubic(progress: float) -> float:
+    t = max(0.0, min(1.0, float(progress)))
+    u = 1.0 - t
+    return 1.0 - u * u * u
+
+
+@dataclass
+class ManifoldRecomputeResult:
+    """Outcome of one background UMAP or PaCMAP manifold recompute run."""
+
+    method: str
+    ok: bool
+    cancelled: bool = False
+    error: str | None = None
+    positions: np.ndarray | None = None
+    edges: np.ndarray | None = None
+    edge_scores: np.ndarray | None = None
+    box_limit: float | None = None
+    network_type: str = "alignment"
+    alignment_score: str | None = None
+    normalization: str | None = None
+    umap_neighbors: int | None = None
+    umap_min_dist: float | None = None
+    pacmap_neighbors: int | None = None
+    elapsed: float = 0.0
+    frames_emitted: int = 0
+
+
+class ManifoldRecomputeSession(QtCore.QObject):
+    """Thread-safe off-UI-thread UMAP/PaCMAP recompute session with live PaCMAP streaming.
+
+    Follows ``TargetSimSession``'s double/triple-buffered pattern so PaCMAP streams scaled
+    2D optimization frames directly onto the Viewer canvas at GUI timer cadence while
+    keeping the UI responsive, and UMAP runs exact ``Layout_Engine_UMAP.calculate_layout``
+    off the UI thread before updating coordinates (with an optional smooth glide when
+    animations are enabled on a visible GUI).
+
+    Safe in both GUI and headless/offscreen modes.
+    """
+
+    _worker_finished = QtCore.Signal()
+
+    def __init__(
+        self,
+        viewer,
+        *,
+        method: str,
+        input_hdf5: str,
+        node_fasta_file: str = "",
+        selected_fasta_headers=None,
+        network_type: str = "alignment",
+        alignment_score: str | None = None,
+        normalization: str | None = None,
+        umap_neighbors: int = 15,
+        umap_min_dist: float = 0.1,
+        pacmap_neighbors: int = 10,
+        box_scale: float = 2.0,
+        layout_seed: int | None = 42,
+        frame_interval: int = 5,
+        glide_duration_s: float = _MANIFOLD_GLIDE_DURATION_S,
+        on_progress=None,
+        on_finished=None,
+    ):
+        super().__init__()
+        self._viewer_ref = weakref.ref(viewer)
+        self.method = str(method or "umap").strip().lower()
+        if self.method not in {"umap", "pacmap"}:
+            raise ValueError(f"Unsupported manifold layout method: {method!r}")
+        self.start_pos = np.array(viewer.pos, dtype=np.float32, copy=True)
+        self._n_nodes = len(self.start_pos)
+        self._input_hdf5 = str(input_hdf5)
+        self._node_fasta_file = str(node_fasta_file or "")
+        if selected_fasta_headers is not None:
+            self._selected_fasta_headers = list(selected_fasta_headers)
+        else:
+            records = getattr(viewer, "_selected_fasta_records", None)
+            if records:
+                self._selected_fasta_headers = [header for header, _ in records]
+            else:
+                self._selected_fasta_headers = list(getattr(viewer, "full_headers", ()))
+        self._network_type = str(network_type or "alignment").strip().lower()
+        self._alignment_score = None if self._network_type == "blast" else alignment_score
+        self._normalization = None if self._network_type == "blast" else normalization
+        self._umap_neighbors = int(umap_neighbors)
+        self._umap_min_dist = float(umap_min_dist)
+        self._pacmap_neighbors = int(pacmap_neighbors)
+        self._box_scale = float(box_scale)
+        self._layout_seed = layout_seed
+        self._frame_interval = max(1, int(frame_interval))
+        self._glide_duration_s = max(0.0, float(glide_duration_s))
+        self._on_progress = on_progress
+        self._on_finished = on_finished
+
+        self._lock = threading.Lock()
+        self._cancel_event = threading.Event()
+        self._worker_done = threading.Event()
+        self._write_buf = np.array(self.start_pos[:, :2], dtype=np.float32, copy=True)
+        self._ready_buf = np.array(self.start_pos[:, :2], dtype=np.float32, copy=True)
+        self._display_buf = np.array(self.start_pos[:, :2], dtype=np.float32, copy=True)
+        self._ready_seq = 0
+        self._consumed_seq = 0
+        self._frames_emitted = 0
+        self._frames_applied = 0
+
+        self._latest_status = ""
+        self._latest_fraction = 0.0
+        self._progress_seq = 0
+        self._delivered_progress_seq = 0
+
+        self._running = False
+        self._finalized = False
+        self._cancelled = False
+        self._gliding = False
+        self._glide_start_at = 0.0
+        self._glide_target_pos = None
+        self._glide_result: ManifoldRecomputeResult | None = None
+        self._result: ManifoldRecomputeResult | None = None
+
+        self._thread = threading.Thread(
+            target=self._run_worker,
+            name=f"Manifold-Recompute-{self.method}",
+            daemon=True,
+        )
+        self._timer = QtCore.QTimer(self)
+        self._timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
+        self._timer.setInterval(_GUI_FRAME_INTERVAL_MS)
+        self._timer.timeout.connect(self._on_tick)
+        self._worker_finished.connect(
+            self._on_worker_finished, QtCore.Qt.ConnectionType.QueuedConnection
+        )
+
+    @property
+    def running(self) -> bool:
+        return bool(self._running and not self._finalized)
+
+    @property
+    def cancelled(self) -> bool:
+        return bool(self._cancelled or self._cancel_event.is_set())
+
+    @property
+    def frames_emitted(self) -> int:
+        with self._lock:
+            return self._frames_emitted
+
+    @property
+    def frames_applied(self) -> int:
+        return self._frames_applied
+
+    @property
+    def result(self) -> ManifoldRecomputeResult | None:
+        with self._lock:
+            return self._result
+
+    def start(self) -> bool:
+        """Start background edge extraction + manifold recompute and GUI frame pump."""
+        if self._running or self._finalized:
+            return False
+        viewer = self._viewer_ref()
+        if viewer is None:
+            return False
+        self._running = True
+        if not is_headless_or_hidden(viewer):
+            edge_layer = getattr(viewer, "edge_layer", None)
+            if edge_layer is not None and hasattr(edge_layer, "set_live_motion"):
+                edge_layer.set_live_motion(True)
+        self._timer.start()
+        self._thread.start()
+        return True
+
+    def join(self, timeout: float = 10.0) -> None:
+        """Wait for the background thread to finish (for cleanup and tests)."""
+        if self._thread.is_alive():
+            self._thread.join(timeout=timeout)
+
+    def _publish_progress(self, status: str, fraction: float | None) -> None:
+        with self._lock:
+            self._latest_status = str(status)
+            self._latest_fraction = fraction
+            self._progress_seq += 1
+
+    def _publish_frame(self, world_xy: np.ndarray, status: str, fraction: float) -> None:
+        np.copyto(self._write_buf, np.asarray(world_xy, dtype=np.float32)[:, :2])
+        with self._lock:
+            self._write_buf, self._ready_buf = self._ready_buf, self._write_buf
+            self._ready_seq += 1
+            self._frames_emitted += 1
+            self._latest_status = str(status)
+            self._latest_fraction = float(fraction)
+            self._progress_seq += 1
+
+    def _take_frame(self):
+        with self._lock:
+            has_new = self._ready_seq > self._consumed_seq
+            if has_new:
+                self._ready_buf, self._display_buf = self._display_buf, self._ready_buf
+                self._consumed_seq = self._ready_seq
+            progress_new = self._progress_seq > self._delivered_progress_seq
+            status = self._latest_status
+            fraction = self._latest_fraction
+            if progress_new:
+                self._delivered_progress_seq = self._progress_seq
+        return has_new, self._display_buf, progress_new, status, fraction
+
+    def _deliver_progress(self, status: str, fraction: float | None) -> None:
+        cb = self._on_progress
+        if callable(cb):
+            try:
+                cb(status, fraction)
+            except Exception as error:
+                print(f"Warning: manifold recompute progress callback failed: {error}")
+
+    def _deliver_finished(self, ok: bool, message: str) -> None:
+        cb = self._on_finished
+        if callable(cb):
+            try:
+                cb(bool(ok), str(message))
+            except Exception as error:
+                print(f"Warning: manifold recompute finished callback failed: {error}")
+
+    def _teardown_live_motion(self, viewer) -> None:
+        if viewer is None:
+            return
+        edge_layer = getattr(viewer, "edge_layer", None)
+        if edge_layer is not None and hasattr(edge_layer, "set_live_motion"):
+            edge_layer.set_live_motion(False)
+        if getattr(viewer, "_manifold_recompute_session", None) is self:
+            viewer._manifold_recompute_session = None
+
+    def cancel(self) -> None:
+        """Cancel an in-flight recompute cleanly, restoring pre-recompute positions."""
+        self._cancel_event.set()
+        if self._finalized:
+            return
+        self._finalized = True
+        self._running = False
+        self._cancelled = True
+        self._gliding = False
+        self._glide_target_pos = None
+        self._glide_result = None
+        try:
+            self._timer.stop()
+        except RuntimeError:
+            pass
+        viewer = self._viewer_ref()
+        self._teardown_live_motion(viewer)
+        if viewer is not None:
+            if hasattr(viewer, "pos") and viewer.pos is not None:
+                viewer.pos = self.start_pos.copy()
+            if hasattr(viewer, "update_nodes"):
+                viewer.update_nodes()
+            if hasattr(viewer, "update_edges"):
+                viewer.update_edges()
+            if hasattr(viewer, "_refresh_history_buttons"):
+                viewer._refresh_history_buttons()
+            if hasattr(viewer, "_refresh_session_card"):
+                viewer._refresh_session_card()
+            canvas = getattr(viewer, "canvas", None)
+            if canvas is not None and hasattr(canvas, "update"):
+                canvas.update()
+        self._deliver_finished(False, "Layout recompute cancelled.")
+
+    def _run_worker(self) -> None:
+        from types import SimpleNamespace
+        import h5py
+        from desktop.Viewer_State import prepare_network
+
+        started_at = time.monotonic()
+        result: ManifoldRecomputeResult | None = None
+        try:
+            if self._cancel_event.is_set():
+                result = ManifoldRecomputeResult(
+                    method=self.method,
+                    ok=False,
+                    cancelled=True,
+                    elapsed=time.monotonic() - started_at,
+                )
+                return
+
+            self._publish_progress("Extracting edges...", 0.05)
+            prep_dict = session_config_to_viewer_settings({
+                "layout_method": self.method,
+                "network_type": self._network_type,
+                "alignment_score": self._alignment_score or "global",
+                "normalization": self._normalization or "alignment_length",
+                "umap_neighbors": self._umap_neighbors,
+                "umap_min_dist": self._umap_min_dist,
+                "pacmap_neighbors": self._pacmap_neighbors,
+            })
+            prep_dict.update({
+                "NODE_FASTA_FILE": self._node_fasta_file,
+                "INPUT_HDF5": self._input_hdf5,
+                "INPUT_IS_EVALUE": (self._network_type == "blast"),
+                "ALIGNMENT_SCORE": self._alignment_score or "global",
+                "NORM_MODE": self._normalization or "alignment_length",
+                "TOP_EDGE_PERCENT": None,
+                "SIMILARITY_THRESHOLD": None,
+            })
+            prep_settings = SimpleNamespace(**prep_dict)
+
+            pacmap_pairs = {}
+            scan = None
+            mid_near_seed = None
+            if self.method == "pacmap":
+                from utilities import PaCMAP_Pairs
+
+                mid_near_seed = (
+                    self._layout_seed
+                    if self._layout_seed is not None
+                    else PaCMAP_Pairs.random_seed()
+                )
+                scan = PaCMAP_Pairs.MidNearScan(self._pacmap_neighbors, mid_near_seed)
+
+            def _capture_mid_near(source, index_map, node_count, edges_arr, _edge_scores):
+                from utilities import PaCMAP_Pairs
+
+                edges_2d = np.asarray(edges_arr).reshape(-1, 2)
+                ids, _ = PaCMAP_Pairs.connected_nodes(
+                    edges_2d[:, 0], edges_2d[:, 1], node_count
+                )
+                pacmap_pairs["mid_near"] = PaCMAP_Pairs.mid_near_pairs(
+                    source,
+                    index_map,
+                    node_count,
+                    ids,
+                    self._pacmap_neighbors,
+                    mid_near_seed,
+                    mid_near_scan=scan,
+                )
+
+            with h5py.File(self._input_hdf5, "r") as raw_data:
+                full_headers, edges, edge_scores = prepare_network(
+                    raw_data,
+                    settings=prep_settings,
+                    selected_fasta_headers=self._selected_fasta_headers,
+                    pair_scan=None if scan is None else scan.begin,
+                    with_pair_source=None if scan is None else _capture_mid_near,
+                )
+
+            if self._cancel_event.is_set():
+                result = ManifoldRecomputeResult(
+                    method=self.method,
+                    ok=False,
+                    cancelled=True,
+                    elapsed=time.monotonic() - started_at,
+                )
+                return
+
+            n_nodes = len(full_headers)
+            if n_nodes != self._n_nodes:
+                raise RuntimeError(
+                    f"Extracted network node count ({n_nodes}) does not match active session ({self._n_nodes})."
+                )
+
+            edges_i32 = np.asarray(edges, dtype=np.int32).reshape(-1, 2)
+            scores_f32 = np.asarray(edge_scores, dtype=np.float32).reshape(-1)
+            connectivity = (
+                np.column_stack((edges_i32, scores_f32))
+                if len(edges_i32)
+                else np.zeros((0, 3), dtype=np.float32)
+            )
+
+            if self.method == "pacmap":
+                import Layout_Engine_PaCMAP as pacmap_engine
+
+                self._publish_progress("Running PaCMAP...", 0.15)
+                params = {
+                    "LAYOUT_DIMENSIONS": 2,
+                    "LAYOUT_SEED": self._layout_seed,
+                    "BOX_SCALE": self._box_scale,
+                    "PACMAP_NEIGHBORS": self._pacmap_neighbors,
+                    "PACMAP_MID_NEAR": pacmap_pairs.get("mid_near"),
+                }
+
+                def _on_pacmap_frame(frame_pos, step, total):
+                    frac = 0.15 + 0.85 * (step / max(total, 1))
+                    self._publish_frame(
+                        frame_pos,
+                        f"PaCMAP iteration {step}/{total}",
+                        frac,
+                    )
+
+                try:
+                    final_pos, box_limit = pacmap_engine.calculate_layout(
+                        connectivity,
+                        n_nodes,
+                        params,
+                        on_frame=_on_pacmap_frame,
+                        cancel_check=self._cancel_event.is_set,
+                        frame_interval=self._frame_interval,
+                    )
+                except pacmap_engine.LayoutCancelledError:
+                    result = ManifoldRecomputeResult(
+                        method=self.method,
+                        ok=False,
+                        cancelled=True,
+                        elapsed=time.monotonic() - started_at,
+                        frames_emitted=self.frames_emitted,
+                    )
+                    return
+            else:
+                import Layout_Engine_UMAP as umap_engine
+
+                self._publish_progress("Running UMAP...", 0.20)
+                params = {
+                    "LAYOUT_DIMENSIONS": 2,
+                    "LAYOUT_SEED": self._layout_seed,
+                    "BOX_SCALE": self._box_scale,
+                    "UMAP_NEIGHBORS": self._umap_neighbors,
+                    "UMAP_MIN_DIST": self._umap_min_dist,
+                }
+                final_pos, box_limit = umap_engine.calculate_layout(
+                    connectivity, n_nodes, params
+                )
+                if self._cancel_event.is_set():
+                    result = ManifoldRecomputeResult(
+                        method=self.method,
+                        ok=False,
+                        cancelled=True,
+                        elapsed=time.monotonic() - started_at,
+                    )
+                    return
+
+            final_pos = np.asarray(final_pos, dtype=np.float32)
+            if final_pos.shape != (n_nodes, 2) or not np.isfinite(final_pos).all():
+                raise RuntimeError(
+                    f"Layout engine returned invalid coordinates with shape {final_pos.shape}."
+                )
+
+            result = ManifoldRecomputeResult(
+                method=self.method,
+                ok=True,
+                cancelled=False,
+                positions=final_pos,
+                edges=edges_i32,
+                edge_scores=scores_f32,
+                box_limit=float(box_limit),
+                network_type=self._network_type,
+                alignment_score=self._alignment_score,
+                normalization=self._normalization,
+                umap_neighbors=self._umap_neighbors,
+                umap_min_dist=self._umap_min_dist,
+                pacmap_neighbors=self._pacmap_neighbors,
+                elapsed=time.monotonic() - started_at,
+                frames_emitted=self.frames_emitted,
+            )
+        except Exception as error:
+            result = ManifoldRecomputeResult(
+                method=self.method,
+                ok=False,
+                cancelled=False,
+                error=str(error),
+                elapsed=time.monotonic() - started_at,
+                frames_emitted=self.frames_emitted,
+            )
+        finally:
+            with self._lock:
+                self._result = result
+            self._worker_done.set()
+            try:
+                self._worker_finished.emit()
+            except RuntimeError:
+                pass
+
+    def _on_tick(self) -> None:
+        if self._finalized:
+            self._timer.stop()
+            return
+        viewer = self._viewer_ref()
+        if viewer is None:
+            self.cancel()
+            return
+
+        if self._gliding:
+            elapsed = time.monotonic() - self._glide_start_at
+            progress = 1.0 if self._glide_duration_s <= 0.0 else min(1.0, elapsed / self._glide_duration_s)
+            alpha = _ease_out_cubic(progress)
+            viewer.pos[:, :2] = (
+                self.start_pos[:, :2] * (1.0 - alpha)
+                + self._glide_target_pos[:, :2] * alpha
+            )
+            fast_apply = getattr(viewer, "_apply_live_positions_fast", None)
+            if callable(fast_apply):
+                fast_apply()
+            if progress >= 1.0:
+                glide_result = self._glide_result
+                self._gliding = False
+                self._glide_target_pos = None
+                self._glide_result = None
+                self._commit_success(viewer, glide_result)
+            return
+
+        has_new, buf, progress_new, status, fraction = self._take_frame()
+        if progress_new:
+            self._deliver_progress(status, fraction)
+        if has_new and self.method == "pacmap":
+            viewer.pos[:, :2] = buf
+            self._frames_applied += 1
+            fast_apply = getattr(viewer, "_apply_live_positions_fast", None)
+            if callable(fast_apply):
+                fast_apply()
+
+        if self._worker_done.is_set() and not self._finalized:
+            self._on_worker_finished()
+
+    def _on_worker_finished(self) -> None:
+        if self._finalized or self._gliding:
+            return
+        with self._lock:
+            result = self._result
+        if result is None:
+            return
+        viewer = self._viewer_ref()
+        if viewer is None:
+            self._finalized = True
+            self._running = False
+            self._timer.stop()
+            return
+
+        if result.cancelled or self._cancel_event.is_set():
+            self.cancel()
+            return
+
+        if not result.ok or result.error is not None:
+            self._finalized = True
+            self._running = False
+            self._timer.stop()
+            self._teardown_live_motion(viewer)
+            if hasattr(viewer, "pos") and viewer.pos is not None:
+                viewer.pos = self.start_pos.copy()
+            if hasattr(viewer, "update_nodes"):
+                viewer.update_nodes()
+            if hasattr(viewer, "update_edges"):
+                viewer.update_edges()
+            if hasattr(viewer, "_refresh_history_buttons"):
+                viewer._refresh_history_buttons()
+            if hasattr(viewer, "_refresh_session_card"):
+                viewer._refresh_session_card()
+            self._deliver_finished(False, f"Layout recompute failed: {result.error}")
+            return
+
+        import EMAPSSN_Config as cfg
+        from desktop.Viewer_State import low_resource_animations
+
+        if (
+            self.method == "umap"
+            and self._glide_duration_s > 0.0
+            and not is_headless_or_hidden(viewer)
+            and not low_resource_animations(cfg)
+            and result.positions is not None
+            and not np.array_equal(result.positions[:, :2], self.start_pos[:, :2])
+        ):
+            self._gliding = True
+            self._glide_start_at = time.monotonic()
+            self._glide_target_pos = result.positions.copy()
+            self._glide_result = result
+            self._deliver_progress("Applying UMAP layout...", 0.95)
+            if not self._timer.isActive():
+                self._timer.start()
+            return
+
+        self._commit_success(viewer, result)
+
+    def _commit_success(self, viewer, result: ManifoldRecomputeResult) -> None:
+        if self._finalized:
+            return
+        self._finalized = True
+        self._running = False
+        self._gliding = False
+        try:
+            self._timer.stop()
+        except RuntimeError:
+            pass
+        self._teardown_live_motion(viewer)
+
+        # Record exactly ONE undo step containing pre-recompute positions
+        # while keeping colors, sizes, shapes, visibility, render order, clusters, and groups intact.
+        viewer.pos = self.start_pos.copy()
+        save_state = getattr(viewer, "_save_state", None)
+        if callable(save_state):
+            save_state()
+
+        final_pos = self.start_pos.copy()
+        final_pos[:, :2] = result.positions[:, :2]
+        viewer.pos = final_pos
+        if result.box_limit is not None:
+            viewer.box_limit = float(result.box_limit)
+
+        apply_hook = getattr(viewer, "_apply_manifold_recompute_result", None)
+        if callable(apply_hook):
+            apply_hook(result)
+        else:
+            import EMAPSSN_Config as cfg
+            from desktop.Viewer_State import apply_provenance_overrides
+
+            if result.network_type != "blast":
+                if result.alignment_score is not None:
+                    cfg.ALIGNMENT_SCORE = result.alignment_score
+                if result.normalization is not None:
+                    cfg.NORM_MODE = result.normalization
+            if result.method == "umap":
+                if result.umap_neighbors is not None:
+                    cfg.UMAP_NEIGHBORS = int(result.umap_neighbors)
+                if result.umap_min_dist is not None:
+                    cfg.UMAP_MIN_DIST = float(result.umap_min_dist)
+            elif result.method == "pacmap":
+                if result.pacmap_neighbors is not None:
+                    cfg.PACMAP_NEIGHBORS = int(result.pacmap_neighbors)
+            if result.edges is not None:
+                viewer.edges = result.edges
+            if result.edge_scores is not None:
+                viewer.edge_scores = result.edge_scores
+            prov = getattr(viewer, "_cache_provenance", None)
+            if isinstance(prov, dict):
+                override_map = {
+                    "UMAP_NEIGHBORS": getattr(cfg, "UMAP_NEIGHBORS", 15),
+                    "UMAP_MIN_DIST": getattr(cfg, "UMAP_MIN_DIST", 0.1),
+                    "PACMAP_NEIGHBORS": getattr(cfg, "PACMAP_NEIGHBORS", 10),
+                }
+                viewer._cache_provenance = apply_provenance_overrides(prov, override_map)
+            sc = getattr(viewer, "_session_config", None)
+            if isinstance(sc, dict):
+                if result.network_type != "blast":
+                    sc["alignment_score"] = result.alignment_score
+                    sc["normalization"] = result.normalization
+                if result.method == "umap":
+                    sc["umap_neighbors"] = int(result.umap_neighbors)
+                    sc["umap_min_dist"] = float(result.umap_min_dist)
+                elif result.method == "pacmap":
+                    sc["pacmap_neighbors"] = int(result.pacmap_neighbors)
+                if result.edges is not None:
+                    sc["edge_count"] = int(len(result.edges))
+            if hasattr(viewer, "update_nodes"):
+                viewer.update_nodes()
+            if hasattr(viewer, "update_edges"):
+                viewer.update_edges()
+            if hasattr(viewer, "_refresh_history_buttons"):
+                viewer._refresh_history_buttons()
+            if hasattr(viewer, "_refresh_session_card"):
+                viewer._refresh_session_card()
+
+        label = "PaCMAP" if result.method == "pacmap" else "UMAP"
+        msg = f"{label} layout recomputed ({len(result.edges):,} edges, {result.elapsed:.1f} s)."
+        self._deliver_progress("Complete", 1.0)
+        self._deliver_finished(True, msg)
+
+
+def active_layout_mode(settings) -> str:
+    """Return the active layout mode: ``'ssn'``, ``'umap'``, or ``'pacmap'``."""
+    if not knn_topology_layout(settings):
+        return "ssn"
+    return "pacmap" if layout_method(settings) == "pacmap" else "umap"
+
+
+def make_edge_layer_motion(settings):
+    """Build a ``MotionDetail`` initialized from ``fewer_edges_while_moving(settings)``."""
+    from desktop.Viewer_Motion import MotionDetail
+    return MotionDetail(setting=fewer_edges_while_moving(settings))
+
+
+def sync_edge_layer_motion(edge_layer, settings) -> bool:
+    """Sync ``edge_layer.motion`` with ``fewer_edges_while_moving(settings)`` in place.
+
+    Returns True when the edge layer visibility cache was invalidated and needs ``update_edges()``.
+    """
+    motion = getattr(edge_layer, "motion", None)
+    if motion is None:
+        return False
+    from desktop.Viewer_Motion import motion_detail_enabled
+    from desktop.Viewer_Edges import _NOT_BUILT
+
+    fewer = fewer_edges_while_moving(settings)
+    if not motion_detail_enabled():
+        return False
+    if motion.enabled == fewer:
+        return False
+    motion.enabled = fewer
+    motion.off_by = None if fewer else "setting"
+    if not fewer:
+        motion.set_continuous(False)
+        motion.settle()
+    if getattr(edge_layer, "uses_position_texture", False):
+        edge_layer._visibility = _NOT_BUILT
+        return True
+    return False
+
+
 __all__ = [
     "DEFAULT_PLAY_UNTIL_MAX_STEPS",
     "RMSD_GAP",
@@ -2228,13 +3094,18 @@ __all__ = [
     "LiveSimController",
     "LiveSimOverlay",
     "LiveSimWorker",
+    "ManifoldRecomputeResult",
+    "ManifoldRecomputeSession",
     "PlayTargetInputs",
     "PlayTargetResult",
     "TargetSimSession",
+    "active_layout_mode",
     "build_local_component_frame",
     "compute_play_target",
     "format_play_summary",
     "format_rmsd",
     "is_headless_or_hidden",
+    "make_edge_layer_motion",
     "rmsd_overlay_text",
+    "sync_edge_layer_motion",
 ]
