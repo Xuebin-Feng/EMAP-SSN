@@ -5865,7 +5865,7 @@ Command-line usage:
         <translation type="unfinished">布尔表达式没有为每个 SSN 节点得出一个选择值。请检查是否有空的或格式错误的目标。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="+3054"/>
+        <location filename="../../../Core_Commands.py" line="+3055"/>
         <source>Reset successful: {targets}.</source>
         <translation type="unfinished">已重置：{targets}。</translation>
     </message>
@@ -5921,7 +5921,7 @@ Command-line usage:
         <location filename="../../../Core_Commands.py" line="-1584"/>
         <location line="+2107"/>
         <location line="+19"/>
-        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+2045"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="+2403"/>
         <location filename="../../../Metadata_Fetch.py" line="+461"/>
         <location line="+165"/>
         <location filename="../../../web_ui/agent/agent_backend.py" line="+373"/>
@@ -5955,7 +5955,7 @@ Command-line usage:
         <location filename="../../../commands/style.py" line="+801"/>
         <location filename="../../../commands/subcluster.py" line="+235"/>
         <location filename="../../../commands/tree.py" line="+130"/>
-        <location filename="../../../Core_Commands.py" line="-2658"/>
+        <location filename="../../../Core_Commands.py" line="-2659"/>
         <source>Help information printed to the Console</source>
         <translation type="unfinished">帮助信息已打印到控制台</translation>
     </message>
@@ -5977,7 +5977,7 @@ Command-line usage:
     <message>
         <location filename="../../../commands/alignment.py" line="+22"/>
         <location filename="../../../commands/embedding.py" line="+20"/>
-        <location filename="../../../Core_Commands.py" line="+3391"/>
+        <location filename="../../../Core_Commands.py" line="+3392"/>
         <source>Error opening file dialog: {error}</source>
         <translation type="unfinished">打开文件对话框出错：{error}</translation>
     </message>
@@ -6879,8 +6879,8 @@ Command-line usage:
         <location filename="../../../commands/reference.py" line="+106"/>
         <location filename="../../../commands/subcluster.py" line="-255"/>
         <location filename="../../../commands/tree.py" line="+6"/>
-        <location filename="../../../Core_Commands.py" line="-3422"/>
-        <location line="+1318"/>
+        <location filename="../../../Core_Commands.py" line="-3423"/>
+        <location line="+1319"/>
         <location line="+599"/>
         <location line="+14"/>
         <location line="+38"/>
@@ -8767,7 +8767,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">智能体界面</translation>
     </message>
     <message>
-        <location line="+785"/>
+        <location line="+800"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
@@ -8789,7 +8789,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="-621"/>
+        <location line="-636"/>
         <source>Clicked: {node}</source>
         <translation type="unfinished">已点击：{node}</translation>
     </message>
@@ -8806,7 +8806,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="+623"/>
+        <location line="+638"/>
         <source>Selection cleared.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
@@ -11112,7 +11112,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         </translation>
     </message>
     <message>
-        <location line="-2738"/>
+        <location line="-2739"/>
         <location line="+13"/>
         <source>Stopped by play stop.</source>
         <translation type="unfinished">已通过 play stop 停止。</translation>
@@ -11130,7 +11130,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：不支持的 play 计划。</translation>
     </message>
     <message>
-        <location line="+204"/>
+        <location line="+205"/>
         <source>Error: Unexpected argument &apos;{argument}&apos; for &apos;repack&apos;.</source>
         <translation type="unfinished">错误：&apos;repack&apos; 收到意外参数 &apos;{argument}&apos;。</translation>
     </message>
@@ -11489,7 +11489,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">已重新排布布局。</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Live_Sim.py" line="-287"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="-323"/>
         <source>Live SSN simulation converged after {steps} steps ({elapsed} s); moving-average RMSD ({window}-step): {rmsd} (&lt; {target}).</source>
         <translation type="unfinished">实时 SSN 模拟在 {steps} 步（{elapsed} 秒）后收敛；移动平均 RMSD（{window} 步）：{rmsd}（&lt; {target}）。</translation>
     </message>
@@ -11504,7 +11504,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">实时 SSN 模拟达到 {steps} 步上限（{elapsed} 秒），RMSD 尚未低于 {target}；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
     </message>
     <message>
-        <location filename="../../../Core_Commands.py" line="-1727"/>
+        <location filename="../../../Core_Commands.py" line="-1728"/>
         <location filename="../../../desktop/Viewer_Live_Sim.py" line="+10"/>
         <source>Live SSN simulation stopped after {steps} steps ({elapsed} s); final moving-average RMSD ({window}-step): {rmsd}.</source>
         <translation type="unfinished">实时 SSN 模拟在 {steps} 步（{elapsed} 秒）后停止；最终移动平均 RMSD（{window} 步）：{rmsd}。</translation>
@@ -11551,7 +11551,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">错误：&apos;layout repack&apos; 遇到意外参数 &apos;{argument}&apos;。</translation>
     </message>
     <message>
-        <location line="+366"/>
+        <location line="+367"/>
         <source>Error: Unknown packing geometry &apos;{geometry}&apos;. Supported geometries: square, circle.</source>
         <translation type="unfinished">错误：未知的排布几何形状 &apos;{geometry}&apos;。支持的几何形状：square、circle。</translation>
     </message>
@@ -11587,7 +11587,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">错误：未知的 layout 子命令 &apos;{subcommand}&apos;。有效子命令：play、repack、cutoff（threshold）。</translation>
     </message>
     <message>
-        <location line="-769"/>
+        <location line="-770"/>
         <source>Error: Live SSN simulation is unavailable because this layout cache does not contain valid SSN physics parameters ({detail}).</source>
         <translation type="unfinished">错误：实时 SSN 模拟不可用，因为此布局缓存不包含有效的 SSN 物理参数（{detail}）。</translation>
     </message>
@@ -11686,7 +11686,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">错误：无法运行实时 SSN 模拟，因为节点坐标包含非有限值。</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+46"/>
         <source>Running live SSN simulation until RMSD &lt; {target} (max {max_steps} steps)...</source>
         <translation type="unfinished">正在运行实时 SSN 模拟直至 RMSD &lt; {target}（最多 {max_steps} 步）…</translation>
     </message>
@@ -19887,7 +19887,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="+716"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3692"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3707"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -19952,13 +19952,13 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+30"/>
-        <location line="+4663"/>
+        <location line="+4678"/>
         <source>Top percentage of all possible node pairs to display (from {top}% down to 0%). Type a percentage, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">显示所有可能节点对中得分最高的前百分之几的边（从 {top}% 降至 0%）。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
     <message>
-        <location line="-4654"/>
-        <location line="+4666"/>
+        <location line="-4669"/>
+        <location line="+4681"/>
         <source>Minimum edge score to display. Type a threshold, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">显示的最低边得分阈值。可输入阈值，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
@@ -19967,7 +19967,7 @@ Fedora / RHEL：
         <translation type="obsolete">{zoom}%</translation>
     </message>
     <message>
-        <location line="-4564"/>
+        <location line="-4579"/>
         <source>Zoom</source>
         <translation type="unfinished">缩放</translation>
     </message>
@@ -20793,7 +20793,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     <message>
         <location filename="../../../desktop/Viewer_History.py" line="+11"/>
         <location line="+63"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+327"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+342"/>
         <source>Play real-time SSN simulation</source>
         <translation type="unfinished">运行实时 SSN 模拟</translation>
     </message>
@@ -20807,13 +20807,19 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="obsolete">RMSD：正在启动...</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Live_Sim.py" line="-1689"/>
-        <location line="+205"/>
+        <location filename="../../../desktop/Viewer_Live_Sim.py" line="-2004"/>
+        <location line="+353"/>
         <source>RMSD: {value}</source>
         <translation type="unfinished">RMSD：{value}</translation>
     </message>
     <message>
-        <location line="+945"/>
+        <location line="-333"/>
+        <location line="+337"/>
+        <source>dt: {value}</source>
+        <translation type="unfinished">dt：{value}</translation>
+    </message>
+    <message>
+        <location line="+1073"/>
         <source>Play unavailable: this layout cache does not contain SSN physics parameters.</source>
         <translation type="unfinished">无法播放：此布局缓存不包含 SSN 物理参数。</translation>
     </message>

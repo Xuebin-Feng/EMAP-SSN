@@ -2139,14 +2139,17 @@ def refresh_viewer_overlays_theme(viewer):
 
     live_sim_overlay = getattr(viewer, "live_sim_overlay", None)
     if live_sim_overlay is not None:
-        live_sim_overlay.setStyleSheet(f"""
-            QLabel#liveSimRmsdOverlay {{
-                background: {t['tint']}; color: {t['text_muted']};
-                border: 1px solid {t['tint']}; border-radius: {t['radius']}px;
-                padding: 0px 6px;
-            }}
-        """)
-        live_sim_overlay.update()
+        if callable(getattr(live_sim_overlay, "refresh_theme", None)):
+            live_sim_overlay.refresh_theme()
+        else:
+            live_sim_overlay.setStyleSheet(f"""
+                QLabel#liveSimRmsdOverlay {{
+                    background: {t['tint']}; color: {t['text_muted']};
+                    border: 1px solid {t['tint']}; border-radius: {t['radius']}px;
+                    padding: 0px 6px;
+                }}
+            """)
+            live_sim_overlay.update()
 
     caret = getattr(viewer, "command_caret", None)
     if caret is not None:

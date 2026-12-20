@@ -24,12 +24,12 @@ import weakref
 import numpy as np
 from PySide6 import QtCore
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel
+from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout
 
 import Command_Engine
 import Layout_Engine_SSN as ssn_engine
 from desktop.Desktop_App import qt_monospace_font
-from desktop.Studio_Theme import TOKENS
+from desktop.Studio_Theme import TOKENS, high_contrast
 from desktop.Viewer_State import (
     build_maximum_spanning_forest,
     capture_cutoff_snapshot,
@@ -44,6 +44,7 @@ from utilities.Localization import Message
 
 # Overlay geometry (matches FpsOverlay and JobsBadge).
 RMSD_HEIGHT = 30
+RMSD_AUTO_DT_HEIGHT = 48
 RMSD_GAP = 8
 # Display pacing: ~60 Hz frame pump, ~10 Hz RMSD readout updates.
 FRAME_INTERVAL_MS = 16
@@ -85,6 +86,12 @@ _WIDEST_RMSD_SAMPLES = (
     "8.888e-08",
     "8.888e+08",
 )
+_WIDEST_DT_SAMPLES = (
+    "888.8888",
+    "8.88e-08",
+    "8.88e+08",
+)
+_UNSET = object()
 
 
 def format_rmsd(value):
@@ -104,6 +111,66 @@ def rmsd_overlay_text(value):
     translate = QtCore.QCoreApplication.translate
     formatted = "..." if value is None else format_rmsd(value)
     return translate("ViewerLiveSim", "RMSD: {value}").format(value=formatted)
+
+
+def format_dt(value):
+    """Format a live AUTO_DT timestep into a concise fixed-scale string."""
+    val = float(value)
+    if not math.isfinite(val):
+        return "NaN"
+    if val == 0.0:
+        return "0.0000"
+    abs_val = abs(val)
+    if 1e-3 <= abs_val < 1000.0:
+        return f"{val:.4f}"
+    return f"{val:.2e}"
+
+
+def dt_overlay_text(value):
+    """Text displayed in the secondary live AUTO_DT line below RMSD."""
+    translate = QtCore.QCoreApplication.translate
+    formatted = "..." if value is None else format_dt(value)
+    return translate("ViewerLiveSim", "dt: {value}").format(value=formatted)
+
+
+def _dt_overlay_font(base_font):
+    """Slightly more compact monospace font for the secondary ``dt`` line."""
+    font = qt_monospace_font(base_font)
+    pt = font.pointSizeF()
+    if pt > 0.0:
+        font.setPointSizeF(max(7.5, pt - 1.0))
+    else:
+        px = font.pixelSize()
+        if px > 0:
+            font.setPixelSize(max(9, px - 1))
+    return font
+
+
+def _overlay_show_running(overlay, running, *, auto_dt=False, dt=None):
+    """Toggle simulation readout visibility while staying compatible with minimal test fakes."""
+    if overlay is None or not hasattr(overlay, "show_running"):
+        return
+    if hasattr(overlay, "show_dt"):
+        overlay.show_running(running, auto_dt=bool(auto_dt), dt=dt)
+    else:
+        overlay.show_running(running)
+
+
+def _overlay_show_dt(overlay, dt, *, auto_dt=False):
+    """Update only the secondary ``dt`` line on overlays that support it."""
+    if overlay is None or not hasattr(overlay, "show_dt"):
+        return False
+    return bool(overlay.show_dt(dt, auto_dt=bool(auto_dt)))
+
+
+def _overlay_update_readout(overlay, rmsd, *, dt=None, auto_dt=False):
+    """Update RMSD (and optional live ``dt``) while staying compatible with minimal test fakes."""
+    if overlay is None or not hasattr(overlay, "show_rmsd"):
+        return False
+    if hasattr(overlay, "show_dt"):
+        return bool(overlay.show_rmsd(rmsd, dt=dt, auto_dt=bool(auto_dt)))
+    overlay.show_rmsd(rmsd)
+    return False
 
 
 def _count_descending_at_or_above(scores, threshold):
@@ -271,76 +338,213 @@ def _choose_batch_steps(ms_per_step, last_rmsd, has_pinned, uses_gpu_kernels):
     return max(1, min(budget_k, cap))
 
 
-class LiveSimOverlay(QLabel):
+class LiveSimOverlay(QFrame):
     """Top-right moving-average RMSD readout placed directly below the top-right buttons.
 
-    Fixed-width monospace QLabel on ``canvas.native``: updating the text via
-    ``show_rmsd()`` never moves or resizes the widget, so Qt never triggers an
-    extra redraw of the OpenGL canvas beneath it, and ``canvas.render()`` never
-    captures it into exported images.
+    Fixed-width monospace overlay on ``canvas.native``: updating the text via
+    ``show_rmsd()`` / ``show_dt()`` never moves or resizes the widget in steady
+    state, so Qt never triggers an extra redraw of the OpenGL canvas beneath it,
+    and ``canvas.render()`` never captures it into exported images. When
+    ``AUTO_DT`` is active and a finite timestep is available, a compact
+    right-aligned secondary ``dt`` line appears cleanly beneath the RMSD line.
     """
 
     def __init__(self, canvas, *, target_width=None):
         super().__init__(canvas.native)
         self.setObjectName("liveSimRmsdOverlay")
+        self.setFrameShape(QFrame.Shape.NoFrame)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        self.setFont(qt_monospace_font(self.font()))
-        self.setFixedHeight(RMSD_HEIGHT)
-        t = TOKENS
-        self.setStyleSheet(f"""
-            QLabel#liveSimRmsdOverlay {{
-                background: {t['tint']}; color: {t['text_muted']};
-                border: 1px solid {t['tint']}; border-radius: {t['radius']}px;
-                padding: 0px 6px;
-            }}
-        """)
+        rmsd_font = qt_monospace_font(self.font())
+        dt_font = _dt_overlay_font(rmsd_font)
+        self.setFont(rmsd_font)
+
+        self._rmsd_label = QLabel(self)
+        self._rmsd_label.setObjectName("liveSimRmsdValue")
+        self._rmsd_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._rmsd_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self._rmsd_label.setFont(rmsd_font)
+
+        self._dt_label = QLabel(self)
+        self._dt_label.setObjectName("liveSimDtValue")
+        self._dt_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._dt_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._dt_label.setFont(dt_font)
+        self._dt_label.hide()
+
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(6, 0, 6, 0)
+        self._layout.setSpacing(0)
+        self._layout.addWidget(self._rmsd_label)
+        self._layout.addWidget(self._dt_label)
+
+        self._auto_dt = False
+        self._current_dt = None
+        self._dt_visible = False
+        self._anchor = None
+
+        self.refresh_theme()
+        self._two_line_height = self._measure_two_line_height()
         measured = self._measure_fixed_width()
         self._fixed_width = max(int(target_width or 0), measured)
         self.setFixedWidth(self._fixed_width)
-        self.setText(rmsd_overlay_text(None))
+        self.setFixedHeight(RMSD_HEIGHT)
+        self._rmsd_label.setText(rmsd_overlay_text(None))
+        self._dt_label.setText("")
         self.hide()
 
+    @property
+    def rmsd_label(self):
+        return self._rmsd_label
+
+    @property
+    def dt_label(self):
+        return self._dt_label
+
+    def text(self):
+        """Return the primary RMSD line text."""
+        return self._rmsd_label.text()
+
+    def dt_text(self):
+        """Return the secondary ``dt`` line text when shown, else ``""``."""
+        return self._dt_label.text() if self._dt_visible else ""
+
+    def alignment(self):
+        """Return the primary RMSD line alignment."""
+        return self._rmsd_label.alignment()
+
+    def dt_alignment(self):
+        """Return the secondary ``dt`` line alignment."""
+        return self._dt_label.alignment()
+
+    def is_dt_visible(self):
+        """Whether the secondary live ``dt`` line is currently displayed."""
+        return self._dt_visible
+
+    def current_height(self):
+        """Active height (px): ``RMSD_HEIGHT`` single-line, expanded when showing ``dt``."""
+        return self._two_line_height if self._dt_visible else RMSD_HEIGHT
+
+    def refresh_theme(self):
+        """Apply active Studio Theme tokens across Light, Dark, and High Contrast modes."""
+        t = TOKENS
+        hc = high_contrast()
+        border_color = t["field_border"] if hc else t["tint"]
+        rmsd_color = t["text_soft"] if hc else t["text_muted"]
+        dt_color = t["text_muted"] if hc else t["text_subtle"]
+        self.setStyleSheet(f"""
+            QFrame#liveSimRmsdOverlay {{
+                background: {t['tint']};
+                border: 1px solid {border_color};
+                border-radius: {t['radius']}px;
+            }}
+            QLabel#liveSimRmsdValue {{
+                background: transparent;
+                border: none;
+                padding: 0px;
+                color: {rmsd_color};
+            }}
+            QLabel#liveSimDtValue {{
+                background: transparent;
+                border: none;
+                padding: 0px;
+                color: {dt_color};
+            }}
+        """)
+        self.update()
+
+    def _measure_two_line_height(self):
+        rmsd_h = self._rmsd_label.fontMetrics().height()
+        dt_h = self._dt_label.fontMetrics().height()
+        # 4 px top + 4 px bottom margins + 1 px spacing + 2 px border + 1 px headroom
+        return max(RMSD_AUTO_DT_HEIGHT, rmsd_h + dt_h + 12)
+
     def _measure_fixed_width(self):
-        probe = QLabel()
-        probe.setObjectName(self.objectName())
-        probe.setFont(self.font())
-        probe.setStyleSheet(self.styleSheet())
         translate = QtCore.QCoreApplication.translate
-        samples = [rmsd_overlay_text(None)] + [
+        rmsd_fm = self._rmsd_label.fontMetrics()
+        dt_fm = self._dt_label.fontMetrics()
+        rmsd_samples = [rmsd_overlay_text(None)] + [
             translate("ViewerLiveSim", "RMSD: {value}").format(value=sample)
             for sample in _WIDEST_RMSD_SAMPLES
         ]
-        widths = []
-        for text in samples:
-            probe.setText(text)
-            probe.ensurePolished()
-            widths.append(probe.sizeHint().width())
-        probe.deleteLater()
-        return max(widths) + 2
+        dt_samples = [dt_overlay_text(None)] + [
+            translate("ViewerLiveSim", "dt: {value}").format(value=sample)
+            for sample in _WIDEST_DT_SAMPLES
+        ]
+        max_text_w = max(
+            [rmsd_fm.horizontalAdvance(text) for text in rmsd_samples]
+            + [dt_fm.horizontalAdvance(text) for text in dt_samples]
+        )
+        # 6 px left + 6 px right margins + 2 px border + 4 px slack
+        return max_text_w + 18
 
-    def show_rmsd(self, value):
-        """Update the readout text in place without moving or resizing."""
+    def _set_dt_visible(self, visible):
+        visible = bool(visible)
+        if visible == self._dt_visible:
+            return False
+        self._dt_visible = visible
+        self._dt_label.setVisible(visible)
+        if visible:
+            self._layout.setContentsMargins(6, 4, 6, 4)
+            self._layout.setSpacing(1)
+        else:
+            self._layout.setContentsMargins(6, 0, 6, 0)
+            self._layout.setSpacing(0)
+        self.setFixedHeight(self.current_height())
+        if self._anchor is not None:
+            self.place(*self._anchor)
+        return True
+
+    def show_dt(self, value, *, auto_dt=True):
+        """Show or hide the secondary ``dt`` readout line; returns True if height changed."""
+        auto_flag = bool(auto_dt)
+        self._auto_dt = auto_flag
+        finite_dt = None
+        if value is not None:
+            try:
+                fval = float(value)
+            except (TypeError, ValueError):
+                fval = math.nan
+            if math.isfinite(fval):
+                finite_dt = fval
+        self._current_dt = finite_dt
+        if auto_flag and finite_dt is not None:
+            text = dt_overlay_text(finite_dt)
+            if text != self._dt_label.text():
+                self._dt_label.setText(text)
+            return self._set_dt_visible(True)
+        return self._set_dt_visible(False)
+
+    def show_rmsd(self, value, *, dt=_UNSET, auto_dt=_UNSET):
+        """Update the readout text in place without moving or resizing in steady state."""
         text = rmsd_overlay_text(value)
-        if text != self.text():
-            self.setText(text)
+        if text != self._rmsd_label.text():
+            self._rmsd_label.setText(text)
+        if dt is not _UNSET or auto_dt is not _UNSET:
+            eff_auto = self._auto_dt if auto_dt is _UNSET else bool(auto_dt)
+            eff_dt = self._current_dt if dt is _UNSET else dt
+            return self.show_dt(eff_dt, auto_dt=eff_auto)
+        return False
 
-    def show_running(self, running):
-        """Show the readout while simulating and hide it when stopped."""
+    def show_running(self, running, *, auto_dt=False, dt=None):
+        """Show the readout while simulating and hide it cleanly when stopped."""
         if running:
-            self.show_rmsd(None)
+            self.show_rmsd(None, dt=dt, auto_dt=auto_dt)
             self.show()
             self.raise_()
         else:
+            self.show_dt(None, auto_dt=False)
             self.hide()
 
     def place(self, right, top):
         """Place the readout's right edge at ``right`` and top at ``top`` (canvas px)."""
+        right_i = int(round(right))
+        top_i = int(round(top))
+        self._anchor = (right_i, top_i)
         target = QtCore.QRect(
-            int(round(right)) - self._fixed_width,
-            int(round(top)),
+            right_i - self._fixed_width,
+            top_i,
             self._fixed_width,
-            RMSD_HEIGHT,
+            self.current_height(),
         )
         if self.geometry() != target:
             self.setGeometry(target)
@@ -404,6 +608,12 @@ class LiveSimWorker:
         self._latest_step_rmsd = None
         self._step_count = 0
         self._rmsd_window = max(1, int(self._physics_params.get("RMSD_WINDOW", 50)))
+        self._auto_dt = bool(self._physics_params.get("AUTO_DT", False))
+        self._current_dt = (
+            None
+            if self._auto_dt
+            else float(self._physics_params.get("DT", 0.1))
+        )
         self._zero_edge_idle = False
         self._used_device_spec = None
         self._error_message = None
@@ -445,6 +655,16 @@ class LiveSimWorker:
     def applied_force_params(self):
         with self._lock:
             return dict(self._applied_force_params)
+
+    @property
+    def current_dt(self):
+        with self._lock:
+            return self._current_dt
+
+    @property
+    def auto_dt(self):
+        with self._lock:
+            return self._auto_dt
 
     def start(self):
         self._thread.start()
@@ -507,8 +727,10 @@ class LiveSimWorker:
         coulomb_k=None,
         coulomb_cutoff=None,
         damping=None,
+        auto_dt=None,
+        dt=None,
     ):
-        """Schedule a thread-safe latest-wins update of live force scalars."""
+        """Schedule a thread-safe latest-wins update of live force scalars and DT mode."""
         updates = {}
         key_map = (
             ("spring_k", "SPRING_K", spring_k),
@@ -523,6 +745,13 @@ class LiveSimWorker:
             if not math.isfinite(val) or val < 0.0:
                 raise ValueError(f"{param_key} must be a finite non-negative number, got {raw!r}.")
             updates[arg_name] = (param_key, val)
+        if dt is not None:
+            val = float(dt)
+            if not math.isfinite(val) or val <= 0.0:
+                raise ValueError(f"DT must be a finite positive number, got {dt!r}.")
+            updates["dt"] = ("DT", val)
+        if auto_dt is not None:
+            updates["auto_dt"] = ("AUTO_DT", bool(auto_dt))
         if not updates:
             return
         with self._lock:
@@ -567,6 +796,8 @@ class LiveSimWorker:
                 "step_rmsd": self._latest_step_rmsd,
                 "step_count": self._step_count,
                 "rmsd_window": self._rmsd_window,
+                "current_dt": self._current_dt,
+                "auto_dt": self._auto_dt,
                 "pin_gen": self._ready_pin_gen,
                 "cutoff_gen": self._ready_cutoff_gen,
                 "zero_edge_idle": self._zero_edge_idle,
@@ -589,6 +820,8 @@ class LiveSimWorker:
                 "step_rmsd": self._latest_step_rmsd,
                 "step_count": self._step_count,
                 "rmsd_window": self._rmsd_window,
+                "current_dt": self._current_dt,
+                "auto_dt": self._auto_dt,
                 "error": self._error_message,
                 "device_spec": self._used_device_spec,
             }
@@ -752,13 +985,20 @@ class LiveSimWorker:
                     self._finished = True
                 return
 
-            # Compute DT and RMSD_WINDOW ONCE from the full loaded network so
-            # every subgraph stays unconditionally stable with no RMSD window
-            # jumps or Console spam during slider drags.
+            # Compute initial DT and RMSD_WINDOW once: manual DT uses full_edges so
+            # every subgraph stays unconditionally stable with no RMSD window jumps,
+            # while AUTO_DT tracks the active edge set and adapts quietly on live changes.
             with self._lock:
                 physics_snapshot = dict(self._physics_params)
+            auto_dt_enabled = bool(physics_snapshot.get("AUTO_DT", False))
+            manual_dt = float(physics_snapshot.get("DT", 0.1))
+            stage_edges = (
+                full_edges[:applied_edge_limit]
+                if auto_dt_enabled and applied_edge_limit < total_edges
+                else full_edges
+            )
             stage_params = ssn_engine._stage_params(
-                self._n_nodes, full_edges, physics_snapshot
+                self._n_nodes, stage_edges, physics_snapshot
             )
             rmsd_window = max(1, int(stage_params.get("RMSD_WINDOW", 50)))
             with self._lock:
@@ -774,6 +1014,8 @@ class LiveSimWorker:
             device_spec = candidate.spec if candidate is not None else "cpu"
             with self._lock:
                 self._used_device_spec = device_spec
+                self._auto_dt = auto_dt_enabled
+                self._current_dt = float(sim.current_dt)
                 self._applied_force_params = {
                     key: float(sim.params[key])
                     for key in ("SPRING_K", "COULOMB_K", "COULOMB_CUTOFF", "DAMPING")
@@ -801,6 +1043,22 @@ class LiveSimWorker:
             zero_edge_idle = False
             merge_settle_steps = 0
 
+            def _sync_live_dt(*, force_manual_sync=False):
+                if auto_dt_enabled:
+                    active_edges = full_edges[:applied_edge_limit]
+                    new_dt = ssn_engine.compute_auto_dt(self._n_nodes, active_edges, sim.params)
+                    if new_dt != sim.current_dt:
+                        sim.update_force_params(dt=new_dt)
+                elif force_manual_sync:
+                    eff_params = dict(sim.params)
+                    eff_params["DT"] = manual_dt
+                    new_dt = ssn_engine.compute_guarded_dt(self._n_nodes, full_edges, eff_params)
+                    if new_dt != sim.current_dt:
+                        sim.update_force_params(dt=new_dt)
+                with self._lock:
+                    self._auto_dt = auto_dt_enabled
+                    self._current_dt = float(sim.current_dt)
+
             def _apply_pending_cutoff():
                 nonlocal applied_edge_limit, applied_threshold, applied_msf_k
                 nonlocal applied_cutoff_gen, merge_settle_steps
@@ -826,6 +1084,8 @@ class LiveSimWorker:
                 if new_msf_k is not None and new_msf_k == applied_msf_k:
                     # Fast path: connected components did not change; flip spring early-exit only.
                     sim.set_active_edge_limit(new_k, full_edges)
+                    if auto_dt_enabled:
+                        _sync_live_dt()
                     return True
 
                 if new_msf_k is None:
@@ -892,17 +1152,32 @@ class LiveSimWorker:
                 )
                 self._reproject_active_pin(sim, frame)
                 applied_msf_k = new_msf_k
+                if auto_dt_enabled:
+                    _sync_live_dt()
                 if had_merge and frame["active_count"] > 0:
                     merge_settle_steps = MERGE_SETTLE_STEPS
                 return True
 
             def _apply_pending_force_params():
+                nonlocal auto_dt_enabled, manual_dt
                 with self._lock:
                     pending = self._pending_force_params
                     self._pending_force_params = None
                 if not pending:
                     return False
-                sim.update_force_params(**pending)
+                pending_auto_dt = pending.pop("auto_dt", None)
+                pending_dt = pending.pop("dt", None)
+                if pending:
+                    sim.update_force_params(**pending)
+                if pending_dt is not None:
+                    manual_dt = float(pending_dt)
+                if pending_auto_dt is not None:
+                    auto_dt_enabled = bool(pending_auto_dt)
+                sim.params["AUTO_DT"] = auto_dt_enabled
+                force_manual_sync = (not auto_dt_enabled) and (
+                    pending_auto_dt is not None or pending_dt is not None
+                )
+                _sync_live_dt(force_manual_sync=force_manual_sync)
                 with self._lock:
                     for key in ("SPRING_K", "COULOMB_K", "COULOMB_CUTOFF", "DAMPING"):
                         if key in sim.params and sim.params[key] is not None:
@@ -935,7 +1210,7 @@ class LiveSimWorker:
                     continue
 
                 cutoff_changed = _apply_pending_cutoff()
-                _apply_pending_force_params()
+                force_changed = _apply_pending_force_params()
                 pin_applied = self._apply_pending_pin(sim, frame)
                 new_pin_gen = None
                 if pin_applied is not None:
@@ -950,7 +1225,7 @@ class LiveSimWorker:
 
                 # Zero-edge idling: freeze nodes cleanly with 0% CPU/GPU usage until cutoff lowers.
                 if frame["active_count"] == 0:
-                    if not zero_edge_idle or cutoff_changed or new_pin_gen is not None:
+                    if not zero_edge_idle or cutoff_changed or force_changed or new_pin_gen is not None:
                         if merge_settle_steps > 0:
                             merge_settle_steps = 0
                             sim.set_max_step_disp(0.0)
@@ -968,6 +1243,8 @@ class LiveSimWorker:
                             self._latest_avg_rmsd = 0.0
                             self._latest_step_rmsd = 0.0
                             self._step_count = step
+                            self._current_dt = float(sim.current_dt)
+                            self._auto_dt = auto_dt_enabled
                             self._zero_edge_idle = True
                             self._frame_consumed.clear()
                     _wait_for_wake()
@@ -1056,6 +1333,8 @@ class LiveSimWorker:
                     self._latest_avg_rmsd = avg_rmsd
                     self._latest_step_rmsd = last_rmsd
                     self._step_count = step
+                    self._current_dt = float(sim.current_dt)
+                    self._auto_dt = auto_dt_enabled
                     self._zero_edge_idle = False
                     self._frame_consumed.clear()
         except Exception as error:
@@ -1099,6 +1378,10 @@ class LiveSimController(QtCore.QObject):
         self._last_rmsd_ui_at = 0.0
         self._last_avg_rmsd = None
         self._last_step_count = 0
+        self._last_dt = None
+        self._last_auto_dt = False
+        self._last_overlay_dt = None
+        self._last_overlay_auto_dt = False
         self._state_callbacks = []
 
         # Pin-and-drag and cutoff synchronization state (GUI thread).
@@ -1222,6 +1505,10 @@ class LiveSimController(QtCore.QObject):
             live_keys["coulomb_cutoff"] = updates["COULOMB_CUTOFF"]
         if "DAMPING" in updates:
             live_keys["damping"] = updates["DAMPING"]
+        if "AUTO_DT" in updates:
+            live_keys["auto_dt"] = bool(updates["AUTO_DT"])
+        if "DT" in updates:
+            live_keys["dt"] = updates["DT"]
         if live_keys and self._running and self._worker is not None:
             self._worker.update_force_params(**live_keys)
 
@@ -1311,6 +1598,10 @@ class LiveSimController(QtCore.QObject):
         self._last_rmsd_ui_at = 0.0
         self._last_avg_rmsd = None
         self._last_step_count = 0
+        self._last_dt = None
+        self._last_auto_dt = bool(self.physics_params.get("AUTO_DT", False))
+        self._last_overlay_dt = None
+        self._last_overlay_auto_dt = self._last_auto_dt
         self._pin_generation = 0
         self._cutoff_generation = 0
         self._last_notified_edge_count = init_limit
@@ -1347,7 +1638,7 @@ class LiveSimController(QtCore.QObject):
             viewer._refresh_history_buttons()
 
         if self.overlay is not None:
-            self.overlay.show_running(True)
+            _overlay_show_running(self.overlay, True, auto_dt=self._last_auto_dt, dt=None)
         if hasattr(viewer, "reposition_expand_btn"):
             viewer.reposition_expand_btn()
 
@@ -1454,18 +1745,39 @@ class LiveSimController(QtCore.QObject):
             if callable(fast_apply):
                 fast_apply()
 
+        current_dt = info.get("current_dt")
+        auto_dt = bool(info.get("auto_dt", False))
+        self._last_dt = current_dt
+        self._last_auto_dt = auto_dt
+
         now = time.monotonic()
         force_rmsd_update = bool(info["zero_edge_idle"])
-        if (
-            self.overlay is not None
-            and info["avg_rmsd"] is not None
+        dt_changed = (
+            auto_dt != self._last_overlay_auto_dt
+            or (auto_dt and current_dt != self._last_overlay_dt)
+        )
+        should_update_rmsd = (
+            info["avg_rmsd"] is not None
             and (
                 force_rmsd_update
                 or (now - self._last_rmsd_ui_at) * 1000.0 >= RMSD_DISPLAY_INTERVAL_MS
             )
-        ):
-            self.overlay.show_rmsd(info["avg_rmsd"])
-            self._last_rmsd_ui_at = now
+        )
+        if self.overlay is not None and (should_update_rmsd or dt_changed):
+            height_changed = False
+            if info["avg_rmsd"] is not None:
+                height_changed = _overlay_update_readout(
+                    self.overlay, info["avg_rmsd"], dt=current_dt, auto_dt=auto_dt
+                )
+                self._last_rmsd_ui_at = now
+            else:
+                height_changed = _overlay_show_dt(
+                    self.overlay, current_dt, auto_dt=auto_dt
+                )
+            self._last_overlay_auto_dt = auto_dt
+            self._last_overlay_dt = current_dt
+            if height_changed and hasattr(self._viewer, "reposition_expand_btn"):
+                self._viewer.reposition_expand_btn()
 
         if info["error"] is not None or info["finished"]:
             self.stop(reason=info["error"])
@@ -1510,9 +1822,19 @@ class LiveSimController(QtCore.QObject):
                 self._viewer.pos[:, :2] = self._display_buf
                 self._last_avg_rmsd = info["avg_rmsd"]
                 self._last_step_count = info["step_count"]
+                current_dt = info.get("current_dt")
+                auto_dt = bool(info.get("auto_dt", False))
+                self._last_dt = current_dt
+                self._last_auto_dt = auto_dt
                 if self.overlay is not None and info["avg_rmsd"] is not None:
-                    self.overlay.show_rmsd(info["avg_rmsd"])
+                    height_changed = _overlay_update_readout(
+                        self.overlay, info["avg_rmsd"], dt=current_dt, auto_dt=auto_dt
+                    )
                     self._last_rmsd_ui_at = now
+                    self._last_overlay_auto_dt = auto_dt
+                    self._last_overlay_dt = current_dt
+                    if height_changed and hasattr(self._viewer, "reposition_expand_btn"):
+                        self._viewer.reposition_expand_btn()
                 fast_apply = getattr(self._viewer, "_apply_live_positions_fast", None)
                 if callable(fast_apply):
                     fast_apply()
@@ -1633,7 +1955,7 @@ class LiveSimController(QtCore.QObject):
             edge_layer.set_live_motion(False)
 
         if self.overlay is not None:
-            self.overlay.show_running(False)
+            _overlay_show_running(self.overlay, False)
 
         buttons = getattr(viewer, "history_buttons", None)
         if buttons is not None:
@@ -1798,7 +2120,7 @@ def format_play_summary(result: PlayTargetResult) -> Message:
 class TargetSimSession:
     """Thread-safe bridge between a target-run worker and the optional GUI preview."""
 
-    def __init__(self, viewer, start_pos, *, target_rmsd, max_steps, job=None):
+    def __init__(self, viewer, start_pos, *, target_rmsd, max_steps, job=None, auto_dt=False):
         self._viewer_ref = weakref.ref(viewer)
         self.start_pos = start_pos.copy()
         self.target_rmsd = target_rmsd
@@ -1816,8 +2138,12 @@ class TargetSimSession:
         self._consumed_seq = 0
         self._latest_avg_rmsd = None
         self._latest_steps = 0
+        self._latest_dt = None
+        self._auto_dt = bool(auto_dt)
         self._last_gui_tick = 0.0
         self._last_rmsd_ui_at = 0.0
+        self._last_overlay_dt = None
+        self._last_overlay_auto_dt = bool(auto_dt)
 
         self.final_result: PlayTargetResult | None = None
         self.finalized = False
@@ -1853,7 +2179,14 @@ class TargetSimSession:
             last = self._last_gui_tick
         return last > 0.0 and (time.monotonic() - last) <= _GUI_ACTIVE_WINDOW_S
 
-    def publish_frame(self, world_xy, avg_rmsd, steps):
+    def set_dt_state(self, current_dt, *, auto_dt=None):
+        """Record the active timestep and AUTO_DT flag from the worker thread."""
+        with self._lock:
+            self._latest_dt = None if current_dt is None else float(current_dt)
+            if auto_dt is not None:
+                self._auto_dt = bool(auto_dt)
+
+    def publish_frame(self, world_xy, avg_rmsd, steps, *, current_dt=None, auto_dt=None):
         """Publish latest coordinates from the worker thread without ever blocking."""
         np.copyto(self._write_buf, world_xy)
         with self._lock:
@@ -1861,6 +2194,10 @@ class TargetSimSession:
             self._ready_seq += 1
             self._latest_avg_rmsd = avg_rmsd
             self._latest_steps = steps
+            if current_dt is not None:
+                self._latest_dt = float(current_dt)
+            if auto_dt is not None:
+                self._auto_dt = bool(auto_dt)
 
     def take_frame(self):
         """Non-blocking GUI-thread pull of the latest published frame."""
@@ -1873,7 +2210,9 @@ class TargetSimSession:
                 self._consumed_seq = self._ready_seq
             avg_rmsd = self._latest_avg_rmsd
             steps = self._latest_steps
-        return has_new, self._display_buf, avg_rmsd, steps
+            current_dt = self._latest_dt
+            auto_dt = self._auto_dt
+        return has_new, self._display_buf, avg_rmsd, steps, current_dt, auto_dt
 
     def attach_gui(self, viewer):
         """Wire up live animation timer, Stop button hook, and queue-cancel cleanup."""
@@ -1911,8 +2250,12 @@ class TargetSimSession:
             buttons.show_simulating(True)
 
         overlay = getattr(viewer, "live_sim_overlay", None)
-        if overlay is not None and hasattr(overlay, "show_running"):
-            overlay.show_running(True)
+        with self._lock:
+            init_auto_dt = self._auto_dt
+            init_dt = self._latest_dt
+        self._last_overlay_auto_dt = init_auto_dt
+        self._last_overlay_dt = init_dt
+        _overlay_show_running(overlay, True, auto_dt=init_auto_dt, dt=init_dt)
 
         if hasattr(viewer, "reposition_expand_btn"):
             viewer.reposition_expand_btn()
@@ -1948,7 +2291,7 @@ class TargetSimSession:
             self.abort_and_restore(viewer)
             return
 
-        has_new, buf, avg_rmsd, _steps = self.take_frame()
+        has_new, buf, avg_rmsd, _steps, current_dt, auto_dt = self.take_frame()
         if has_new:
             viewer.pos[:, :2] = buf
             fast_apply = getattr(viewer, "_apply_live_positions_fast", None)
@@ -1956,13 +2299,29 @@ class TargetSimSession:
                 fast_apply()
         now = time.monotonic()
         overlay = getattr(viewer, "live_sim_overlay", None)
-        if (
-            overlay is not None
-            and avg_rmsd is not None
-            and (now - self._last_rmsd_ui_at) * 1000.0 >= _GUI_RMSD_INTERVAL_MS
-        ):
-            overlay.show_rmsd(avg_rmsd)
-            self._last_rmsd_ui_at = now
+        if overlay is not None:
+            dt_changed = (
+                auto_dt != self._last_overlay_auto_dt
+                or (auto_dt and current_dt != self._last_overlay_dt)
+            )
+            should_update_rmsd = (
+                avg_rmsd is not None
+                and (now - self._last_rmsd_ui_at) * 1000.0 >= _GUI_RMSD_INTERVAL_MS
+            )
+            if should_update_rmsd or dt_changed:
+                if avg_rmsd is not None:
+                    height_changed = _overlay_update_readout(
+                        overlay, avg_rmsd, dt=current_dt, auto_dt=auto_dt
+                    )
+                    self._last_rmsd_ui_at = now
+                else:
+                    height_changed = _overlay_show_dt(
+                        overlay, current_dt, auto_dt=auto_dt
+                    )
+                self._last_overlay_auto_dt = auto_dt
+                self._last_overlay_dt = current_dt
+                if height_changed and hasattr(viewer, "reposition_expand_btn"):
+                    viewer.reposition_expand_btn()
 
     def _teardown_gui(self, viewer):
         self._gui_active = False
@@ -1997,8 +2356,7 @@ class TargetSimSession:
             edge_layer.set_live_motion(False)
 
         overlay = getattr(viewer, "live_sim_overlay", None)
-        if overlay is not None and hasattr(overlay, "show_running"):
-            overlay.show_running(False)
+        _overlay_show_running(overlay, False)
 
         buttons = getattr(viewer, "history_buttons", None)
         if buttons is not None and hasattr(buttons, "show_simulating"):
@@ -2136,7 +2494,13 @@ def compute_play_target(inputs: PlayTargetInputs, progress) -> PlayTargetResult:
             )
             return result
 
-        stage_params = ssn_engine._stage_params(n_nodes, full_edges, inputs.physics_params)
+        auto_dt_enabled = bool(inputs.physics_params.get("AUTO_DT", False))
+        stage_edges = (
+            full_edges[:applied_edge_limit]
+            if auto_dt_enabled and applied_edge_limit < total_edges
+            else full_edges
+        )
+        stage_params = ssn_engine._stage_params(n_nodes, stage_edges, inputs.physics_params)
         rmsd_window = max(1, int(stage_params.get("RMSD_WINDOW", 50)))
 
         if not inputs.force_cpu:
@@ -2181,6 +2545,7 @@ def compute_play_target(inputs: PlayTargetInputs, progress) -> PlayTargetResult:
 
         uses_gpu_kernels = bool(getattr(sim, "uses_kernels", False))
         device_spec = candidate.spec if candidate is not None else "cpu"
+        session.set_dt_state(sim.current_dt, auto_dt=auto_dt_enabled)
         node_origins = frame["node_origins"]
         world_scratch = np.empty((n_nodes, 2), dtype=np.float32)
 
@@ -2291,7 +2656,13 @@ def compute_play_target(inputs: PlayTargetInputs, progress) -> PlayTargetResult:
                     if ema_ms_per_step is None
                     else (0.7 * ema_ms_per_step + 0.3 * per_step_ms)
                 )
-                session.publish_frame(world_scratch, avg_rmsd, step)
+                session.publish_frame(
+                    world_scratch,
+                    avg_rmsd,
+                    step,
+                    current_dt=sim.current_dt,
+                    auto_dt=auto_dt_enabled,
+                )
                 if converged_now:
                     stop_reason = "converged"
                     break
@@ -2370,7 +2741,13 @@ def compute_play_target(inputs: PlayTargetInputs, progress) -> PlayTargetResult:
                     if ema_ms_per_step is None
                     else (0.7 * ema_ms_per_step + 0.3 * per_step_ms)
                 )
-                session.publish_frame(world_scratch, avg_rmsd, step)
+                session.publish_frame(
+                    world_scratch,
+                    avg_rmsd,
+                    step,
+                    current_dt=sim.current_dt,
+                    auto_dt=auto_dt_enabled,
+                )
                 if stop_offset is not None:
                     stop_reason = "converged"
                     break
@@ -3107,6 +3484,7 @@ def sync_edge_layer_motion(edge_layer, settings) -> bool:
 
 __all__ = [
     "DEFAULT_PLAY_UNTIL_MAX_STEPS",
+    "RMSD_AUTO_DT_HEIGHT",
     "RMSD_GAP",
     "RMSD_HEIGHT",
     "LiveSimController",
@@ -3120,6 +3498,8 @@ __all__ = [
     "active_layout_mode",
     "build_local_component_frame",
     "compute_play_target",
+    "dt_overlay_text",
+    "format_dt",
     "format_play_summary",
     "format_rmsd",
     "is_headless_or_hidden",

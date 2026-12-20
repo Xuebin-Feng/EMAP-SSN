@@ -46,9 +46,15 @@ from desktop.Viewer_Live_Sim import (  # noqa: E402
     LiveSimController,
     LiveSimOverlay,
     LiveSimWorker,
+    PlayTargetInputs,
+    RMSD_AUTO_DT_HEIGHT,
     RMSD_GAP,
     RMSD_HEIGHT,
+    TargetSimSession,
     build_local_component_frame,
+    compute_play_target,
+    dt_overlay_text,
+    format_dt,
     format_rmsd,
     rmsd_overlay_text,
 )
@@ -1075,11 +1081,268 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
         install_translations(self.app, "zh_CN")
         self.assertNotEqual(rmsd_overlay_text(None), "RMSD: ...")
         self.assertNotEqual(rmsd_overlay_text(0.12345), "RMSD: 0.12345")
+        self.assertNotEqual(dt_overlay_text(None), "dt: ...")
+        self.assertNotEqual(dt_overlay_text(0.0052), "dt: 0.0052")
         canvas = SimpleNamespace(native=QWidget())
         buttons = HistoryButtons(canvas, lambda: None, lambda: None, simulate=lambda: None)
         self.assertNotEqual(buttons.simulate.toolTip(), "Play real-time SSN simulation")
         install_translations(self.app, PSEUDO_LANGUAGE)
         self.assertNotEqual(rmsd_overlay_text(None), "RMSD: ...")
+        self.assertNotEqual(dt_overlay_text(0.0052), "dt: 0.0052")
+
+    def test_cpu_and_gpu_sim_expose_current_dt_and_auto_dt_helpers(self):
+        pos = np.array([[0.0, 0.0], [2.0, 0.0], [1.0, 2.0]], dtype=np.float32)
+        edges = np.array([[0, 1], [1, 2], [2, 0]], dtype=np.int32)
+        params = _sample_physics_params(SPRING_K=0.2, COULOMB_K=4.0, DAMPING=0.8, AUTO_DT=True)
+        frame = build_local_component_frame(pos, edges, params["BOX_SCALE"])
+        with redirect_stdout(io.StringIO()):
+            stage = ssn_engine._stage_params(len(pos), edges, params)
+        self.assertEqual(stage["DT"], ssn_engine.compute_auto_dt(len(pos), edges, params))
+
+        sim_cpu = ssn_engine.SSNSimulationCPU(
+            frame["local_pos"].copy(), frame["edges"], frame["comp_labels"],
+            frame["box_limits"], stage, active_mask=frame["active_mask"],
+        )
+        self.assertAlmostEqual(sim_cpu.current_dt, stage["DT"])
+        sim_cpu.update_force_params(dt=0.0042)
+        self.assertAlmostEqual(sim_cpu.current_dt, 0.0042)
+        with self.assertRaises(ValueError):
+            sim_cpu.update_force_params(dt=0.0)
+        with self.assertRaises(ValueError):
+            sim_cpu.update_force_params(dt=float("nan"))
+
+        # Guarded manual DT caps unstable DT without logging.
+        unstable = _sample_physics_params(SPRING_K=50.0, DT=5.0, AUTO_DT=False)
+        guarded = ssn_engine.compute_guarded_dt(len(pos), edges, unstable)
+        self.assertLess(guarded, 5.0)
+        self.assertGreater(guarded, 0.0)
+
+        if getattr(ssn_engine, "HAS_TORCH", False):
+            import torch
+            if torch.cuda.is_available():
+                sim_gpu = ssn_engine.SSNSimulationGPU(
+                    frame["local_pos"].copy(), frame["edges"], frame["comp_labels"],
+                    frame["box_limits"], stage, active_mask=frame["active_mask"],
+                    device=torch.device("cuda"),
+                )
+                self.assertAlmostEqual(sim_gpu.current_dt, stage["DT"])
+                sim_gpu.update_force_params(dt=0.0031)
+                self.assertAlmostEqual(sim_gpu.current_dt, 0.0031)
+
+    def test_auto_dt_live_sim_shows_updates_toggles_and_repositions_overlays(self):
+        params = _sample_physics_params(
+            SPRING_K=0.2, COULOMB_K=2.0, DAMPING=0.85, DT=0.08, AUTO_DT=True
+        )
+        viewer = self._build_viewer(provenance=_provenance_for(params), fps=True)
+        sim = viewer.live_sim
+        overlay = viewer.live_sim_overlay
+        viewer.jobs_badge.show_jobs(["#1 running: fold"])
+        viewer.reposition_expand_btn()
+        self.app.processEvents()
+
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(sim.start())
+            self.assertTrue(
+                _wait_until(
+                    self.app,
+                    lambda: sim._last_step_count >= 3 and overlay.is_dt_visible(),
+                    timeout=5.0,
+                )
+            )
+
+        initial_dt = sim._worker.current_dt
+        self.assertIsNotNone(initial_dt)
+        self.assertGreater(initial_dt, 0.0)
+        self.assertEqual(overlay.dt_text(), dt_overlay_text(initial_dt))
+        self.assertGreaterEqual(overlay.height(), RMSD_AUTO_DT_HEIGHT)
+        self.assertGreater(overlay.height(), RMSD_HEIGHT)
+        self.assertEqual(
+            overlay.dt_alignment(),
+            QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter,
+        )
+
+        # Top-right stacking with JobsBadge and _legend_top adjusts smoothly for the taller 2-line overlay.
+        sim_rect = overlay.geometry()
+        badge_rect = viewer.jobs_badge.geometry()
+        redo_rect = viewer.history_buttons.redo.geometry()
+        self.assertEqual(sim_rect.right(), redo_rect.right())
+        self.assertFalse(sim_rect.intersects(badge_rect))
+        self.assertGreaterEqual(badge_rect.top(), sim_rect.bottom() + BADGE_GAP)
+        self.assertGreaterEqual(viewer._legend_top(), badge_rect.bottom() + BADGE_GAP)
+
+        # Updating SPRING_K live while AUTO_DT=True recalculates dt and updates the overlay without moving it.
+        geom_two_line = overlay.geometry()
+        sim.refresh_physics_params({"SPRING_K": 45.0})
+        self.assertTrue(
+            _wait_until(
+                self.app,
+                lambda: sim._worker is not None
+                and sim._worker.current_dt is not None
+                and sim._worker.current_dt < initial_dt * 0.75
+                and overlay.dt_text() == dt_overlay_text(sim._worker.current_dt),
+                timeout=5.0,
+            )
+        )
+        self.assertEqual(overlay.geometry(), geom_two_line)
+
+        # Toggling AUTO_DT OFF collapses the overlay back to single-line height and moves JobsBadge up.
+        sim.refresh_physics_params({"AUTO_DT": False})
+        self.assertTrue(
+            _wait_until(
+                self.app,
+                lambda: not overlay.is_dt_visible() and overlay.height() == RMSD_HEIGHT,
+                timeout=5.0,
+            )
+        )
+        self.assertEqual(overlay.dt_text(), "")
+        badge_after_off = viewer.jobs_badge.geometry()
+        self.assertLess(badge_after_off.top(), badge_rect.top())
+        self.assertFalse(overlay.geometry().intersects(badge_after_off))
+
+        # Toggling AUTO_DT back ON restores the live dt line cleanly.
+        sim.refresh_physics_params({"AUTO_DT": True})
+        self.assertTrue(
+            _wait_until(
+                self.app,
+                lambda: overlay.is_dt_visible() and overlay.height() >= RMSD_AUTO_DT_HEIGHT,
+                timeout=5.0,
+            )
+        )
+
+        with redirect_stdout(io.StringIO()):
+            sim.stop()
+        self.assertTrue(overlay.isHidden())
+        self.assertFalse(overlay.is_dt_visible())
+        self.assertEqual(overlay.height(), RMSD_HEIGHT)
+
+    def test_auto_dt_false_live_sim_keeps_single_line_overlay(self):
+        params = _sample_physics_params(AUTO_DT=False, DT=0.05)
+        viewer = self._build_viewer(provenance=_provenance_for(params))
+        sim = viewer.live_sim
+        overlay = viewer.live_sim_overlay
+
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(sim.start())
+            self.assertTrue(
+                _wait_until(
+                    self.app,
+                    lambda: sim._last_step_count >= 5 and overlay.text() != rmsd_overlay_text(None),
+                    timeout=5.0,
+                )
+            )
+            self.assertFalse(overlay.is_dt_visible())
+            self.assertEqual(overlay.dt_text(), "")
+            self.assertEqual(overlay.height(), RMSD_HEIGHT)
+            sim.stop()
+        self.assertTrue(overlay.isHidden())
+
+    def test_target_sim_session_publishes_and_displays_live_dt_only_when_auto_dt_enabled(self):
+        # 1. AUTO_DT=True: compute_play_target publishes current_dt & auto_dt=True, and GUI tick updates overlay.
+        params_auto = _sample_physics_params(AUTO_DT=True, SPRING_K=0.25, COULOMB_K=2.0, DAMPING=0.85)
+        viewer = self._build_viewer(provenance=_provenance_for(params_auto))
+        viewer.headless = False
+        viewer.window_mode = "normal"
+        viewer.jobs_badge.show_jobs(["#1 running: target"])
+        viewer.reposition_expand_btn()
+        overlay = viewer.live_sim_overlay
+
+        fake_job = SimpleNamespace(cancel_requested=False, finished=False)
+        session = TargetSimSession(
+            viewer,
+            viewer.pos.copy(),
+            target_rmsd=None,
+            max_steps=15,
+            job=fake_job,
+            auto_dt=True,
+        )
+        session.attach_gui(viewer)
+        self.addCleanup(lambda: session._teardown_gui(viewer))
+
+        inputs = PlayTargetInputs(
+            session=session,
+            start_pos=viewer.pos.copy(),
+            edges=viewer.edges.copy(),
+            edge_order=None,
+            msf_edges=None,
+            msf_scores=None,
+            edge_limit=len(viewer.edges),
+            threshold=None,
+            physics_params=dict(params_auto),
+            target_rmsd=None,
+            max_steps=15,
+            cached_device_spec=None,
+            force_cpu=True,
+        )
+        with redirect_stdout(io.StringIO()):
+            result = compute_play_target(inputs, lambda *_a, **_kw: None)
+        self.assertIsNone(result.error)
+        self.assertEqual(result.steps, 15)
+
+        # Force GUI tick to pull the worker-published frame and live dt.
+        session._last_rmsd_ui_at = 0.0
+        session._on_gui_tick()
+        self.app.processEvents()
+        expected_dt = ssn_engine.compute_auto_dt(len(viewer.pos), viewer.edges, params_auto)
+        self.assertTrue(overlay.is_dt_visible())
+        self.assertEqual(overlay.dt_text(), dt_overlay_text(expected_dt))
+        self.assertGreaterEqual(overlay.height(), RMSD_AUTO_DT_HEIGHT)
+        self.assertFalse(overlay.geometry().intersects(viewer.jobs_badge.geometry()))
+
+        # Dynamic dt updates pushed through TargetSimSession.publish_frame refresh the overlay in place.
+        session.publish_frame(viewer.pos[:, :2], 0.0042, 16, current_dt=0.0052, auto_dt=True)
+        session._last_rmsd_ui_at = 0.0
+        session._on_gui_tick()
+        self.assertEqual(overlay.dt_text(), "dt: 0.0052")
+
+        session.publish_frame(viewer.pos[:, :2], 0.0019, 17, current_dt=5.0e-05, auto_dt=True)
+        session._last_rmsd_ui_at = 0.0
+        session._on_gui_tick()
+        self.assertEqual(overlay.dt_text(), "dt: 5.00e-05")
+
+        with redirect_stdout(io.StringIO()):
+            session.finalize_on_gui_thread(viewer, result)
+        self.assertTrue(overlay.isHidden())
+        self.assertFalse(overlay.is_dt_visible())
+        self.assertEqual(overlay.height(), RMSD_HEIGHT)
+
+        # 2. AUTO_DT=False: TargetSimSession keeps the overlay single-line with no dt readout.
+        params_manual = _sample_physics_params(AUTO_DT=False, DT=0.05)
+        session_off = TargetSimSession(
+            viewer,
+            viewer.pos.copy(),
+            target_rmsd=None,
+            max_steps=10,
+            job=fake_job,
+            auto_dt=False,
+        )
+        session_off.attach_gui(viewer)
+        self.addCleanup(lambda: session_off._teardown_gui(viewer))
+        inputs_off = PlayTargetInputs(
+            session=session_off,
+            start_pos=viewer.pos.copy(),
+            edges=viewer.edges.copy(),
+            edge_order=None,
+            msf_edges=None,
+            msf_scores=None,
+            edge_limit=len(viewer.edges),
+            threshold=None,
+            physics_params=dict(params_manual),
+            target_rmsd=None,
+            max_steps=10,
+            cached_device_spec=None,
+            force_cpu=True,
+        )
+        with redirect_stdout(io.StringIO()):
+            result_off = compute_play_target(inputs_off, lambda *_a, **_kw: None)
+        session_off._last_rmsd_ui_at = 0.0
+        session_off._on_gui_tick()
+        self.app.processEvents()
+        self.assertFalse(overlay.is_dt_visible())
+        self.assertEqual(overlay.dt_text(), "")
+        self.assertEqual(overlay.height(), RMSD_HEIGHT)
+        with redirect_stdout(io.StringIO()):
+            session_off.finalize_on_gui_thread(viewer, result_off)
+        self.assertTrue(overlay.isHidden())
 
 
 _GL_OVERLAY_SCRIPT = textwrap.dedent(

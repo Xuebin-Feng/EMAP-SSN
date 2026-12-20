@@ -143,6 +143,11 @@ class SSNSimulationCPU:
         """Set optional per-step displacement clamp for merge-settle damping (0 disables)."""
         self._max_step_disp = max(0.0, float(value or 0.0))
 
+    @property
+    def current_dt(self):
+        """Return the active scalar integration timestep without any blocking sync."""
+        return float(self.params.get('DT', 0.1))
+
     def update_force_params(
         self,
         *,
@@ -150,6 +155,7 @@ class SSNSimulationCPU:
         coulomb_k=None,
         coulomb_cutoff=None,
         damping=None,
+        dt=None,
     ):
         """Update live force scalars between steps without reallocating buffers or resetting state."""
         if spring_k is not None:
@@ -175,6 +181,11 @@ class SSNSimulationCPU:
             if not math.isfinite(val) or val < 0.0:
                 raise ValueError(f"DAMPING must be a finite non-negative number, got {damping!r}.")
             self.params['DAMPING'] = val
+        if dt is not None:
+            val = float(dt)
+            if not math.isfinite(val) or val <= 0.0:
+                raise ValueError(f"DT must be a finite positive number, got {dt!r}.")
+            self.params['DT'] = val
 
     def update_topology_in_place(
         self,
@@ -410,6 +421,11 @@ if HAS_TORCH:
             if self._stepper is not None:
                 self._stepper.set_max_step_disp(self._max_step_disp)
 
+        @property
+        def current_dt(self):
+            """Return the active scalar integration timestep on the host with zero GPU sync."""
+            return float(self.params.get('DT', 0.1))
+
         @torch.inference_mode()
         def update_force_params(
             self,
@@ -418,6 +434,7 @@ if HAS_TORCH:
             coulomb_k=None,
             coulomb_cutoff=None,
             damping=None,
+            dt=None,
         ):
             """Update live force scalars between steps without reallocating buffers or resetting state."""
             if spring_k is not None:
@@ -463,6 +480,15 @@ if HAS_TORCH:
                 self.params['DAMPING'] = val
                 if self._stepper is not None:
                     self._stepper._int_h[17].value = val
+            if dt is not None:
+                val = float(dt)
+                if not math.isfinite(val) or val <= 0.0:
+                    raise ValueError(
+                        f"DT must be a finite positive number, got {dt!r}."
+                    )
+                self.params['DT'] = val
+                if self._stepper is not None:
+                    self._stepper._int_h[18].value = val
 
         @torch.inference_mode()
         def update_topology_in_place(
@@ -1599,6 +1625,33 @@ def _three_figures(dt):
     """Round a chosen DT to three significant figures, so the log shows the
     exact DT that runs."""
     return float(f"{dt:.3g}")
+
+
+def compute_auto_dt(n_nodes, edges, params):
+    """Return the AUTO_DT stability timestep for ``(n_nodes, edges, params)`` without logging."""
+    spring_stiffness = float(params.get('SPRING_K', 0.1)) * _spring_degree_bound(
+        n_nodes, edges
+    )
+    damping = float(params.get('DAMPING', 0.5))
+    stiffness = spring_stiffness + 2.0 * _steepest_repulsion(params)
+    if stiffness <= 0.0:
+        return float(params.get('DT', 0.1))
+    return _three_figures(
+        _AUTO_DT_FRACTION * _euler_dt_limit(stiffness, damping)
+    )
+
+
+def compute_guarded_dt(n_nodes, edges, params):
+    """Return the manual DT capped by the spring stability guard without logging."""
+    user_dt = float(params.get('DT', 0.1))
+    spring_stiffness = float(params.get('SPRING_K', 0.1)) * _spring_degree_bound(
+        n_nodes, edges
+    )
+    if spring_stiffness <= 0.0:
+        return user_dt
+    damping = float(params.get('DAMPING', 0.5))
+    stage_dt = _three_figures(_DT_GUARD_FRACTION * _euler_dt_limit(spring_stiffness, damping))
+    return user_dt if stage_dt >= user_dt else stage_dt
 
 
 def _stage_params(n_nodes, edges, params):

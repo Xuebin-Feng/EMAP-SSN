@@ -4977,12 +4977,27 @@ class MainViewer:
                 sim_overlay.place(self._top_row_right(left), 25 + FPS_HEIGHT / 2 + RMSD_GAP)
             badge = getattr(self, 'jobs_badge', None)
             if badge is not None:
-                # Under the top-right row (and below the RMSD line while simulating), right-aligned with it.
+                # Under the top-right row (and below the RMSD readout while simulating), right-aligned with it.
                 badge_top = 25 + FPS_HEIGHT / 2 + BADGE_GAP
                 if sim_visible:
-                    badge_top += RMSD_HEIGHT + BADGE_GAP
+                    badge_top += self._live_sim_overlay_height() + BADGE_GAP
                 badge.place(self._top_row_right(left), badge_top)
             self._place_legend()
+
+    def _live_sim_overlay_height(self):
+        """Current height (px) of the live simulation overlay (single-line or RMSD + live dt)."""
+        sim_overlay = getattr(self, 'live_sim_overlay', None)
+        if sim_overlay is None:
+            return RMSD_HEIGHT
+        current_h = getattr(sim_overlay, 'current_height', None)
+        if callable(current_h):
+            return int(current_h())
+        height_fn = getattr(sim_overlay, 'height', None)
+        if callable(height_fn):
+            h = int(height_fn())
+            if h > 0:
+                return h
+        return RMSD_HEIGHT
 
     def _top_row_right(self, left):
         """The right edge of the canvas's top-right row (the Legend, Undo and Redo buttons,
@@ -5238,11 +5253,11 @@ class MainViewer:
         return card if card is not None and card.is_open() else None
 
     def _legend_top(self):
-        """The legend card's top, in canvas px: under the top-right row, below any visible RMSD line and jobs badge."""
+        """The legend card's top, in canvas px: under the top-right row, below any visible RMSD readout and jobs badge."""
         top = 25 + HISTORY_BUTTON_SIZE / 2 + BADGE_GAP
         sim_overlay = getattr(self, 'live_sim_overlay', None)
         if sim_overlay is not None and not sim_overlay.isHidden():
-            top += RMSD_HEIGHT + BADGE_GAP
+            top += self._live_sim_overlay_height() + BADGE_GAP
         badge = getattr(self, 'jobs_badge', None)
         if badge is not None and not badge.isHidden():
             top += BADGE_HEIGHT + BADGE_GAP

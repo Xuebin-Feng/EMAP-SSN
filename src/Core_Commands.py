@@ -955,6 +955,7 @@ def _start_play(viewer, play_plan):
         target_rmsd=play_plan.target_rmsd,
         max_steps=play_plan.max_steps,
         job=job,
+        auto_dt=bool(physics_params.get("AUTO_DT", False)),
     )
     session.attach_gui(viewer)
 

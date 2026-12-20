@@ -2589,5 +2589,135 @@ class CutoffModeButtonTests(unittest.TestCase):
         self.assertGreaterEqual(btn.width(), btn.iconSize().width() + ConsoleButton.ICON_GAP + text_w)
 
 
+class LiveSimOverlayWidgetTests(unittest.TestCase):
+    """Widget-level tests for LiveSimOverlay single-line and AUTO_DT two-line modes."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        apply_theme_for_class(cls, cls.app)
+
+    def test_format_dt_and_overlay_text_across_normal_large_and_small_values(self):
+        from desktop.Viewer_Live_Sim import dt_overlay_text, format_dt
+
+        self.assertEqual(format_dt(0.0052), "0.0052")
+        self.assertEqual(format_dt(0.05), "0.0500")
+        self.assertEqual(format_dt(0.125), "0.1250")
+        self.assertEqual(format_dt(5.0e-05), "5.00e-05")
+        self.assertEqual(format_dt(1.2e-05), "1.20e-05")
+        self.assertEqual(format_dt(8.4e-04), "8.40e-04")
+        self.assertEqual(format_dt(0.0), "0.0000")
+        self.assertEqual(format_dt(float("nan")), "NaN")
+        self.assertEqual(format_dt(float("inf")), "NaN")
+
+        self.assertEqual(dt_overlay_text(None), "dt: ...")
+        self.assertEqual(dt_overlay_text(0.0052), "dt: 0.0052")
+        self.assertEqual(dt_overlay_text(0.05), "dt: 0.0500")
+        self.assertEqual(dt_overlay_text(5.0e-05), "dt: 5.00e-05")
+
+    def test_single_line_and_two_line_modes_stay_anchored_and_hide_cleanly(self):
+        from types import SimpleNamespace
+        from desktop.Viewer_Live_Sim import (
+            LiveSimOverlay,
+            RMSD_AUTO_DT_HEIGHT,
+            RMSD_HEIGHT,
+        )
+
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        host.resize(500, 300)
+        canvas = SimpleNamespace(native=host, size=(500, 300))
+        overlay = LiveSimOverlay(canvas, target_width=182)
+        overlay.place(490, 48)
+
+        # AUTO_DT=False: single-line exact height, no dt line.
+        overlay.show_running(True, auto_dt=False, dt=0.0052)
+        overlay.show_rmsd(0.01234, dt=0.0052, auto_dt=False)
+        self.assertFalse(overlay.isHidden())
+        self.assertFalse(overlay.is_dt_visible())
+        self.assertEqual(overlay.dt_text(), "")
+        self.assertEqual(overlay.height(), RMSD_HEIGHT)
+        self.assertEqual(overlay.geometry().right(), 489)
+        self.assertEqual(overlay.geometry().top(), 48)
+
+        # AUTO_DT=True with dt=None or non-finite keeps single-line height.
+        overlay.show_dt(None, auto_dt=True)
+        self.assertFalse(overlay.is_dt_visible())
+        self.assertEqual(overlay.height(), RMSD_HEIGHT)
+        overlay.show_dt(float("nan"), auto_dt=True)
+        self.assertFalse(overlay.is_dt_visible())
+        self.assertEqual(overlay.height(), RMSD_HEIGHT)
+
+        # AUTO_DT=True with finite dt expands cleanly to two-line height while staying right-anchored.
+        changed = overlay.show_rmsd(0.01234, dt=0.0052, auto_dt=True)
+        self.assertTrue(changed)
+        self.assertTrue(overlay.is_dt_visible())
+        self.assertEqual(overlay.text(), "RMSD: 0.01234")
+        self.assertEqual(overlay.dt_text(), "dt: 0.0052")
+        self.assertGreaterEqual(overlay.height(), RMSD_AUTO_DT_HEIGHT)
+        self.assertEqual(overlay.dt_alignment(), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.assertEqual(overlay.geometry().right(), 489)
+        self.assertEqual(overlay.geometry().top(), 48)
+
+        # Steady-state dt & RMSD updates never move or resize the overlay.
+        two_line_geom = QRect(overlay.geometry())
+        with mock.patch.object(overlay, "setGeometry") as set_geom, \
+             mock.patch.object(overlay, "move") as move_mock, \
+             mock.patch.object(overlay, "resize") as resize_mock:
+            for rmsd_v, dt_v, expected_dt in (
+                (0.00912, 0.0500, "dt: 0.0500"),
+                (0.00042, 5.0e-05, "dt: 5.00e-05"),
+                (0.00011, 0.0052, "dt: 0.0052"),
+            ):
+                self.assertFalse(overlay.show_rmsd(rmsd_v, dt=dt_v, auto_dt=True))
+                self.assertEqual(overlay.dt_text(), expected_dt)
+            set_geom.assert_not_called()
+            move_mock.assert_not_called()
+            resize_mock.assert_not_called()
+        self.assertEqual(overlay.geometry(), two_line_geom)
+
+        # Stopping simulation resets to single-line height and hides cleanly.
+        overlay.show_running(False)
+        self.assertTrue(overlay.isHidden())
+        self.assertFalse(overlay.is_dt_visible())
+        self.assertEqual(overlay.dt_text(), "")
+        self.assertEqual(overlay.height(), RMSD_HEIGHT)
+
+    def test_light_dark_and_high_contrast_theme_refresh(self):
+        from types import SimpleNamespace
+        from desktop.Studio_Theme import apply_studio_theme, high_contrast, is_dark, theme_color
+        from desktop.Viewer_Live_Sim import LiveSimOverlay
+        from desktop.Viewer_Widgets import refresh_viewer_overlays_theme
+
+        prev_theme = (theme_color(), high_contrast(), is_dark())
+        self.addCleanup(
+            apply_studio_theme,
+            self.app,
+            prev_theme[0],
+            high_contrast=prev_theme[1],
+            dark=prev_theme[2],
+        )
+
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        overlay = LiveSimOverlay(SimpleNamespace(native=host, size=(400, 200)))
+        overlay.show_running(True, auto_dt=True, dt=0.0052)
+        fake_viewer = SimpleNamespace(live_sim_overlay=overlay)
+
+        for dark_flag, hc_flag in ((False, False), (True, False), (False, True), (True, True)):
+            with self.subTest(dark=dark_flag, high_contrast=hc_flag):
+                apply_studio_theme(self.app, "purple", high_contrast=hc_flag, dark=dark_flag)
+                refresh_viewer_overlays_theme(fake_viewer)
+                qss = overlay.styleSheet()
+                self.assertIn(TOKENS["tint"], qss)
+                if hc_flag:
+                    self.assertIn(TOKENS["field_border"], qss)
+                    self.assertIn(TOKENS["text_soft"], qss)
+                    self.assertIn(TOKENS["text_muted"], qss)
+                else:
+                    self.assertIn(TOKENS["text_muted"], qss)
+                    self.assertIn(TOKENS["text_subtle"], qss)
+
+
 if __name__ == "__main__":
     unittest.main()
