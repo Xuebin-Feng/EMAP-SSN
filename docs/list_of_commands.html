@@ -128,6 +128,7 @@
                 <li class="menu-item" data-target="cmd-export"><a href="#cmd-export"><span>export</span></a></li>
                 <li class="menu-item" data-target="cmd-esmfold"><a href="#cmd-esmfold"><span>esmfold</span></a></li>
                 <li class="menu-item" data-target="cmd-tree"><a href="#cmd-tree"><span>tree</span></a></li>
+                <li class="menu-item" data-target="cmd-dca"><a href="#cmd-dca"><span>dca</span></a></li>
             </ul>
 
             <div class="menu-category">Meta Data</div>
@@ -1400,6 +1401,41 @@
                 </ul>
             </section>
 
+            <section class="command-card" id="cmd-dca">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">dca</span>
+                        <span class="command-card-desc-title">&ndash; MSA &amp; Direct Coupling Analysis Studio</span>
+                    </div>
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">dca  |  dca help</div>
+                    <button class="copy-btn" onclick="copyText('dca', this)">Copy</button>
+                </div>
+                <p><strong>Alias:</strong> <code>msa</code> runs this command, with the same arguments.</p>
+                <p><strong>Overview:</strong> Opens MSA &amp; DCA Studio in your browser and adds its MSA &amp; DCA button to the Console's button row. The page combines a virtualized Multiple Sequence Alignment viewer with interactive co-evolutionary coupling analysis (mean-field Direct Coupling Analysis and 21-state Mutual Information with Average Product Correction) linked directly to the 2D SSN.</p>
+
+                <div class="callout callout-note">
+                    <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Prerequisites</div>
+                    <p>Requires a loaded MSA with at least one aligned row mapped to the current network. The command takes no positional arguments; subset selection, subfamily comparison, parameters, and exports are controlled inside the page.</p>
+                </div>
+
+                <div class="subheading">Details</div>
+                <ul>
+                    <li><strong>Virtualized MSA Viewer:</strong> Displays the loaded alignment with sticky sequence headers, SSN node color swatches, cluster badges, position ruler, occupancy and conservation sparklines, and a consensus strip. Sort rows by cluster, selection, pinned pair state, reference similarity, or input order; filter by search text or selected-only; jump directly to any displayed position; and click any ruler column to color the 2D SSN by residue at that site.</li>
+                    <li><strong>Coupling Methods &amp; Subfamily Comparison:</strong> Choose <strong>Subset A</strong> (all visible aligned sequences, <code>$sele$</code>, any cluster or group, or a custom Boolean expression) and optionally <strong>Compare B</strong> to run sequence-reweighted <strong>mfDCA</strong> (Ising-gauge Frobenius norm + APC) or <strong>MI</strong> (21-state weighted Mutual Information + APC) in the background. Inspect Single, Split A/B, Diff A&minus;B, A Only, or B Only heatmaps alongside effective sequence depth guardrails (<code>M_raw</code>, <code>M_eff</code>, <code>M_eff/L</code>, and confidence tier).</li>
+                    <li><strong>Pair Co-Variation Inspector &amp; SSN Linking:</strong> Click any heatmap cell or row in the ranked Top Coupled Pairs table to inspect its residue-pair state breakdown across Subset A (and Subset B when comparing), pin both columns in the MSA dock, select sequences carrying a specific residue pair in the 2D SSN, or paint the 2D SSN by pair states (with a legend and one-step <code>undo</code>).</li>
+                    <li><strong>Exports &amp; Window Handling:</strong> Export publication-grade PNG or SVG coupling heatmaps and UTF-8 CSV tables of ranked pairs from the page. A page that is already open is not opened again, and a viewer with no window succeeds and names the address MSA &amp; DCA Studio is served at.</li>
+                </ul>
+
+                <div class="subheading">Examples</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>dca</span><button class="copy-btn" onclick="copyText('dca', this)">Copy</button></li>
+                    <li class="example-item"><span>msa</span><button class="copy-btn" onclick="copyText('msa', this)">Copy</button></li>
+                    <li class="example-item"><span>dca help</span><button class="copy-btn" onclick="copyText('dca help', this)">Copy</button></li>
+                </ul>
+            </section>
+
 <div class="section-divider" id="sec-metadata">Meta Data</div>
 
             <section class="command-card" id="cmd-meta">
@@ -1730,7 +1766,7 @@
                     visibleChildren = Array.from(document.querySelectorAll('#cmd-reference, #cmd-offset, #cmd-alignment, #cmd-embedding, #cmd-query, #cmd-distribution, #cmd-identity'))
                         .some(el => el.style.display !== 'none');
                 } else if (targetId === 'sec-analysis') {
-                    visibleChildren = Array.from(document.querySelectorAll('#cmd-cluster, #cmd-subcluster, #cmd-style, #cmd-group, #cmd-select, #cmd-label, #cmd-export, #cmd-esmfold, #cmd-tree'))
+                    visibleChildren = Array.from(document.querySelectorAll('#cmd-cluster, #cmd-subcluster, #cmd-style, #cmd-group, #cmd-select, #cmd-label, #cmd-export, #cmd-esmfold, #cmd-tree, #cmd-dca'))
                         .some(el => el.style.display !== 'none');
                 } else if (targetId === 'sec-metadata') {
                     visibleChildren = Array.from(document.querySelectorAll('#cmd-meta, #cmd-spectrum'))

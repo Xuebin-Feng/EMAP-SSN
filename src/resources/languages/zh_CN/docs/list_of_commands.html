@@ -69,7 +69,7 @@
         </div>
     </header>
 
-    <aside id="sidebar" data-source-sha256="4b757dabb7e69fdfbe46ae65f659ebfb2e233e35b19b4af403ab36be9fb2ba35">
+    <aside id="sidebar" data-source-sha256="ca83b33882276fa20da8ac5a357a3b03c5b0fcd75dfe900ea40fd3cb7d3ba1c3">
         <div class="sidebar-header">
             <div class="sidebar-title">EMAP-SSN 命令参考</div>
             <div class="sidebar-subtitle">交互式手册与设置指南</div>
@@ -129,6 +129,7 @@
                 <li class="menu-item" data-target="cmd-export"><a href="#cmd-export"><span>export</span></a></li>
                 <li class="menu-item" data-target="cmd-esmfold"><a href="#cmd-esmfold"><span>esmfold</span></a></li>
                 <li class="menu-item" data-target="cmd-tree"><a href="#cmd-tree"><span>tree</span></a></li>
+                <li class="menu-item" data-target="cmd-dca"><a href="#cmd-dca"><span>dca</span></a></li>
             </ul>
 
             <div class="menu-category">元数据</div>
@@ -1399,6 +1400,41 @@
                 </ul>
             </section>
 
+            <section class="command-card" id="cmd-dca" data-source-sha256="49184d7575f364c8784e846fa427f21e42ca33e5c96d3008b3bb1710fe24c5db">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">dca</span>
+                        <span class="command-card-desc-title">&ndash; 多序列比对与直接耦合分析工作室</span>
+                    </div>
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">dca  |  dca help</div>
+                    <button class="copy-btn" onclick="copyText('dca', this)">复制</button>
+                </div>
+                <p><strong>别名：</strong><code>msa</code> 与本命令等效，参数相同。</p>
+                <p><strong>概述：</strong>在浏览器中打开 MSA &amp; DCA Studio，并把“MSA &amp; DCA”按钮加入控制台的按钮行。该页面将虚拟化多序列比对查看器与交互式共进化耦合分析（平均场直接耦合分析 mfDCA 与带平均乘积校正 APC 的 21 态互信息 MI）整合在一起，并与二维 SSN 直接联动。</p>
+
+                <div class="callout callout-note">
+                    <div class="callout-title"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>前提条件</div>
+                    <p>需要已加载的 MSA，且至少有一行映射到当前网络。命令不接受位置参数；子集选择、亚家族对比、计算参数与结果导出均在页面中交互控制。</p>
+                </div>
+
+                <div class="subheading">详细说明</div>
+                <ul>
+                    <li><strong>虚拟化 MSA 查看器：</strong>展示已加载的多序列比对，包含固定序列标题列、SSN 节点色块、聚类标签、位置标尺、占位率与保守性迷你柱状图以及一致序列条。支持按聚类、选中状态、固定残基对状态、参考序列相似度或输入顺序排序；支持按搜索词或仅选中节点筛选；可跳转到任意显示位置；点击标尺中的任意列即可按该位置的残基给二维 SSN 着色。</li>
+                    <li><strong>耦合方法与亚家族对比：</strong>选择<strong>子集 A</strong>（所有可见已比对序列、<code>$sele$</code>、任意聚类或分组，或自定义布尔表达式），并可选<strong>对比子集 B</strong>，在后台运行序列加权的 <strong>mfDCA</strong>（Ising 规范 Frobenius 范数与 APC）或 <strong>MI</strong>（21 态加权互信息与 APC）。支持单一、分割 A/B、差值 A&minus;B、仅 A 或仅 B 热图视图，并附带有效序列深度提示（<code>M_raw</code>、<code>M_eff</code>、<code>M_eff/L</code> 及置信等级）。</li>
+                    <li><strong>残基对共变检查与 SSN 联动：</strong>点击热图单元格或“高耦合残基对”排名表中的任意一行，即可查看该残基对在子集 A（以及对比模式下的子集 B）中的残基状态分布，将两列固定到 MSA 停靠栏，在二维 SSN 中选中带有特定残基对的序列，或按残基对状态给二维 SSN 着色（带图例，且支持一步 <code>undo</code> 撤销）。</li>
+                    <li><strong>导出与窗口处理：</strong>可直接从页面导出用于发表的 PNG 或 SVG 耦合热图，以及按排名排列的 UTF-8 CSV 残基对表格。页面已经打开时不会重复打开；不显示窗口的查看器会成功并给出 MSA &amp; DCA Studio 所在的地址。</li>
+                </ul>
+
+                <div class="subheading">示例</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>dca</span><button class="copy-btn" onclick="copyText('dca', this)">复制</button></li>
+                    <li class="example-item"><span>msa</span><button class="copy-btn" onclick="copyText('msa', this)">复制</button></li>
+                    <li class="example-item"><span>dca help</span><button class="copy-btn" onclick="copyText('dca help', this)">复制</button></li>
+                </ul>
+            </section>
+
 <div class="section-divider" id="sec-metadata" data-source-sha256="a5771f22af04af2aed168eb2e2bf305c60e3232a1bdcb969de2746099671aa36">元数据</div>
 
             <section class="command-card" id="cmd-meta" data-source-sha256="94c2f5f97bff0bcc356b41a72922c3d7a9808bdb309d3746dff5cb03477fdcc4">
@@ -1729,7 +1765,7 @@
                     visibleChildren = Array.from(document.querySelectorAll('#cmd-reference, #cmd-offset, #cmd-alignment, #cmd-embedding, #cmd-query, #cmd-distribution, #cmd-identity'))
                         .some(el => el.style.display !== 'none');
                 } else if (targetId === 'sec-analysis') {
-                    visibleChildren = Array.from(document.querySelectorAll('#cmd-cluster, #cmd-subcluster, #cmd-style, #cmd-group, #cmd-select, #cmd-label, #cmd-export, #cmd-esmfold, #cmd-tree'))
+                    visibleChildren = Array.from(document.querySelectorAll('#cmd-cluster, #cmd-subcluster, #cmd-style, #cmd-group, #cmd-select, #cmd-label, #cmd-export, #cmd-esmfold, #cmd-tree, #cmd-dca'))
                         .some(el => el.style.display !== 'none');
                 } else if (targetId === 'sec-metadata') {
                     visibleChildren = Array.from(document.querySelectorAll('#cmd-meta, #cmd-spectrum'))

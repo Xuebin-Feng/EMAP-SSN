@@ -166,12 +166,12 @@ class DeclaredCasesTests(unittest.TestCase):
                      if any(hasattr(declarations.command_module(name), attribute)
                             for attribute in ("QUEUE", "queue_kind", "STARTS_MODEL_REQUEST", "starts_model_request",
                                               "ACTS_ON_JOBS", "acts_on_jobs", "CONSOLE_BUTTON"))}
-        self.assertEqual(declaring, {"jobs", "zoom", "run", "esmfold", "undo", "redo", "meta", "agent", "help", "tree", "play"})
+        self.assertEqual(declaring, {"jobs", "zoom", "run", "esmfold", "undo", "redo", "meta", "agent", "help", "tree", "dca", "play"})
 
     def test_exactly_these_commands_declare_a_console_button(self):
         # Only a command that declares one is run by name when a layout cache lists it: a cache cannot extend this.
         buttons = {name for name in COMMAND_NAMES if declarations.registers_console_button(name)}
-        self.assertEqual(buttons, {"agent", "esmfold", "meta", "tree"})
+        self.assertEqual(buttons, {"agent", "dca", "esmfold", "meta", "tree"})
         for name in COMMAND_NAMES:
             with self.subTest(command=name):
                 self.assertIs(getattr(declarations.command_module(name), "CONSOLE_BUTTON", False), name in buttons)
@@ -442,7 +442,7 @@ class AgentDeclarationsOfAPluginTests(PortalFixture, unittest.TestCase):
         with scratch_commands(AGENT_PLUGINS):
             text = render_system_prompt(template)
         self.assertIn("\n3. `zagentful [wipe]`\n   - Does the declared thing.\n", text)
-        self.assertIn("\n35. `zagentless`\n    - The zagentless command; its module declares no description.\n", text)
+        self.assertIn("\n36. `zagentless`\n    - The zagentless command; its module declares no description.\n", text)
         self.assertIn("`zagentful` waits for the user to press Run only with the first word `wipe`", text)
         self.assertIn("; is refused only with the first word `nuke`; any other form runs at once.", text)
         self.assertNotIn("zagent", render_system_prompt(template))
@@ -562,6 +562,14 @@ ALLOWED = {
         ("handle_esmfold_job", "string", "run"): (2, "the 'run' field of the Fold View's messages: the id of a fold run"),
         ("handle_open_log", "string", "run"): (1, "the 'run' field of the Fold View's messages: the id of a fold run"),
         ("handle_structure_folded", "string", "run"): (1, "the 'run' field of the Fold View's messages: the id of a fold run"),
+    },
+    "src/web_ui/dca/dca_backend.py": {
+        ("<module>", "table", "cluster, reference"): (1, "SORT_MODES: row sort keys for the MSA viewer, not command names"),
+        ("_snapshot_viewer_alignment._read", "table", "alignment, offset"): (1, "internal snapshot dict keys for alignment state and residue offset"),
+        ("_build_subsets_list", "table", "cluster, label"): (2, "subset dropdown JSON keys (label text and cluster kind), not commands"),
+        ("_build_subsets_list", "table", "group, label"): (1, "subset dropdown JSON keys (label text and group kind), not commands"),
+        ("_band_dict", "table", "cluster, label"): (1, "cluster-band JSON payload keys for the MSA gutter, not commands"),
+        ("handle_dca_msa_slice", "table", "cluster, label"): (1, "MSA slice row JSON payload keys (sequence label and cluster id)"),
     },
 }
 
@@ -912,7 +920,7 @@ class CentralCodeNamesNoCommandTests(unittest.TestCase):
     def test_the_pairs_of_a_page_and_its_command_are_these(self):
         # A new plugin whose page and command share a name is exempt in its own files; it is added here on purpose.
         pairs = plugin_pairs()
-        self.assertEqual(set(pairs), {"agent", "esmfold", "meta", "tree"})
+        self.assertEqual(set(pairs), {"agent", "dca", "esmfold", "meta", "tree"})
         for name, files in pairs.items():
             self.assertEqual(files, (f"src/web_ui/{name}/plugin.py", f"src/web_ui/{name}/{name}_backend.py"))
             for relative in files:

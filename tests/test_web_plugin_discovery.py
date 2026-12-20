@@ -85,11 +85,11 @@ class ManifestDiscoveryTests(unittest.TestCase):
 
         self.assertEqual(
             [descriptor.plugin_id for descriptor in descriptors],
-            ["agent", "esmfold", "meta", "tree"],
+            ["agent", "dca", "esmfold", "meta", "tree"],
         )
         self.assertEqual(
             [Path(descriptor.source_path).relative_to(web_root).as_posix() for descriptor in descriptors],
-            ["agent/plugin.py", "esmfold/plugin.py", "meta/plugin.py", "tree/plugin.py"],
+            ["agent/plugin.py", "dca/plugin.py", "esmfold/plugin.py", "meta/plugin.py", "tree/plugin.py"],
         )
         self.assertEqual(diagnostics, [])
         importer.assert_not_called()
@@ -254,7 +254,7 @@ class ManagerTests(unittest.TestCase):
         manager = WebPluginManager(viewer)
         manager.discover_and_register()
 
-        self.assertEqual(manager.registry.registered_plugins, {"agent", "esmfold", "meta", "tree"})
+        self.assertEqual(manager.registry.registered_plugins, {"agent", "dca", "esmfold", "meta", "tree"})
         self.assertEqual(viewer.buttons, [])
         self.assertIs(viewer.get_initial_web_state.__func__, original_state_method)
 
@@ -310,6 +310,10 @@ BUNDLED_WEB_ROOT = SRC_DIR / "web_ui"
 EXPECTED_PAGE_CONTEXTS = {
     "web_ui/agent/agent.html": "AgentPage",
     "resources/agent/attachments.js": "AgentPage",
+    "web_ui/dca/dca.html": "DcaPage",
+    "web_ui/dca/dca_app.js": "DcaPage",
+    "web_ui/dca/dca_msa.js": "DcaPage",
+    "web_ui/dca/dca_heatmap.js": "DcaPage",
     "web_ui/meta/meta.html": "MetadataPage",
     "web_ui/esmfold/esmfold.html": "EsmfoldPage",
     **{f"web_ui/esmfold/esmfold_{name}.js": "EsmfoldPage" for name in (
@@ -359,10 +363,11 @@ class BundledManifestTests(unittest.TestCase):
     def test_each_plugin_declares_its_page(self):
         pages = {plugin_id: descriptor.pages for plugin_id, descriptor in self.descriptors().items()}
         self.assertEqual({plugin_id: [page.path for page in found] for plugin_id, found in pages.items()},
-                         {"agent": ["/agent.html"], "esmfold": ["/esmfold.html"], "meta": ["/meta.html"],
+                         {"agent": ["/agent.html"], "dca": ["/dca.html"], "esmfold": ["/esmfold.html"], "meta": ["/meta.html"],
                           "tree": ["/tree.html"]})
-        agent, esmfold, meta, tree = (pages[name][0] for name in ("agent", "esmfold", "meta", "tree"))
+        agent, dca, esmfold, meta, tree = (pages[name][0] for name in ("agent", "dca", "esmfold", "meta", "tree"))
         self.assertEqual((tree.label, tree.client, tree.themed, tree.csp), ("Tree View", "tree", True, ()))
+        self.assertEqual((dca.label, dca.client, dca.themed, dca.csp), ("MSA & DCA Studio", "dca", True, ()))
         self.assertEqual((agent.label, agent.client, agent.themed, agent.csp), ("Agent", "agent", True, ()))
         self.assertEqual((meta.label, meta.client, meta.themed, meta.csp), ("Metadata", "meta", True, ()))
         self.assertEqual((esmfold.label, esmfold.client, esmfold.themed), ("Fold View", "esmfold", True))
@@ -476,7 +481,7 @@ class ManifestValidationTests(unittest.TestCase):
     def test_only_the_tree_page_skips_the_initial_state(self):
         descriptors, _ = discover_web_plugins(str(BUNDLED_WEB_ROOT))
         flags = {page.client: page.initial_state for d in descriptors for page in d.pages}
-        self.assertEqual(flags, {"tree": False, "agent": True, "meta": True, "esmfold": True})
+        self.assertEqual(flags, {"tree": False, "dca": False, "agent": True, "meta": True, "esmfold": True})
 
     def test_approves_commands_is_a_boolean_that_defaults_to_false(self):
         for value in ("yes", "true", 1, 0):
@@ -490,7 +495,7 @@ class ManifestValidationTests(unittest.TestCase):
     def test_only_the_agent_page_declares_command_approval(self):
         descriptors, _ = discover_web_plugins(str(BUNDLED_WEB_ROOT))
         flags = {page.client: page.approves_commands for d in descriptors for page in d.pages}
-        self.assertEqual(flags, {"agent": True, "esmfold": False, "meta": False, "tree": False})
+        self.assertEqual(flags, {"agent": True, "dca": False, "esmfold": False, "meta": False, "tree": False})
 
     def test_a_relaxation_the_server_does_not_allow_is_refused(self):
         refused = [
@@ -1291,7 +1296,7 @@ class CentralCodeNamesNoPageTests(unittest.TestCase):
                          "esmfold/esmfold_shell.js", "page_text.js"} <= paths)
         self.assertTrue({"agent_backend", "agent_images", "esmfold_backend", "meta_backend",
                          "residue_layers", "tree_backend", "tree_snapshot"} <= modules)
-        self.assertEqual(packages, {"agent", "esmfold", "meta", "tree"})
+        self.assertEqual(packages, {"agent", "dca", "esmfold", "meta", "tree"})
         self.assertFalse(modules & CENTRAL_MODULES)
 
     def test_no_central_web_file_names_a_page_plugin_or_backend(self):
@@ -1439,7 +1444,7 @@ class EveryPageIsDeclaredTests(unittest.TestCase):
             staged = {path.relative_to(stage).as_posix() for path in Path(stage).rglob("*") if path.is_file()}
             manifests = {f"web_ui/{Path(d.source_path).relative_to(WEB_DIR).as_posix()}" for d in self.descriptors}
         self.assertEqual(staged - manifests, set(PAGE_CONTEXTS))
-        self.assertEqual(len(staged - manifests), 25)
+        self.assertEqual(len(staged - manifests), 29)
         self.assertEqual(staged & manifests, manifests)  # each manifest, for its pages' labels
 
     def test_the_labels_the_update_lists_are_the_ones_the_pages_are_opened_with(self):

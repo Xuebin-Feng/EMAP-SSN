@@ -30,7 +30,7 @@ COMMANDS = sorted(
 # command added later may come between them, so the test keeps the relative order of these.
 ITEM_ORDER = ['style', 'select', 'hide', 'unhide', 'order', 'reset', 'zoom', 'play', 'repack', 'cutoff', 'undo', 'redo', 'save', 'run', 'reference', 'offset', 'alignment',
               'embedding', 'query', 'distribution', 'cluster', 'subcluster', 'spectrum', 'meta', 'group', 'export', 'label', 'identity', 'logo', 'print',
-              'esmfold', 'tree', 'jobs']
+              'esmfold', 'tree', 'dca', 'jobs']
 
 # Commands the prompt does not describe yet, as a command whose item is still to be written (jobs was
 # one until its item was). Name one here only while its item is pending; the test below fails if a

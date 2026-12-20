@@ -262,6 +262,8 @@ def _run_probe(removed_id: str, real_src_str: str):
                     removed_extra_status = _http_get(server, "/esmfold_shell.js")[0]
                 elif removed_id == "tree":
                     removed_extra_status = _http_get(server, "/tree_model.js")[0]
+                elif removed_id == "dca":
+                    removed_extra_status = _http_get(server, "/dca_app.js")[0]
 
                 theme_css = web_theme_css()
                 served_pages = {}
@@ -359,7 +361,7 @@ class WebPluginRemovalTests(unittest.TestCase):
             cls.reports[plugin_id] = json.loads(lines[-1])
 
     def test_all_four_bundled_web_plugins_are_tested(self):
-        self.assertEqual(self.plugin_ids, ["agent", "esmfold", "meta", "tree"])
+        self.assertEqual(self.plugin_ids, ["agent", "dca", "esmfold", "meta", "tree"])
 
     def test_removing_any_plugin_leaves_discovery_registration_and_serving_clean(self):
         for removed_id in self.plugin_ids:

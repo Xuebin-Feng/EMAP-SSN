@@ -77,6 +77,7 @@ CANVAS_MARKED = frozenset({
     "commands/agent.py",
     "commands/alignment.py",
     "commands/cluster.py",
+    "commands/dca.py",
     "commands/style.py",
     "commands/distribution.py",
     "commands/embedding.py",
@@ -99,6 +100,7 @@ CANVAS_MARKED = frozenset({
     "desktop/Viewer_Repack.py",
     "web_ui/Browser_Page.py",
     "web_ui/agent/agent_backend.py",
+    "web_ui/dca/dca_backend.py",
     "web_ui/meta/meta_backend.py",
 })
 
@@ -679,7 +681,7 @@ class ViewerRunTimeTextTests(WindowTestCase):
         from web_ui import Web_Server
         from web_ui.Plugin_Manager import bundled_pages
 
-        for page in ("agent", "meta", "esmfold", "tree"):
+        for page in ("agent", "dca", "meta", "esmfold", "tree"):
             viewer = SimpleNamespace(_open_web_ui=mock.Mock(return_value=False), web_plugin_registry=bundled_pages())
             MainViewer.open_page(viewer, page)
             name = display_text(viewer._open_web_ui.call_args.args[1])

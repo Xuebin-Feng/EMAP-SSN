@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<!--
+  Copyright 2026 Xuebin Feng
+  Author affiliation: University of Toronto
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+-->
+
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n>EMAP-SSN MSA &amp; DCA Studio</title>
+    <link rel="stylesheet" href="/fonts/fonts.css">
+    <script src="/page_text.js"></script>
+    <style>
+        /* EMAP-SSN Studio Theme tokens (Zinc neutrals, hairline borders, 8px controls, 12px cards,
+           single-hue OKLCH accent defaulting to Purple; Web_Server.page_in_theme_color() appends
+           the active Viewer accent and high-contrast overrides at the end of the document head). */
+        :root {
+            color-scheme: light;
+            --bg-main: #fafafa;
+            --bg-card: #ffffff;
+            --bg-muted: #f4f4f5;
+            --bg-inset: #fafafa;
+            --bg-table-header: #fafafa;
+            --border-color: #e4e4e7;
+            --field-border: #dcdce0;
+            --field-border-hover: #d4d4d8;
+            --text-primary: #09090b;
+            --text-soft: #3f3f46;
+            --text-secondary: #52525b;
+            --text-subtle: #71717a;
+            --text-disabled: #a1a1aa;
+            --input-bg: #ffffff;
+            --input-text: #09090b;
+            --input-disabled-bg: #fafafa;
+            --primary: #5b5bd6;
+            --primary-hover: #4e4bc5;
+            --primary-pressed: #423bb4;
+            --primary-text: #ffffff;
+            --accent: #5b5bd6;
+            --accent-soft: #e9ecfc;
+            --selection: rgba(91, 91, 214, 0.1);
+            --success: #15803d;
+            --success-soft: #f0fdf4;
+            --warning: #b45309;
+            --warning-soft: #fffbeb;
+            --danger: #dc2626;
+            --danger-soft: #fef2f2;
+            --danger-border: #fecaca;
+            --number-badge-bg: #f0fdf4;
+            --number-badge-border: #bbf7d0;
+            --number-badge-text: #15803d;
+            --text-badge-bg: #e9ecfc;
+            --text-badge-border: #c4cbf5;
+            --text-badge-text: #4e4ac4;
+            --canvas-bg: #fafafa;
+            --tip-bg: #18181b;
+            --tip-border: #27272a;
+            --tip-text: #fafafa;
+            --tip-muted: #a1a1aa;
+            --scroll: #d4d4d8;
+            --scroll-hover: #a1a1aa;
+            --radius: 8px;
+            --radius-card: 12px;
+            --shadow-card: 0 1px 3px rgba(9, 9, 11, 0.07), 0 1px 2px rgba(9, 9, 11, 0.04);
+            --shadow-control: 0 1px 2px rgba(9, 9, 11, 0.05);
+            --shadow-dialog: 0 16px 40px -8px rgba(9, 9, 11, 0.2), 0 4px 12px rgba(9, 9, 11, 0.06);
+            --focus-ring: 0 0 0 1px var(--accent);
+            --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+            --font-family: 'Noto Sans', 'EMAP-SSN Language', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            --font-mono: 'Noto Sans Mono', 'EMAP-SSN Language', Consolas, Monaco, monospace;
+        }
+
+        [data-theme="dark"] {
+            color-scheme: dark;
+            --bg-main: #09090b;
+            --bg-card: #18181b;
+            --bg-muted: #27272a;
+            --bg-inset: #111113;
+            --bg-table-header: #111113;
+            --border-color: #27272a;
+            --field-border: #3f3f46;
+            --field-border-hover: #52525b;
+            --text-primary: #fafafa;
+            --text-soft: #d4d4d8;
+            --text-secondary: #a1a1aa;
+            --text-subtle: #8e8e96;
+            --text-disabled: #52525b;
+            --input-bg: #09090b;
+            --input-text: #fafafa;
+            --input-disabled-bg: #18181b;
+            --primary: #8289ff;
+            --primary-hover: #98a1ff;
+            --primary-pressed: #aeb7ff;
+            --primary-text: #18181b;
+            --accent: #8289ff;
+            --accent-soft: #24264d;
+            --selection: rgba(130, 137, 255, 0.16);
+            --success: #4ade80;
+            --success-soft: rgba(34, 197, 94, 0.12);
+            --warning: #fbbf24;
+            --warning-soft: rgba(245, 158, 11, 0.14);
+            --danger: #f87171;
+            --danger-soft: rgba(239, 68, 68, 0.12);
+            --danger-border: rgba(248, 113, 113, 0.35);
+            --number-badge-bg: rgba(34, 197, 94, 0.14);
+            --number-badge-border: rgba(74, 222, 128, 0.35);
+            --number-badge-text: #4ade80;
+            --text-badge-bg: #24264d;
+            --text-badge-border: #3d4280;
+            --text-badge-text: #a5adff;
+            --canvas-bg: #111113;
+            --tip-bg: #27272a;
+            --tip-border: #3f3f46;
+            --tip-text: #fafafa;
+            --tip-muted: #a1a1aa;
+            --scroll: #3f3f46;
+            --scroll-hover: #52525b;
+            --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4);
+            --shadow-control: none;
+            --shadow-dialog: 0 16px 40px -8px rgba(0, 0, 0, 0.6);
+            --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        }
+
+        :root[data-contrast="high"]:not([data-theme="dark"]) {
+            --danger: #b91c1c;
+            --warning: #92400e;
+            --success: #166534;
+        }
+        :root[data-contrast="high"][data-theme="dark"] .toast.error {
+            background: color-mix(in srgb, var(--danger) 16%, var(--bg-card));
+        }
+
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-family);
+            font-size: 13px;
+            line-height: 1.5;
+            background-color: var(--bg-main);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        b, strong { font-weight: 600; }
+        button, select, input { font-family: inherit; }
+
+        /* Scrollbars */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--scroll-hover); }
+
+        /* Inline Lucide SVG sprite */
+        .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+        .icon {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: none;
+        }
+        .icon-spin { animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        /* ── Header (52px) ─────────────────────────────────────────── */
+        header {
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--border-color);
+            padding: 6px 20px;
+            min-height: 52px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px 14px;
+            flex-shrink: 0;
+            z-index: 20;
+        }
+        .header-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+        header h1 {
+            margin: 0;
+            font-size: 15px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+            color: var(--text-primary);
+        }
+        header h1 .icon { width: 18px; height: 18px; color: var(--accent); }
+        .msa-summary-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 24px;
+            max-width: 340px;
+            padding: 0 10px;
+            border-radius: 9999px;
+            background: var(--bg-muted);
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            font-size: 11.5px;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .msa-summary-pill[hidden] { display: none; }
+        .header-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        /* Status badge */
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 24px;
+            padding: 0 10px;
+            border-radius: 9999px;
+            background-color: var(--bg-muted);
+            color: var(--text-secondary);
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        .status-badge::before {
+            content: "";
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: currentColor;
+        }
+        .status-badge[data-state="connected"] { background-color: var(--success-soft); color: var(--success); }
+        .status-badge[data-state="reconnecting"] { background-color: var(--warning-soft); color: var(--warning); }
+        .status-badge[data-state="error"] { background-color: var(--danger-soft); color: var(--danger); }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 30px;
+            padding: 0 11px;
+            font-size: 13px;
+            font-weight: 400;
+            border-radius: var(--radius);
+            border: 1px solid var(--field-border);
+            background-color: var(--bg-card);
+            color: var(--text-primary);
+            cursor: pointer;
+            outline: 2px solid transparent;
+            box-shadow: var(--shadow-control);
+            white-space: nowrap;
+            transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+        }
+        .btn:hover:not(:disabled) { background-color: var(--bg-muted); border-color: var(--field-border-hover); }
+        .btn:active:not(:disabled) { background-color: var(--border-color); }
+        .btn:focus-visible { border-color: var(--accent); box-shadow: var(--focus-ring); position: relative; z-index: 1; }
+        .btn:disabled {
+            color: var(--text-disabled);
+            background-color: var(--input-disabled-bg);
+            border-color: var(--border-color);
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+        .btn-primary {
+            background-color: var(--primary);
+            border-color: var(--primary);
+            color: var(--primary-text);
+            font-weight: 600;
+        }
+        .btn-primary:hover:not(:disabled) { background-color: var(--primary-hover); border-color: var(--primary-hover); }
+        .btn-primary:active:not(:disabled) { background-color: var(--primary-pressed); border-color: var(--primary-pressed); }
+        .btn-danger {
+            background-color: var(--danger);
+            border-color: var(--danger);
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .btn-danger:hover:not(:disabled) { filter: brightness(0.92); background-color: var(--danger); border-color: var(--danger); }
+        .btn-ghost {
+            background-color: transparent;
+            border-color: transparent;
+            color: var(--text-secondary);
+            box-shadow: none;
+        }
+        .btn-ghost:hover:not(:disabled) { background-color: var(--bg-muted); color: var(--text-primary); border-color: transparent; }
+        .btn-sm { min-height: 26px; padding: 0 8px; font-size: 12px; gap: 5px; }
+        .btn-sm .icon { width: 14px; height: 14px; }
+        .btn-icon { width: 30px; padding: 0; }
+        .btn-icon.btn-sm { width: 26px; padding: 0; }
+        .btn[aria-pressed="true"] {
+            background-color: var(--accent-soft);
+            border-color: var(--accent);
+            color: var(--accent);
+            font-weight: 600;
+        }
+        .btn[hidden] { display: none; }
+
+        /* Segmented controls */
+        .segmented { display: inline-flex; }
+        .segmented .btn { border-radius: 0; }
+        .segmented .btn:first-child { border-top-left-radius: var(--radius); border-bottom-left-radius: var(--radius); }
+        .segmented .btn:last-child { border-top-right-radius: var(--radius); border-bottom-right-radius: var(--radius); }
+        .segmented .btn + .btn { margin-left: -1px; }
+        .segmented .btn[aria-pressed="true"] { z-index: 1; }
+        .segmented[hidden] { display: none; }
+
+        /* Inputs & selects */
+        .field {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            white-space: nowrap;
+        }
+        .select, .input {
+            min-height: 30px;
+            font-size: 12.5px;
+            color: var(--input-text);
+            background-color: var(--input-bg);
+            border: 1px solid var(--field-border);
+            border-radius: var(--radius);
+            outline: 2px solid transparent;
+            box-shadow: var(--shadow-control);
+        }
+        .select {
+            padding: 0 26px 0 9px;
+            background: var(--input-bg) var(--select-chevron) no-repeat right 7px center / 13px 13px;
+            -webkit-appearance: none;
+            appearance: none;
+            cursor: pointer;
+            max-width: 185px;
+        }
+        .select-sm, .input-sm { min-height: 26px; font-size: 12px; }
+        .select-sm { padding: 0 24px 0 8px; }
+        .input { padding: 0 8px; }
+        .select:hover:not(:disabled), .input:hover:not(:disabled) { border-color: var(--field-border-hover); }
+        .select:focus, .input:focus { border-color: var(--accent); box-shadow: var(--focus-ring); }
+        .select:disabled, .input:disabled {
+            background-color: var(--input-disabled-bg);
+            color: var(--text-disabled);
+            cursor: not-allowed;
+        }
+        .expr-input {
+            width: 145px;
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+        }
+        .expr-input[hidden] { display: none; }
+        .num-input {
+            width: 58px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            padding: 0 6px;
+        }
+
+        /* Inline progress bar while DCA computes */
+        .job-progress-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 30px;
+            padding: 0 10px;
+            border-radius: var(--radius);
+            background: var(--accent-soft);
+            border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border-color));
+            color: var(--text-primary);
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+        }
+        .job-progress-pill[hidden] { display: none; }
+        .job-progress-track {
+            width: 72px;
+            height: 6px;
+            border-radius: 9999px;
+            background: color-mix(in srgb, var(--accent) 22%, var(--bg-card));
+            overflow: hidden;
+        }
+        .job-progress-fill {
+            height: 100%;
+            width: 10%;
+            background: var(--accent);
+            border-radius: 9999px;
+            transition: width 0.2s ease;
+        }
+        .job-progress-text {
+            max-width: 170px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: var(--text-soft);
+        }
+
+        /* Chips */
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            min-height: 20px;
+            padding: 0 8px;
+            border-radius: 9999px;
+            background: var(--bg-muted);
+            color: var(--text-secondary);
+            font-size: 11px;
+            font-weight: 400;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .chip[hidden] { display: none; }
+        .chip.pivot { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+        .chip.ok { background: var(--success-soft); color: var(--success); font-weight: 600; }
+        .chip.warn { background: var(--warning-soft); color: var(--warning); font-weight: 600; }
+        .chip.danger { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+
+        /* ── Main Workspace ────────────────────────────────────────── */
+        .workspace {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            padding: 12px 14px;
+            overflow: hidden;
+        }
+        .workspace[hidden] { display: none; }
+
+        .stage-card {
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-card);
+            box-shadow: var(--shadow-card);
+            overflow: hidden;
+            min-height: 0;
+            min-width: 0;
+        }
+        .pane-header {
+            padding: 6px 12px 6px 14px;
+            min-height: 38px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px 10px;
+            flex-shrink: 0;
+            background: var(--bg-card);
+        }
+        .pane-title-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+        .pane-title-group .icon { color: var(--text-secondary); }
+        .pane-title {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: var(--text-primary);
+            white-space: nowrap;
+        }
+        .pane-toolbar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+        #heatmap-card .pane-toolbar .btn-sm:not(.btn-icon) { padding: 0 7px; }
+        #min-sep-input { width: 46px; }
+        .pane-toolbar .sep {
+            width: 1px;
+            height: 18px;
+            background: var(--border-color);
+            margin: 0 2px;
+        }
+
+        /* Compact search box */
+        .search-mini {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            width: 168px;
+        }
+        .search-mini.search-narrow { width: 112px; }
+        .search-mini .icon {
+            position: absolute;
+            left: 8px;
+            width: 13px;
+            height: 13px;
+            color: var(--text-subtle);
+        }
+        .search-mini input {
+            width: 100%;
+            min-height: 26px;
+            padding: 0 8px 0 26px;
+            font-size: 12px;
+            color: var(--input-text);
+            background: var(--input-bg);
+            border: 1px solid var(--field-border);
+            border-radius: var(--radius);
+            outline: 2px solid transparent;
+        }
+        .search-mini.has-text input { padding-right: 24px; }
+        .search-mini input:hover { border-color: var(--field-border-hover); }
+        .search-mini input:focus { border-color: var(--accent); box-shadow: var(--focus-ring); }
+        .search-mini .clear-btn {
+            position: absolute;
+            right: 2px;
+            width: 22px;
+            height: 22px;
+            border: 0;
+            background: transparent;
+            color: var(--text-subtle);
+            border-radius: 5px;
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        .search-mini .clear-btn:hover { background: var(--bg-muted); color: var(--text-primary); }
+        .search-mini.has-text .clear-btn { display: inline-flex; }
+
+        /* ── Tier 1: MSA Viewer ────────────────────────────────────── */
+        #msa-card {
+            flex: 0 0 var(--msa-height, 38%);
+            min-height: 150px;
+        }
+        #msa-card.collapsed {
+            flex: 0 0 auto !important;
+            min-height: 0;
+        }
+        #msa-card.collapsed .msa-body { display: none; }
+        #msa-card.collapsed .pane-header { border-bottom: 0; }
+
+        .msa-body {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            background: var(--canvas-bg);
+            overflow: hidden;
+        }
+        .msa-scroller {
+            position: absolute;
+            inset: 0;
+            overflow: auto;
+            overscroll-behavior: contain;
+        }
+        .msa-spacer {
+            width: 1px;
+            height: 1px;
+            pointer-events: none;
+        }
+        .msa-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            display: block;
+            outline: none;
+            cursor: default;
+        }
+        .msa-canvas:focus-visible {
+            box-shadow: inset 0 0 0 2px var(--accent);
+        }
+        .msa-dock-controls {
+            position: absolute;
+            top: 4px;
+            right: 12px;
+            z-index: 6;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .msa-dock-controls[hidden] { display: none; }
+        .msa-dock-controls .btn {
+            min-height: 22px;
+            padding: 0 6px;
+            font-size: 11px;
+            border-radius: 6px;
+        }
+        .msa-dock-controls .btn-icon { width: 22px; padding: 0; }
+        .msa-empty-inline {
+            position: absolute;
+            inset: 0;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-subtle);
+            font-size: 12.5px;
+            pointer-events: none;
+        }
+        .msa-empty-inline.show { display: flex; }
+
+        /* ── Horizontal Split Handle ───────────────────────────────── */
+        .split-handle {
+            flex: 0 0 10px;
+            position: relative;
+            cursor: row-resize;
+            touch-action: none;
+            outline: 2px solid transparent;
+            z-index: 5;
+        }
+        .split-handle::after {
+            content: "";
+            position: absolute;
+            left: 50%;
+            top: 3px;
+            width: 48px;
+            height: 4px;
+            margin-left: -24px;
+            border-radius: 2px;
+            background: var(--border-color);
+            transition: background-color 0.15s, width 0.15s, margin-left 0.15s;
+        }
+        .split-handle:hover::after,
+        .split-handle:focus-visible::after,
+        body[data-resizing="1"] .split-handle::after {
+            background: var(--accent);
+            width: 68px;
+            margin-left: -34px;
+        }
+        body[data-resizing="1"] { cursor: row-resize; user-select: none; }
+
+        /* ── Tier 2: Bottom Two-Column DCA Grid ────────────────────── */
+        .dca-grid {
+            flex: 1;
+            min-height: 220px;
+            display: grid;
+            grid-template-columns: minmax(380px, 58fr) minmax(320px, 42fr);
+            gap: 12px;
+            overflow: hidden;
+        }
+        @media (max-width: 960px) {
+            .dca-grid {
+                grid-template-columns: 1fr;
+                grid-template-rows: minmax(260px, 1fr) minmax(240px, 1fr);
+                overflow-y: auto;
+            }
+        }
+
+        /* Guardrail strip inside Coupling Map */
+        .guardrail-strip {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px 14px;
+            padding: 6px 14px;
+            background: var(--bg-inset);
+            border-bottom: 1px solid var(--border-color);
+            font-size: 11.5px;
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
+        }
+        .guardrail-strip[hidden] { display: none; }
+        .guardrail-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .guardrail-label {
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        .guardrail-metric {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 3px;
+        }
+        .guardrail-metric .k { color: var(--text-subtle); }
+        .guardrail-metric .v { font-weight: 600; color: var(--text-primary); }
+        .guardrail-sep {
+            width: 1px;
+            height: 14px;
+            background: var(--border-color);
+        }
+
+        /* Heatmap stage & settings popover */
+        .heatmap-stage {
+            position: relative;
+            flex: 1;
+            min-height: 180px;
+            background: var(--canvas-bg);
+            overflow: hidden;
+        }
+        #heatmap-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            cursor: crosshair;
+            outline: none;
+        }
+        #heatmap-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+        .heatmap-empty {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 20px;
+            text-align: center;
+            color: var(--text-secondary);
+            background: var(--canvas-bg);
+            z-index: 2;
+        }
+        .heatmap-empty[hidden] { display: none; }
+        .heatmap-empty .empty-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            background: var(--bg-muted);
+            color: var(--text-secondary);
+            display: grid;
+            place-items: center;
+        }
+        .heatmap-empty .empty-icon .icon { width: 20px; height: 20px; }
+        .heatmap-empty p { margin: 0; max-width: 340px; font-size: 12.5px; color: var(--text-subtle); }
+
+        /* Settings Popover */
+        .popover-anchor { position: relative; }
+        .popover {
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            width: 280px;
+            z-index: 30;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-card);
+            box-shadow: var(--shadow-dialog);
+            padding: 12px 14px;
+            display: none;
+        }
+        .popover.open { display: block; }
+        .popover h3 {
+            margin: 0 0 10px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .popover-grid {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 8px 10px;
+            align-items: center;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        .popover-grid input { width: 88px; }
+        .popover-grid input.range-input {
+            width: 112px;
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+        }
+        .popover-actions {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        /* Right stacked column: Top Pairs + Pair Inspector */
+        .dca-side {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            min-height: 0;
+            min-width: 0;
+        }
+        #pairs-card { flex: 1.15; min-height: 150px; }
+        #inspector-card { flex: 0.95; min-height: 150px; }
+
+        /* Top Coupled Pairs Table */
+        .pairs-table-wrap {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+            background: var(--bg-card);
+        }
+        .pairs-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            font-variant-numeric: tabular-nums;
+        }
+        .pairs-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: var(--bg-table-header);
+            border-bottom: 1px solid var(--border-color);
+            padding: 6px 10px;
+            text-align: left;
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-subtle);
+            white-space: nowrap;
+        }
+        .pairs-table th.num, .pairs-table td.num { text-align: right; }
+        .pairs-table tbody tr {
+            border-bottom: 1px solid var(--border-color);
+            cursor: pointer;
+            transition: background-color 0.1s;
+        }
+        .pairs-table tbody tr:hover { background: var(--bg-muted); }
+        .pairs-table tbody tr.selected {
+            background: var(--selection);
+        }
+        .pairs-table tbody tr.selected td:first-child {
+            box-shadow: inset 3px 0 0 var(--accent);
+        }
+        .pairs-table tbody td {
+            padding: 5px 10px;
+            white-space: nowrap;
+            color: var(--text-primary);
+        }
+        .pairs-table td.rank-col { color: var(--text-subtle); width: 34px; }
+        .pairs-table td.pair-col { font-family: var(--font-mono); font-weight: 600; }
+        .pairs-table td.states-col {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-secondary);
+            max-width: 170px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .pairs-table td.diff-pos { color: var(--danger); font-weight: 600; }
+        .pairs-table td.diff-neg { color: var(--accent); font-weight: 600; }
+        .pairs-table .col-compare[hidden] { display: none; }
+        .pairs-empty {
+            padding: 24px 16px;
+            text-align: center;
+            color: var(--text-subtle);
+            font-size: 12px;
+        }
+
+        /* Pair Co-Variation Inspector */
+        .pair-body {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            padding: 10px 14px;
+            background: var(--bg-inset);
+        }
+        .pair-empty {
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            color: var(--text-subtle);
+            font-size: 12px;
+            padding: 12px;
+        }
+        .pair-summary {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px 12px;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 11.5px;
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+        }
+        .pair-summary .metric-v { font-weight: 600; color: var(--text-primary); }
+        .state-list {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .state-row {
+            display: grid;
+            grid-template-columns: 10px 44px 1fr auto;
+            gap: 8px;
+            align-items: center;
+            width: 100%;
+            padding: 5px 8px;
+            border-radius: var(--radius);
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            cursor: pointer;
+            text-align: left;
+            outline: 2px solid transparent;
+            transition: border-color 0.15s, background-color 0.15s;
+        }
+        .state-row:hover {
+            border-color: var(--accent);
+            background: var(--selection);
+        }
+        .state-row:focus-visible {
+            border-color: var(--accent);
+            box-shadow: var(--focus-ring);
+        }
+        .state-swatch {
+            width: 10px;
+            height: 22px;
+            border-radius: 3px;
+            flex-shrink: 0;
+        }
+        .state-code {
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .state-bars {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 0;
+        }
+        .state-bar-track {
+            height: 7px;
+            border-radius: 4px;
+            background: var(--bg-muted);
+            overflow: hidden;
+        }
+        .state-bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            min-width: 0;
+        }
+        .state-bar-fill.subset-b {
+            opacity: 0.55;
+            background: var(--text-secondary);
+        }
+        .state-stats {
+            font-size: 11.5px;
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+            white-space: nowrap;
+            color: var(--text-soft);
+        }
+        .state-stats .sub-b {
+            display: block;
+            font-size: 10.5px;
+            color: var(--text-subtle);
+        }
+        .pair-hint {
+            margin-top: 8px;
+            font-size: 11px;
+            color: var(--text-subtle);
+        }
+
+        /* ── Tooltips & Toast ──────────────────────────────────────── */
+        .floating-tip {
+            position: absolute;
+            z-index: 25;
+            pointer-events: none;
+            display: none;
+            min-width: 150px;
+            max-width: 300px;
+            padding: 7px 10px;
+            border-radius: var(--radius);
+            background: var(--tip-bg);
+            color: var(--tip-text);
+            border: 1px solid var(--tip-border);
+            box-shadow: var(--shadow-dialog);
+            font-size: 11.5px;
+            line-height: 1.45;
+            font-variant-numeric: tabular-nums;
+        }
+        .floating-tip.show { display: block; }
+        .floating-tip .tip-head { font-weight: 600; margin-bottom: 3px; }
+        .floating-tip .tip-row { display: flex; justify-content: space-between; gap: 12px; }
+        .floating-tip .tip-k { color: var(--tip-muted); }
+        .floating-tip .tip-hint { margin-top: 4px; color: var(--tip-muted); font-size: 10.5px; }
+
+        .toast {
+            position: fixed;
+            left: 50%;
+            bottom: 16px;
+            transform: translateX(-50%);
+            z-index: 50;
+            max-width: min(540px, calc(100vw - 32px));
+            display: none;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 14px;
+            border-radius: var(--radius);
+            background: var(--tip-bg);
+            color: var(--tip-text);
+            border: 1px solid var(--tip-border);
+            box-shadow: var(--shadow-dialog);
+            font-size: 12.5px;
+            line-height: 1.4;
+        }
+        .toast.show { display: flex; }
+        .toast.error {
+            background: var(--danger-soft);
+            color: var(--danger);
+            border-color: var(--danger-border);
+        }
+        .toast .icon { width: 15px; height: 15px; }
+
+        /* Full-page Empty / Unreachable State */
+        .empty-overlay {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: var(--bg-main);
+        }
+        .empty-overlay[hidden] { display: none; }
+        .empty-card {
+            max-width: 460px;
+            width: 100%;
+            padding: 24px 26px;
+            border-radius: var(--radius-card);
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            box-shadow: var(--shadow-card);
+            text-align: center;
+        }
+        .empty-card .empty-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            display: grid;
+            place-items: center;
+            margin: 0 auto 14px;
+        }
+        .empty-card .empty-icon .icon { width: 24px; height: 24px; }
+        .empty-card h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+        .empty-card p { margin: 0 0 16px; color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
+        .empty-card .actions { display: flex; justify-content: center; gap: 8px; }
+
+        /* Reduced motion & Windows High Contrast */
+        @media (prefers-reduced-motion: reduce) {
+            .icon-spin { animation-duration: 4s; }
+            .job-progress-fill, .btn, .split-handle::after { transition: none !important; }
+        }
+        @media (forced-colors: active) {
+            .btn[aria-pressed="true"] {
+                forced-color-adjust: none;
+                background-color: Highlight;
+                border-color: Highlight;
+                color: HighlightText;
+            }
+            .status-badge::before { background: ButtonText; }
+            .pairs-table tbody tr.selected { outline: 2px solid Highlight; }
+        }
+    </style>
+    <script>
+        (() => {
+            let theme = null;
+            try { theme = localStorage.getItem("ssn_theme"); } catch (error) {}
+            if (theme !== "dark" && theme !== "light") {
+                const seed = document.querySelector('meta[name="ssn-default-theme"]');
+                theme = seed ? seed.getAttribute("content") : null;
+            }
+            if (theme !== "dark" && theme !== "light") {
+                theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+            }
+            document.documentElement.setAttribute("data-theme", theme);
+        })();
+    </script>
+</head>
+<body>
+    <!-- Icons from Lucide 1.47.0, ISC license: see src/resources/icons/lucide/LICENSE. -->
+    <svg class="icon-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+        <symbol id="i-dna" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 16 1.5 1.5"/><path d="m14 8-1.5-1.5"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/><path d="m16.5 10.5 1 1"/><path d="m17 6-2.891-2.891"/><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="m20 9 .891.891"/><path d="M3.109 14.109 4 15"/><path d="m6.5 12.5 1 1"/><path d="m7 18 2.891 2.891"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/></symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+        <symbol id="i-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+        <symbol id="i-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+        <symbol id="i-crosshair" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+        <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></symbol>
+        <symbol id="i-rotate-ccw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+        <symbol id="i-sliders-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+        <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+        <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+        <symbol id="i-triangle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+        <symbol id="i-chevron-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></symbol>
+        <symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+        <symbol id="i-mouse-pointer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 12.586 19 19"/><path d="M3.688 3.037a.497.497 0 0 0-.651.651l6.5 15.999a.501.501 0 0 0 .947-.062l1.569-6.083a2 2 0 0 1 1.448-1.479l6.124-1.579a.5.5 0 0 0 .063-.947z"/></symbol>
+        <symbol id="i-loader-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol>
+    </svg>
+
+    <header>
+        <div class="header-brand">
+            <h1>
+                <svg class="icon" aria-hidden="true"><use href="#i-dna"/></svg>
+                <span data-i18n>MSA &amp; DCA Studio</span>
+            </h1>
+            <span class="msa-summary-pill" id="msa-summary-pill" hidden translate="no"></span>
+        </div>
+        <div class="header-actions">
+            <label class="field" for="subset-a-select">
+                <span data-i18n>Subset A</span>
+                <select class="select" id="subset-a-select" title="Primary sequence subset for MSA and DCA" disabled></select>
+            </label>
+            <input type="text" class="input expr-input" id="subset-a-expr" placeholder="Boolean expression" title="Custom subset expression for Subset A" aria-label="Custom expression for Subset A" autocomplete="off" spellcheck="false" hidden>
+
+            <label class="field" for="subset-b-select">
+                <span data-i18n>Compare B</span>
+                <select class="select" id="subset-b-select" title="Optional second subset for subfamily co-variation comparison" disabled></select>
+            </label>
+            <input type="text" class="input expr-input" id="subset-b-expr" placeholder="Boolean expression" title="Custom subset expression for Compare Subset B" aria-label="Custom expression for Compare Subset B" autocomplete="off" spellcheck="false" hidden>
+
+            <div class="job-progress-pill" id="job-progress-pill" hidden>
+                <svg class="icon icon-spin" aria-hidden="true"><use href="#i-loader-circle"/></svg>
+                <div class="job-progress-track" role="progressbar" id="job-progressbar" aria-label="Coupling computation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <div class="job-progress-fill" id="job-progress-fill"></div>
+                </div>
+                <span class="job-progress-text" id="job-progress-text" translate="no"></span>
+            </div>
+
+            <button type="button" class="btn btn-primary" id="compute-btn" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>
+                <span data-i18n>Compute DCA</span>
+            </button>
+            <button type="button" class="btn btn-danger" id="cancel-btn" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-square"/></svg>
+                <span data-i18n>Cancel</span>
+            </button>
+
+            <button type="button" class="btn btn-ghost" id="theme-toggle-btn">
+                <svg class="icon" id="theme-toggle-icon" aria-hidden="true"><use href="#i-moon"/></svg>
+                <span id="theme-toggle-label" data-i18n>Dark Mode</span>
+            </button>
+            <div id="connection-status" class="status-badge" data-i18n>Connecting...</div>
+        </div>
+    </header>
+
+    <div class="sr-only" id="announcer" role="status" aria-live="polite"></div>
+
+    <div class="empty-overlay" id="empty-overlay">
+        <div class="empty-card">
+            <div class="empty-icon" id="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-dna"/></svg></div>
+            <h2 id="empty-title" data-i18n>Loading alignment state...</h2>
+            <p id="empty-body" data-i18n>Connecting to the EMAP-SSN Viewer to inspect the loaded Multiple Sequence Alignment.</p>
+            <div class="actions">
+                <button type="button" class="btn" id="retry-state-btn">
+                    <svg class="icon" aria-hidden="true"><use href="#i-rotate-ccw"/></svg>
+                    <span data-i18n>Check again</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <main class="workspace" id="workspace" hidden>
+        <!-- Tier 1: Virtualized 60fps MSA Viewer -->
+        <section class="stage-card" id="msa-card" aria-label="Multiple Sequence Alignment viewer">
+            <div class="pane-header">
+                <div class="pane-title-group">
+                    <button type="button" class="btn btn-ghost btn-icon btn-sm" id="msa-collapse-btn" title="Collapse or expand alignment viewer" aria-label="Collapse or expand alignment viewer" aria-expanded="true">
+                        <svg class="icon" id="msa-collapse-icon" aria-hidden="true"><use href="#i-chevron-up"/></svg>
+                    </button>
+                    <span class="pane-title" data-i18n>Multiple Sequence Alignment</span>
+                    <span class="chip" id="msa-rows-chip" translate="no"></span>
+                </div>
+                <div class="pane-toolbar">
+                    <label class="field" for="msa-sort">
+                        <span data-i18n>Sort</span>
+                        <select class="select select-sm" id="msa-sort" title="Sequence row ordering">
+                            <option value="cluster" data-i18n>Cluster</option>
+                            <option value="selection" data-i18n>Selection</option>
+                            <option value="pair" data-i18n>Pair State</option>
+                            <option value="reference" data-i18n>Reference</option>
+                            <option value="input" data-i18n>Input</option>
+                        </select>
+                    </label>
+                    <label class="field" for="msa-color">
+                        <span data-i18n>Color</span>
+                        <select class="select select-sm" id="msa-color" title="Amino acid coloring scheme">
+                            <option value="chemistry" data-i18n>Chemistry</option>
+                            <option value="hydrophobicity" data-i18n>Hydrophobicity</option>
+                            <option value="identity" data-i18n>Identity vs Consensus</option>
+                            <option value="none" data-i18n>None</option>
+                        </select>
+                    </label>
+                    <div class="segmented" role="group" aria-label="Alignment zoom level">
+                        <button type="button" class="btn btn-sm" id="msa-zoom-compact" data-zoom="compact" aria-pressed="false"><span data-i18n>Compact</span></button>
+                        <button type="button" class="btn btn-sm" id="msa-zoom-standard" data-zoom="standard" aria-pressed="true"><span data-i18n>Standard</span></button>
+                        <button type="button" class="btn btn-sm" id="msa-zoom-wide" data-zoom="wide" aria-pressed="false"><span data-i18n>Wide</span></button>
+                    </div>
+                    <span class="sep" aria-hidden="true"></span>
+                    <div class="search-mini" id="msa-search-box">
+                        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                        <input type="text" id="msa-search" placeholder="Search sequence..." title="Filter sequences by name or cluster" aria-label="Search sequences" autocomplete="off" spellcheck="false">
+                        <button type="button" class="clear-btn" id="msa-search-clear" title="Clear sequence search" aria-label="Clear sequence search"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+                    </div>
+                    <button type="button" class="btn btn-sm" id="msa-selected-only" aria-pressed="false" title="Show only nodes currently selected in the SSN">
+                        <svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>
+                        <span data-i18n>Selected Only</span>
+                    </button>
+                    <label class="field" for="msa-jump-pos">
+                        <span data-i18n>Pos</span>
+                        <input type="text" class="input input-sm num-input" id="msa-jump-pos" placeholder="106" title="Jump to alignment or reference position and press Enter" aria-label="Jump to position" autocomplete="off">
+                    </label>
+                </div>
+            </div>
+            <div class="msa-body" id="msa-body">
+                <div class="msa-scroller" id="msa-scroller">
+                    <div class="msa-spacer" id="msa-spacer"></div>
+                </div>
+                <canvas class="msa-canvas" id="msa-canvas" tabindex="0" role="region" aria-label="Multiple sequence alignment canvas"></canvas>
+                <div class="msa-dock-controls" id="msa-dock-controls" hidden>
+                    <button type="button" class="btn btn-sm" id="msa-dock-sort" title="Sort sequences by pinned pair amino acid state"><span data-i18n>Sort by Pair</span></button>
+                    <button type="button" class="btn btn-sm btn-icon" id="msa-dock-unpin" title="Unpin coupled pair" aria-label="Unpin coupled pair"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+                </div>
+                <div class="msa-empty-inline" id="msa-empty-inline"></div>
+                <div class="floating-tip" id="msa-tooltip" role="tooltip"></div>
+            </div>
+        </section>
+
+        <!-- Draggable Horizontal Split Handle -->
+        <div class="split-handle" id="split-handle" role="separator" aria-orientation="horizontal" aria-controls="msa-card" aria-label="Resize alignment and coupling panels" title="Drag to resize panels. Double-click to reset split." tabindex="0" aria-valuemin="15" aria-valuemax="75" aria-valuenow="38"></div>
+
+        <!-- Tier 2: Coupling Map + Ranked Pairs & Pair Inspector -->
+        <div class="dca-grid">
+            <!-- Left: Coupling Map -->
+            <section class="stage-card" id="heatmap-card" aria-label="Direct coupling heatmap">
+                <div class="pane-header">
+                    <div class="pane-title-group">
+                        <span class="pane-title" data-i18n>Coupling Map</span>
+                        <div class="segmented" role="group" aria-label="Coupling analysis method">
+                            <button type="button" class="btn btn-sm" id="method-mfdca" data-method="mfdca" aria-pressed="true" translate="no">mfDCA</button>
+                            <button type="button" class="btn btn-sm" id="method-mi" data-method="mi" aria-pressed="false" translate="no">MI</button>
+                        </div>
+                    </div>
+                    <div class="pane-toolbar">
+                        <div class="segmented" id="heatmap-mode-seg" role="group" aria-label="Comparison display mode" hidden>
+                            <button type="button" class="btn btn-sm" id="mode-split" data-mode="split" aria-pressed="true"><span data-i18n>Split A/B</span></button>
+                            <button type="button" class="btn btn-sm" id="mode-diff" data-mode="diff" aria-pressed="false"><span data-i18n>Diff A−B</span></button>
+                            <button type="button" class="btn btn-sm" id="mode-a" data-mode="a" aria-pressed="false"><span data-i18n>A Only</span></button>
+                            <button type="button" class="btn btn-sm" id="mode-b" data-mode="b" aria-pressed="false"><span data-i18n>B Only</span></button>
+                        </div>
+                        <label class="field" for="min-sep-input" title="Minimum sequence separation between residue positions">
+                            <span data-i18n>Min</span>
+                            <span translate="no">|i−j|</span>
+                            <input type="number" class="input input-sm num-input" id="min-sep-input" min="1" max="500" step="1" value="6">
+                        </label>
+                        <div class="popover-anchor">
+                            <button type="button" class="btn btn-sm btn-icon" id="params-btn" title="Coupling computation parameters" aria-label="Coupling computation parameters" aria-expanded="false" aria-controls="params-popover">
+                                <svg class="icon" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg>
+                            </button>
+                            <div class="popover" id="params-popover" role="region" aria-label="Coupling parameters">
+                                <h3>
+                                    <span data-i18n>Parameters</span>
+                                    <button type="button" class="btn btn-ghost btn-icon btn-sm" id="params-close" title="Close parameters" aria-label="Close parameters"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+                                </h3>
+                                <div class="popover-grid">
+                                    <label for="param-identity"><span data-i18n>Identity threshold</span> <span translate="no">θ</span></label>
+                                    <input type="number" class="input input-sm num-input" id="param-identity" min="0.2" max="1.0" step="0.05" value="0.80">
+
+                                    <label for="param-pseudocount"><span data-i18n>Pseudocount</span> <span translate="no">λ</span></label>
+                                    <input type="number" class="input input-sm num-input" id="param-pseudocount" min="0.01" max="0.99" step="0.05" value="0.50">
+
+                                    <label for="param-occupancy" data-i18n>Min occupancy</label>
+                                    <input type="number" class="input input-sm num-input" id="param-occupancy" min="0.05" max="1.0" step="0.05" value="0.50">
+
+                                    <label for="param-range" data-i18n>Position range</label>
+                                    <input type="text" class="input input-sm range-input" id="param-range" placeholder="1-250" title="Optional position range, e.g. 1-250" autocomplete="off">
+                                </div>
+                                <div class="popover-actions">
+                                    <button type="button" class="btn btn-sm" id="params-reset" data-i18n>Defaults</button>
+                                    <button type="button" class="btn btn-primary btn-sm" id="params-apply" data-i18n>Compute</button>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-icon" id="heatmap-reset-btn" title="Reset heatmap zoom and pan" aria-label="Reset heatmap zoom" disabled>
+                            <svg class="icon" aria-hidden="true"><use href="#i-rotate-ccw"/></svg>
+                        </button>
+                        <button type="button" class="btn btn-sm" id="export-png-btn" title="Export coupling map as publication PNG" disabled>
+                            <svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg>
+                            <span translate="no">PNG</span>
+                        </button>
+                        <button type="button" class="btn btn-sm" id="export-svg-btn" title="Export coupling map as vector SVG" disabled>
+                            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+                            <span translate="no">SVG</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="guardrail-strip" id="guardrail-strip" hidden></div>
+                <div class="heatmap-stage" id="heatmap-stage">
+                    <canvas id="heatmap-canvas" tabindex="0" role="img" aria-label="Coupling score matrix heatmap"></canvas>
+                    <div class="heatmap-empty" id="heatmap-empty">
+                        <div class="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-layers"/></svg></div>
+                        <p data-i18n>Compute direct coupling analysis to reveal co-evolving residue contacts across the selected sequence subset.</p>
+                        <button type="button" class="btn btn-primary btn-sm" id="heatmap-compute-shortcut">
+                            <svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>
+                            <span data-i18n>Compute DCA</span>
+                        </button>
+                    </div>
+                    <div class="floating-tip" id="heatmap-tooltip" role="tooltip"></div>
+                </div>
+            </section>
+
+            <!-- Right Column: Top Pairs Table + Pair Co-Variation Inspector -->
+            <div class="dca-side">
+                <section class="stage-card" id="pairs-card" aria-label="Top coupled residue pairs">
+                    <div class="pane-header">
+                        <div class="pane-title-group">
+                            <span class="pane-title" data-i18n>Top Coupled Pairs</span>
+                            <span class="chip" id="pairs-count-chip" hidden translate="no"></span>
+                        </div>
+                        <div class="pane-toolbar">
+                            <select class="select select-sm" id="pairs-sort" title="Sort coupled pairs" aria-label="Sort coupled pairs">
+                                <option value="score_a" data-i18n>Score A</option>
+                            </select>
+                            <div class="search-mini search-narrow" id="pairs-filter-box">
+                                <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                                <input type="text" id="pairs-filter" placeholder="Pos..." title="Filter pairs by residue position or state" aria-label="Filter coupled pairs" autocomplete="off" spellcheck="false">
+                                <button type="button" class="clear-btn" id="pairs-filter-clear" title="Clear pair filter" aria-label="Clear pair filter"><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+                            </div>
+                            <button type="button" class="btn btn-sm" id="export-csv-btn" title="Export ranked pairs as CSV" disabled>
+                                <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+                                <span translate="no">CSV</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="pairs-table-wrap" id="pairs-table-wrap">
+                        <table class="pairs-table" id="pairs-table">
+                            <thead>
+                                <tr>
+                                    <th translate="no">#</th>
+                                    <th data-i18n>Pair</th>
+                                    <th class="num" translate="no">|i−j|</th>
+                                    <th class="num" id="pairs-score-th" data-i18n>Score</th>
+                                    <th class="num col-compare" id="pairs-diff-th" hidden translate="no">Δ</th>
+                                    <th data-i18n>Top States</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pairs-tbody"></tbody>
+                        </table>
+                        <div class="pairs-empty" id="pairs-empty" data-i18n>No coupling results yet.</div>
+                    </div>
+                </section>
+
+                <section class="stage-card" id="inspector-card" aria-label="Pair co-variation inspector">
+                    <div class="pane-header">
+                        <div class="pane-title-group">
+                            <svg class="icon" aria-hidden="true"><use href="#i-mouse-pointer"/></svg>
+                            <span class="pane-title" id="pair-title" data-i18n>Pair Inspector</span>
+                            <span class="chip pivot" id="pair-score-chip" hidden translate="no"></span>
+                        </div>
+                        <div class="pane-toolbar">
+                            <button type="button" class="btn btn-sm" id="pin-sort-msa-btn" title="Pin these two columns in the alignment viewer and sort rows by pair state" disabled>
+                                <svg class="icon" aria-hidden="true"><use href="#i-crosshair"/></svg>
+                                <span data-i18n>Pin &amp; Sort MSA</span>
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm" id="color-ssn-pair-btn" title="Color nodes in the 2D SSN by residue pair state" disabled>
+                                <svg class="icon" aria-hidden="true"><use href="#i-palette"/></svg>
+                                <span data-i18n>Color SSN by Pair</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="pair-body" id="pair-body">
+                        <div class="pair-empty" id="pair-empty" data-i18n>Select a coupled pair from the heatmap or ranked table to inspect residue co-variation and color the 2D SSN.</div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite">
+        <svg class="icon" id="toast-icon" aria-hidden="true"><use href="#i-info"/></svg>
+        <span id="toast-text"></span>
+    </div>
+
+    <script src="/dca_msa.js"></script>
+    <script src="/dca_heatmap.js"></script>
+    <script src="/dca_app.js"></script>
+</body>
+</html>

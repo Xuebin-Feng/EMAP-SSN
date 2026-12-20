@@ -2332,6 +2332,689 @@ Command-line usage:
     </message>
 </context>
 <context>
+    <name>DcaPage</name>
+    <message>
+        <source>Could not send action to the Viewer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Light Mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dark Mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Visible aligned</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom expression...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} seqs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} cols</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ref {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No alignment is loaded</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Load a Multiple Sequence Alignment in the EMAP-SSN Viewer to explore sequences and compute direct coupling analysis here.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not reach the Viewer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Make sure EMAP-SSN Viewer is running and press Check again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{rows} sequences by {cols} columns</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to load alignment index.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Starting...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling calculation failed to start.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Queued</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not start coupling calculation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not send cancellation request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Strong</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Good</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Moderate</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Effective depth ratio M_eff/L gauges statistical power for direct coupling inference</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Score A</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Score</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Score B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Separation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compute MI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compute DCA</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not load coupling result.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No coupling results yet.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No pairs match the current filter.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No coupled pairs meet the minimum separation threshold.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair Inspector</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a coupled pair from the heatmap or ranked table to inspect residue co-variation and color the 2D SSN.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair {a} ↔ {b}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Loading residue state breakdown...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not load co-variation states for this pair.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Subset A</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Subset B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No residue pair states observed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click to select sequences carrying {pair} in the 2D SSN (Shift+click to add)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click any state row to select those sequences in the 2D SSN (Shift+click adds to selection).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exported coupled pairs CSV.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not export CSV.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reconnecting...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling analysis complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling calculation encountered an error.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling calculation cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Updated 2D SSN view.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a coupled pair first to sort by pair state.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Position {pos} not found in alignment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exported coupling map PNG.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Exported coupling map SVG.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coloring 2D SSN by position {pos}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Residue Position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Upper triangle (A)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lower triangle (B)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click to inspect pair and pin in MSA</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Direct Coupling Map</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Split A/B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Diff A−B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No sequences match the current subset or filter.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sequence</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Consensus / Cons.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>State</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Position {pos} (col {col})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Consensus</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Occupancy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Conservation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click column to color 2D SSN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cluster</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click to focus; drag or Shift+click to select</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Position {pos}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Noise</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>EMAP-SSN MSA &amp;amp; DCA Studio</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MSA &amp;amp; DCA Studio</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Primary sequence subset for MSA and DCA</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Boolean expression</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom subset expression for Subset A</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom expression for Subset A</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compare B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Optional second subset for subfamily co-variation comparison</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom subset expression for Compare Subset B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Custom expression for Compare Subset B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling computation progress</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connecting...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Loading alignment state...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Connecting to the EMAP-SSN Viewer to inspect the loaded Multiple Sequence Alignment.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Multiple Sequence Alignment viewer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Collapse or expand alignment viewer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Multiple Sequence Alignment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sort</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sequence row ordering</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair State</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reference</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Input</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Amino acid coloring scheme</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Chemistry</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Hydrophobicity</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Identity vs Consensus</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment zoom level</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Standard</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Wide</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search sequence...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filter sequences by name or cluster</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Search sequences</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear sequence search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show only nodes currently selected in the SSN</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Selected Only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pos</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Jump to alignment or reference position and press Enter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Jump to position</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Multiple sequence alignment canvas</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sort sequences by pinned pair amino acid state</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sort by Pair</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unpin coupled pair</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Resize alignment and coupling panels</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Drag to resize panels. Double-click to reset split.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Direct coupling heatmap</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling Map</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling analysis method</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Comparison display mode</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A Only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>B Only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Minimum sequence separation between residue positions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling computation parameters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling parameters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Parameters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Close parameters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Identity threshold</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pseudocount</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min occupancy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Position range</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Optional position range, e.g. 1-250</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Defaults</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compute</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reset heatmap zoom and pan</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reset heatmap zoom</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export coupling map as publication PNG</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export coupling map as vector SVG</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling score matrix heatmap</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compute direct coupling analysis to reveal co-evolving residue contacts across the selected sequence subset.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top coupled residue pairs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top Coupled Pairs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sort coupled pairs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pos...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filter pairs by residue position or state</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filter coupled pairs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear pair filter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export ranked pairs as CSV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top States</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair co-variation inspector</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pin these two columns in the alignment viewer and sort rows by pair state</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pin &amp;amp; Sort MSA</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Color nodes in the 2D SSN by residue pair state</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Color SSN by Pair</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>EsmfoldPage</name>
     <message>
         <source>Structure color</source>
@@ -4043,6 +4726,38 @@ Command-line usage:
         </translation>
     </message>
     <message>
+        <source>Error: dca takes no arguments, not &apos;{argument}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Registered MSA &amp; DCA Studio.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: No alignment loaded in the viewer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: The selected MSA contains no aligned rows for the current network. MSA &amp; DCA Studio is unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Opened MSA &amp; DCA Studio.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MSA &amp; DCA Studio is already open in your browser.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A Viewer with no window opens no browser page; MSA &amp; DCA Studio is served at {address}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not open MSA &amp; DCA Studio.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Error: distribution takes only one alignment position, such as [120] or [END]; a list, a range or a frequency comparison is not allowed.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4052,10 +4767,6 @@ Command-line usage:
     </message>
     <message>
         <source>Error: Distribution command requires a bracketed POSITION parameter.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Error: No alignment loaded in the viewer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -7519,6 +8230,106 @@ The EMAP-SSN integration code is Apache-2.0, but the separately downloaded model
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Invalid position label &apos;{value}&apos; in position range.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Column labels and column indices must have the same length.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid position range &apos;{text}&apos;: mismatched square brackets.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid position range &apos;{text}&apos;: empty bracket expression.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Position range &apos;{text}&apos; matched no alignment columns.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid position range &apos;{text}&apos;: empty range item.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid position range &apos;{text}&apos;: no positions specified.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid position range &apos;{token}&apos;: start position exceeds end position.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid position range token &apos;{token}&apos;. Use ranges such as &apos;1-280&apos; or &apos;10-120, 150-240&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Encoded alignment must be a 2-D array.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Accumulating weighted pair frequencies...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Inverting covariance matrix...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Computing zero-sum Frobenius norms and APC...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Computing 21-state Mutual Information and APC...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsupported coupling method &apos;{method}&apos;. Expected &apos;mfdca&apos; or &apos;mi&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Only %n aligned sequence(s) provided; at least 2 are required for coupling analysis.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Only %n alignment column(s) provided; at least 2 are required for coupling analysis.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Direct coupling (mfDCA) supports at most {limit} columns, but {cols} columns passed filtering. Raise Min Occupancy, set a Position Range, or switch to MI.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Identity threshold must be between 0.0 and 1.0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pseudocount for mfDCA must be strictly between 0.0 and 1.0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pseudocount must be between 0.0 and 1.0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Computing sequence identity weights...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sequence weights summed to zero.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling matrix complete.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Could not save {path}: another program kept the file in use (a virus scan or a sync client, for example). The system reported: {error}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7909,6 +8720,198 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>{page} opened at {url}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid JSON request body: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Request body must be a JSON object.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Missing required query parameter &apos;{name}&apos;.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Query parameter &apos;{name}&apos; must be an integer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No alignment is currently loaded in the Viewer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>focus_pair must be a two-element list of column indices.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>focus_pair column indices must be integers.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>focus_pair column index is out of alignment bounds.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsupported sort_mode &apos;{mode}&apos;. Expected one of: cluster, selection, reference, pair, input.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MSA index token expired or not found. Reload the alignment view.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Query parameter &apos;pin&apos; must be two comma-separated column indices.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Query parameter &apos;pin&apos; must contain integer column indices.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pinned column index is out of alignment bounds.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Parameter &apos;{name}&apos; must be a number.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Parameter &apos;{name}&apos; must be finite.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Minimum occupancy must be between 0.0 and 1.0 (or 0 to 100%).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Parameter &apos;{name}&apos; must be an integer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Subset A has only %n visible aligned sequence(s); at least 2 are required.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Subset B has only %n visible aligned sequence(s); at least 2 are required.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Only %n column(s) passed the minimum occupancy filter ({pct}%). Lower Min Occupancy or widen Position Range.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A coupling analysis job is already running. Cancel it before starting a new run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Encoding alignment submatrix...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling analysis ({method}) completed on {cols} columns.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling analysis cancelled.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling analysis failed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling Analysis</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coupling analysis ({method}, {cols} cols)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Queued coupling analysis...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Could not queue coupling analysis: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No coupling analysis result found.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No alignment or coupling result is available.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Requested column index is out of alignment bounds.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid color-pair request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid alignment column indices.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No visible aligned nodes matched the subset.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pair {pos_i}–{pos_j}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Colored %n node(s) by residue pair {pos_i}–{pos_j}.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Invalid pair-state selection request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Unsupported selection mode.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid amino acid pair state.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Matched %n node(s) with {pair} at {pos_i}–{pos_j}.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Invalid color-column request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid alignment column index.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Colored %n node(s) by residue at position {position}.</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>MSA &amp; DCA Studio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13518,6 +14521,14 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Browser Page Already Open</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MSA &amp; DCA</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open MSA &amp; DCA Studio in browser for alignment exploration and co-evolution analysis</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

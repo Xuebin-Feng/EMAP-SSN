@@ -112,7 +112,7 @@ class RemovingAnyOneCommandTests(unittest.TestCase):
         self.assertEqual(baseline["names"], ALL_COMMAND_NAMES)
         self.assertEqual(sorted(self.probe["removed"]), COMMAND_NAMES)
         self.assertEqual(baseline["unimportable"], [])
-        self.assertEqual(baseline["console_buttons"], ["agent", "esmfold", "meta", "tree"])
+        self.assertEqual(baseline["console_buttons"], ["agent", "dca", "esmfold", "meta", "tree"])
         self.assertEqual(baseline["pickers"], {"embedding": "embedding", "msa": "alignment"})
         self.assertEqual(baseline["help"], ALL_COMMAND_NAMES)
         self.assertEqual(

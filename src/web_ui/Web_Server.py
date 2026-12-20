@@ -658,8 +658,11 @@ class WebServerHandler(http.server.BaseHTTPRequestHandler):
         body is checked and read here: 1 to the route's max_body bytes, and of
         one of its content types if it names any. The handler gets an
         ApiRequest and answers (status, payload) or (status, payload,
-        headers); a ValueError it raises is a 400 with its text, in the
-        Viewer's language, and any other error a 500.
+        headers); a ``bytes``/``bytearray`` payload is sent raw with the
+        handler's Content-Type (defaulting to ``application/octet-stream``)
+        and custom headers, and any other payload is JSON-encoded. A
+        ValueError it raises is a 400 with its text, in the Viewer's language,
+        and any other error a 500.
         """
         route = match_api_route(getattr(self.server, "api_routes", None) or {}, method, clean_path)
         if route is None:
@@ -684,7 +687,11 @@ class WebServerHandler(http.server.BaseHTTPRequestHandler):
         except Exception as error:
             self._send_json(500, {"error": str(error)[:1000]})
             return True
-        self._send_json(status, payload, headers=extra[0] if extra else None)
+        extra_headers = extra[0] if extra else None
+        if isinstance(payload, (bytes, bytearray)):
+            self._send_bytes(status, bytes(payload), headers=extra_headers)
+        else:
+            self._send_json(status, payload, headers=extra_headers)
         return True
 
     def _read_api_body(self, route):
@@ -716,6 +723,32 @@ class WebServerHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         for name, value in (headers or {}).items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+        try:
+            self.wfile.flush()
+        except Exception:
+            pass
+
+    def _send_bytes(self, status, body, *, headers=None):
+        extra = dict(headers or {})
+        content_type = None
+        has_cache_control = False
+        for name in list(extra.keys()):
+            lowered = name.lower()
+            if lowered == "content-type":
+                content_type = extra.pop(name)
+            elif lowered == "content-length":
+                extra.pop(name)
+            elif lowered == "cache-control":
+                has_cache_control = True
+        self.send_response(status)
+        self.send_header("Content-Type", content_type or "application/octet-stream")
+        self.send_header("Content-Length", str(len(body)))
+        if not has_cache_control:
+            self.send_header("Cache-Control", "no-store")
+        for name, value in extra.items():
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
