@@ -15,10 +15,21 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from PySide6.QtCore import QEvent, QSize  # noqa: E402
+from PySide6.QtCore import QEvent, QSize, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QIcon, QPalette  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QWidget  # noqa: E402
+from PySide6.QtWidgets import (  # noqa: E402
+    QApplication,
+    QFrame,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
+from desktop import Studio_Theme  # noqa: E402
 from desktop.Studio_Theme import (  # noqa: E402
     DEFAULT_THEME_COLOR,
     HINT_ICON_OFFSET,
@@ -28,11 +39,15 @@ from desktop.Studio_Theme import (  # noqa: E402
     TOKENS,
     CardShadows,
     IconLabel,
+    StudioIconEngine,
     add_hint_icon,
     apply_studio_theme,
     coloured_svg,
+    icon_button,
     icon_svg,
+    refresh_widget_tree_theme,
     set_role,
+    set_theme_color,
     studio_icon,
     studio_palette,
     studio_stylesheet,
@@ -252,6 +267,109 @@ class StudioThemeTests(unittest.TestCase):
         knob_pixel = image.pixelColor(round(24 * ratio), image.height() // 2)
         self.assertEqual(knob_pixel.name(), TOKENS["primary_text"])
 
+    def test_card_shadows_adapt_to_dark_mode_and_refresh_cleanly(self):
+        self.addCleanup(apply_studio_theme, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        apply_studio_theme(self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        host.setAutoFillBackground(True)
+        palette = host.palette()
+        palette.setColor(QPalette.ColorRole.Window, QColor("#303034"))
+        host.setPalette(palette)
+        card = QWidget(host)
+        card.setGeometry(20, 20, 100, 60)
+        host.resize(140, 110)
+        shadows = CardShadows(host, [card])
+        self.assertEqual(shadows.radius, TOKENS["radius_card"])
+        host.show()
+        flush(self.app)
+        light_shadow = host.grab().toImage().pixelColor(70, 81)
+        apply_studio_theme(self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=True)
+        shadows.refresh()
+        flush(self.app)
+        dark_shadow = host.grab().toImage().pixelColor(70, 81)
+        # Dark mode shadow uses stronger black layers, darkening the neutral backdrop further.
+        self.assertLess(dark_shadow.lightness(), light_shadow.lightness())
+
+    def test_refresh_widget_tree_theme_repaints_live_controls_and_preserves_focus_and_scroll(self):
+        from desktop.Desktop_App import ToggleSwitch
+
+        self.addCleanup(apply_studio_theme, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        apply_studio_theme(self.app, "purple", high_contrast=False, dark=False)
+        window = QMainWindow()
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        central = QWidget()
+        layout = QVBoxLayout(central)
+        window.setCentralWidget(central)
+
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        field = QLineEdit("alpha beta")
+        switch = ToggleSwitch()
+        switch.setChecked(True)
+        folder_btn = icon_button("folder-open")
+        folder_btn.setFixedSize(30, 30)
+        hint_label = QLabel("Helpful hint")
+        hint_icon = add_hint_icon(hint_label)
+        separator = set_role(QFrame(), "separator")
+        separator.setFixedHeight(TOKENS["separator_thickness"])
+        content_layout.addWidget(field)
+        content_layout.addWidget(switch)
+        content_layout.addWidget(folder_btn)
+        content_layout.addWidget(hint_label)
+        content_layout.addWidget(separator)
+        for index in range(25):
+            content_layout.addWidget(QPushButton(f"Item {index}"))
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(content)
+        layout.addWidget(scroll)
+        CardShadows(central, [scroll])
+
+        window.resize(360, 260)
+        window.show()
+        window.activateWindow()
+        flush(self.app)
+        field.setFocus()
+        field.setCursorPosition(5)
+        field.setSelection(1, 4)
+        scroll.verticalScrollBar().setValue(80)
+        flush(self.app)
+
+        def opaque_colors(widget):
+            image = widget.grab().toImage()
+            return {
+                image.pixelColor(x, y).name()
+                for x in range(image.width())
+                for y in range(image.height())
+                if image.pixelColor(x, y).alpha() == 255
+            }
+
+        light_subtle = TOKENS["text_subtle"]
+        self.assertEqual(hint_icon.icon_color, light_subtle)
+        self.assertIn(light_subtle, opaque_colors(folder_btn))
+        self.assertIn(light_subtle, opaque_colors(hint_icon))
+        self.assertIn(TOKENS["switch_on"], opaque_colors(switch))
+
+        apply_studio_theme(self.app, "teal", high_contrast=True, dark=True)
+        refresh_widget_tree_theme(window)
+        flush(self.app)
+
+        dark_subtle = TOKENS["text_subtle"]
+        self.assertNotEqual(dark_subtle, light_subtle)
+        self.assertEqual(hint_icon.icon_color, dark_subtle)
+        self.assertIn(dark_subtle, opaque_colors(folder_btn))
+        self.assertIn(dark_subtle, opaque_colors(hint_icon))
+        self.assertIn(TOKENS["switch_on"], opaque_colors(switch))
+        self.assertIn(TOKENS["separator"], opaque_colors(separator))
+        # Focus, cursor, selection, and scroll position survive the live theme refresh untouched.
+        self.assertIs(self.app.focusWidget(), field)
+        self.assertEqual(field.cursorPosition(), 5)
+        self.assertEqual(field.selectedText(), "lpha")
+        self.assertEqual(scroll.verticalScrollBar().value(), 80)
+
 
 class StudioIconTests(unittest.TestCase):
     @classmethod
@@ -299,6 +417,79 @@ class StudioIconTests(unittest.TestCase):
     def test_a_missing_icon_is_an_error(self):
         with self.assertRaises(FileNotFoundError):
             icon_svg("no-such-icon")
+
+    def test_dynamic_studio_icon_resolves_tokens_on_paint_and_keeps_explicit_hex_static(self):
+        self.addCleanup(set_theme_color, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        set_theme_color("purple", high_contrast=False, dark=False)
+
+        def opaque_colors(pixmap):
+            image = pixmap.toImage()
+            return {
+                image.pixelColor(x, y).name()
+                for x in range(image.width())
+                for y in range(image.height())
+                if image.pixelColor(x, y).alpha() == 255
+            }
+
+        default_icon = studio_icon("folder-open")
+        token_icon = studio_icon("check", "accent", "text_muted")
+        kw_token_icon = studio_icon("palette", color_token="primary", disabled_token="text_disabled")
+        static_icon = studio_icon("x", "#ff0000", "#00ff00")
+
+        # Light Purple
+        light_subtle, light_disabled = TOKENS["text_subtle"], TOKENS["text_disabled"]
+        light_accent, light_muted = TOKENS["accent"], TOKENS["text_muted"]
+        self.assertIn(light_subtle, opaque_colors(default_icon.pixmap(QSize(24, 24), 2.0)))
+        self.assertIn(light_disabled, opaque_colors(default_icon.pixmap(QSize(24, 24), 2.0, QIcon.Mode.Disabled)))
+        self.assertIn(light_accent, opaque_colors(token_icon.pixmap(QSize(24, 24), 2.0)))
+        self.assertIn(light_muted, opaque_colors(token_icon.pixmap(QSize(24, 24), 2.0, QIcon.Mode.Disabled)))
+        self.assertIn(TOKENS["primary"], opaque_colors(kw_token_icon.pixmap(QSize(24, 24), 2.0)))
+        self.assertIn("#ff0000", opaque_colors(static_icon.pixmap(QSize(24, 24), 2.0)))
+
+        # Switch live to Dark Teal: dynamic icons update immediately without recreating the QIcon!
+        set_theme_color("teal", high_contrast=False, dark=True)
+        dark_subtle, dark_disabled = TOKENS["text_subtle"], TOKENS["text_disabled"]
+        dark_accent, dark_muted = TOKENS["accent"], TOKENS["text_muted"]
+        self.assertNotEqual(dark_subtle, light_subtle)
+        self.assertIn(dark_subtle, opaque_colors(default_icon.pixmap(QSize(24, 24), 2.0)))
+        self.assertIn(dark_disabled, opaque_colors(default_icon.pixmap(QSize(24, 24), 2.0, QIcon.Mode.Disabled)))
+        self.assertIn(dark_accent, opaque_colors(token_icon.pixmap(QSize(24, 24), 2.0)))
+        self.assertIn(dark_muted, opaque_colors(token_icon.pixmap(QSize(24, 24), 2.0, QIcon.Mode.Disabled)))
+        self.assertIn(TOKENS["primary"], opaque_colors(kw_token_icon.pixmap(QSize(24, 24), 2.0)))
+        # Explicit hex icon stays unchanged.
+        self.assertIn("#ff0000", opaque_colors(static_icon.pixmap(QSize(24, 24), 2.0)))
+        self.assertIn("#00ff00", opaque_colors(static_icon.pixmap(QSize(24, 24), 2.0, QIcon.Mode.Disabled)))
+
+        # Renderer cache reuses (name, resolved_hex) entries across icons and repaints.
+        self.assertIn(("folder-open", light_subtle), Studio_Theme._SVG_RENDERERS)
+        self.assertIn(("folder-open", dark_subtle), Studio_Theme._SVG_RENDERERS)
+        cached = Studio_Theme._SVG_RENDERERS[("folder-open", dark_subtle)]
+        engine = StudioIconEngine("folder-open")
+        cloned = engine.clone()
+        self.assertIs(cloned._renderer(QIcon.Mode.Normal), cached)
+        set_theme_color("green", high_contrast=False, dark=False)
+        self.assertEqual(cloned.resolved_color(QIcon.Mode.Normal), TOKENS["text_subtle"])
+        with self.assertRaises(KeyError):
+            studio_icon("check", color_token="not_a_token")
+
+    def test_icon_label_tracks_dynamic_tokens_and_explicit_hex(self):
+        self.addCleanup(set_theme_color, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        set_theme_color("purple", high_contrast=False, dark=False)
+        dynamic_label = IconLabel("info")
+        token_label = IconLabel("check", color_token="danger")
+        static_label = IconLabel("x", color="#123456")
+        self.addCleanup(dynamic_label.deleteLater)
+        self.addCleanup(token_label.deleteLater)
+        self.addCleanup(static_label.deleteLater)
+
+        self.assertEqual(dynamic_label.icon_color, TOKENS["text_subtle"])
+        self.assertEqual(token_label.icon_color, TOKENS["danger"])
+        self.assertEqual(static_label.icon_color, "#123456")
+
+        set_theme_color("teal", high_contrast=True, dark=True)
+        self.assertEqual(dynamic_label.icon_color, TOKENS["text_subtle"])
+        self.assertEqual(token_label.icon_color, TOKENS["danger"])
+        self.assertEqual(static_label.icon_color, "#123456")
 
 
 if __name__ == "__main__":

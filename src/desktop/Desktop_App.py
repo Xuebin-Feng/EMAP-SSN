@@ -20,7 +20,7 @@ import weakref
 
 from PySide6 import QtCore, QtNetwork
 import shiboken6
-from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QEvent, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -85,6 +85,7 @@ from desktop.Studio_Theme import (
     icon_svg,
     is_dark,
     paint_switch,
+    refresh_widget_tree_theme,
     set_role,
     switch_label,
     theme_color,
@@ -977,8 +978,13 @@ class ResponsiveFieldLayout(QLayout):
         self._arrange(rect, apply=True)
         parent = self.parentWidget()
         height = self.heightForWidth(rect.width())
-        if parent is not None and getattr(self, "_last_height", None) != height:
+        state = (rect.width(), rect.height(), height)
+        if parent is not None and (
+            getattr(self, "_last_height", None) != height
+            or (rect.height() != height and getattr(self, "_last_relayout_state", None) != state)
+        ):
             self._last_height = height
+            self._last_relayout_state = state
             QTimer.singleShot(0, parent.updateGeometry)
 
     def column_widths(self, width):
@@ -2431,22 +2437,34 @@ class ThemeColorButton(QPushButton):
         super().__init__(parent)
         self.setObjectName("themeColorButton")
         self.theme_setting = setting
-        self._color = configured_theme_color(setting) if color is None else color
+        self._color = DEFAULT_THEME_COLOR
         self.palette_popup = None
         self.setFixedSize(self.SIZE, self.SIZE)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         # It paints itself; the stylesheet only clears the button's frame.
         self.setStyleSheet("QPushButton { background: transparent; border: none; padding: 0px; }")
-        text = QtCore.QCoreApplication.translate("ThemeColorSwitch", "Theme color: {color}").format(
-            color=theme_color_name(self._color)
-        )
-        self.setToolTip(text)
-        self.setAccessibleName(text)
+        self.set_color(configured_theme_color(setting) if color is None else color)
         self.clicked.connect(self.open_palette)
 
     def color(self):
         """The colour the circle shows."""
         return self._color
+
+    def set_color(self, color):
+        """Show ``color`` as the current swatch without emitting color_chosen."""
+        if color not in THEME_COLORS:
+            raise ValueError(f"There is no theme colour named {color!r}.")
+        self._color = color
+        text = QtCore.QCoreApplication.translate("ThemeColorSwitch", "Theme color: {color}").format(
+            color=theme_color_name(self._color)
+        )
+        self.setToolTip(text)
+        self.setAccessibleName(text)
+        self.update()
+
+    def refresh_theme(self):
+        """Repaint the swatch circle using the latest light/dark TOKENS."""
+        self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -2501,6 +2519,319 @@ def choose_theme_color(window, color):
     return window.switch_theme_color(color)
 
 
+def _window_theme_controls(window, attr_name, control_cls):
+    found = []
+    seen = set()
+    if isinstance(window, QtCore.QObject) and shiboken6.isValid(window):
+        for child in window.findChildren(control_cls):
+            if _is_qt_valid(child) and id(child) not in seen:
+                seen.add(id(child))
+                found.append(child)
+    direct = getattr(window, attr_name, None)
+    if isinstance(direct, control_cls) and _is_qt_valid(direct) and id(direct) not in seen:
+        found.append(direct)
+    return found
+
+
+def _snapshot_window_theme_controls(window):
+    return (
+        [(btn, btn.color()) for btn in _window_theme_controls(window, "theme_switch", ThemeColorButton)],
+        [(btn, btn.isChecked()) for btn in _window_theme_controls(window, "contrast_switch", HighContrastButton)],
+        [(btn, btn.mode(), btn._dark) for btn in _window_theme_controls(window, "appearance_switch", AppearanceButton)],
+    )
+
+
+def _restore_window_theme_controls(window, snapshot):
+    colors, contrasts, appearances = snapshot
+    for btn, saved_color in colors:
+        if _is_qt_valid(btn):
+            btn.set_color(saved_color)
+    for btn, saved_on in contrasts:
+        if _is_qt_valid(btn):
+            btn.set_high_contrast(saved_on)
+    for btn, saved_mode, saved_dark in appearances:
+        if _is_qt_valid(btn):
+            btn.set_mode(saved_mode, dark=saved_dark)
+
+
+def _sync_window_theme_controls(window, *, color=None, contrast=None, appearance_mode=None, dark=None):
+    for btn in _window_theme_controls(window, "theme_switch", ThemeColorButton):
+        if color is not None:
+            btn.set_color(color)
+        else:
+            btn.refresh_theme()
+    for btn in _window_theme_controls(window, "contrast_switch", HighContrastButton):
+        if contrast is not None:
+            btn.set_high_contrast(contrast)
+        else:
+            btn.refresh_theme()
+    effective_dark = is_dark() if dark is None else bool(dark)
+    for btn in _window_theme_controls(window, "appearance_switch", AppearanceButton):
+        if appearance_mode is not None:
+            btn.set_mode(appearance_mode, dark=effective_dark)
+        elif dark is not None:
+            btn.set_mode(btn.mode(), dark=effective_dark)
+        else:
+            btn.refresh_theme()
+
+
+THEME_TRANSITION_MS = 180
+
+
+class _ThemeTransitionOverlay(QWidget):
+    """Lightweight pre-transition snapshot overlay that crossfades into the new theme.
+
+    Captures a single QPixmap of ``window`` before the theme mutates, sits over
+    ``window.rect()`` without intercepting mouse or keyboard events, and fades
+    its opacity from 1.0 to 0.0 via QVariantAnimation (OutCubic). Cancels and
+    deletes itself immediately on completion, resize, hide, close, or error.
+    """
+
+    def __init__(self, window, pixmap, *, duration_ms=THEME_TRANSITION_MS):
+        super().__init__(window)
+        self._window_ref = weakref.ref(window)
+        self._pixmap = pixmap
+        self._opacity = 1.0
+        self._duration_ms = max(0, int(duration_ms))
+        self._finished = False
+        self._animation = None
+
+        self.setObjectName("themeTransitionOverlay")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setGeometry(window.rect())
+        window.installEventFilter(self)
+        try:
+            window._theme_transition_overlay = self
+        except AttributeError:
+            pass
+        self.show()
+        self.raise_()
+
+    @property
+    def opacity(self):
+        return self._opacity
+
+    @property
+    def finished(self):
+        return self._finished
+
+    def start(self):
+        """Begin the 1.0 -> 0.0 crossfade once the new theme has finished painting."""
+        if self._finished:
+            return
+        window = self._window_ref()
+        if window is None or not _is_qt_valid(window) or not window.isVisible():
+            self.cancel()
+            return
+        if self._duration_ms <= 0:
+            self.cancel()
+            return
+        self.setGeometry(window.rect())
+        self.raise_()
+        animation = QVariantAnimation(self)
+        animation.setDuration(self._duration_ms)
+        animation.setStartValue(1.0)
+        animation.setEndValue(0.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.valueChanged.connect(self._on_value_changed)
+        animation.finished.connect(self.cancel)
+        self._animation = animation
+        animation.start()
+
+    def _on_value_changed(self, value):
+        if self._finished or not _is_qt_valid(self):
+            return
+        try:
+            self._opacity = max(0.0, min(1.0, float(value)))
+        except (TypeError, ValueError):
+            return
+        self.update()
+
+    def paintEvent(self, event):
+        if self._finished or self._pixmap is None or self._pixmap.isNull() or self._opacity <= 0.0:
+            return
+        painter = QPainter(self)
+        painter.setOpacity(self._opacity)
+        painter.drawPixmap(self.rect(), self._pixmap)
+        painter.end()
+
+    def eventFilter(self, watched, event):
+        window = self._window_ref()
+        if watched is window and event is not None:
+            if event.type() in (QEvent.Type.Resize, QEvent.Type.Hide, QEvent.Type.Close):
+                self.cancel()
+        return False
+
+    def cancel(self):
+        """Stop the animation, release the snapshot pixmap, and detach/delete the overlay."""
+        if self._finished:
+            return
+        self._finished = True
+        animation = self._animation
+        self._animation = None
+        if animation is not None and _is_qt_valid(animation):
+            try:
+                animation.finished.disconnect(self.cancel)
+            except (RuntimeError, TypeError):
+                pass
+            try:
+                animation.valueChanged.disconnect(self._on_value_changed)
+            except (RuntimeError, TypeError):
+                pass
+            animation.stop()
+            animation.deleteLater()
+        self._pixmap = None
+        self._opacity = 0.0
+        window = self._window_ref()
+        if window is not None and _is_qt_valid(window):
+            try:
+                window.removeEventFilter(self)
+            except RuntimeError:
+                pass
+            if getattr(window, "_theme_transition_overlay", None) is self:
+                try:
+                    window._theme_transition_overlay = None
+                except AttributeError:
+                    pass
+        if _is_qt_valid(self):
+            self.hide()
+            self.setParent(None)
+            self.deleteLater()
+
+
+def _begin_theme_transition(window, *, duration_ms=None, force=False):
+    """Snapshot ``window`` before an in-place theme update and cover it with a crossfade overlay.
+
+    Returns a ``_ThemeTransitionOverlay`` ready for ``.start()`` once the new
+    theme is ready, or ``None`` when the transition should be instantaneous
+    (offscreen/minimal platforms unless ``force=True``, hidden or zero-sized
+    windows, or ``duration_ms <= 0``). When an earlier overlay is still active
+    on ``window``, grabs the current composited mid-fade frame first and cancels
+    the old overlay so rapid successive switches crossfade smoothly with no jump.
+    """
+    duration = THEME_TRANSITION_MS if duration_ms is None else int(duration_ms)
+    if window is None or not isinstance(window, QWidget) or not _is_qt_valid(window):
+        return None
+    existing = getattr(window, "_theme_transition_overlay", None)
+    if (
+        duration <= 0
+        or not window.isVisible()
+        or window.width() <= 0
+        or window.height() <= 0
+        or (not force and _is_offscreen_platform())
+    ):
+        if existing is not None and _is_qt_valid(existing):
+            existing.cancel()
+        return None
+
+    # Grab BEFORE cancelling any active overlay so rapid consecutive switches
+    # capture the live blended mid-fade frame cleanly without an abrupt jump.
+    snapshot = window.grab()
+    if existing is not None and _is_qt_valid(existing):
+        existing.cancel()
+    if snapshot.isNull():
+        return None
+    return _ThemeTransitionOverlay(window, snapshot, duration_ms=duration)
+
+
+def _apply_theme_in_place(
+    window,
+    *,
+    color=None,
+    contrast=None,
+    dark=None,
+    appearance_mode=None,
+    on_refresh=None,
+):
+    app = QApplication.instance()
+    previous = (theme_color(), high_contrast(), is_dark())
+    previous_controls = _snapshot_window_theme_controls(window)
+    overlay = _begin_theme_transition(window)
+    try:
+        apply_studio_theme(app, color, high_contrast=contrast, dark=dark)
+        _sync_window_theme_controls(
+            window,
+            color=color,
+            contrast=contrast,
+            appearance_mode=appearance_mode,
+            dark=is_dark(),
+        )
+        apply_window_titlebar_theme(window, is_dark())
+        if on_refresh is not None:
+            on_refresh()
+        refresh_widget_tree_theme(window)
+    except BaseException:
+        if overlay is not None:
+            overlay.cancel()
+        apply_studio_theme(app, previous[0], high_contrast=previous[1], dark=previous[2])
+        _restore_window_theme_controls(window, previous_controls)
+        apply_window_titlebar_theme(window, previous[2])
+        refresh_widget_tree_theme(window)
+        raise
+    watcher = getattr(window, "_appearance_watcher", None)
+    if watcher is not None and hasattr(watcher, "sync_state"):
+        watcher.sync_state(is_dark())
+    if overlay is not None:
+        overlay.start()
+    return window
+
+
+def apply_theme_color_in_place(window, color, on_refresh=None):
+    """Switch ``window`` in place to the theme colour ``color`` without closing or rebuilding it.
+
+    Updates TOKENS, the application palette and stylesheet, the native title
+    bar, and any theme switcher buttons on ``window``, calls ``on_refresh()`` if
+    given, and repaints the widget tree. Rolls back to the previous theme if
+    ``on_refresh()`` fails. Returns ``window``.
+    """
+    return _apply_theme_in_place(window, color=color, on_refresh=on_refresh)
+
+
+def apply_high_contrast_in_place(window, on, on_refresh=None):
+    """Switch ``window`` in place with high contrast mode on or off, without closing or rebuilding it.
+
+    Updates TOKENS, the application palette and stylesheet, the native title
+    bar, and any theme switcher buttons on ``window``, calls ``on_refresh()`` if
+    given, and repaints the widget tree. Rolls back to the previous theme if
+    ``on_refresh()`` fails. Returns ``window``.
+    """
+    return _apply_theme_in_place(window, contrast=bool(on), on_refresh=on_refresh)
+
+
+def apply_appearance_mode_in_place(window, mode, on_refresh=None, *, dark=None):
+    """Switch ``window`` in place to appearance ``mode`` ("system", "light", or "dark").
+
+    Syncs Qt's colorScheme before resolving dark mode (or uses ``dark`` when
+    ``mode`` is "system" and ``dark`` is given, as on a live OS flip), updates
+    TOKENS, palette, stylesheet, native title bar, and theme switcher buttons,
+    calls ``on_refresh()`` if given, and repaints the widget tree without
+    closing or rebuilding ``window``. Rolls back the theme and colorScheme if
+    ``on_refresh()`` fails. Returns ``window``.
+    """
+    app = QApplication.instance()
+    normalized = _normalize_appearance_mode(mode)
+    previous_override = _applied_color_scheme_override if _is_app_color_scheme_overridden(app) else None
+    sync_app_color_scheme(app, normalized)
+    resolved_dark = (
+        bool(dark) if (normalized == "system" and dark is not None)
+        else resolved_dark_mode(normalized, app)
+    )
+    try:
+        return _apply_theme_in_place(
+            window,
+            dark=resolved_dark,
+            appearance_mode=normalized,
+            on_refresh=on_refresh,
+        )
+    except BaseException:
+        sync_app_color_scheme(app, previous_override or DEFAULT_APPEARANCE_MODE)
+        raise
+
+
 def redraw_in_theme_color(window, color, build):
     """Replace window with a copy in the theme colour named color, as redraw_in_language does.
 
@@ -2523,19 +2854,13 @@ def redraw_in_appearance_mode(window, mode, build):
     """
     app = QApplication.instance()
     normalized = _normalize_appearance_mode(mode)
-    hints = app.styleHints() if app is not None and hasattr(app, "styleHints") else None
-    previous_scheme = hints.colorScheme() if hints is not None and hasattr(hints, "colorScheme") else None
+    previous_override = _applied_color_scheme_override if _is_app_color_scheme_overridden(app) else None
     sync_app_color_scheme(app, normalized)
     dark = resolved_dark_mode(normalized, app)
     try:
         return _redraw_in_theme(window, build, dark=dark)
     except BaseException:
-        if previous_scheme is not None:
-            restore_mode = {
-                Qt.ColorScheme.Dark: "dark",
-                Qt.ColorScheme.Light: "light",
-            }.get(previous_scheme, DEFAULT_APPEARANCE_MODE)
-            sync_app_color_scheme(app, restore_mode)
+        sync_app_color_scheme(app, previous_override or DEFAULT_APPEARANCE_MODE)
         raise
 
 
@@ -2734,6 +3059,21 @@ class HighContrastButton(QPushButton):
         self.clicked.connect(lambda checked: self.high_contrast_chosen.emit(bool(checked)))
         self._show_state(self.isChecked())
 
+    def set_high_contrast(self, on):
+        """Show high contrast mode ``on`` without emitting high_contrast_chosen."""
+        state = bool(on)
+        if self.isChecked() != state:
+            self.blockSignals(True)
+            try:
+                self.setChecked(state)
+            finally:
+                self.blockSignals(False)
+        self._show_state(state)
+
+    def refresh_theme(self):
+        """Repaint the button icon and highlight using the latest TOKENS."""
+        self.update()
+
     def _show_state(self, on):
         state = (QtCore.QCoreApplication.translate("HighContrastSwitch", "High contrast mode: on") if on
                  else QtCore.QCoreApplication.translate("HighContrastSwitch", "High contrast mode: off"))
@@ -2782,7 +3122,10 @@ def choose_high_contrast(window, on):
     try:
         save_app_setting(HIGH_CONTRAST_SETTING, bool(on))
     except (AppSettingsError, OSError) as error:
-        window.contrast_switch.setChecked(high_contrast())
+        if hasattr(window.contrast_switch, "set_high_contrast"):
+            window.contrast_switch.set_high_contrast(high_contrast())
+        else:
+            window.contrast_switch.setChecked(high_contrast())
         QMessageBox.critical(
             window,
             QtCore.QCoreApplication.translate("HighContrastSwitch", "High Contrast Mode Not Saved"),
@@ -2803,6 +3146,70 @@ APPEARANCE_MODES = ("system", "light", "dark")
 DEFAULT_APPEARANCE_MODE = "system"
 
 _syncing_color_scheme = False
+_applied_color_scheme_override = None  # None ("system"), "light", or "dark"
+_applied_color_scheme_app = None       # weakref to the app whose scheme was overridden
+_cached_os_prefers_dark = None         # None, False, or True
+
+
+def _is_offscreen_platform():
+    return QGuiApplication.platformName() in ("offscreen", "minimal")
+
+
+def _weakref_or_none(obj):
+    if obj is None:
+        return None
+    try:
+        return weakref.ref(obj)
+    except TypeError:
+        return None
+
+
+def _is_app_color_scheme_overridden(app):
+    if _applied_color_scheme_override is None:
+        return False
+    live_app = QGuiApplication.instance()
+    target = live_app if app is None else app
+    if _applied_color_scheme_app is None:
+        return app is None or target is live_app
+    overridden_app = _applied_color_scheme_app()
+    if overridden_app is None:
+        return False
+    return target is overridden_app
+
+
+def _native_os_prefers_dark():
+    """Query the true OS dark-mode preference directly without disturbing Qt.
+
+    Returns True (dark), False (light), or None when unavailable or unreadable.
+    """
+    if sys.platform == "win32":
+        try:
+            import winreg
+
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            ) as key:
+                value, _reg_type = winreg.QueryValueEx(key, "AppsUseLightTheme")
+            if isinstance(value, int) and not isinstance(value, bool):
+                return value == 0
+        except (ImportError, OSError, TypeError, ValueError):
+            return None
+        return None
+    if sys.platform == "darwin":
+        try:
+            import plistlib
+
+            plist_path = Path.home() / "Library" / "Preferences" / ".GlobalPreferences.plist"
+            with plist_path.open("rb") as handle:
+                prefs = plistlib.load(handle)
+            if isinstance(prefs, dict):
+                style = prefs.get("AppleInterfaceStyle")
+                return isinstance(style, str) and style.strip().lower() == "dark"
+        except (OSError, TypeError, ValueError):
+            return None
+        return None
+    return None
 
 
 def _is_qt_valid(obj):
@@ -2860,15 +3267,55 @@ def configured_appearance_mode(settings=None):
 
 
 def system_prefers_dark(app=None):
-    """Whether the operating system currently prefers dark mode via Qt's QStyleHints."""
-    if app is None:
-        app = QGuiApplication.instance()
-    if app is None:
+    """Whether the operating system currently prefers dark mode.
+
+    Reads Qt's QStyleHints when Qt is following the OS; when our own
+    ``sync_app_color_scheme`` has overridden Qt's colorScheme to Light or Dark,
+    queries the native OS preference directly (or falls back to the cached
+    pre-override OS preference on offscreen/unsupported platforms) so manual
+    Light/Dark overrides never masquerade as the OS preference.
+    """
+    global _cached_os_prefers_dark
+    live_app = QGuiApplication.instance()
+    target_app = live_app if app is None else app
+    if target_app is None:
+        if not _is_offscreen_platform():
+            native = _native_os_prefers_dark()
+            if native is not None:
+                _cached_os_prefers_dark = native
+                return native
+            if _cached_os_prefers_dark is not None:
+                return bool(_cached_os_prefers_dark)
         return False
-    hints = app.styleHints() if hasattr(app, "styleHints") else None
-    if hints is None or not hasattr(hints, "colorScheme"):
-        return False
-    return hints.colorScheme() == Qt.ColorScheme.Dark
+
+    if _is_app_color_scheme_overridden(target_app):
+        if not _is_offscreen_platform():
+            native = _native_os_prefers_dark()
+            if native is not None:
+                _cached_os_prefers_dark = native
+                return native
+        return bool(_cached_os_prefers_dark) if _cached_os_prefers_dark is not None else False
+
+    hints = target_app.styleHints() if hasattr(target_app, "styleHints") else None
+    if hints is not None and hasattr(hints, "colorScheme"):
+        scheme = hints.colorScheme()
+        if scheme == Qt.ColorScheme.Dark:
+            if target_app is live_app:
+                _cached_os_prefers_dark = True
+            return True
+        if scheme == Qt.ColorScheme.Light:
+            if target_app is live_app:
+                _cached_os_prefers_dark = False
+            return False
+
+    if not _is_offscreen_platform():
+        native = _native_os_prefers_dark()
+        if native is not None:
+            _cached_os_prefers_dark = native
+            return native
+        if _cached_os_prefers_dark is not None:
+            return bool(_cached_os_prefers_dark)
+    return False
 
 
 def resolved_dark_mode(mode=None, app=None, settings=None):
@@ -2888,22 +3335,47 @@ def resolved_dark_mode(mode=None, app=None, settings=None):
 
 
 def sync_app_color_scheme(app, mode):
-    """Sync Qt's QStyleHints colorScheme with ``mode`` ("dark", "light", or "system" -> Unknown)."""
-    global _syncing_color_scheme
+    """Sync Qt's QStyleHints colorScheme with ``mode`` ("dark", "light", or "system")."""
+    global _syncing_color_scheme, _applied_color_scheme_override, _applied_color_scheme_app, _cached_os_prefers_dark
     if app is None:
         app = QGuiApplication.instance()
     hints = app.styleHints() if app is not None and hasattr(app, "styleHints") else None
-    if hints is None or not hasattr(hints, "setColorScheme"):
+    if hints is None or (not hasattr(hints, "setColorScheme") and not hasattr(hints, "unsetColorScheme")):
         return
     normalized = mode.strip().lower() if isinstance(mode, str) else DEFAULT_APPEARANCE_MODE
-    scheme = {
-        "dark": Qt.ColorScheme.Dark,
-        "light": Qt.ColorScheme.Light,
-    }.get(normalized, Qt.ColorScheme.Unknown)
+    if normalized not in APPEARANCE_MODES:
+        normalized = DEFAULT_APPEARANCE_MODE
+
+    # Snapshot the real OS preference before our manual override pollutes hints.colorScheme().
+    if normalized in ("dark", "light") and not _is_app_color_scheme_overridden(app):
+        if hasattr(hints, "colorScheme"):
+            live = hints.colorScheme()
+            if live == Qt.ColorScheme.Dark:
+                _cached_os_prefers_dark = True
+            elif live == Qt.ColorScheme.Light:
+                _cached_os_prefers_dark = False
+
     previous = _syncing_color_scheme
     _syncing_color_scheme = True
     try:
-        hints.setColorScheme(scheme)
+        if normalized == "system":
+            if hasattr(hints, "unsetColorScheme"):
+                hints.unsetColorScheme()
+            elif hasattr(hints, "setColorScheme"):
+                hints.setColorScheme(Qt.ColorScheme.Unknown)
+            _applied_color_scheme_override = None
+            _applied_color_scheme_app = None
+            if hasattr(hints, "colorScheme"):
+                restored = hints.colorScheme()
+                if restored == Qt.ColorScheme.Dark:
+                    _cached_os_prefers_dark = True
+                elif restored == Qt.ColorScheme.Light:
+                    _cached_os_prefers_dark = False
+        elif hasattr(hints, "setColorScheme"):
+            scheme = Qt.ColorScheme.Dark if normalized == "dark" else Qt.ColorScheme.Light
+            hints.setColorScheme(scheme)
+            _applied_color_scheme_override = normalized
+            _applied_color_scheme_app = _weakref_or_none(app)
     finally:
         _syncing_color_scheme = previous
 
@@ -2966,8 +3438,14 @@ class AppearanceWatcher(QtCore.QObject):
         self._last_dark = is_dark() if dark is None else bool(dark)
 
     def _handle_scheme_changed(self, scheme):
+        global _cached_os_prefers_dark
         if _syncing_color_scheme:
             return
+        if _applied_color_scheme_override is None:
+            if scheme == Qt.ColorScheme.Dark:
+                _cached_os_prefers_dark = True
+            elif scheme == Qt.ColorScheme.Light:
+                _cached_os_prefers_dark = False
         window = self._window_ref()
         if window is None or not _is_qt_valid(window):
             self.disconnect_watcher()
@@ -3221,15 +3699,7 @@ class AppearanceButton(QPushButton):
             return False
         if dark is not None:
             return bool(dark)
-        app = QGuiApplication.instance()
-        hints = app.styleHints() if app is not None and hasattr(app, "styleHints") else None
-        if hints is not None and hasattr(hints, "colorScheme"):
-            scheme = hints.colorScheme()
-            if scheme == Qt.ColorScheme.Dark:
-                return True
-            if scheme == Qt.ColorScheme.Light:
-                return False
-        return is_dark()
+        return system_prefers_dark()
 
     def set_mode(self, mode, *, dark=None):
         """Show ``mode`` ("system", "light", or "dark") without emitting appearance_changed."""
@@ -3249,6 +3719,10 @@ class AppearanceButton(QPushButton):
             ).format(mode=appearance_mode_name(normalized))
         self.setToolTip(text)
         self.setAccessibleName(text)
+        self.update()
+
+    def refresh_theme(self):
+        """Repaint the appearance icon and highlight using the latest TOKENS."""
         self.update()
 
     def _renderer(self, name, color):
@@ -3861,6 +4335,7 @@ __all__ = [
     "VispyFontLoadStatus",
     "configure_qt_application_fonts",
     "apply_studio_theme",
+    "refresh_widget_tree_theme",
     "qt_monospace_font",
     "system_monospace_family",
     "register_vispy_application_fonts",
@@ -3913,12 +4388,15 @@ __all__ = [
     "ThemeColorButton",
     "ThemeColorPalette",
     "theme_swatch",
+    "THEME_TRANSITION_MS",
+    "apply_theme_color_in_place",
     "choose_theme_color",
     "configured_theme_color",
     "redraw_in_theme_color",
     "theme_color_name",
     "HIGH_CONTRAST_SETTING",
     "HighContrastButton",
+    "apply_high_contrast_in_place",
     "apply_saved_theme",
     "choose_high_contrast",
     "configured_high_contrast",
@@ -3936,6 +4414,7 @@ __all__ = [
     "install_appearance_watcher",
     "AppearancePopup",
     "AppearanceButton",
+    "apply_appearance_mode_in_place",
     "choose_appearance_mode",
     "redraw_in_appearance_mode",
     "choose_language",

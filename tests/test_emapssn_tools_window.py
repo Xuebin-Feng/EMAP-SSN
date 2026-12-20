@@ -44,6 +44,7 @@ from PySide6.QtWidgets import (  # noqa: E402
 )
 
 from EMAPSSN_Tools import (  # noqa: E402
+    ResponsiveTextBrowser,
     SpacedTipLabel,
     ToolsGUI,
     _configure_qtwebengine_rendering,
@@ -1695,7 +1696,17 @@ class FolderDropdownTests(unittest.TestCase):
         from PySide6.QtGui import QPalette
         from desktop import Desktop_App
         from desktop.Studio_Theme import (
-            DEFAULT_THEME_COLOR, apply_studio_theme, high_contrast, is_dark, set_theme_color, theme_color,
+            DEFAULT_THEME_COLOR,
+            HIGH_CONTRAST_SHADES,
+            TOKENS,
+            IconLabel,
+            apply_studio_theme,
+            high_contrast,
+            is_dark,
+            set_theme_color,
+            theme_color,
+            theme_tokens,
+            tinted_tokens,
         )
         from utilities.App_Settings import read_app_settings
 
@@ -1727,6 +1738,7 @@ class FolderDropdownTests(unittest.TestCase):
 
         window = self.open_tools()
         window.show()
+        window.activateWindow()
         self.app.processEvents()
         self.assertIsInstance(window.appearance_switch, Desktop_App.AppearanceButton)
         self.assertEqual(window.appearance_switch.mode(), "system")
@@ -1735,40 +1747,110 @@ class FolderDropdownTests(unittest.TestCase):
         self.assertGreater(left(window.appearance_switch), left(window.language_selector) + window.language_selector.width())
         self.assertGreater(left(window.contrast_switch), left(window.appearance_switch) + window.appearance_switch.width())
 
-        # Choosing "dark" saves APPEARANCE_MODE and redraws ToolsGUI in Dark Mode.
-        import EMAPSSN_Tools
-        from PySide6.QtWidgets import QTextBrowser
+        # Keep an unsaved edit, an active tip, focus, and tab selection across live switches.
+        window.tabs.setCurrentIndex(1)
+        fasta_edit = window.dir_inputs["FASTA_DIR"]
+        fasta_edit.setText("live_unsaved_fasta")
+        combo = next(
+            data["inputs"]["EXECUTION_MODE"]["widget"]
+            for path, data in window.script_data.items()
+            if os.path.basename(path) == "Align_Similarity_Matrix.py"
+        )
+        window.tip_panel.setTip(window.tip_db[combo])
+        light_tip_html = window.tip_panel.text()
+        title_icons = [
+            icon for icon in window.findChildren(IconLabel) if icon.objectName() == "toolTitleIcon"
+        ]
+        self.assertTrue(title_icons)
+        light_icon_color = title_icons[0].icon_color
+        redrawn_before = list(Desktop_App._redrawn_windows)
 
-        with mock.patch.object(EMAPSSN_Tools, "ResponsiveTextBrowser", QTextBrowser):
+        with mock.patch.object(Desktop_App, "apply_window_titlebar_theme") as titlebar:
+            # 1. Choosing "dark" saves APPEARANCE_MODE and updates ToolsGUI live in place!
             window.appearance_switch.appearance_changed.emit("dark")
             self.app.processEvents()
-            dark_window = Desktop_App._redrawn_windows[-1]
-            self.addCleanup(dark_window.deleteLater)
-            self.addCleanup(dark_window.close)
-            self.assertIsNot(dark_window, window)
+            self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+            self.assertTrue(window.isVisible())
             self.assertEqual(read_app_settings()[Desktop_App.APPEARANCE_MODE_SETTING], "dark")
             self.assertTrue(is_dark())
-            self.assertEqual(dark_window.appearance_switch.mode(), "dark")
-            self.assertEqual(dark_window.appearance_switch.icon_name(), "moon")
-            self.assertIs(dark_window.switch_appearance_mode("dark"), dark_window)
+            self.assertEqual(window.appearance_switch.mode(), "dark")
+            self.assertEqual(window.appearance_switch.icon_name(), "moon")
+            self.assertIs(window.switch_appearance_mode("dark"), window)
+            self.assertIn(theme_tokens(DEFAULT_THEME_COLOR, dark=True)["window"], self.app.styleSheet())
+            self.assertEqual(title_icons[0].icon_color, TOKENS["text_subtle"])
+            self.assertNotEqual(title_icons[0].icon_color, light_icon_color)
+            self.assertNotEqual(window.tip_panel.text(), light_tip_html)
+            self.assertIn(TOKENS["text"], window.tip_panel.text())
+            self.assertEqual(window.dir_inputs["FASTA_DIR"].text(), "live_unsaved_fasta")
+            self.assertEqual(window.tabs.currentIndex(), 1)
+            titlebar.assert_called_with(window, True)
 
-            # Switching back to "system" (light in offscreen) redraws back to Light Mode.
-            dark_window.appearance_switch.appearance_changed.emit("system")
+            # 2. Theme colour & High Contrast switch in place while staying in Dark Mode.
+            self.assertIs(window.switch_theme_color("teal"), window)
+            self.assertIs(window.switch_high_contrast(True), window)
             self.app.processEvents()
-            system_window = Desktop_App._redrawn_windows[-1]
-            self.addCleanup(system_window.deleteLater)
-            self.addCleanup(system_window.close)
-            self.assertFalse(is_dark())
-            self.assertEqual(system_window.appearance_switch.mode(), "system")
+            self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+            self.assertTrue(window.isVisible())
+            self.assertEqual((theme_color(), high_contrast(), is_dark()), ("teal", True, True))
+            self.assertEqual(window.theme_switch.color(), "teal")
+            self.assertTrue(window.contrast_switch.isChecked())
+            self.assertIn(theme_tokens("teal", high_contrast=True, dark=True)["primary"], self.app.styleSheet())
+            self.assertIn(HIGH_CONTRAST_SHADES["dark"]["field_border"], self.app.styleSheet())
+            self.assertIn(TOKENS["accent_text"], window.tip_panel.text())
 
-            # Live OS dark-mode flip redraws when APPEARANCE_MODE is "system".
-            live_dark = system_window._on_system_appearance_changed(True)
-            self.addCleanup(live_dark.deleteLater)
-            self.addCleanup(live_dark.close)
-            self.assertIsNot(live_dark, system_window)
+            # 3. Switching back to "system" (light in offscreen) updates back to Light Mode in place.
+            window.appearance_switch.appearance_changed.emit("system")
+            self.app.processEvents()
+            self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+            self.assertTrue(window.isVisible())
+            self.assertFalse(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "system")
+            self.assertEqual(window.appearance_switch.icon_name(), "sun")
+            titlebar.assert_called_with(window, False)
+
+            # 4. Live OS dark-mode flip updates the exact same window in place when APPEARANCE_MODE is "system".
+            live_dark = window._on_system_appearance_changed(True)
+            self.assertIs(live_dark, window)
+            self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+            self.assertTrue(window.isVisible())
             self.assertTrue(is_dark())
-            self.assertEqual(live_dark.appearance_switch.mode(), "system")
-            self.assertEqual(live_dark.appearance_switch.icon_name(), "moon")
+            self.assertEqual(window.appearance_switch.mode(), "system")
+            self.assertEqual(window.appearance_switch.icon_name(), "moon")
+            self.assertEqual(window.dir_inputs["FASTA_DIR"].text(), "live_unsaved_fasta")
+            titlebar.assert_called_with(window, True)
+
+        # 5. Verify ResponsiveTextBrowser.refresh_theme updates page backdrop and CSS live (both loaded and pre-load).
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+
+        browser = ResponsiveTextBrowser.__new__(ResponsiveTextBrowser)
+        fake_page = mock.MagicMock()
+        browser.page = lambda: fake_page
+        with mock.patch.object(QWebEngineView, "setHtml") as super_set_html:
+            set_theme_color("purple", high_contrast=False, dark=False)
+            browser.setHtml("<h3>Input</h3>")
+            self.assertEqual(super_set_html.call_count, 1)
+            self.assertIn("color-scheme: light;", browser._last_page_html)
+
+            # Before loadFinished: refresh_theme updates backdrop and re-hands full dark HTML.
+            set_theme_color("teal", high_contrast=True, dark=True)
+            browser.refresh_theme()
+            self.assertEqual(fake_page.setBackgroundColor.call_args.args[0].name(), TOKENS["window"])
+            self.assertEqual(super_set_html.call_count, 2)
+            self.assertIn("color-scheme: dark;", browser._last_page_html)
+            self.assertIn(tinted_tokens()["surface"], browser._last_page_html)
+            self.assertIn(tinted_tokens()["scroll"], browser._last_page_html)
+
+            # After loadFinished: refresh_theme updates <style id="studio-help-theme"> via runJavaScript without reloading!
+            browser._on_page_load_finished(True)
+            set_theme_color("green", high_contrast=False, dark=False)
+            browser.refresh_theme()
+            self.assertEqual(super_set_html.call_count, 2)
+            self.assertEqual(fake_page.setBackgroundColor.call_args.args[0].name(), TOKENS["window"])
+            fake_page.runJavaScript.assert_called_once()
+            js = fake_page.runJavaScript.call_args.args[0]
+            self.assertIn("studio-help-theme", js)
+            self.assertIn("color-scheme: light;", js)
+            self.assertIn(tinted_tokens()["text_soft"], js)
 
 
 if __name__ == "__main__":

@@ -781,6 +781,8 @@ class SpacedTipLabel(QTextEdit):
         super().__init__(parent)
         self._html = ""
         self._entry = None
+        self._status = None
+        self._corner_kind = None
         self._tip_shown = True
         self._chips = []
         self._line_cache = None
@@ -829,13 +831,14 @@ class SpacedTipLabel(QTextEdit):
 
     def _mark_corner(self, kind):
         """Show a status in the corner icon (a tip's is the info icon). False if there is no corner icon."""
+        self._corner_kind = kind
         icon = self._corner_icon()
         if icon is None:
             return False
         if kind in (None, "info", "subtle"):
-            icon.set_icon("info")
+            icon.set_icon("info", color_token="text_subtle")
         else:
-            icon.set_icon(STATUS_ICONS[kind], status_color(kind))
+            icon.set_icon(STATUS_ICONS[kind], color_token=kind)
         return True
 
     def setText(self, text):
@@ -888,6 +891,7 @@ class SpacedTipLabel(QTextEdit):
             self._show(status_text_html(text), text)
         else:
             self._show(status_html(kind, text), text)
+        self._status = (kind, text)
 
     def setReport(self, report_html, status=None):
         """Show a status report, rich text whose own text is already escaped.
@@ -901,9 +905,32 @@ class SpacedTipLabel(QTextEdit):
         self._mark_corner(status)
         self._show(report_html, None)
 
+    def refresh_theme(self):
+        """Re-render the active tip or status in the latest TOKENS, preserving scroll position.
+
+        Custom HTML reports keep their content (callers may re-supply them via
+        setReport) while the corner icon, code chips, and card repaint live.
+        """
+        if self._tip_shown and self._entry is not None:
+            self._set_tip(self._entry, keep_place=True)
+        elif self._status is not None:
+            kind, text = self._status
+            if self._mark_corner(kind):
+                self._show(status_text_html(text), text, keep_place=True)
+            else:
+                self._show(status_html(kind, text), text, keep_place=True)
+            self._status = (kind, text)
+        else:
+            corner = self._corner_icon()
+            if corner is not None:
+                corner.update()
+        self.viewport().update()
+        self.update()
+
     def _show(self, rich_text, plain_text, keep_place=False):
         """Put rich_text in the document, scrolled to the top (or where it was, with keep_place)."""
         self._entry = None
+        self._status = None
         self.setAccessibleName(plain_text or "")
         if rich_text == self._html:
             return  # already showing it, where the user left it
@@ -986,17 +1013,17 @@ class SpacedTipLabel(QTextEdit):
             cursor.setPosition(start + 1)
             cursor.setPosition(end + 1, QTextCursor.MoveMode.KeepAnchor)
             cursor.setCharFormat(text_format)
-        fill, border, bottom = (QColor(name) for name in key_cap_colors())
         for number, (start, end, _format) in enumerate(found):
             # Each chip before this one added its two joiners; this chip's box is from its first to past its last.
-            self._chips.append((start + 2 * number, end + 2 * number + 2, fill, border, bottom))
+            self._chips.append((start + 2 * number, end + 2 * number + 2))
 
     def _chip_boxes(self):
         """(rectangle, fill, border, bottom edge) of every chip's key cap, in document coordinates, one for each line of a wrapped chip."""
         document = self.document()
         document_layout = document.documentLayout()
+        fill, border, bottom = (QColor(name) for name in key_cap_colors())
         boxes = []
-        for start, end, fill, border, bottom in self._chips:
+        for start, end in self._chips:
             block = document.findBlock(start)
             layout = block.layout()
             if layout is None:

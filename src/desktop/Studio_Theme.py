@@ -56,7 +56,7 @@ from PySide6.QtCore import QByteArray, QEvent, QObject, QPoint, QPointF, QRectF,
 from PySide6.QtGui import QColor, QFontMetrics, QIcon, QIconEngine, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 import shiboken6
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QLabel, QPushButton, QWidget
 from desktop.Theme_Colors import (
     ACCENT_CHROMA,
     ACCENT_SHADES,
@@ -571,6 +571,10 @@ def studio_palette(t=None):
     return palette
 
 
+_studio_style_app = None
+_studio_style_ptr = None
+
+
 def apply_studio_theme(app, color=None, *, high_contrast=None, dark=None):
     """Give a Qt application the Studio look: Fusion, the palette and the stylesheet.
 
@@ -578,8 +582,10 @@ def apply_studio_theme(app, color=None, *, high_contrast=None, dark=None):
     turns high contrast mode on or off, and dark selects the light or dark
     desktop shade set; None keeps what TOKENS holds. Call it before the first
     window is built: the layouts measure their controls with the stylesheet's
-    padding. The fonts stay as they were (widget_class_fonts).
+    padding. Calling it again updates live windows in place without tearing
+    down Fusion. The fonts stay as they were (widget_class_fonts).
     """
+    global _studio_style_app, _studio_style_ptr
     if color is not None or high_contrast is not None or dark is not None:
         set_theme_color(
             theme_color() if color is None else color,
@@ -587,10 +593,26 @@ def apply_studio_theme(app, color=None, *, high_contrast=None, dark=None):
             dark=dark,
         )
     fonts = widget_class_fonts()
-    app.setStyle("Fusion")
+    current_style = app.style()
+    already_styled = (
+        app is _studio_style_app
+        and current_style is not None
+        and current_style.metaObject().className() == "QStyleSheetStyle"
+        and bool(app.styleSheet())
+        and shiboken6.getCppPointer(current_style)[0] == _studio_style_ptr
+    )
+    if not already_styled:
+        app.setStyle("Fusion")
     app.setPalette(studio_palette())
     # The first application stylesheet sets a style too, one that wraps Fusion.
     app.setStyleSheet(studio_stylesheet())
+    applied_style = app.style()
+    if applied_style is not None and applied_style.metaObject().className() == "QStyleSheetStyle":
+        _studio_style_app = app
+        _studio_style_ptr = shiboken6.getCppPointer(applied_style)[0]
+    else:
+        _studio_style_app = None
+        _studio_style_ptr = None
     restore_widget_class_fonts(app, fonts)
 
 
@@ -767,25 +789,67 @@ def icon_svg(name):
     return path.read_text(encoding="utf-8")
 
 
+_SVG_RENDERERS: dict[tuple[str, str], QSvgRenderer] = {}
+
+
+def _is_color_token(value):
+    """Whether ``value`` names a colour token in TOKENS."""
+    return isinstance(value, str) and value in TOKENS and isinstance(TOKENS[value], str)
+
+
+def _svg_renderer(name, color):
+    """Return a cached QSvgRenderer for Lucide icon ``name`` coloured in ``color``."""
+    key = (name, color)
+    renderer = _SVG_RENDERERS.get(key)
+    if renderer is None:
+        data = coloured_svg(icon_svg(name), color).encode("utf-8")
+        renderer = _SVG_RENDERERS[key] = QSvgRenderer(QByteArray(data))
+    return renderer
+
+
 class StudioIconEngine(QIconEngine):
     """Draws a Lucide icon in a theme colour, crisp at any device pixel ratio.
 
-    A disabled icon is drawn in the disabled text colour.
+    Normal and disabled colours may be omitted (resolving TOKENS["text_subtle"]
+    and TOKENS["text_disabled"] dynamically on every paint), passed as a token
+    name (or via ``color_token`` / ``disabled_token``), or passed as an explicit
+    colour string (kept static across theme changes).
     """
 
-    def __init__(self, name, color, disabled_color):
+    def __init__(
+        self,
+        name,
+        color=None,
+        disabled_color=None,
+        *,
+        color_token=None,
+        disabled_token=None,
+    ):
         super().__init__()
+        if color_token is not None and not _is_color_token(color_token):
+            raise KeyError(f"Unknown Studio colour token: {color_token!r}")
+        if disabled_token is not None and not _is_color_token(disabled_token):
+            raise KeyError(f"Unknown Studio colour token: {disabled_token!r}")
         self._name = name
-        self._colors = (color, disabled_color)
-        self._renderers = {}
+        self._color_spec = color_token if color_token is not None else color
+        self._disabled_spec = disabled_token if disabled_token is not None else disabled_color
+        self._color_is_token = (color_token is not None) or (color is None) or _is_color_token(color)
+        self._disabled_is_token = (
+            (disabled_token is not None) or (disabled_color is None) or _is_color_token(disabled_color)
+        )
+
+    def resolved_color(self, mode=QIcon.Mode.Normal):
+        """The resolved colour string used for ``mode`` right now."""
+        if mode == QIcon.Mode.Disabled:
+            if self._disabled_is_token:
+                return TOKENS[self._disabled_spec or "text_disabled"]
+            return self._disabled_spec
+        if self._color_is_token:
+            return TOKENS[self._color_spec or "text_subtle"]
+        return self._color_spec
 
     def _renderer(self, mode):
-        color = self._colors[mode == QIcon.Mode.Disabled]
-        renderer = self._renderers.get(color)
-        if renderer is None:
-            data = coloured_svg(icon_svg(self._name), color).encode("utf-8")
-            renderer = self._renderers[color] = QSvgRenderer(QByteArray(data))
-        return renderer
+        return _svg_renderer(self._name, self.resolved_color(mode))
 
     def paint(self, painter, rect, mode, state):
         self._renderer(mode).render(painter, QRectF(rect))
@@ -804,38 +868,59 @@ class StudioIconEngine(QIconEngine):
         return self.scaledPixmap(size, mode, state, 1.0)
 
     def clone(self):
-        return StudioIconEngine(self._name, *self._colors)
+        return StudioIconEngine(
+            self._name,
+            color=None if self._color_is_token else self._color_spec,
+            disabled_color=None if self._disabled_is_token else self._disabled_spec,
+            color_token=(self._color_spec or "text_subtle") if self._color_is_token else None,
+            disabled_token=(self._disabled_spec or "text_disabled") if self._disabled_is_token else None,
+        )
 
     def key(self):
         return "studio-lucide"
 
 
-def studio_icon(name, color=None, disabled_color=None):
-    """A QIcon of the bundled Lucide icon ``name``, in ``color`` (default: subtle text)."""
+def studio_icon(name, color=None, disabled_color=None, *, color_token=None, disabled_token=None):
+    """A QIcon of the bundled Lucide icon ``name``, in ``color`` (default: dynamic ``text_subtle``)."""
     return QIcon(StudioIconEngine(
-        name, color or TOKENS["text_subtle"], disabled_color or TOKENS["text_disabled"]
+        name,
+        color,
+        disabled_color,
+        color_token=color_token,
+        disabled_token=disabled_token,
     ))
 
 
 class IconLabel(QLabel):
     """A label showing one icon at ``size`` logical pixels, painted at the screen's pixel ratio.
 
-    It stays a QLabel, so it can be the buddy of a field (setBuddy).
+    It stays a QLabel, so it can be the buddy of a field (setBuddy). When
+    ``color`` is omitted or names a token in TOKENS (or ``color_token`` is
+    given), the colour resolves from TOKENS dynamically on every repaint.
     """
 
-    def __init__(self, name, size=16, color=None, parent=None):
+    def __init__(self, name, size=16, color=None, parent=None, *, color_token=None):
         super().__init__(parent)
-        self._set(name, color)
+        self._set(name, color, color_token=color_token)
         self.setFixedSize(size, size)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
 
-    def _set(self, name, color):
-        self._icon = studio_icon(name, color)
+    def _set(self, name, color, *, color_token=None):
+        if color_token is not None and not _is_color_token(color_token):
+            raise KeyError(f"Unknown Studio colour token: {color_token!r}")
+        self._color_spec = color_token if color_token is not None else color
+        self._color_is_token = (color_token is not None) or (color is None) or _is_color_token(color)
+        self._icon = studio_icon(name, color, color_token=color_token)
         self.icon_name = name
-        self.icon_color = color or TOKENS["text_subtle"]
 
-    def set_icon(self, name, color=None):
-        self._set(name, color)
+    @property
+    def icon_color(self):
+        if self._color_is_token:
+            return TOKENS[self._color_spec or "text_subtle"]
+        return self._color_spec
+
+    def set_icon(self, name, color=None, *, color_token=None):
+        self._set(name, color, color_token=color_token)
         self.update()
 
     def paintEvent(self, event):
@@ -846,10 +931,25 @@ class IconLabel(QLabel):
         painter.end()
 
 
-def icon_button(name, tooltip="", parent=None):
+def icon_button(
+    name,
+    tooltip="",
+    parent=None,
+    *,
+    color=None,
+    disabled_color=None,
+    color_token=None,
+    disabled_token=None,
+):
     """A square button showing only the icon ``name``; give it a fixed width where it sits."""
     button = QPushButton(parent)
-    button.setIcon(studio_icon(name))
+    button.setIcon(studio_icon(
+        name,
+        color,
+        disabled_color,
+        color_token=color_token,
+        disabled_token=disabled_token,
+    ))
     button.setIconSize(QSize(16, 16))
     if tooltip:
         button.setToolTip(tooltip)
@@ -1047,15 +1147,25 @@ class CardShadows(QObject):
 
     # (grow, alpha) layers, outermost first.
     LAYERS = ((3.5, 3), (2.5, 4), (1.5, 5), (0.7, 6))
+    LAYERS_DARK = ((3.5, 10), (2.5, 14), (1.5, 18), (0.7, 22))
 
     def __init__(self, host, cards, radius=None):
         super().__init__(host)
         self.host = host
         self.cards = list(cards)
-        self.radius = TOKENS["radius_card"] if radius is None else radius
+        self._fixed_radius = radius
         host.installEventFilter(self)
         for card in self.cards:
             card.installEventFilter(self)
+
+    @property
+    def radius(self):
+        return TOKENS["radius_card"] if self._fixed_radius is None else self._fixed_radius
+
+    def refresh(self):
+        """Repaint the shadow host with the latest light/dark TOKENS."""
+        if shiboken6.isValid(self.host):
+            self.host.update()
 
     def eventFilter(self, watched, event):
         # While a window closes, its cards still get Hide and Move events after
@@ -1067,15 +1177,19 @@ class CardShadows(QObject):
             painter = QPainter(self.host)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
             painter.setPen(Qt.PenStyle.NoPen)
+            dark = is_dark()
+            layers = self.LAYERS_DARK if dark else self.LAYERS
+            shadow_rgb = (0, 0, 0) if dark else (9, 9, 11)
+            radius = self.radius
             for card in self.cards:
-                if not card.isVisible():
+                if not shiboken6.isValid(card) or not card.isVisible():
                     continue
                 corner = card.mapTo(self.host, QPoint(0, 0))
                 rect = QRectF(corner.x(), corner.y() + 1.0, card.width(), card.height())
-                for grow, alpha in self.LAYERS:
-                    painter.setBrush(QColor(9, 9, 11, alpha))
+                for grow, alpha in layers:
+                    painter.setBrush(QColor(*shadow_rgb, alpha))
                     painter.drawRoundedRect(
-                        rect.adjusted(-grow, -grow, grow, grow), self.radius + grow, self.radius + grow
+                        rect.adjusted(-grow, -grow, grow, grow), radius + grow, radius + grow
                     )
             painter.end()
         elif watched is not self.host and kind in (
@@ -1083,6 +1197,52 @@ class CardShadows(QObject):
         ):
             self.host.update()
         return False
+
+
+def _is_webengine_widget(widget):
+    meta = widget.metaObject()
+    return meta is not None and (meta.className() == "QWebEngineView" or widget.inherits("QWebEngineView"))
+
+
+def refresh_widget_tree_theme(root):
+    """Re-polish and repaint ``root`` and its widget subtree after TOKENS or stylesheet changes.
+
+    Refreshes QSS role rules, dynamic StudioIconEngine buttons/labels,
+    ToggleSwitch / SwitchFocusRing, CardShadows, and scroll viewports in place
+    without closing, hiding, or rebuilding the window.
+    """
+    if root is None or not isinstance(root, QWidget) or not shiboken6.isValid(root):
+        return
+
+    def inside_webengine(widget):
+        parent = widget.parentWidget()
+        while parent is not None and parent is not root:
+            if _is_webengine_widget(parent):
+                return True
+            parent = parent.parentWidget()
+        return False
+
+    for widget in (root, *root.findChildren(QWidget)):
+        if not shiboken6.isValid(widget):
+            continue
+        if widget is not root and inside_webengine(widget):
+            continue
+        if not _is_webengine_widget(widget):
+            style = widget.style()
+            if style is not None:
+                style.unpolish(widget)
+                style.polish(widget)
+        widget.update()
+        if isinstance(widget, QAbstractScrollArea):
+            viewport = widget.viewport()
+            if viewport is not None and shiboken6.isValid(viewport):
+                viewport.update()
+    for shadow in root.findChildren(CardShadows):
+        if shiboken6.isValid(shadow):
+            shadow.refresh()
+    for ring in root.findChildren(SwitchFocusRing):
+        if shiboken6.isValid(ring) and ring.host is not None and shiboken6.isValid(ring.host):
+            ring.host.update()
 
 
 __all__ = [
@@ -1132,6 +1292,7 @@ __all__ = [
     "paint_switch",
     "prepare_tab_widget",
     "qss_icon_path",
+    "refresh_widget_tree_theme",
     "restore_widget_class_fonts",
     "set_role",
     "set_theme_color",

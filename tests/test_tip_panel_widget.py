@@ -844,6 +844,64 @@ class PanelTests(WithApplication):
         panel.setReport(report)
         self.assertEqual(corner.icon_name, "info")
 
+    def test_refresh_theme_re_renders_tip_status_corner_and_chips_preserving_scroll(self):
+        from desktop.Studio_Theme import DEFAULT_THEME_COLOR, set_theme_color
+
+        self.addCleanup(set_theme_color, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        set_theme_color("purple", high_contrast=False, dark=False)
+
+        # 1. Structured tip with chips and marks: re-renders in dark teal and keeps scroll position.
+        panel, corner = self.corner_panel()
+        panel.resize(320, 90)
+        panel.show()
+        self.app.processEvents()
+        entry, _ = full_entry()
+        panel.setTip(entry)
+        self.app.processEvents()
+        bar = panel.verticalScrollBar()
+        scroll_pos = min(bar.maximum(), 24)
+        bar.setValue(scroll_pos)
+        light_html = panel.text()
+        light_chip_fills = {fill.name() for _, fill in panel.chip_rects()}
+        self.assertEqual(light_chip_fills, {TOKENS["surface"]})
+        self.assertEqual(corner.icon_color, TOKENS["text_subtle"])
+
+        set_theme_color("teal", high_contrast=True, dark=True)
+        panel.refresh_theme()
+        self.app.processEvents()
+        self.assertNotEqual(panel.text(), light_html)
+        self.assertIn(TOKENS["text"], panel.text())
+        self.assertIn(TOKENS["accent_text"], panel.text())
+        self.assertEqual({fill.name() for _, fill in panel.chip_rects()}, {TOKENS["surface"]})
+        self.assertEqual(corner.icon_color, TOKENS["text_subtle"])
+        self.assertEqual(bar.value(), scroll_pos)
+
+        # 2. Status with corner icon: corner icon tracks live danger colour across dark & contrast.
+        panel.setStatus("danger", "Something failed.")
+        self.assertEqual((corner.icon_name, corner.icon_color), ("x", status_color("danger")))
+        dark_hc_danger = corner.icon_color
+        set_theme_color("purple", high_contrast=False, dark=False)
+        panel.refresh_theme()
+        self.assertEqual((corner.icon_name, corner.icon_color), ("x", status_color("danger")))
+        self.assertNotEqual(corner.icon_color, dark_hc_danger)
+
+        # 3. Status without corner icon: inline status SVG re-renders in the new status colour.
+        plain_panel = self.panel()
+        plain_panel.setStatus("warning", "Watch out.")
+        self.assertEqual(mark_colour(images(plain_panel.text())[0]), status_color("warning"))
+        set_theme_color("purple", high_contrast=False, dark=True)
+        plain_panel.refresh_theme()
+        self.assertEqual(mark_colour(images(plain_panel.text())[0]), status_color("warning"))
+
+        # 4. Report with status verdict: corner icon updates dynamically while keeping custom HTML.
+        custom = "<p>Custom report</p>"
+        panel.setReport(custom, "warning")
+        self.assertEqual((corner.icon_name, corner.icon_color), ("triangle-alert", status_color("warning")))
+        set_theme_color("purple", high_contrast=False, dark=False)
+        panel.refresh_theme()
+        self.assertEqual(panel.text(), custom)
+        self.assertEqual((corner.icon_name, corner.icon_color), ("triangle-alert", status_color("warning")))
+
     def test_refresh_shows_a_tip_again_and_leaves_anything_else_alone(self):
         line = QLineEdit("red")
         entry = FieldTip(

@@ -750,7 +750,10 @@ from desktop.Desktop_App import (
     WEB_MONOSPACE_FONT_STACK,
     WEB_UI_FONT_STACK,
     add_combo_options,
+    apply_appearance_mode_in_place,
+    apply_high_contrast_in_place,
     apply_saved_theme,
+    apply_theme_color_in_place,
     apply_window_titlebar_theme,
     choose_appearance_mode,
     combo_value,
@@ -766,10 +769,7 @@ from desktop.Desktop_App import (
     language_web_font_css,
     LanguageFollower,
     LanguageSelector,
-    redraw_in_appearance_mode,
-    redraw_in_high_contrast,
     redraw_in_language,
-    redraw_in_theme_color,
     resolved_dark_mode,
     select_combo_value,
     startup_language,
@@ -984,13 +984,21 @@ covered by these commands, install the package that provides it.""")
 class ResponsiveTextBrowser(QWebEngineView):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self._help_html_content = None
+        self._help_base_url = None
+        self._last_page_html = None
+        self._page_loaded = False
         self.setZoomFactor(1.0)
         # The window's colour shows until Chromium draws its first page (never
         # a black flash), and around the page's rounded card after.
         self.setAutoFillBackground(True)
         self.page().setBackgroundColor(QColor(TOKENS["window"]))
+        self.loadFinished.connect(self._on_page_load_finished)
         # Warm up the Chromium renderer with a blank page in that colour
         super().setHtml(f"<html><body style='background:{TOKENS['window']}'></body></html>")
+
+    def _on_page_load_finished(self, ok):
+        self._page_loaded = bool(ok) and self._help_html_content is not None
         
     def setReadOnly(self, read_only):
         pass
@@ -1003,11 +1011,8 @@ class ResponsiveTextBrowser(QWebEngineView):
         pass
         
     @staticmethod
-    def page_html(html_content, language):
-        """The help panel's page around html_content, in language's bundled font, if it has one.
-
-        Its links are relative to src/resources/, the baseUrl setHtml gives it.
-        """
+    def page_theme_css(language):
+        """The CSS rules styling the help panel's card in the current Studio theme and language."""
         # The page is a card, as the settings beside it are (desktop.Studio_Theme):
         # the card scrolls inside its border, the window's colour around its
         # corners, and every colour is one of the theme's tokens, its greys
@@ -1193,7 +1198,18 @@ class ResponsiveTextBrowser(QWebEngineView):
             *((token.upper(), value) for token, value in tinted_tokens().items()),
         ):
             page_style = page_style.replace(f"__{name}__", str(value))
+        return (
+            f"{language_web_font_css(language, 'fonts/desktop/')}\n"
+            f"                {page_style}{Help_Pages.parameter_table_css(tinted_tokens())}"
+        )
 
+    @classmethod
+    def page_html(cls, html_content, language):
+        """The help panel's page around html_content, in language's bundled font, if it has one.
+
+        Its links are relative to src/resources/, the baseUrl setHtml gives it.
+        """
+        theme_css = cls.page_theme_css(language)
         # A language with a bundled font draws its script in it; English stays as it was.
         tag = language_tag(language)
         return f"""
@@ -1202,9 +1218,8 @@ class ResponsiveTextBrowser(QWebEngineView):
         <head>
             <meta charset="utf-8">
             <link rel="stylesheet" href="fonts/fonts.css">
-            <style>
-                {language_web_font_css(language, "fonts/desktop/")}
-                {page_style}{Help_Pages.parameter_table_css(tinted_tokens())}
+            <style id="studio-help-theme">
+                {theme_css}
             </style>
             <!-- KaTeX is vendored under src/resources so math renders offline.
                  These paths are relative to the baseUrl set below. -->
@@ -1230,7 +1245,11 @@ class ResponsiveTextBrowser(QWebEngineView):
         """
 
     def setHtml(self, html_content, baseUrl=None):
+        self._help_html_content = html_content
+        self._help_base_url = baseUrl
+        self._page_loaded = False
         full_html = self.page_html(html_content, installed_language())
+        self._last_page_html = full_html
         # The vendored KaTeX assets are referenced relatively, so the page needs a
         # baseUrl pointing at src/resources/. Without one, setHtml() resolves
         # against about:blank and the relative paths silently fail to load.
@@ -1239,6 +1258,30 @@ class ResponsiveTextBrowser(QWebEngineView):
             resources_dir = os.path.join(_SRC_DIR, "resources")
             baseUrl = QUrl.fromLocalFile(resources_dir + os.sep)
         super().setHtml(full_html, baseUrl)
+
+    def refresh_theme(self):
+        """Update the help card's backing colour and stylesheet in place for the current Studio theme."""
+        page = self.page()
+        if page is not None:
+            page.setBackgroundColor(QColor(TOKENS["window"]))
+        content = getattr(self, "_help_html_content", None)
+        if content is None:
+            super().setHtml(f"<html><body style='background:{TOKENS['window']}'></body></html>")
+            return
+        language = installed_language()
+        css = self.page_theme_css(language)
+        self._last_page_html = self.page_html(content, language)
+        if getattr(self, "_page_loaded", False) and page is not None:
+            js = (
+                "(function(css){"
+                "var el=document.getElementById('studio-help-theme');"
+                "if(!el){el=document.createElement('style');el.id='studio-help-theme';document.head.appendChild(el);}"
+                "el.textContent=css;"
+                "})(" + json.dumps(css) + ");"
+            )
+            page.runJavaScript(js)
+        else:
+            self.setHtml(content, getattr(self, "_help_base_url", None))
 
 class NoScrollComboBox(SteadyPopupComboBox):
     def __init__(self, *args, **kwargs):
@@ -5624,49 +5667,45 @@ class ToolsGUI(QMainWindow):
         carried = self.language_carry_over()
         return redraw_in_language(self, language, lambda: type(self)(carried=carried), **options)
 
-    def switch_theme_color(self, color):
-        """Redraw this window in the theme colour named color, keeping all it shows.
+    def refresh_theme(self):
+        """Refresh Tools visuals that hold theme tokens outside the app stylesheet."""
+        if hasattr(self.script_desc_text, "refresh_theme"):
+            self.script_desc_text.refresh_theme()
+        else:
+            self.script_desc_text.update()
+        self.tip_panel.refresh_theme()
+        if getattr(self, "_card_shadows", None) is not None:
+            self._card_shadows.refresh()
 
-        The new window starts as a language redraw does, at this one's place
-        and view. Returns the window that shows the colour.
-        """
-        if color == theme_color():
+    def switch_theme_color(self, color):
+        """Switch this window in place to the theme colour named ``color``, keeping all it shows."""
+        if color == theme_color() and self.theme_switch.color() == color:
             return self
-        carried = self.language_carry_over()
-        return redraw_in_theme_color(self, color, lambda: type(self)(carried=carried))
+        return apply_theme_color_in_place(self, color, on_refresh=self.refresh_theme)
 
     def switch_high_contrast(self, on):
-        """Redraw this window with high contrast mode on or off, keeping all it shows.
-
-        The new window carries over what a language redraw does, at this
-        one's place and view. Returns the window that shows the mode.
-        """
-        if bool(on) == high_contrast():
+        """Switch this window in place with high contrast mode on or off, keeping all it shows."""
+        if bool(on) == high_contrast() and self.contrast_switch.isChecked() == bool(on):
             return self
-        carried = self.language_carry_over()
-        return redraw_in_high_contrast(self, on, lambda: type(self)(carried=carried))
+        return apply_high_contrast_in_place(self, on, on_refresh=self.refresh_theme)
 
     def switch_appearance_mode(self, mode):
-        """Redraw this window in appearance ``mode`` ("system", "light", or "dark"), keeping all it shows."""
+        """Switch this window in place to appearance ``mode`` ("system", "light", or "dark"), keeping all it shows."""
         normalized = mode.strip().lower() if isinstance(mode, str) else mode
         if normalized == self.appearance_switch.mode() and resolved_dark_mode(normalized) == is_dark():
             return self
-        carried = self.language_carry_over()
-        return redraw_in_appearance_mode(self, mode, lambda: type(self)(carried=carried))
+        return apply_appearance_mode_in_place(self, mode, on_refresh=self.refresh_theme)
 
     def _on_system_appearance_changed(self, dark):
-        """Redraw live when the OS Light/Dark preference flips while APPEARANCE_MODE is 'system'."""
+        """Switch in place when the OS Light/Dark preference flips while APPEARANCE_MODE is 'system'."""
         if configured_appearance_mode() != "system":
             return self
         if bool(dark) == is_dark():
             self.appearance_switch.set_mode("system", dark=dark)
             return self
-        carried = self.language_carry_over()
-        if resolved_dark_mode("system") == bool(dark):
-            return redraw_in_appearance_mode(self, "system", lambda: type(self)(carried=carried))
-        from desktop.Desktop_App import _redraw_in_theme
-
-        return _redraw_in_theme(self, lambda: type(self)(carried=carried), dark=bool(dark))
+        return apply_appearance_mode_in_place(
+            self, "system", on_refresh=self.refresh_theme, dark=bool(dark)
+        )
 
     def language_carry_over(self):
         """What a redraw in another language keeps beyond the view."""
