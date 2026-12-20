@@ -625,7 +625,55 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Ref: {ref}{offset}</source>
+        <source>Saved {timestamp}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Global (Needleman-Wunsch)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Local (Smith-Waterman)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UMAP (k={k}, min_dist={md:g})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PaCMAP (k={k})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Score {gte} {score:g}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ref: {ref}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Offset: {offset}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Embedding:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} nodes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} edges</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Network:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -712,18 +760,6 @@
     </message>
     <message>
         <source>Min Occupancy %:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Alignment Score Mode:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Normalization Mode:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Similarity Threshold:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1883,10 +1919,6 @@ Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace fol
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Method:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Network Edges Input (.h5):</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1895,11 +1927,23 @@ Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace fol
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Method:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>MSA Input (.fasta / _sparse.h5):</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Embedding Input (.h5):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment Score Mode:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Normalization Mode:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1920,6 +1964,10 @@ Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace fol
     </message>
     <message>
         <source>Switch the SSN edge filter between Similarity Threshold and Top Edge % when Layout Method is SSN.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Similarity Threshold:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13615,6 +13663,18 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     </message>
     <message>
         <source>None</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Score Mode:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Norm Mode:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Score Cutoff:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
