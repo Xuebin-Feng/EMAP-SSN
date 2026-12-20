@@ -3138,23 +3138,17 @@ def _run_reset(viewer, args):
 # 9. save — Save Layout Cache Snapshot
 # =====================================================================
 
-def _portable_session_path(path_value):
-    """Store paths inside PROJECT_ROOT as POSIX-relative paths; keep external paths absolute."""
-    if path_value is None:
-        return ""
-    text = str(path_value).strip()
-    if not text or text.lower() == "none":
-        return ""
+def _portable_session_path(path_value, *, default_dir_key=None):
+    """Store paths inside configured directory roots as portable aliases, else project-relative or absolute."""
+    from desktop.Viewer_State import portable_session_path
+
     project_root = getattr(cfg, "PROJECT_ROOT", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    try:
-        resolved = os.path.abspath(os.path.normpath(text))
-        root_resolved = os.path.abspath(os.path.normpath(str(project_root)))
-        if os.path.commonpath([root_resolved, resolved]) == root_resolved:
-            rel = os.path.relpath(resolved, root_resolved)
-            return rel.replace("\\", "/")
-        return resolved
-    except ValueError:
-        return os.path.abspath(os.path.normpath(text))
+    return portable_session_path(
+        path_value,
+        directories=cfg,
+        project_root=project_root,
+        default_dir_key=default_dir_key,
+    )
 
 
 def _build_save_session_config(viewer, folder_manifest, provenance, default_path):
@@ -3204,7 +3198,9 @@ def _build_save_session_config(viewer, folder_manifest, provenance, default_path
     if has_live_session or not network_file:
         cfg_net = getattr(cfg, "INPUT_HDF5", "")
         if cfg_net:
-            network_file = _portable_session_path(cfg_net)
+            network_file = _portable_session_path(cfg_net, default_dir_key="HDF5_DIR")
+    elif network_file:
+        network_file = _portable_session_path(network_file, default_dir_key="HDF5_DIR")
     network_label = base.get("network_label") or ""
     if not network_label:
         cfg_net = getattr(cfg, "INPUT_HDF5", "")
@@ -3216,14 +3212,14 @@ def _build_save_session_config(viewer, folder_manifest, provenance, default_path
 
     # Live in-session alignment / embedding / reference / offset / occupancy state
     if has_live_session or hasattr(viewer, "alignment"):
-        msa_file = _portable_session_path(getattr(cfg, "MSA_FILE", ""))
+        msa_file = _portable_session_path(getattr(cfg, "MSA_FILE", ""), default_dir_key="MSA_DIR")
     else:
-        msa_file = base.get("msa_file", "")
+        msa_file = _portable_session_path(base.get("msa_file", ""), default_dir_key="MSA_DIR")
 
     if has_live_session or hasattr(viewer, "embedding"):
-        embedding_file = _portable_session_path(getattr(cfg, "EMBED_FILE", ""))
+        embedding_file = _portable_session_path(getattr(cfg, "EMBED_FILE", ""), default_dir_key="EMBED_DIR")
     else:
-        embedding_file = base.get("embedding_file", "")
+        embedding_file = _portable_session_path(base.get("embedding_file", ""), default_dir_key="EMBED_DIR")
 
     if hasattr(viewer, "active_reference"):
         raw_ref = getattr(viewer, "active_reference", "")

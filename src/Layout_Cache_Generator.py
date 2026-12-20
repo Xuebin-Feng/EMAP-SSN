@@ -266,7 +266,26 @@ class LayoutGenerationSettings:
         root = Path(project_root).resolve()
         for key in ("SAVED_LAYOUT_DIR", "NODE_FASTA_FILE", "INPUT_HDF5"):
             values[key] = _resolve_project_path(values[key], root)
-        settings = cls(**values, _target_cache_path=target_cache_path)
+        ns_dirs = {
+            key: getattr(namespace, key)
+            for key in (
+                "INPUT_FILE_DIR",
+                "CACHE_FILE_DIR",
+                "ANALYSIS_RESULT_DIR",
+                "EMBED_DIR",
+                "MSA_DIR",
+                "HDF5_DIR",
+                "FASTA_DIR",
+                "SAVED_LAYOUT_DIR",
+            )
+            if hasattr(namespace, key) and getattr(namespace, key)
+        }
+        session_extras = {"directories": ns_dirs} if ns_dirs else None
+        settings = cls(
+            **values,
+            _target_cache_path=target_cache_path,
+            _session_extras=session_extras,
+        )
         settings.validate()
         return settings
 
@@ -833,22 +852,43 @@ def _generate_layout_cache_locked(
             layout_compatibility, layout_compatibility_id = (
                 _layout_compatibility_metadata(settings)
             )
+            from desktop.Viewer_State import DIRECTORY_PROFILE_DEFAULTS, portable_session_path
+
             extras = (
                 session_extras
                 if isinstance(session_extras, Mapping)
                 else (settings._session_extras if isinstance(settings._session_extras, Mapping) else {})
             )
+            effective_dirs = dict(DIRECTORY_PROFILE_DEFAULTS)
+            extra_dirs = extras.get("directories")
+            if isinstance(extra_dirs, Mapping):
+                effective_dirs.update(extra_dirs)
             session_config = cache_manifest.build_session_config(
                 layout_dimensions=int(settings.LAYOUT_DIMENSIONS),
                 layout_method=settings.LAYOUT_METHOD,
                 umap_mode=bool(settings.UMAP_MODE),
-                network_file=_portable_path(settings.INPUT_HDF5, PROJECT_ROOT),
+                network_file=portable_session_path(
+                    settings.INPUT_HDF5,
+                    directories=effective_dirs,
+                    project_root=PROJECT_ROOT,
+                    default_dir_key="HDF5_DIR",
+                ),
                 network_sha256=manifest["compatibility"]["network_sha256"],
                 network_label=network_label,
                 network_type=manifest["network_type"],
                 score_kind=manifest.get("score_kind", cache_manifest.SCORE_KIND_EVALUE),
-                msa_file=extras.get("msa_file", ""),
-                embedding_file=extras.get("embedding_file", ""),
+                msa_file=portable_session_path(
+                    extras.get("msa_file", ""),
+                    directories=effective_dirs,
+                    project_root=PROJECT_ROOT,
+                    default_dir_key="MSA_DIR",
+                ),
+                embedding_file=portable_session_path(
+                    extras.get("embedding_file", ""),
+                    directories=effective_dirs,
+                    project_root=PROJECT_ROOT,
+                    default_dir_key="EMBED_DIR",
+                ),
                 alignment_score=settings.ALIGNMENT_SCORE,
                 normalization=settings.NORM_MODE,
                 alignment_reference_id=extras.get("alignment_reference_id", ""),
@@ -988,7 +1028,10 @@ def main(argv: list[str] | None = None) -> int:
         if viewer_document is not None:
             alignment_sec = viewer_document.get("alignment") if isinstance(viewer_document, dict) else {}
             embedding_sec = viewer_document.get("embedding") if isinstance(viewer_document, dict) else {}
+            directories_sec = viewer_document.get("directories") if isinstance(viewer_document, dict) else {}
             session_extras = {}
+            if isinstance(directories_sec, dict) and directories_sec:
+                session_extras["directories"] = dict(directories_sec)
             if isinstance(alignment_sec, dict):
                 msa_raw = str(alignment_sec.get("MSA_FILE") or "").strip()
                 if msa_raw:

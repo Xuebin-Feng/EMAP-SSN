@@ -868,6 +868,12 @@ def _numbers_equal(left, right):
     return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-9)
 
 
+def _canonical_path_key(path_text):
+    if cache_manifest._is_non_native_windows_abs(path_text):
+        return os.path.normcase(path_text.replace("\\", "/"))
+    return os.path.normcase(os.path.abspath(os.path.normpath(path_text)))
+
+
 def _paths_equal(left, right, *, default_dir_key=None, project_root=None, directories=None):
     raw_a = "" if left is None else str(left).strip()
     raw_b = "" if right is None else str(right).strip()
@@ -879,32 +885,83 @@ def _paths_equal(left, right, *, default_dir_key=None, project_root=None, direct
         return True
     if not raw_a or not raw_b:
         return False
-    res_a = cache_manifest._resolve_saved_input_path(
+    res_a = cache_manifest.resolve_saved_input_path(
         raw_a, default_dir_key=default_dir_key, project_root=project_root, directories=directories
     )
-    res_b = cache_manifest._resolve_saved_input_path(
+    res_b = cache_manifest.resolve_saved_input_path(
         raw_b, default_dir_key=default_dir_key, project_root=project_root, directories=directories
     )
     if res_a is None or res_b is None:
         return os.path.normcase(raw_a) == os.path.normcase(raw_b)
-    return os.path.normcase(os.path.normpath(res_a)) == os.path.normcase(os.path.normpath(res_b))
+    if _canonical_path_key(res_a) == _canonical_path_key(res_b):
+        return True
+
+    # If neither resolved path exists on disk (e.g. a cross-PC cache referencing a
+    # missing file auto-filled into the local MSA_DIR/EMBED_DIR combo), avoid a
+    # contradictory override badge when one path sits directly in default_dir and
+    # both refer to the exact same filename.
+    exists_a = not cache_manifest._is_non_native_windows_abs(res_a) and os.path.isfile(res_a)
+    exists_b = not cache_manifest._is_non_native_windows_abs(res_b) and os.path.isfile(res_b)
+    if not exists_a and not exists_b and default_dir_key:
+        default_dir = cache_manifest._resolve_default_input_dir(
+            default_dir_key, project_root=project_root, directories=directories
+        )
+        if default_dir and not cache_manifest._is_non_native_windows_abs(default_dir):
+            base_a = cache_manifest.cross_platform_basename(raw_a)
+            base_b = cache_manifest.cross_platform_basename(raw_b)
+            if base_a and os.path.normcase(base_a) == os.path.normcase(base_b):
+                dir_key = _canonical_path_key(default_dir)
+                in_default_a = (
+                    not cache_manifest._is_non_native_windows_abs(res_a)
+                    and _canonical_path_key(os.path.dirname(os.path.abspath(res_a))) == dir_key
+                )
+                in_default_b = (
+                    not cache_manifest._is_non_native_windows_abs(res_b)
+                    and _canonical_path_key(os.path.dirname(os.path.abspath(res_b))) == dir_key
+                )
+                if in_default_a or in_default_b:
+                    return True
+    return False
 
 
-def session_config_to_viewer_settings(session_config):
+def session_config_to_viewer_settings(session_config, *, project_root=None, directories=None):
     """Map a ``session_config_json`` dict to flat Config/Viewer Tab 1 + Tab 2 keys.
 
     Tab 3 (Visual Effects) and Tab 4 (Directories) are intentionally absent.
+    When ``project_root`` or ``directories`` is provided, saved ``msa_file`` and
+    ``embedding_file`` paths are resolved through
+    ``Cache_Manifest.resolve_saved_input_path`` when a matching local file exists.
     """
     if not isinstance(session_config, dict):
         return {}
     method = str(session_config.get("layout_method") or "ssn").strip().lower()
     is_manifold = method in {"umap", "pacmap"}
     network_type = str(session_config.get("network_type") or "alignment").strip().lower()
+
+    def _resolved_optional_input(raw_value, dir_key):
+        text = str(raw_value or "").strip()
+        if not text or text.lower() == "none":
+            return ""
+        if project_root is not None or directories is not None:
+            resolved = cache_manifest.resolve_saved_input_path(
+                text,
+                default_dir_key=dir_key,
+                project_root=project_root,
+                directories=directories,
+            )
+            if (
+                resolved
+                and not cache_manifest._is_non_native_windows_abs(resolved)
+                and os.path.isfile(resolved)
+            ):
+                return resolved
+        return text
+
     result = {
         "UMAP_MODE": is_manifold,
         "LAYOUT_METHOD": "pacmap" if method == "pacmap" else "umap",
-        "MSA_FILE": str(session_config.get("msa_file") or ""),
-        "EMBED_FILE": str(session_config.get("embedding_file") or ""),
+        "MSA_FILE": _resolved_optional_input(session_config.get("msa_file"), "MSA_DIR"),
+        "EMBED_FILE": _resolved_optional_input(session_config.get("embedding_file"), "EMBED_DIR"),
         "ALIGNMENT_REFERENCE": str(session_config.get("alignment_reference_id") or ""),
         "ALIGNMENT_OFFSET": int(session_config.get("alignment_offset", 0) or 0),
         "FILTER_MIN_OCCUPANCY": float(session_config.get("min_occupancy_percent", 10.0)),
@@ -1307,6 +1364,91 @@ def alias_form(path, directories, project_root):
         if keys[:len(base)] == base and len(keys) > len(base):
             return "/".join(names[len(base):])
     return os.path.normpath(os.path.abspath(path))
+
+
+def _directory_mapping(source):
+    if source is None:
+        return {}
+    if isinstance(source, dict):
+        return dict(source)
+    if hasattr(source, "items"):
+        return dict(source.items())
+    return {
+        key: getattr(source, key)
+        for key in DIRECTORY_PROFILE_DEFAULTS
+        if hasattr(source, key) and getattr(source, key) is not None
+    }
+
+
+def portable_session_path(path, *, directories=None, project_root=None, default_dir_key=None):
+    """Collapse a session input path to a portable directory alias with POSIX ``/`` slashes.
+
+    Paths inside configured ``INPUT_FILE_DIR``, ``EMBED_DIR``, ``CACHE_FILE_DIR``,
+    or ``ANALYSIS_RESULT_DIR`` become ``$input_file$/...``, ``$embedding$/...``,
+    ``$cache_file$/...``, or ``$analysis_result$/...``. Otherwise falls back to a
+    ``project_root``-relative POSIX path, or the normalized absolute path.
+    Existing portable aliases are preserved and normalized to POSIX ``/`` slashes.
+    """
+    if path is None:
+        return ""
+    text = os.fspath(path).strip() if isinstance(path, os.PathLike) else str(path).strip()
+    if not text or text.lower() == "none":
+        return ""
+
+    dirs = _directory_mapping(directories)
+    base_dirs = {
+        key: dirs[key]
+        for key in ALIASES.values()
+        if key in dirs and dirs[key] is not None and str(dirs[key]).strip()
+    }
+    root_str = (
+        os.path.abspath(os.path.normpath(os.fspath(project_root)))
+        if project_root
+        else None
+    )
+
+    leading_alias = None
+    for alias in ALIASES:
+        if text == alias or text.startswith((alias + "/", alias + "\\")):
+            leading_alias = alias
+            break
+
+    if leading_alias is not None:
+        suffix = text[len(leading_alias):].lstrip("/\\")
+        normalized_parts = [part for part in suffix.replace("\\", "/").split("/") if part]
+        normalized_alias = (
+            "/".join([leading_alias, *normalized_parts]) if normalized_parts else leading_alias
+        )
+        alias_key = ALIASES[leading_alias]
+        if alias_key not in base_dirs and root_str is None:
+            return normalized_alias
+        resolved = cache_manifest.resolve_saved_input_path(
+            text,
+            default_dir_key=default_dir_key,
+            project_root=root_str,
+            directories=dirs,
+        )
+        if not resolved or cache_manifest._is_non_native_windows_abs(resolved):
+            return normalized_alias
+        if alias_key in base_dirs:
+            return alias_form(resolved, base_dirs, root_str)
+        if base_dirs:
+            aliased = alias_form(resolved, base_dirs, None)
+            if any(aliased == a or aliased.startswith(a + "/") for a in ALIASES):
+                return aliased
+        return normalized_alias
+
+    resolved = cache_manifest.resolve_saved_input_path(
+        text,
+        default_dir_key=default_dir_key,
+        project_root=root_str,
+        directories=dirs,
+    )
+    if not resolved:
+        return ""
+    if cache_manifest._is_non_native_windows_abs(resolved):
+        return resolved
+    return alias_form(resolved, base_dirs, root_str)
 
 
 def normalize_viewer_settings(document, project_root, *, require_cache=True):
@@ -2207,6 +2349,7 @@ __all__ = [
     "normalize_viewer_settings",
     "normalize_viewer_paths",
     "alias_form",
+    "portable_session_path",
     "resolve_selected_cache",
     "layout_method",
     "knn_topology_layout",

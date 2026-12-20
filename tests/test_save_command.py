@@ -844,6 +844,117 @@ class ViewerOverrideLoadingAndSaveTests(unittest.TestCase):
             self.assertEqual(reopened_runtime["SPRING_K"], 15.0)
             self.assertEqual(reopened_runtime["PACKING_GEOMETRY"], "Circle")
 
+    def test_viewer_load_and_save_write_portable_aliases_for_external_configured_roots(self):
+        import EMAPSSN_Viewer
+        from desktop.Viewer_State import compute_cache_overrides
+        from tests.embedding_fixtures import write_embedding_file
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            fx = self._build_five_node_workspace(root)
+
+            # Place data roots outside PROJECT_ROOT (mirroring OneDrive on another drive).
+            data_root = root / "OneDrive_Data"
+            input_dir = data_root / "Input_Files"
+            net_dir = input_dir / "Networks_EValues"
+            msa_dir = input_dir / "Multiple_Alignments"
+            embed_dir = data_root / "Embeddings"
+            for folder in (net_dir, msa_dir, embed_dir):
+                folder.mkdir(parents=True)
+
+            moved_net = net_dir / "family_network.h5"
+            moved_net.write_bytes(fx.network.read_bytes())
+            msa_file = msa_dir / "family_aln.fasta"
+            msa_file.write_text(">P0\nAAAAAAAAAA\n>P1\nAAAAAAAAAAAA\n", encoding="utf-8")
+            embed_file = embed_dir / "family_ankh_embeddings.h5"
+            write_embedding_file(embed_file, [("P0", "AAAAAAAAAA"), ("P1", "AAAAAAAAAAAA")])
+
+            doc = copy.deepcopy(fx.viewer_doc)
+            doc["directories"].update(
+                INPUT_FILE_DIR=str(input_dir),
+                EMBED_DIR=str(embed_dir),
+                MSA_DIR="$input_file$/Multiple_Alignments",
+                HDF5_DIR="$input_file$/Networks_EValues",
+            )
+            doc["inputs"]["INPUT_HDF5"] = str(moved_net)
+            doc["alignment"]["MSA_FILE"] = str(msa_file)
+            doc["embedding"]["EMBED_FILE"] = str(embed_file)
+
+            runtime = resolve_viewer_document(doc, root)
+            viewer = EMAPSSN_Viewer.MainViewer.__new__(EMAPSSN_Viewer.MainViewer)
+            viewer.active_reference = ""
+            viewer.alignment_offset = 0
+            with mock.patch.multiple(
+                EMAPSSN_Viewer.cfg, create=True, CACHE_MANIFEST_ID=None, INPUT_IS_EVALUE=False, **runtime
+            ), redirect_stdout(io.StringIO()):
+                viewer.load_and_simulate()
+
+            # Viewer's live _session_config uses portable aliases (no machine-specific prefixes!).
+            self.assertEqual(viewer._session_config["network_file"], "$input_file$/Networks_EValues/family_network.h5")
+            self.assertEqual(viewer._session_config["msa_file"], "$input_file$/Multiple_Alignments/family_aln.fasta")
+            self.assertEqual(viewer._session_config["embedding_file"], "$embedding$/family_ankh_embeddings.h5")
+
+            # `save` persists those exact portable aliases into the saved snapshot!
+            with mock.patch.multiple(
+                Core_Commands.cfg, create=True, **runtime
+            ), mock.patch.object(
+                Core_Commands, "resolve_selected_cache", return_value=str(fx.cache_path)
+            ), mock.patch.object(Core_Commands.Command_Engine, "print_help"), mock.patch.object(
+                Core_Commands.Command_Engine, "command_failed"
+            ) as failed:
+                save_command.run(viewer, ["portable_snap.h5"])
+            failed.assert_not_called()
+
+            saved_path = fx.cache_path.parent / "portable_snap.h5"
+            sc = Cache_Manifest.read_cache_session_config(saved_path)
+            self.assertEqual(sc["network_file"], "$input_file$/Networks_EValues/family_network.h5")
+            self.assertEqual(sc["msa_file"], "$input_file$/Multiple_Alignments/family_aln.fasta")
+            self.assertEqual(sc["embedding_file"], "$embedding$/family_ankh_embeddings.h5")
+
+            # Inspecting the saved snapshot on a second machine with different directory roots finds all inputs
+            # and computes zero overrides!
+            pc2_dirs = {
+                "INPUT_FILE_DIR": str(input_dir),
+                "MSA_DIR": "$input_file$/Multiple_Alignments",
+                "HDF5_DIR": "$input_file$/Networks_EValues",
+                "EMBED_DIR": str(embed_dir),
+            }
+            info = Cache_Manifest.inspect_layout_cache(saved_path, project_root=root, directories=pc2_dirs)
+            self.assertIs(info["msa_exists"], True)
+            self.assertIs(info["embedding_exists"], True)
+            self.assertIs(info["network_exists"], True)
+            self.assertEqual(
+                compute_cache_overrides(
+                    {
+                        "MSA_FILE": str(msa_file),
+                        "EMBED_FILE": str(embed_file),
+                        "ALIGNMENT_SCORE": sc["alignment_score"],
+                        "NORM_MODE": sc["normalization"],
+                        "SIMILARITY_THRESHOLD": sc["similarity_threshold"],
+                        "TOP_EDGE_PERCENT": sc["top_edge_percent"],
+                        "FILTER_MIN_OCCUPANCY": sc["min_occupancy_percent"],
+                        "ALIGNMENT_REFERENCE": sc["alignment_reference_id"],
+                        "ALIGNMENT_OFFSET": sc["alignment_offset"],
+                        **sc["physics"],
+                    },
+                    sc,
+                    project_root=root,
+                    directories=pc2_dirs,
+                ),
+                {},
+            )
+
+            # Direct Viewer runtime helper resolves a cross-PC MSA/Embedding path into local MSA_DIR/EMBED_DIR.
+            with mock.patch.multiple(EMAPSSN_Viewer.cfg, create=True, **runtime):
+                resolved_msa = viewer._resolve_runtime_optional_input(
+                    r"D:\OtherPC\OneDrive\Input_Files\Multiple_Alignments\family_aln.fasta", "MSA_DIR"
+                )
+                resolved_embed = viewer._resolve_runtime_optional_input(
+                    "/Users/alice/OneDrive/Embeddings/family_ankh_embeddings.h5", "EMBED_DIR"
+                )
+            self.assertEqual(Path(resolved_msa), msa_file.resolve())
+            self.assertEqual(Path(resolved_embed), embed_file.resolve())
+
 
 if __name__ == "__main__":
     unittest.main()

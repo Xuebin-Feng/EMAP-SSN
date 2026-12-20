@@ -38,6 +38,7 @@ from desktop.Viewer_State import (
     normalize_viewer_paths,
     normalize_viewer_settings,
     optional_keys,
+    portable_session_path,
     resolve_viewer_document,
     validate_viewer_document,
 )
@@ -536,6 +537,59 @@ class AliasFormTests(unittest.TestCase):
                 self.assertIn("$", values["INPUT_HDF5"])
                 resolved = normalize_viewer_paths(values, self.root, require_cache=False)
                 self.assertEqual(pathlib.Path(resolved["INPUT_HDF5"]), path)
+
+    def test_portable_session_path_aliases_external_configured_roots_and_preserves_aliases(self):
+        from types import SimpleNamespace
+
+        external_root = self.root.parent / "OneDrive_Data"
+        ext_dirs = {
+            "INPUT_FILE_DIR": str(external_root / "Input_Files"),
+            "CACHE_FILE_DIR": str(external_root / "Cache_Files"),
+            "ANALYSIS_RESULT_DIR": str(external_root / "Analysis_Results"),
+            "EMBED_DIR": str(external_root / "Embeddings"),
+            "MSA_DIR": "$input_file$\\Multiple_Alignments",
+            "HDF5_DIR": "$input_file$\\Networks_EValues",
+        }
+        msa_abs = str(external_root / "Input_Files" / "Multiple_Alignments" / "aln.h5")
+        net_abs = str(external_root / "Input_Files" / "Networks_EValues" / "net.h5")
+        emb_abs = str(external_root / "Embeddings" / "emb.h5")
+
+        self.assertEqual(
+            portable_session_path(msa_abs, directories=ext_dirs, project_root=self.root, default_dir_key="MSA_DIR"),
+            "$input_file$/Multiple_Alignments/aln.h5",
+        )
+        self.assertEqual(
+            portable_session_path(net_abs, directories=ext_dirs, project_root=self.root, default_dir_key="HDF5_DIR"),
+            "$input_file$/Networks_EValues/net.h5",
+        )
+        self.assertEqual(
+            portable_session_path(emb_abs, directories=ext_dirs, project_root=self.root, default_dir_key="EMBED_DIR"),
+            "$embedding$/emb.h5",
+        )
+        # Also works when passed a cfg-like namespace object and backslashed existing aliases.
+        cfg_ns = SimpleNamespace(**ext_dirs)
+        self.assertEqual(
+            portable_session_path(
+                r"$input_file$\Multiple_Alignments\aln.h5",
+                directories=cfg_ns,
+                project_root=self.root,
+                default_dir_key="MSA_DIR",
+            ),
+            "$input_file$/Multiple_Alignments/aln.h5",
+        )
+        self.assertEqual(
+            portable_session_path(
+                emb_abs.replace("\\", "/"),
+                directories=cfg_ns,
+                project_root=self.root,
+                default_dir_key="EMBED_DIR",
+            ),
+            "$embedding$/emb.h5",
+        )
+        # Empty / None -> ""
+        self.assertEqual(portable_session_path("", directories=ext_dirs, project_root=self.root), "")
+        self.assertEqual(portable_session_path(None, directories=ext_dirs, project_root=self.root), "")
+        self.assertEqual(portable_session_path("None", directories=ext_dirs, project_root=self.root), "")
 
 
 class ViewerOverrideDocumentTests(HeadlessSettingsFixture, unittest.TestCase):

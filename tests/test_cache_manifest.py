@@ -1392,6 +1392,236 @@ class ViewerStateOverrideHelpersTests(unittest.TestCase):
         payload = extract_viewer_overrides_payload(edited, sc)
         self.assertEqual(payload, {"TOP_EDGE_PERCENT": None, "SIMILARITY_THRESHOLD": 0.55, "SPRING_K": 14.0})
 
+    def test_cross_pc_and_cross_os_path_resolution_and_missing_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            input_dir = root / "OneDrive_Local" / "Input_Files"
+            msa_dir = input_dir / "Multiple_Alignments"
+            net_dir = input_dir / "Networks_EValues"
+            embed_dir = root / "OneDrive_Local" / "Embeddings"
+            msa_dir.mkdir(parents=True)
+            net_dir.mkdir(parents=True)
+            embed_dir.mkdir(parents=True)
+            local_msa = msa_dir / "family_aln_sparse.h5"
+            local_embed = embed_dir / "family_ankh_embeddings.h5"
+            local_net = net_dir / "family_network.h5"
+            local_msa.write_bytes(b"msa")
+            local_embed.write_bytes(b"emb")
+            local_net.write_bytes(b"net")
+
+            # Use Windows-style aliased subdirs to verify alias expansion with both slash styles.
+            directories = {
+                "INPUT_FILE_DIR": str(input_dir),
+                "MSA_DIR": "$input_file$\\Multiple_Alignments",
+                "HDF5_DIR": "$input_file$\\Networks_EValues",
+                "EMBED_DIR": str(embed_dir),
+            }
+
+            # 1. Cross-PC Windows drive-letter mismatch (D:\OtherPC\... -> local E:\... / temp dir).
+            win_msa = r"D:\OtherPC\OneDrive\Input_Files\Multiple_Alignments\family_aln_sparse.h5"
+            win_embed = "D:/OtherPC/OneDrive/Embeddings/family_ankh_embeddings.h5"
+            win_net = r"D:\OtherPC\OneDrive\Input_Files\Networks_EValues\family_network.h5"
+            self.assertEqual(
+                pathlib.Path(
+                    Cache_Manifest.resolve_saved_input_path(
+                        win_msa, default_dir_key="MSA_DIR", project_root=root, directories=directories
+                    )
+                ),
+                local_msa.resolve(),
+            )
+            self.assertEqual(
+                pathlib.Path(
+                    Cache_Manifest.resolve_saved_input_path(
+                        win_embed, default_dir_key="EMBED_DIR", project_root=root, directories=directories
+                    )
+                ),
+                local_embed.resolve(),
+            )
+            self.assertEqual(
+                pathlib.Path(
+                    Cache_Manifest.resolve_saved_input_path(
+                        win_net, default_dir_key="HDF5_DIR", project_root=root, directories=directories
+                    )
+                ),
+                local_net.resolve(),
+            )
+
+            # 2. Cross-OS POSIX path on Windows AND Windows path on simulated POSIX host.
+            posix_msa = "/Users/alice/OneDrive/Input_Files/Multiple_Alignments/family_aln_sparse.h5"
+            posix_embed = "/Users/alice/OneDrive/Embeddings/family_ankh_embeddings.h5"
+            self.assertEqual(
+                pathlib.Path(
+                    Cache_Manifest.resolve_saved_input_path(
+                        posix_msa, default_dir_key="MSA_DIR", project_root=root, directories=directories
+                    )
+                ),
+                local_msa.resolve(),
+            )
+            self.assertEqual(
+                pathlib.Path(
+                    Cache_Manifest.resolve_saved_input_path(
+                        posix_embed, default_dir_key="EMBED_DIR", project_root=root, directories=directories
+                    )
+                ),
+                local_embed.resolve(),
+            )
+            # Simulate a POSIX host where os.path.isabs('D:\\...') is False.
+            real_isabs = os.path.isabs
+            with mock.patch(
+                "Cache_Manifest.os.path.isabs",
+                side_effect=lambda p: False if str(p).startswith(("D:\\", "D:/")) else real_isabs(p),
+            ):
+                resolved_on_posix = Cache_Manifest.resolve_saved_input_path(
+                    win_embed, default_dir_key="EMBED_DIR", project_root=root, directories=directories
+                )
+                self.assertEqual(pathlib.Path(resolved_on_posix), local_embed.resolve())
+                missing_on_posix = Cache_Manifest.resolve_saved_input_path(
+                    r"D:\OtherPC\Embeddings\genuinely_missing.h5",
+                    default_dir_key="EMBED_DIR",
+                    project_root=root,
+                    directories=directories,
+                )
+                self.assertEqual(missing_on_posix, r"D:\OtherPC\Embeddings\genuinely_missing.h5")
+
+            # 3. inspect_layout_cache reports exists=True for cross-PC files present locally,
+            #    and exists=False for genuinely missing files (no false positives!).
+            cache_present = root / "version_01.h5"
+            sc_present = Cache_Manifest.build_session_config(
+                layout_dimensions=2,
+                layout_method="umap",
+                network_file=win_net,
+                msa_file=win_msa,
+                embedding_file=win_embed,
+            )
+            with h5py.File(cache_present, "w") as hf:
+                hf.attrs["cache_manifest_id"] = "c" * 64
+                Cache_Manifest.write_cache_session_config_attrs(hf, sc_present, layout_dimensions=2)
+                hf.create_dataset("positions", data=np.zeros((2, 2), dtype=np.float32))
+            info_present = Cache_Manifest.inspect_layout_cache(
+                cache_present, project_root=root, directories=directories
+            )
+            self.assertIs(info_present["msa_exists"], True)
+            self.assertIs(info_present["embedding_exists"], True)
+            self.assertIs(info_present["network_exists"], True)
+
+            cache_missing = root / "version_missing.h5"
+            sc_missing = Cache_Manifest.build_session_config(
+                layout_dimensions=2,
+                layout_method="umap",
+                network_file=r"D:\OtherPC\Networks_EValues\deleted_net.h5",
+                msa_file="/Users/alice/Multiple_Alignments/deleted_msa.h5",
+                embedding_file="$embedding$/deleted_emb.h5",
+            )
+            with h5py.File(cache_missing, "w") as hf:
+                hf.attrs["cache_manifest_id"] = "c" * 64
+                Cache_Manifest.write_cache_session_config_attrs(hf, sc_missing, layout_dimensions=2)
+                hf.create_dataset("positions", data=np.zeros((2, 2), dtype=np.float32))
+            info_missing = Cache_Manifest.inspect_layout_cache(
+                cache_missing, project_root=root, directories=directories
+            )
+            self.assertIs(info_missing["msa_exists"], False)
+            self.assertIs(info_missing["embedding_exists"], False)
+            self.assertIs(info_missing["network_exists"], False)
+
+    def test_compute_cache_overrides_cross_pc_and_cross_os_equivalence(self):
+        from desktop.Viewer_State import (
+            compute_cache_overrides,
+            session_config_to_viewer_settings,
+        )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            input_dir = root / "LocalPC" / "Input_Files"
+            msa_dir = input_dir / "Multiple_Alignments"
+            embed_dir = root / "LocalPC" / "Embeddings"
+            alt_embed_dir = root / "AltEmbeddings"
+            msa_dir.mkdir(parents=True)
+            embed_dir.mkdir(parents=True)
+            alt_embed_dir.mkdir(parents=True)
+            local_msa = msa_dir / "family_aln.h5"
+            local_embed = embed_dir / "family_emb.h5"
+            alt_embed = alt_embed_dir / "family_emb.h5"
+            local_msa.write_bytes(b"msa")
+            local_embed.write_bytes(b"emb1")
+            alt_embed.write_bytes(b"emb2")
+
+            directories = {
+                "INPUT_FILE_DIR": str(input_dir),
+                "MSA_DIR": "$input_file$/Multiple_Alignments",
+                "EMBED_DIR": str(embed_dir),
+            }
+
+            # Cache saved on another PC with raw D:\ and /Users/ paths.
+            sc = Cache_Manifest.build_session_config(
+                layout_method="umap",
+                network_type="alignment",
+                msa_file=r"D:\OtherPC\OneDrive\Input_Files\Multiple_Alignments\family_aln.h5",
+                embedding_file="/Users/alice/OneDrive/Embeddings/family_emb.h5",
+                alignment_score="global",
+                normalization="alignment_length",
+                umap_neighbors=15,
+                umap_min_dist=0.1,
+            )
+            mapped = session_config_to_viewer_settings(
+                sc, project_root=root, directories=directories
+            )
+            self.assertEqual(pathlib.Path(mapped["MSA_FILE"]), local_msa.resolve())
+            self.assertEqual(pathlib.Path(mapped["EMBED_FILE"]), local_embed.resolve())
+
+            # Config selects the local aliased MSA and local EMBED_DIR file -> ZERO false overrides!
+            current = dict(mapped)
+            current["MSA_FILE"] = "$input_file$/Multiple_Alignments/family_aln.h5"
+            current["EMBED_FILE"] = str(local_embed).replace("\\", "/")
+            self.assertEqual(
+                compute_cache_overrides(current, sc, project_root=root, directories=directories),
+                {},
+            )
+
+            # Selecting a different file or clearing the file DOES register an override.
+            changed = dict(current)
+            changed["EMBED_FILE"] = ""
+            diff = compute_cache_overrides(changed, sc, project_root=root, directories=directories)
+            self.assertEqual(set(diff.keys()), {"EMBED_FILE"})
+
+            # Two genuinely distinct existing files with the same basename still register an override.
+            sc_distinct = Cache_Manifest.build_session_config(
+                layout_method="umap",
+                network_type="alignment",
+                msa_file="$input_file$/Multiple_Alignments/family_aln.h5",
+                embedding_file=str(alt_embed),
+                alignment_score="global",
+                normalization="alignment_length",
+                umap_neighbors=15,
+                umap_min_dist=0.1,
+            )
+            diff_distinct = compute_cache_overrides(
+                current, sc_distinct, project_root=root, directories=directories
+            )
+            self.assertEqual(set(diff_distinct.keys()), {"EMBED_FILE"})
+
+            # Cross-PC genuinely missing file auto-filled into local MSA_DIR: no contradictory override,
+            # while inspect_layout_cache still flags it missing.
+            sc_missing = Cache_Manifest.build_session_config(
+                layout_method="umap",
+                network_type="alignment",
+                msa_file=r"D:\OtherPC\Multiple_Alignments\absent_msa.h5",
+                embedding_file="",
+                alignment_score="global",
+                normalization="alignment_length",
+                umap_neighbors=15,
+                umap_min_dist=0.1,
+            )
+            current_missing = session_config_to_viewer_settings(
+                sc_missing, project_root=root, directories=directories
+            )
+            current_missing["MSA_FILE"] = "$input_file$/Multiple_Alignments/absent_msa.h5"
+            self.assertEqual(
+                compute_cache_overrides(
+                    current_missing, sc_missing, project_root=root, directories=directories
+                ),
+                {},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

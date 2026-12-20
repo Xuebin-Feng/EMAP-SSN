@@ -73,6 +73,13 @@ _DEFAULT_ALIAS_DIRS = {
     "ANALYSIS_RESULT_DIR": "Analysis_Results",
     "EMBED_DIR": "Embeddings",
 }
+_DEFAULT_SUBDIRS = {
+    "FASTA_DIR": "$input_file$/Sequence_Sets",
+    "MSA_DIR": "$input_file$/Multiple_Alignments",
+    "HDF5_DIR": "$input_file$/Networks_EValues",
+    "EMBED_DIR": "$embedding$",
+}
+_WINDOWS_ABS_RE = re.compile(r"^(?:[A-Za-z]:[/\\]|\\\\)")
 SESSION_PHYSICS_DEFAULTS = {
     "LAYOUT_DEVICE_SELECTION": "auto",
     "SPRING_K": 5.0,
@@ -1368,59 +1375,162 @@ def read_cache_session_config(path_or_hf):
         return None
 
 
-def _resolve_saved_input_path(raw_path, *, default_dir_key=None, project_root=None, directories=None):
-    """Resolve a saved path (project-relative, alias-prefixed, bare filename, or absolute)."""
+def _is_non_native_windows_abs(path_text):
+    """Return True for a Windows drive/UNC path inspected on a non-Windows host."""
+    return bool(path_text and not os.path.isabs(path_text) and _WINDOWS_ABS_RE.match(path_text))
+
+
+def cross_platform_basename(path_text):
+    """Extract the final path component from a Windows, POSIX, or alias-prefixed path."""
+    text = _clean_text(path_text)
+    if not text:
+        return ""
+    normalized = text.replace("\\", "/").rstrip("/")
+    if not normalized:
+        return ""
+    if "/" in normalized:
+        base = normalized.rsplit("/", 1)[-1]
+    elif len(normalized) >= 2 and normalized[1] == ":":
+        base = normalized[2:]
+    else:
+        base = normalized
+    if base in {"", ".", ".."} or base in _DIRECTORY_ALIAS_KEYS:
+        return ""
+    return base
+
+
+def _resolve_dir_value_with_aliases(value, *, dirs, root, seen=()):
+    expanded = os.path.expandvars(os.path.expanduser(str(value).strip()))
+    if not expanded:
+        return None
+    for alias, key in _DIRECTORY_ALIAS_KEYS.items():
+        if expanded == alias or expanded.startswith((alias + "/", alias + "\\")):
+            if key in seen:
+                return None
+            base_raw = dirs.get(key) or _DEFAULT_ALIAS_DIRS.get(key, "")
+            base_resolved = _resolve_dir_value_with_aliases(
+                base_raw, dirs=dirs, root=root, seen=(*seen, key)
+            )
+            if not base_resolved:
+                return None
+            suffix = expanded[len(alias):].lstrip("/\\")
+            if not suffix:
+                return base_resolved
+            suffix_parts = [part for part in re.split(r"[/\\]+", suffix) if part]
+            return os.path.abspath(os.path.join(base_resolved, *suffix_parts))
+    if os.path.isabs(expanded):
+        return os.path.abspath(os.path.normpath(expanded))
+    if _is_non_native_windows_abs(expanded):
+        return expanded
+    parts = [part for part in re.split(r"[/\\]+", expanded) if part]
+    if root is not None:
+        return os.path.abspath(os.path.join(root, *parts)) if parts else root
+    return os.path.abspath(os.path.join(*parts)) if parts else None
+
+
+def _resolve_default_input_dir(default_dir_key, *, project_root=None, directories=None):
+    """Resolve the local directory for ``default_dir_key`` (expanding aliases), or return None."""
+    if not default_dir_key:
+        return None
+    dirs = directories if isinstance(directories, dict) else {}
+    root = os.path.abspath(os.path.normpath(os.fspath(project_root))) if project_root else None
+    raw = dirs.get(default_dir_key)
+    if raw is not None and str(raw).strip():
+        return _resolve_dir_value_with_aliases(raw, dirs=dirs, root=root)
+    fallback_template = _DEFAULT_SUBDIRS.get(default_dir_key)
+    if not fallback_template:
+        return None
+    # Only infer default subdirs when project_root is provided or the alias's root key is configured.
+    alias_root_configured = False
+    for alias, alias_key in _DIRECTORY_ALIAS_KEYS.items():
+        if fallback_template == alias or fallback_template.startswith((alias + "/", alias + "\\")):
+            alias_root_configured = bool(dirs.get(alias_key))
+            break
+    if root is None and not alias_root_configured:
+        return None
+    return _resolve_dir_value_with_aliases(fallback_template, dirs=dirs, root=root)
+
+
+def resolve_saved_input_path(raw_path, *, default_dir_key=None, project_root=None, directories=None):
+    """Resolve a saved input path (alias-prefixed, relative, bare, or cross-machine absolute).
+
+    1. Expands configured directory aliases (``$input_file$``, ``$embedding$``,
+       ``$cache_file$``, ``$analysis_result$``) and resolves relative/bare paths
+       against ``directories[default_dir_key]`` or ``project_root``.
+    2. If the resolved candidate exists on disk, returns it.
+    3. Otherwise, if ``default_dir_key`` resolves to a local directory, checks
+       ``os.path.join(default_dir, cross_platform_basename(raw_path))`` and
+       returns that fallback when it exists on disk.
+    4. Otherwise returns the original resolved candidate (so genuinely missing
+       files still report ``os.path.isfile(...) == False``).
+    """
     text = _clean_text(raw_path)
     if not text:
         return None
     dirs = directories if isinstance(directories, dict) else {}
     root = os.path.abspath(os.path.normpath(os.fspath(project_root))) if project_root else None
-
-    def _resolve_dir_value(value, seen=()):
-        expanded = os.path.expandvars(os.path.expanduser(str(value).strip()))
-        for alias, key in _DIRECTORY_ALIAS_KEYS.items():
-            if expanded == alias or expanded.startswith((alias + "/", alias + "\\")):
-                if key in seen:
-                    return None
-                base_raw = dirs.get(key) or _DEFAULT_ALIAS_DIRS.get(key, "")
-                base_resolved = _resolve_dir_value(base_raw, (*seen, key))
-                if not base_resolved:
-                    return None
-                suffix = expanded[len(alias):].lstrip("/\\")
-                return os.path.abspath(os.path.join(base_resolved, suffix)) if suffix else base_resolved
-        if os.path.isabs(expanded):
-            return os.path.abspath(os.path.normpath(expanded))
-        if root is not None:
-            return os.path.abspath(os.path.join(root, expanded))
-        return os.path.abspath(expanded)
+    default_dir = _resolve_default_input_dir(
+        default_dir_key, project_root=root, directories=dirs
+    )
 
     expanded = os.path.expandvars(os.path.expanduser(text))
+    candidate = None
+    matched_alias = False
     for alias, key in _DIRECTORY_ALIAS_KEYS.items():
         if expanded == alias or expanded.startswith((alias + "/", alias + "\\")):
+            matched_alias = True
             base_raw = dirs.get(key) or _DEFAULT_ALIAS_DIRS.get(key, "")
-            base_resolved = _resolve_dir_value(base_raw, (key,))
-            if not base_resolved:
-                return None
-            suffix = expanded[len(alias):].lstrip("/\\")
-            return os.path.abspath(os.path.join(base_resolved, suffix)) if suffix else base_resolved
+            base_resolved = _resolve_dir_value_with_aliases(
+                base_raw, dirs=dirs, root=root, seen=(key,)
+            )
+            if base_resolved:
+                suffix = expanded[len(alias):].lstrip("/\\")
+                if suffix:
+                    suffix_parts = [part for part in re.split(r"[/\\]+", suffix) if part]
+                    candidate = os.path.abspath(os.path.join(base_resolved, *suffix_parts))
+                else:
+                    candidate = base_resolved
+            break
 
-    if os.path.isabs(expanded):
-        return os.path.abspath(os.path.normpath(expanded))
+    if not matched_alias:
+        if os.path.isabs(expanded):
+            candidate = os.path.abspath(os.path.normpath(expanded))
+        elif _is_non_native_windows_abs(expanded):
+            candidate = expanded
+        else:
+            is_bare = (
+                "/" not in expanded
+                and "\\" not in expanded
+                and not (len(expanded) >= 2 and expanded[1] == ":")
+            )
+            if is_bare and default_dir:
+                cand = os.path.abspath(os.path.join(default_dir, expanded))
+                if os.path.isfile(cand) or root is None:
+                    candidate = cand
+                else:
+                    root_cand = os.path.abspath(os.path.join(root, expanded))
+                    candidate = root_cand if os.path.isfile(root_cand) else cand
+            else:
+                rel_parts = [part for part in re.split(r"[/\\]+", expanded) if part]
+                if root is not None:
+                    candidate = os.path.abspath(os.path.join(root, *rel_parts)) if rel_parts else root
+                elif rel_parts:
+                    candidate = os.path.abspath(os.path.join(*rel_parts))
 
-    if not os.path.dirname(expanded) and default_dir_key:
-        default_dir_raw = dirs.get(default_dir_key)
-        if default_dir_raw:
-            base_dir = _resolve_dir_value(default_dir_raw)
-            if base_dir:
-                candidate = os.path.abspath(os.path.join(base_dir, expanded))
-                if os.path.isfile(candidate) or root is None:
-                    return candidate
-                root_candidate = os.path.abspath(os.path.join(root, expanded))
-                return root_candidate if os.path.isfile(root_candidate) else candidate
+    if candidate is not None and not _is_non_native_windows_abs(candidate) and os.path.isfile(candidate):
+        return candidate
 
-    if root is not None:
-        return os.path.abspath(os.path.join(root, expanded))
-    return os.path.abspath(expanded)
+    if default_dir and not _is_non_native_windows_abs(default_dir):
+        basename = cross_platform_basename(text)
+        if basename:
+            fallback = os.path.abspath(os.path.join(default_dir, basename))
+            if os.path.isfile(fallback):
+                return fallback
+
+    return candidate
+
+
+_resolve_saved_input_path = resolve_saved_input_path
 
 
 def format_session_summary_label(session_config):
@@ -1575,14 +1685,17 @@ def inspect_layout_cache(path, *, project_root=None, directories=None):
                     ("embedding_file", "embedding_exists", "EMBED_DIR"),
                     ("network_file", "network_exists", "HDF5_DIR"),
                 ):
-                    resolved_input = _resolve_saved_input_path(
+                    resolved_input = resolve_saved_input_path(
                         session_config.get(field_name),
                         default_dir_key=dir_key,
                         project_root=project_root,
                         directories=directories,
                     )
                     if resolved_input is not None:
-                        info[out_key] = os.path.isfile(resolved_input)
+                        info[out_key] = (
+                            not _is_non_native_windows_abs(resolved_input)
+                            and os.path.isfile(resolved_input)
+                        )
                 info["summary_label"] = format_session_summary_label(session_config)
     except (OSError, ValueError, TypeError, KeyError) as error:
         info["error"] = str(error)

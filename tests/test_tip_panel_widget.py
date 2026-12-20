@@ -902,6 +902,77 @@ class PanelTests(WithApplication):
         self.assertEqual(panel.text(), custom)
         self.assertEqual((corner.icon_name, corner.icon_color), ("triangle-alert", status_color("warning")))
 
+    def test_report_builder_reflows_on_resize_rethemes_and_clears_on_replacement(self):
+        from desktop.Studio_Theme import DEFAULT_THEME_COLOR, set_theme_color
+
+        self.addCleanup(set_theme_color, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        set_theme_color("purple", high_contrast=False, dark=False)
+
+        panel, corner = self.corner_panel()
+        panel.resize(700, 120)
+        panel.show()
+        self.app.processEvents()
+
+        calls = []
+
+        def builder(avail_w):
+            calls.append(avail_w)
+            cols = 4 if (avail_w or 0) >= 500 else 2
+            lines = "".join(
+                f'<p style="color: {TOKENS["text"]};">cols={cols} row {i}</p>'
+                for i in range(10)
+            )
+            return lines
+
+        panel.setReportBuilder(builder, "info")
+        self.app.processEvents()
+        self.assertFalse(panel.shows_tip())
+        self.assertEqual(corner.icon_name, "info")
+        self.assertIn("cols=4", panel.text())
+
+        # Resize narrower -> builder reflows to 2 columns and preserves scroll position.
+        bar = panel.verticalScrollBar()
+        bar.setValue(min(bar.maximum(), 20))
+        saved_scroll = bar.value()
+        panel.resize(360, 120)
+        self.app.processEvents()
+        self.assertIn("cols=2", panel.text())
+        self.assertEqual(bar.value(), saved_scroll)
+
+        # Resize within the same bucket -> builder runs, HTML unchanged, setHtml skipped.
+        calls_before = len(calls)
+        with mock.patch.object(panel, "setHtml", wraps=panel.setHtml) as set_html:
+            panel.resize(340, 120)
+            self.app.processEvents()
+            self.assertGreater(len(calls), calls_before)
+            set_html.assert_not_called()
+
+        # refresh_theme() re-invokes builder in the new theme tokens and keeps scroll position.
+        light_text_token = TOKENS["text"]
+        set_theme_color("teal", high_contrast=False, dark=True)
+        panel.refresh_theme()
+        self.app.processEvents()
+        self.assertIn(TOKENS["text"], panel.text())
+        self.assertNotIn(light_text_token, panel.text())
+        self.assertEqual(bar.value(), saved_scroll)
+
+        # Replacing with setTip, setText, setStatus, or setReport clears the builder.
+        for replace in (
+            lambda: panel.setTip("a tip"),
+            lambda: panel.setText("plain"),
+            lambda: panel.setStatus("success", "ok"),
+            lambda: panel.setReport("<p>static</p>", "warning"),
+        ):
+            with self.subTest():
+                panel.setReportBuilder(builder, "info")
+                self.app.processEvents()
+                replace()
+                self.app.processEvents()
+                count_after_replace = len(calls)
+                panel.resize(panel.width() + 20, 120)
+                self.app.processEvents()
+                self.assertEqual(len(calls), count_after_replace)
+
     def test_refresh_shows_a_tip_again_and_leaves_anything_else_alone(self):
         line = QLineEdit("red")
         entry = FieldTip(

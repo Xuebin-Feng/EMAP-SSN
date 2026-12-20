@@ -1864,8 +1864,10 @@ class ConfigLiveInPlaceThemeTests(unittest.TestCase):
 
         # Verify Light-mode starting values.
         self.assertIn(TOKENS["text"], window.labels["TARGET_CACHE_FILE"].styleSheet())
+        self.assertIn("font-weight: 400", window.labels["TARGET_CACHE_FILE"].styleSheet())
         self.assertEqual(window.lbl_cache_section_meta.text(), ws_folder.name)
         self.assertIn(status_color("success"), window.lbl_cache_section_meta.styleSheet())
+        self.assertIn("font-weight: 600", window.lbl_cache_section_meta.styleSheet())
         self.assertIn(TOKENS["primary"], window.btn_open_cache.styleSheet())
         self.assertIn(TOKENS["border"], window.stat_display.toHtml())
         self.assertIn(TOKENS["field_border"], window.color_swatches["TEXT_COLOR"].styleSheet())
@@ -1912,7 +1914,9 @@ class ConfigLiveInPlaceThemeTests(unittest.TestCase):
 
             # Verify every inline / custom-painted / rich-text piece updated to Dark Teal HC!
             self.assertIn(TOKENS["text"], window.labels["TARGET_CACHE_FILE"].styleSheet())
+            self.assertIn("font-weight: 400", window.labels["TARGET_CACHE_FILE"].styleSheet())
             self.assertIn(status_color("success"), window.lbl_cache_section_meta.styleSheet())
+            self.assertIn("font-weight: 600", window.lbl_cache_section_meta.styleSheet())
             self.assertIn(TOKENS["primary"], window.btn_open_cache.styleSheet())
             self.assertIn(TOKENS["border"], window.stat_display.toHtml())
             self.assertIn(TOKENS["text_muted"], window.stat_display.toHtml())
@@ -2038,11 +2042,13 @@ class ConfigLiveInPlaceThemeTests(unittest.TestCase):
             flush(self.app)
             self.assertEqual(window.lbl_cache_section_meta.text(), "No matching layout cache")
             self.assertIn(status_color("danger"), window.lbl_cache_section_meta.styleSheet())
+            self.assertIn("font-weight: 600", window.lbl_cache_section_meta.styleSheet())
             light_danger = status_color("danger")
             self.assertIs(window.switch_appearance_mode("dark"), window)
             flush(self.app)
             self.assertNotEqual(status_color("danger"), light_danger)
             self.assertIn(status_color("danger"), window.lbl_cache_section_meta.styleSheet())
+            self.assertIn("font-weight: 600", window.lbl_cache_section_meta.styleSheet())
             self.assertEqual(window.btn_open_cache.styleSheet(), "")
 
     @staticmethod

@@ -2185,9 +2185,18 @@ if __name__ == "__main__":
                 else:
                     text_value = str(value)
                     if key in {"NODE_FASTA_FILE", "MSA_FILE", "EMBED_FILE", "INPUT_HDF5"}:
-                        text_value = os.path.basename(text_value)
-                        if text_value and widget.findText(text_value) < 0:
-                            widget.addItem(text_value)
+                        text_value = cache_manifest.cross_platform_basename(text_value)
+                        if text_value:
+                            existing_idx = widget.findText(text_value)
+                            if existing_idx < 0 and os.path.normcase("A") == "a":
+                                target_folded = os.path.normcase(text_value)
+                                for idx in range(widget.count()):
+                                    if os.path.normcase(widget.itemText(idx)) == target_folded:
+                                        existing_idx = idx
+                                        text_value = widget.itemText(idx)
+                                        break
+                            if existing_idx < 0:
+                                widget.addItem(text_value)
                     widget.setCurrentText(text_value)
             elif isinstance(widget, QPushButton) and widget.isCheckable():
                 widget.setChecked(bool(value))
@@ -2340,11 +2349,14 @@ if __name__ == "__main__":
                     report_html, consistency_verdict(self._last_consistency_checks)
                 )
                 self.tip_panel.verticalScrollBar().setValue(tip_scroll)
-            elif showing_cache_tip:
+            elif showing_cache_tip and getattr(self.tip_panel, "_report_builder", None) is None:
                 tip_scroll = self.tip_panel.verticalScrollBar().value()
                 cache_info, cache_entry_meta = self._active_cache_tip_data
                 cache_tip_html = build_cache_card_tip_html(
-                    cache_info, cache_entry_meta=cache_entry_meta
+                    cache_info,
+                    cache_entry_meta=cache_entry_meta,
+                    available_width=self.tip_panel._report_available_width(),
+                    font=self.tip_panel.font(),
                 )
                 self._active_cache_tip_html = cache_tip_html
                 self.tip_panel.setReport(cache_tip_html, "info")
@@ -2570,7 +2582,9 @@ if __name__ == "__main__":
 
             self._last_consistency_checks = None
             self._last_consistency_report_html = None
-            self._clear_active_cache_tip()
+            clear_tip = getattr(self, "_clear_active_cache_tip", None)
+            if callable(clear_tip):
+                clear_tip()
             self.tip_panel.setStatus("info", translate("Config", "Running Consistency Check..."))
             from PySide6.QtWidgets import QApplication
             QApplication.processEvents()
@@ -2679,10 +2693,19 @@ if __name__ == "__main__":
             if payload is None or not hasattr(self, "tip_panel"):
                 return False
             info, entry_meta = payload
-            tip_html = build_cache_card_tip_html(info, cache_entry_meta=entry_meta)
             self._active_cache_tip_data = (info, entry_meta)
-            self._active_cache_tip_html = tip_html
-            self.tip_panel.setReport(tip_html, "info")
+
+            def _build_cache_tip(available_width):
+                rendered = build_cache_card_tip_html(
+                    info,
+                    cache_entry_meta=entry_meta,
+                    available_width=available_width,
+                    font=self.tip_panel.font(),
+                )
+                self._active_cache_tip_html = rendered
+                return rendered
+
+            self.tip_panel.setReportBuilder(_build_cache_tip, "info")
             return True
 
         def _show_new_layout_tip(self):
@@ -3447,7 +3470,7 @@ if __name__ == "__main__":
                 return translate("Config", "(none)")
             if key in ("MSA_FILE", "EMBED_FILE"):
                 text = str(saved_val).strip()
-                return os.path.basename(text) if text else translate("Config", "(none)")
+                return cache_manifest.cross_platform_basename(text) if text else translate("Config", "(none)")
             if key == "ALIGNMENT_REFERENCE":
                 text = str(saved_val).strip()
                 return text if text else translate("Config", "(none)")
@@ -3553,7 +3576,11 @@ if __name__ == "__main__":
             """
             if not isinstance(session_config, dict):
                 return
-            mapped = session_config_to_viewer_settings(session_config)
+            mapped = session_config_to_viewer_settings(
+                session_config,
+                project_root=PROJECT_ROOT,
+                directories=self._cache_directories_map(),
+            )
             if not mapped:
                 return
             method = str(session_config.get("layout_method") or "ssn").strip().lower()
@@ -3663,7 +3690,7 @@ if __name__ == "__main__":
             lbl_target_cache = self.labels.get("TARGET_CACHE_FILE")
             if lbl_target_cache is not None:
                 lbl_target_cache.setStyleSheet(
-                    f"QLabel {{ font-weight: 600; color: {TOKENS['text']}; }}"
+                    f"QLabel {{ font-weight: 400; color: {TOKENS['text']}; }}"
                 )
             if hasattr(self, "lbl_cache_section_meta"):
                 text, status, bold = getattr(
@@ -3986,7 +4013,7 @@ if __name__ == "__main__":
             if header_text.startswith(prefix):
                 header_text = header_text[len(prefix):]
             self._update_cache_section_meta(
-                header_text, status, bold=(status == "danger")
+                header_text, status, bold=(status in ("success", "danger"))
             )
             if status == "danger":
                 card_msg = message
@@ -4533,7 +4560,7 @@ if __name__ == "__main__":
             self.cache_selection_section.setObjectName("cacheSelectionSection")
             cache_section_lay = QVBoxLayout(self.cache_selection_section)
             cache_section_lay.setContentsMargins(0, 2, 0, 0)
-            cache_section_lay.setSpacing(6)
+            cache_section_lay.setSpacing(CONFIG_TAB_ROW_SPACING)
 
             self.cache_header = QWidget()
             self.cache_header.setObjectName("cacheHeaderRow")
@@ -4543,7 +4570,7 @@ if __name__ == "__main__":
 
             lbl_target_cache = QLabel(translate("Config", "Layout Cache:"))
             lbl_target_cache.setStyleSheet(
-                f"QLabel {{ font-weight: 600; color: {TOKENS['text']}; }}"
+                f"QLabel {{ font-weight: 400; color: {TOKENS['text']}; }}"
             )
             self.lbl_cache_section_meta = ElidedLabel("", self.cache_header)
             self.lbl_cache_section_meta.setObjectName("cacheSectionMeta")
@@ -4648,8 +4675,9 @@ if __name__ == "__main__":
             msa_files = [f for f in os.listdir(msa_dir_path) if f.endswith('.fasta') or f.endswith('.h5')] if os.path.exists(msa_dir_path) else []
             self.cb_msa.addItems([""] + msa_files)
             msa_val = globals().get("MSA_FILE") or ""
-            if os.path.basename(msa_val) in msa_files:
-                self.cb_msa.setCurrentText(os.path.basename(msa_val))
+            msa_base = cache_manifest.cross_platform_basename(msa_val)
+            if msa_base in msa_files:
+                self.cb_msa.setCurrentText(msa_base)
             self.btn_open_msa = add_row_with_dynamic_btn(
                 "MSA_FILE", translate("Config", "MSA Input (.fasta / _sparse.h5):"),
                 self.cb_msa, "MSA_DIR", msa_dir_path, override_key="MSA_FILE",
@@ -4661,8 +4689,9 @@ if __name__ == "__main__":
             embed_files = [f for f in os.listdir(embed_dir_path) if f.endswith('.h5')] if os.path.exists(embed_dir_path) else []
             self.cb_embed.addItems([""] + embed_files)
             embed_val = globals().get("EMBED_FILE") or ""
-            if os.path.basename(embed_val) in embed_files:
-                self.cb_embed.setCurrentText(os.path.basename(embed_val))
+            embed_base = cache_manifest.cross_platform_basename(embed_val)
+            if embed_base in embed_files:
+                self.cb_embed.setCurrentText(embed_base)
             self.btn_open_embed = add_row_with_dynamic_btn(
                 "EMBED_FILE", translate("Config", "Embedding Input (.h5):"),
                 self.cb_embed, "EMBED_DIR", embed_dir_path, override_key="EMBED_FILE",

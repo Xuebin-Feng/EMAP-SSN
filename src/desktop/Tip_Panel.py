@@ -62,6 +62,7 @@ from desktop.Studio_Theme import (
     HINT_PADDING,
     HINT_RIGHT_PADDING,
     HINT_SCROLL_EDGE,
+    HINT_TEXT_INDENT,
     HINT_TEXT_MARGIN,
     KEY_CAP_BORDER,
     KEY_CAP_BOTTOM,
@@ -782,6 +783,8 @@ class SpacedTipLabel(QTextEdit):
         self._html = ""
         self._entry = None
         self._status = None
+        self._report_builder = None
+        self._rebuilding_report = False
         self._corner_kind = None
         self._tip_shown = True
         self._chips = []
@@ -905,10 +908,65 @@ class SpacedTipLabel(QTextEdit):
         self._mark_corner(status)
         self._show(report_html, None)
 
-    def refresh_theme(self):
-        """Re-render the active tip or status in the latest TOKENS, preserving scroll position.
+    def _report_available_width(self):
+        """Return usable inner document width in px for responsive report builders, or None."""
+        margin = int(round(2 * self.document().documentMargin()))
+        if self.isVisible() and self.viewport().width() > 0:
+            return max(1, self.viewport().width() - margin)
+        if self.width() > 0:
+            cm = self.contentsMargins()
+            vm = self.viewportMargins()
+            chrome_x = cm.left() + cm.right() + vm.left() + vm.right()
+            if chrome_x == 0 and self.property("role") == "hint":
+                chrome_x = (
+                    2 * HINT_BORDER
+                    + (HINT_TEXT_INDENT - HINT_TEXT_MARGIN)
+                    + HINT_RIGHT_PADDING
+                    - HINT_TEXT_MARGIN
+                )
+            return max(1, self.width() - chrome_x - margin)
+        return None
 
-        Custom HTML reports keep their content (callers may re-supply them via
+    def _rebuild_report(self, builder, status, *, keep_place):
+        if self._rebuilding_report:
+            return
+        self._rebuilding_report = True
+        try:
+            avail = self._report_available_width()
+            report_html = builder(avail)
+            self._mark_corner(status)
+            self._show(report_html, None, keep_place=keep_place)
+            self._report_builder = (builder, status)
+            # If the installed report triggered the vertical scrollbar and narrowed
+            # the viewport, run one follow-up pass so tables never overflow horizontally.
+            settled_avail = self._report_available_width()
+            if (
+                settled_avail is not None
+                and avail is not None
+                and settled_avail < avail
+            ):
+                settled_html = builder(settled_avail)
+                if settled_html != self._html:
+                    self._show(settled_html, None, keep_place=keep_place)
+                    self._report_builder = (builder, status)
+        finally:
+            self._rebuilding_report = False
+
+    def setReportBuilder(self, builder, status=None):
+        """Show a responsive/theme-aware HTML report built by ``builder(available_width)``.
+
+        Re-invokes ``builder`` automatically on resize, show, and ``refresh_theme``,
+        updating the document only when the returned HTML changes and preserving
+        scroll position. Cleared automatically by ``setText``, ``setTip``,
+        ``setStatus``, and ``setReport``.
+        """
+        self._tip_shown = False
+        self._rebuild_report(builder, status, keep_place=False)
+
+    def refresh_theme(self):
+        """Re-render the active tip, status, or report builder in the latest TOKENS, preserving scroll position.
+
+        Static HTML reports keep their content (callers may re-supply them via
         setReport) while the corner icon, code chips, and card repaint live.
         """
         if self._tip_shown and self._entry is not None:
@@ -920,6 +978,9 @@ class SpacedTipLabel(QTextEdit):
             else:
                 self._show(status_html(kind, text), text, keep_place=True)
             self._status = (kind, text)
+        elif self._report_builder is not None:
+            builder, status = self._report_builder
+            self._rebuild_report(builder, status, keep_place=True)
         else:
             corner = self._corner_icon()
             if corner is not None:
@@ -931,6 +992,7 @@ class SpacedTipLabel(QTextEdit):
         """Put rich_text in the document, scrolled to the top (or where it was, with keep_place)."""
         self._entry = None
         self._status = None
+        self._report_builder = None
         self.setAccessibleName(plain_text or "")
         if rich_text == self._html:
             return  # already showing it, where the user left it
@@ -939,6 +1001,18 @@ class SpacedTipLabel(QTextEdit):
         self.setHtml(rich_text)
         self._take_chips()
         self.verticalScrollBar().setValue(place)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._report_builder is not None:
+            builder, status = self._report_builder
+            self._rebuild_report(builder, status, keep_place=True)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._report_builder is not None:
+            builder, status = self._report_builder
+            self._rebuild_report(builder, status, keep_place=True)
 
     # --- The size ---
 

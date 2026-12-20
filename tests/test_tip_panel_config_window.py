@@ -441,6 +441,8 @@ class ConfigWindowTipTests(WithApplication):
 
     def test_clicking_saved_cache_card_and_new_layout_updates_tip_panel_cleanly(self):
         from PySide6.QtTest import QTest
+        from desktop.Cache_Cards import CARD_TITLE_PIXEL_SIZE
+        from desktop.Tip_Panel import status_mark
 
         card_list = self.window.cache_card_list
         saved_info = {
@@ -455,11 +457,29 @@ class ConfigWindowTipTests(WithApplication):
                 "alignment_score": "global",
                 "normalization": "alignment_length",
                 "top_edge_percent": 5.0,
+                "min_occupancy_percent": 15.0,
                 "msa_file": "aligned.fasta",
                 "embedding_file": "missing_embed.h5",
                 "alignment_reference_id": "REF_01",
                 "alignment_offset": 4,
                 "saved_at_utc": "2026-12-19T12:00:00Z",
+                "physics": {
+                    "LAYOUT_DEVICE_SELECTION": "auto",
+                    "SPRING_K": 5.0,
+                    "COULOMB_K": 10.0,
+                    "COULOMB_CUTOFF": 30.0,
+                    "DAMPING": 0.9,
+                    "DT": 0.005,
+                    "AUTO_DT": False,
+                    "MAX_STEPS": 10000,
+                    "RMSD_THRESHOLD": 0.0001,
+                    "PERCENTAGE_DROP_THRESHOLD": 0.1,
+                    "RMSD_WINDOW": 50,
+                    "ENABLE_PROGRESSIVE_SIMULATION": False,
+                    "PACKING_GEOMETRY": "Square",
+                    "PACKING_GRID_SIZE": 10.0,
+                    "LAYOUT_SEED": 42,
+                },
             },
         }
         with mock.patch.object(self.window, "_request_cache_discovery"):
@@ -483,14 +503,49 @@ class ConfigWindowTipTests(WithApplication):
             QTest.mouseClick(cards[0], Qt.MouseButton.LeftButton)
             self.app.processEvents()
             self.assertFalse(self.panel.shows_tip())
-            rendered = plain_text(self.panel.text()).replace("\u200b", "")
+            raw_html = self.panel.text()
+            self.assertIn(f"font-size: {CARD_TITLE_PIXEL_SIZE}px; font-weight: 600;", raw_html)
+            self.assertLess(raw_html.index(status_mark("success")), raw_html.index("MSA:"))
+            self.assertLess(raw_html.index(status_mark("warning")), raw_html.index("Embedding:"))
+            rendered = plain_text(raw_html).replace("\u200b", "")
             self.assertIn("version_01.h5", rendered)
             self.assertIn("Global (Needleman-Wunsch)", rendered)
             self.assertIn("Top 5%", rendered)
+            self.assertIn("Min Occupancy 15%", rendered)
             self.assertIn("aligned.fasta", rendered)
-            self.assertIn("Ref: REF_01 (+4)", rendered)
+            self.assertIn("missing_embed.h5 (missing)", rendered)
+            self.assertIn("Reference:", rendered)
+            self.assertIn("REF_01 (+4)", rendered)
             self.assertIn("420 nodes", rendered)
             self.assertIn("3,100 edges", rendered)
+            self.assertIn("Spring K:\n5", rendered)
+            self.assertIn("Drop:\n0.1%", rendered)
+            self.assertIn("Window:\n50", rendered)
+            self.assertIn("Packing:\nSquare (10)", rendered)
+            self.assertNotIn("Seed:", rendered)
+
+            # Resizing the real Config window dynamically reflows the Physics table columns (wide -> narrow)
+            # with zero horizontal scrolling while keeping the active cache tip intact.
+            def _physics_row_count():
+                tables = re.findall(r"<table\b.*?</table>", self.panel.text(), flags=re.DOTALL)
+                self.assertEqual(len(tables), 2)
+                return len(re.findall(r"<tr>", tables[1]))
+
+            right_min = max(326, self.window.right_panel.minimumSizeHint().width())
+            self.window.resize(1380, 760)
+            self.window.main_split.setSizes([980, right_min])
+            self.app.processEvents()
+            wide_rows = _physics_row_count()
+            self.assertEqual(self.panel.horizontalScrollBar().maximum(), 0)
+            self.assertTrue(self.window._is_showing_active_cache_tip())
+
+            self.window.resize(900, 760)
+            self.window.main_split.setSizes([460, right_min])
+            self.app.processEvents()
+            narrow_rows = _physics_row_count()
+            self.assertEqual(self.panel.horizontalScrollBar().maximum(), 0)
+            self.assertTrue(self.window._is_showing_active_cache_tip())
+            self.assertLess(wide_rows, narrow_rows)
 
             QTest.mouseClick(cards[1], Qt.MouseButton.LeftButton)
             self.app.processEvents()

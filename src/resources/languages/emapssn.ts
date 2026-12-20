@@ -637,6 +637,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Min Occupancy {pct}%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>UMAP (k={k}, min_dist={md:g})</source>
         <translation type="unfinished"></translation>
     </message>
@@ -649,19 +653,85 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>found</source>
+        <source>Auto</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Ref: {ref}</source>
+        <source>On</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Offset: {offset}</source>
+        <source>Off</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Spring K</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coulomb K</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Coulomb Cutoff</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Damping</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Step (DT)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Max Steps</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>RMSD</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Drop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Progressive</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <comment>packing geometry</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <comment>packing geometry</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Packing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Device</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Embedding:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reference:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Offset: {offset}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -784,16 +854,6 @@
     </message>
     <message>
         <source>Packing Geometry:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Square</source>
-        <comment>packing geometry</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Circle</source>
-        <comment>packing geometry</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>

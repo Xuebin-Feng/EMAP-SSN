@@ -1154,6 +1154,105 @@ class SessionConfigGenerationTests(unittest.TestCase):
             self.assertEqual(labels["ssn_2d.h5"], "global · Align Len · Score 0.25")
             self.assertEqual(labels["ssn_top_2d.h5"], "local · Shorter Seq · Top 50%")
 
+    def test_generates_portable_aliased_paths_for_external_configured_directories(self):
+        from desktop.Viewer_State import DEFAULTS, encode_document
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            data_root = pathlib.Path(temp_dir) / "OneDrive_Data"
+            input_dir = data_root / "Input_Files"
+            fasta_dir = input_dir / "Sequence_Sets"
+            net_dir = input_dir / "Networks_EValues"
+            msa_dir = input_dir / "Multiple_Alignments"
+            embed_dir = data_root / "Embeddings"
+            cache_dir = data_root / "Cache_Files"
+            layouts_dir = cache_dir / "Saved_Layouts"
+            for folder in (fasta_dir, net_dir, msa_dir, embed_dir, layouts_dir):
+                folder.mkdir(parents=True)
+
+            fasta_path = fasta_dir / "set.fasta"
+            fasta_path.write_text(">P1\nAAAA\n>P2\nAAAA\n", encoding="utf-8")
+            net_path = net_dir / "set_[model]_network.h5"
+            with h5py.File(net_path, "w") as hf:
+                hf.attrs["model_name"] = "model"
+                hf.create_dataset("headers", data=[b"P1", b"P2"])
+                hf.create_dataset("seq_lens", data=np.array([4, 4], dtype=np.uint16))
+                hf.create_dataset("i", data=np.array([0], dtype=np.uint16))
+                hf.create_dataset("j", data=np.array([1], dtype=np.uint16))
+                hf.create_dataset("g_score", data=np.array([2.0], dtype=np.float32))
+                hf.create_dataset("l_score", data=np.array([2.0], dtype=np.float32))
+                hf.create_dataset("g_len", data=np.array([4], dtype=np.uint16))
+                hf.create_dataset("l_len", data=np.array([4], dtype=np.uint16))
+            msa_path = msa_dir / "set_aln_sparse.h5"
+            with h5py.File(msa_path, "w") as hf:
+                hf.create_dataset("headers", data=[b"P1", b"P2"])
+            from tests.embedding_fixtures import write_embedding_file
+            embed_path = embed_dir / "set_ankh_embeddings.h5"
+            write_embedding_file(embed_path, [("P1", "AAAA"), ("P2", "AAAA")])
+
+            layout_doc = encode_document("layout", {
+                **DEFAULTS,
+                "SAVED_LAYOUT_DIR": str(layouts_dir),
+                "NODE_FASTA_FILE": str(fasta_path),
+                "INPUT_HDF5": str(net_path),
+                "CACHE_FILENAME": "version_00.h5",
+                "TARGET_CACHE_PATH": None,
+                "CACHE_NAME_MODE": "explicit",
+                "UMAP_MODE": True,
+                "LAYOUT_METHOD": "umap",
+                "UMAP_NEIGHBORS": 5,
+                "UMAP_MIN_DIST": 0.1,
+                "SIMILARITY_THRESHOLD": None,
+                "TOP_EDGE_PERCENT": None,
+            })
+            layout_json = data_root / "layout.json"
+            layout_json.write_text(json.dumps(layout_doc), encoding="utf-8")
+
+            viewer_doc = encode_document("viewer", {
+                **DEFAULTS,
+                "INPUT_FILE_DIR": str(input_dir),
+                "CACHE_FILE_DIR": str(cache_dir),
+                "ANALYSIS_RESULT_DIR": str(data_root / "Analysis_Results"),
+                "EMBED_DIR": str(embed_dir),
+                "FASTA_DIR": "$input_file$/Sequence_Sets",
+                "MSA_DIR": "$input_file$/Multiple_Alignments",
+                "HDF5_DIR": "$input_file$/Networks_EValues",
+                "SAVED_LAYOUT_DIR": "$cache_file$/Saved_Layouts",
+                "NODE_FASTA_FILE": str(fasta_path),
+                "INPUT_HDF5": str(net_path),
+                "TARGET_CACHE_PATH": str(layouts_dir / "set_[model]_UMAP" / "version_00.h5"),
+                # Mirror Config collect_data(): MSA uses $input_file$ while EMBED uses raw EMBED_DIR path!
+                "MSA_FILE": "$input_file$/Multiple_Alignments/set_aln_sparse.h5",
+                "EMBED_FILE": str(embed_path).replace("\\", "/"),
+            })
+            viewer_json = data_root / "viewer_snap.json"
+            viewer_json.write_text(json.dumps(viewer_doc), encoding="utf-8")
+
+            fake_engine = SimpleNamespace(
+                calculate_layout=lambda _conn, n, params: (
+                    np.zeros((n, int(params["LAYOUT_DIMENSIONS"])), dtype=np.float32),
+                    10.0,
+                )
+            )
+            def _consume_handoff(_env, snapshot_path):
+                pathlib.Path(snapshot_path).unlink(missing_ok=True)
+                return 0
+
+            with mock.patch.dict(
+                os.environ, {"SSN_VIEWER_SETTINGS_PATH": str(viewer_json)}
+            ), mock.patch.dict(
+                sys.modules, {"Layout_Engine_UMAP": fake_engine}
+            ), mock.patch.object(
+                Layout_Cache_Generator, "_hand_off_to_viewer", side_effect=_consume_handoff
+            ), redirect_stdout(io.StringIO()):
+                code = Layout_Cache_Generator.main([str(layout_json), "--launch-viewer"])
+
+            self.assertEqual(code, 0)
+            cache_path = layouts_dir / "set_[model]_UMAP" / "version_00.h5"
+            sc = Cache_Manifest.read_cache_session_config(cache_path)
+            self.assertEqual(sc["network_file"], "$input_file$/Networks_EValues/set_[model]_network.h5")
+            self.assertEqual(sc["msa_file"], "$input_file$/Multiple_Alignments/set_aln_sparse.h5")
+            self.assertEqual(sc["embedding_file"], "$embedding$/set_ankh_embeddings.h5")
+
 
 if __name__ == "__main__":
     unittest.main()

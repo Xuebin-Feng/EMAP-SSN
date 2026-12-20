@@ -76,7 +76,8 @@ CARD_HEADER_GAP = 8
 CARD_HEADER_TO_DETAIL_GAP = 8
 CARD_BADGE_TO_DETAIL_GAP = CARD_HEADER_TO_DETAIL_GAP
 CARD_DETAIL_ROW_GAP = 6
-CARD_NEW_HEADER_TO_BODY_GAP = 8
+CARD_NEW_HEADER_TO_BODY_GAP = 4
+CARD_NEW_BODY_TO_INPUT_GAP = 4
 CARD_FRAME_BORDER_V = 2
 META_STATUS_SLOT_WIDTH = 14
 META_STATUS_ICON_SIZE = 14
@@ -85,6 +86,19 @@ META_LABEL_TO_VALUE_GAP = 6
 INLINE_INPUT_MIN_WIDTH = 110
 INLINE_INPUT_EXTRA_WIDTH = 28
 ELLIPSIS_TEXT = "..."
+PHYSICS_TABLE_LABEL_GAP = 7
+PHYSICS_TABLE_COL_GAP = 20
+PHYSICS_TABLE_CELL_SLOP = 3
+PHYSICS_TABLE_COLUMN_CANDIDATES = (6, 4, 3, 2, 1)
+PHYSICS_TABLE_DEFAULT_COLUMNS = 4
+
+
+def _card_display_name(name):
+    """Strip a trailing ``.h5`` extension (case-insensitive) for card titles."""
+    text = str(name or "")
+    if len(text) > 3 and text[-3:].lower() == ".h5":
+        return text[:-3]
+    return text
 
 
 def _blend_hex(base_hex, overlay_hex, alpha):
@@ -540,28 +554,14 @@ def _gte_symbol(font=None):
 def build_cache_card_badges(session_config, *, font=None):
     """Return ``[(label, role), ...]`` pill badges for Row 0 of a saved cache card.
 
-    ``role`` is ``"neutral"`` (scoring mode, normalization, manifold params) or
-    ``"accent"`` (edge-filter cutoff badge highlighted in the active theme color).
+    ``role`` is ``"neutral"`` (scoring mode, normalization, or unset cutoff) or
+    ``"accent"`` (method-specific cutoff or manifold parameter highlighted in
+    the active theme color).
     """
     if not isinstance(session_config, dict):
         return []
 
     badges = []
-    method = str(session_config.get("layout_method") or "ssn").strip().lower()
-    if method == "umap":
-        k_val = int(session_config.get("umap_neighbors", 15))
-        md_val = float(session_config.get("umap_min_dist", 0.1))
-        badges.append(("UMAP", "neutral"))
-        badges.append((f"k={k_val}", "neutral"))
-        badges.append((f"md={md_val:g}", "neutral"))
-        return badges
-
-    if method == "pacmap":
-        k_val = int(session_config.get("pacmap_neighbors", 10))
-        badges.append(("PaCMAP", "neutral"))
-        badges.append((f"k={k_val}", "neutral"))
-        return badges
-
     net_type = str(session_config.get("network_type") or "alignment").strip().lower()
     if net_type == "blast":
         score_kind = session_config.get("score_kind") or cache_manifest.SCORE_KIND_EVALUE
@@ -584,6 +584,19 @@ def build_cache_card_badges(session_config, *, font=None):
             badges.append((score_label, "neutral"))
         if norm_label:
             badges.append((norm_label, "neutral"))
+
+    method = str(session_config.get("layout_method") or "ssn").strip().lower()
+    if method == "umap":
+        k_val = int(session_config.get("umap_neighbors", 15))
+        md_val = float(session_config.get("umap_min_dist", 0.1))
+        badges.append((f"k={k_val}", "accent"))
+        badges.append((f"md={md_val:g}", "accent"))
+        return badges
+
+    if method == "pacmap":
+        k_val = int(session_config.get("pacmap_neighbors", 10))
+        badges.append((f"k={k_val}", "accent"))
+        return badges
 
     top_pct = session_config.get("top_edge_percent")
     thresh = session_config.get("similarity_threshold")
@@ -843,6 +856,19 @@ def build_cache_card_tooltip(info, *, fallback_title=""):
     return filename
 
 
+def _format_tip_number(value):
+    """Format a numeric session parameter compactly without trailing zeros."""
+    if value is None or isinstance(value, bool):
+        return ""
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return str(value).strip()
+    if num == 0.0:
+        return "0"
+    return f"{num:g}"
+
+
 def _format_cache_tip_layout_parts(session_config):
     """Return ``[(text, highlight), ...]`` unabbreviated layout/scoring/filter items for Tip Panel."""
     if not isinstance(session_config, dict):
@@ -877,6 +903,15 @@ def _format_cache_tip_layout_parts(session_config):
         if norm_label:
             scoring_parts.append((norm_label, False))
 
+    trailing_parts = []
+    raw_min_occ = session_config.get("min_occupancy_percent")
+    if raw_min_occ is not None and not isinstance(raw_min_occ, bool):
+        occ_str = _format_tip_number(raw_min_occ)
+        if occ_str:
+            trailing_parts.append(
+                (translate("Config", "Min Occupancy {pct}%").format(pct=occ_str), False)
+            )
+
     method = str(session_config.get("layout_method") or "ssn").strip().lower()
     if method == "umap":
         k_val = int(session_config.get("umap_neighbors", 15))
@@ -884,11 +919,11 @@ def _format_cache_tip_layout_parts(session_config):
         method_text = translate("Config", "UMAP (k={k}, min_dist={md:g})").format(
             k=k_val, md=md_val
         )
-        return [(method_text, True), *scoring_parts]
+        return [*scoring_parts, (method_text, True), *trailing_parts]
     if method == "pacmap":
         k_val = int(session_config.get("pacmap_neighbors", 10))
         method_text = translate("Config", "PaCMAP (k={k})").format(k=k_val)
-        return [(method_text, True), *scoring_parts]
+        return [*scoring_parts, (method_text, True), *trailing_parts]
 
     top_pct = session_config.get("top_edge_percent")
     thresh = session_config.get("similarity_threshold")
@@ -904,10 +939,246 @@ def _format_cache_tip_layout_parts(session_config):
     else:
         unset_lbl = translate("Config", "(unset)")
         filter_part = (unset_lbl, False)
-    return [*scoring_parts, filter_part]
+    return [*scoring_parts, filter_part, *trailing_parts]
 
 
-def build_cache_card_tip_html(info, *, cache_entry_meta=None):
+def _format_cache_tip_physics_entries(physics):
+    """Return ordered ``[(label, value), ...]`` pairs for the SSN Physics Tip Panel table."""
+    if not isinstance(physics, dict) or not physics:
+        return []
+
+    entries = []
+    auto_lbl = translate("Config", "Auto")
+    on_lbl = translate("Config", "On")
+    off_lbl = translate("Config", "Off")
+
+    # Row 1: Spring K, Coulomb K, Coulomb Cutoff, Damping
+    for key, label in (
+        ("SPRING_K", translate("Config", "Spring K")),
+        ("COULOMB_K", translate("Config", "Coulomb K")),
+        ("COULOMB_CUTOFF", translate("Config", "Coulomb Cutoff")),
+        ("DAMPING", translate("Config", "Damping")),
+    ):
+        if key in physics and physics[key] is not None:
+            val_str = _format_tip_number(physics[key])
+            if val_str:
+                entries.append((label, val_str))
+
+    # Row 2: Step (DT), Max Steps, RMSD, Drop
+    has_dt = "DT" in physics and physics["DT"] is not None
+    has_auto_dt = "AUTO_DT" in physics and physics["AUTO_DT"] is not None
+    if has_dt or has_auto_dt:
+        auto_dt = bool(physics.get("AUTO_DT"))
+        dt_str = _format_tip_number(physics.get("DT")) if has_dt else ""
+        if auto_dt:
+            step_val = f"{dt_str} ({auto_lbl})" if dt_str else auto_lbl
+        else:
+            step_val = dt_str or off_lbl
+        entries.append((translate("Config", "Step (DT)"), step_val))
+
+    if "MAX_STEPS" in physics and physics["MAX_STEPS"] is not None:
+        try:
+            max_steps_str = f"{int(physics['MAX_STEPS']):,}"
+        except (TypeError, ValueError):
+            max_steps_str = str(physics["MAX_STEPS"]).strip()
+        if max_steps_str:
+            entries.append((translate("Config", "Max Steps"), max_steps_str))
+
+    if "RMSD_THRESHOLD" in physics and physics["RMSD_THRESHOLD"] is not None:
+        rmsd_str = _format_tip_number(physics["RMSD_THRESHOLD"])
+        if rmsd_str:
+            entries.append((translate("Config", "RMSD"), rmsd_str))
+
+    if (
+        "PERCENTAGE_DROP_THRESHOLD" in physics
+        and physics["PERCENTAGE_DROP_THRESHOLD"] is not None
+    ):
+        drop_num = _format_tip_number(physics["PERCENTAGE_DROP_THRESHOLD"])
+        if drop_num:
+            entries.append((translate("Config", "Drop"), f"{drop_num}%"))
+
+    # Row 3: Window, Progressive, Packing, Device
+    if "RMSD_WINDOW" in physics and physics["RMSD_WINDOW"] is not None:
+        try:
+            win_str = str(int(physics["RMSD_WINDOW"]))
+        except (TypeError, ValueError):
+            win_str = str(physics["RMSD_WINDOW"]).strip()
+        if win_str:
+            entries.append((translate("Config", "Window"), win_str))
+
+    if (
+        "ENABLE_PROGRESSIVE_SIMULATION" in physics
+        and physics["ENABLE_PROGRESSIVE_SIMULATION"] is not None
+    ):
+        prog_val = on_lbl if bool(physics["ENABLE_PROGRESSIVE_SIMULATION"]) else off_lbl
+        entries.append((translate("Config", "Progressive"), prog_val))
+
+    has_geom = "PACKING_GEOMETRY" in physics and bool(
+        str(physics.get("PACKING_GEOMETRY") or "").strip()
+    )
+    has_grid = "PACKING_GRID_SIZE" in physics and physics["PACKING_GRID_SIZE"] is not None
+    if has_geom or has_grid:
+        raw_geom = str(physics.get("PACKING_GEOMETRY") or "").strip()
+        geom_map = {
+            "square": translate("Config", "Square", "packing geometry"),
+            "circle": translate("Config", "Circle", "packing geometry"),
+        }
+        geom_lbl = geom_map.get(raw_geom.lower(), raw_geom)
+        grid_str = _format_tip_number(physics["PACKING_GRID_SIZE"]) if has_grid else ""
+        if geom_lbl and grid_str:
+            pack_val = f"{geom_lbl} ({grid_str})"
+        else:
+            pack_val = geom_lbl or grid_str
+        if pack_val:
+            entries.append((translate("Config", "Packing"), pack_val))
+
+    if "LAYOUT_DEVICE_SELECTION" in physics:
+        raw_dev = str(physics.get("LAYOUT_DEVICE_SELECTION") or "").strip()
+        dev_val = auto_lbl if (not raw_dev or raw_dev.lower() == "auto") else raw_dev
+        entries.append((translate("Config", "Device"), dev_val))
+
+    return entries
+
+
+def _measure_physics_table_width(entries, cols, font=None):
+    """Return conservative pixel width needed by ``cols`` aligned (label, value) column pairs."""
+    if not entries or cols <= 0:
+        return 0
+    if font is None:
+        app = QApplication.instance()
+        font = app.font() if app is not None else QFont()
+    label_font = QFont(font)
+    label_font.setWeight(QFont.Weight.DemiBold)
+    value_font = QFont(font)
+    value_font.setWeight(QFont.Weight.Normal)
+    fm_lbl = QFontMetrics(label_font)
+    fm_val = QFontMetrics(value_font)
+
+    total_w = 0
+    for col_idx in range(cols):
+        col_items = entries[col_idx::cols]
+        max_lbl_w = (
+            max((fm_lbl.horizontalAdvance(f"{lbl}:") for lbl, _ in col_items), default=0)
+            + PHYSICS_TABLE_CELL_SLOP
+        )
+        max_val_w = (
+            max((fm_val.horizontalAdvance(str(val)) for _, val in col_items), default=0)
+            + PHYSICS_TABLE_CELL_SLOP
+        )
+        total_w += (
+            max_lbl_w
+            + PHYSICS_TABLE_LABEL_GAP
+            + max_val_w
+            + (PHYSICS_TABLE_COL_GAP if col_idx < cols - 1 else 0)
+        )
+    return total_w
+
+
+def _choose_physics_table_columns(
+    entries,
+    available_width,
+    font=None,
+    candidates=PHYSICS_TABLE_COLUMN_CANDIDATES,
+):
+    """Choose the widest column count from ``candidates`` that fits inside ``available_width``.
+
+    When ``available_width`` is ``None``, defaults cleanly to ``4`` (clamped to
+    ``len(entries)``) for deterministic backwards-compatible HTML output.
+    """
+    if not entries:
+        return 1
+    if available_width is None:
+        return max(1, min(PHYSICS_TABLE_DEFAULT_COLUMNS, len(entries)))
+    avail = int(available_width)
+    if avail <= 0:
+        return 1
+    for cols in candidates:
+        cols_int = int(cols)
+        if cols_int <= 0:
+            continue
+        if cols_int > len(entries) and cols_int != 1:
+            continue
+        if _measure_physics_table_width(entries, cols_int, font=font) <= avail:
+            return cols_int
+    return 1
+
+
+def _build_cache_tip_physics_table_html(
+    physics,
+    *,
+    primary_txt,
+    muted,
+    separator,
+    available_width=None,
+    font=None,
+):
+    """Build a responsive Studio-themed HTML table with aligned label and value cells."""
+    entries = _format_cache_tip_physics_entries(physics)
+    if not entries:
+        return ""
+
+    cols = _choose_physics_table_columns(entries, available_width, font=font)
+    trs = []
+    for row_start in range(0, len(entries), cols):
+        chunk = entries[row_start : row_start + cols]
+        is_first = row_start == 0
+        top_css = (
+            f"border-top: 1px solid {separator}; padding-top: 5px;"
+            if is_first
+            else "padding-top: 2px;"
+        )
+        tds = []
+        if cols == 1:
+            label, val = chunk[0]
+            tds.append(
+                f'<td valign="top" style="{top_css} color: {muted}; font-weight: 600; '
+                f'white-space: nowrap; padding-right: {PHYSICS_TABLE_LABEL_GAP}px; '
+                f'padding-bottom: 1px; line-height: 120%;">{html.escape(label)}:</td>'
+            )
+            tds.append(
+                f'<td width="100%" valign="top" style="{top_css} color: {primary_txt}; '
+                f'padding-bottom: 1px; line-height: 120%;">'
+                f"{html.escape(wrappable(val))}</td>"
+            )
+        else:
+            for col_idx in range(cols):
+                pad_r = 0 if col_idx == cols - 1 else PHYSICS_TABLE_COL_GAP
+                if col_idx < len(chunk):
+                    label, val = chunk[col_idx]
+                    tds.append(
+                        f'<td valign="top" style="{top_css} color: {muted}; font-weight: 600; '
+                        f'white-space: nowrap; padding-right: {PHYSICS_TABLE_LABEL_GAP}px; '
+                        f'padding-bottom: 1px; line-height: 120%;">{html.escape(label)}:</td>'
+                    )
+                    tds.append(
+                        f'<td valign="top" style="{top_css} color: {primary_txt}; '
+                        f'white-space: nowrap; padding-right: {pad_r}px; '
+                        f'padding-bottom: 1px; line-height: 120%;">'
+                        f"{html.escape(wrappable(val))}</td>"
+                    )
+                else:
+                    tds.append(f'<td style="{top_css} padding-bottom: 1px;"></td>')
+                    tds.append(f'<td style="{top_css} padding-bottom: 1px;"></td>')
+            # Trailing elastic spacer keeps the hairline divider full-width without
+            # stretching the snugly aligned label/value columns.
+            tds.append(f'<td width="100%" style="{top_css} padding-bottom: 1px;"></td>')
+        trs.append("<tr>" + "".join(tds) + "</tr>")
+
+    return (
+        '<table width="100%" cellspacing="0" cellpadding="0" '
+        'style="margin: 6px 0px 0px 0px;">'
+        + "".join(trs)
+        + "</table>"
+    )
+
+
+def build_cache_card_tip_html(
+    info,
+    *,
+    cache_entry_meta=None,
+    available_width=None,
+    font=None,
+):
     """Build full, untruncated Studio-themed Tip Panel HTML for a saved layout cache card.
 
     Reads live ``TOKENS`` so Light, Dark, Theme Color, and High Contrast modes stay
@@ -917,6 +1188,7 @@ def build_cache_card_tip_html(info, *, cache_entry_meta=None):
     soft = TOKENS["text_soft"]
     muted = TOKENS["text_muted"]
     subtle = TOKENS["text_subtle"]
+    separator = TOKENS["separator"]
     dot_sep = f' <span style="color: {subtle};">\u00b7</span> '
 
     merged = {}
@@ -955,7 +1227,7 @@ def build_cache_card_tip_html(info, *, cache_entry_meta=None):
 
     parts = []
 
-    # 1. Title line: full untruncated filename + local saved date/time.
+    # 1. Title line: full untruncated filename (card-title size, bold) + local saved date/time.
     filename = str(merged.get("filename") or "").strip()
     if not filename and merged.get("path"):
         filename = os.path.basename(str(merged["path"]))
@@ -965,8 +1237,8 @@ def build_cache_card_tip_html(info, *, cache_entry_meta=None):
     title_spans = []
     if filename:
         title_spans.append(
-            f'<span style="font-weight: 600; color: {primary_txt};">'
-            f"{html.escape(wrappable(filename))}</span>"
+            f'<span style="font-size: {CARD_TITLE_PIXEL_SIZE}px; font-weight: 600; '
+            f'color: {primary_txt};">{html.escape(wrappable(filename))}</span>'
         )
     if local_ts:
         saved_text = translate("Config", "Saved {timestamp}").format(timestamp=local_ts)
@@ -975,12 +1247,12 @@ def build_cache_card_tip_html(info, *, cache_entry_meta=None):
         )
     if title_spans:
         parts.append(
-            '<p style="margin: 0px; line-height: 120%;">'
+            '<p style="margin: 0px; line-height: 125%;">'
             + dot_sep.join(title_spans)
             + "</p>"
         )
 
-    # 2. Unabbreviated Layout / Scoring / Filter summary line.
+    # 2. Unabbreviated Layout / Scoring / Filter / Min Occupancy summary line.
     if isinstance(sc, dict):
         layout_parts = _format_cache_tip_layout_parts(sc)
         if layout_parts:
@@ -1009,9 +1281,17 @@ def build_cache_card_tip_html(info, *, cache_entry_meta=None):
             f'color: {subtle};">{html.escape(empty_msg)}</p>'
         )
 
-    def _detail_row(label_text, value_html):
+    has_icon_col = isinstance(sc, dict)
+
+    def _detail_row(label_text, value_html, *, icon_html=""):
+        icon_cell = (
+            f'<td width="19" valign="top" style="padding: 2px 5px 1px 0px;">{icon_html}</td>'
+            if has_icon_col
+            else ""
+        )
         return (
-            f'<tr><td valign="top" style="color: {muted}; font-weight: 600; '
+            f"<tr>{icon_cell}"
+            f'<td valign="top" style="color: {muted}; font-weight: 600; '
             f'white-space: nowrap; padding: 1px 8px 1px 0px; line-height: 120%;">'
             f"{html.escape(label_text)}</td>"
             f'<td valign="top" width="100%" style="color: {soft}; '
@@ -1019,79 +1299,67 @@ def build_cache_card_tip_html(info, *, cache_entry_meta=None):
         )
 
     rows = []
-    found_lbl = translate("Config", "found")
     missing_lbl = translate("Config", "missing")
     none_lbl = translate("Config", "(none)")
 
-    def _status_html(exists_flag):
+    def _file_row_parts(raw_path, exists_flag):
+        raw_str = str(raw_path or "").strip()
+        if not raw_str:
+            return "", f'<span style="color: {subtle};">{html.escape(none_lbl)}</span>'
+        name_html = html.escape(wrappable(os.path.basename(raw_str)))
         if exists_flag is True:
-            return (
-                f" {status_mark('success')} "
-                f'<span style="color: {status_color("success")};">'
-                f"{html.escape(found_lbl)}</span>"
-            )
+            return status_mark("success"), f'<span style="color: {primary_txt};">{name_html}</span>'
         if exists_flag is False:
             return (
-                f" {status_mark('warning')} "
+                status_mark("warning"),
+                f'<span style="color: {primary_txt};">{name_html}</span> '
                 f'<span style="color: {status_color("warning")};">'
-                f"{html.escape(missing_lbl)}</span>"
+                f"({html.escape(missing_lbl)})</span>",
             )
-        return ""
+        return "", f'<span style="color: {primary_txt};">{name_html}</span>'
 
     if isinstance(sc, dict):
-        # 3. MSA row: full filename + found/missing + Ref ID & Alignment Offset.
+        # 3. MSA row: leading status icon + full filename (or "(none)").
         msa_lbl = translate("Config", "MSA:")
-        msa_raw = str(sc.get("msa_file") or "").strip()
-        if msa_raw:
-            msa_name = html.escape(wrappable(os.path.basename(msa_raw)))
-            msa_parts = [
-                f'<span style="color: {primary_txt};">{msa_name}</span>'
-                + _status_html(merged.get("msa_exists"))
-            ]
-            ref_id = str(sc.get("alignment_reference_id") or "").strip()
-            raw_offset = sc.get("alignment_offset", 0)
-            try:
-                offset_val = (
-                    int(raw_offset)
-                    if raw_offset not in (None, "", "None")
-                    and not isinstance(raw_offset, bool)
-                    else 0
-                )
-            except (TypeError, ValueError):
-                offset_val = 0
-            if ref_id:
-                ref_text = translate("Config", "Ref: {ref}").format(ref=ref_id)
-                if offset_val != 0:
-                    ref_text = f"{ref_text} ({offset_val:+d})"
-                msa_parts.append(
-                    f'<span style="color: {muted};">{html.escape(wrappable(ref_text))}</span>'
-                )
-            elif offset_val != 0:
-                offset_text = translate("Config", "Offset: {offset}").format(
-                    offset=f"{offset_val:+d}"
-                )
-                msa_parts.append(
-                    f'<span style="color: {muted};">{html.escape(offset_text)}</span>'
-                )
-            msa_value_html = dot_sep.join(msa_parts)
-        else:
-            msa_value_html = f'<span style="color: {subtle};">{html.escape(none_lbl)}</span>'
-        rows.append(_detail_row(msa_lbl, msa_value_html))
+        msa_icon, msa_value_html = _file_row_parts(sc.get("msa_file"), merged.get("msa_exists"))
+        rows.append(_detail_row(msa_lbl, msa_value_html, icon_html=msa_icon))
 
-        # 4. Embedding row: full filename + found/missing (or "(none)").
+        # 4. Embedding row: leading status icon + full filename (or "(none)").
         embed_lbl = translate("Config", "Embedding:")
-        embed_raw = str(sc.get("embedding_file") or "").strip()
-        if embed_raw:
-            embed_name = html.escape(wrappable(os.path.basename(embed_raw)))
-            embed_value_html = (
-                f'<span style="color: {primary_txt};">{embed_name}</span>'
-                + _status_html(merged.get("embedding_exists"))
-            )
-        else:
-            embed_value_html = f'<span style="color: {subtle};">{html.escape(none_lbl)}</span>'
-        rows.append(_detail_row(embed_lbl, embed_value_html))
+        embed_icon, embed_value_html = _file_row_parts(
+            sc.get("embedding_file"), merged.get("embedding_exists")
+        )
+        rows.append(_detail_row(embed_lbl, embed_value_html, icon_html=embed_icon))
 
-    # 5. Saved network size (node / edge count) when present in metadata.
+        # 5. Dedicated Reference row: alignment reference ID (+ offset) or "(none)".
+        ref_lbl = translate("Config", "Reference:")
+        ref_id = str(sc.get("alignment_reference_id") or "").strip()
+        raw_offset = sc.get("alignment_offset", 0)
+        try:
+            offset_val = (
+                int(raw_offset)
+                if raw_offset not in (None, "", "None")
+                and not isinstance(raw_offset, bool)
+                else 0
+            )
+        except (TypeError, ValueError):
+            offset_val = 0
+        if ref_id:
+            ref_display = f"{ref_id} ({offset_val:+d})" if offset_val != 0 else ref_id
+            ref_value_html = (
+                f'<span style="color: {primary_txt};">'
+                f"{html.escape(wrappable(ref_display))}</span>"
+            )
+        elif offset_val != 0:
+            offset_text = translate("Config", "Offset: {offset}").format(
+                offset=f"{offset_val:+d}"
+            )
+            ref_value_html = f'<span style="color: {muted};">{html.escape(offset_text)}</span>'
+        else:
+            ref_value_html = f'<span style="color: {subtle};">{html.escape(none_lbl)}</span>'
+        rows.append(_detail_row(ref_lbl, ref_value_html))
+
+    # 6. Saved network size (node / edge count) when present in metadata.
     raw_nodes = merged.get("node_count")
     if raw_nodes is None and isinstance(sc, dict):
         raw_nodes = sc.get("node_count")
@@ -1128,6 +1396,22 @@ def build_cache_card_tip_html(info, *, cache_entry_meta=None):
             + "".join(rows)
             + "</table>"
         )
+
+    # 7. Structured Physics simulation parameter table for SSN caches (omitted for UMAP/PaCMAP).
+    if isinstance(sc, dict):
+        method = str(sc.get("layout_method") or "ssn").strip().lower()
+        physics = sc.get("physics")
+        if method not in ("umap", "pacmap") and isinstance(physics, dict) and physics:
+            physics_html = _build_cache_tip_physics_table_html(
+                physics,
+                primary_txt=primary_txt,
+                muted=muted,
+                separator=separator,
+                available_width=available_width,
+                font=font,
+            )
+            if physics_html:
+                parts.append(physics_html)
 
     return "".join(parts)
 
@@ -1170,8 +1454,15 @@ def compute_uniform_card_height(font=None):
         + 2 * detail_row_h
         + CARD_DETAIL_ROW_GAP
     )
-    inline_input_h = max(fm_body.height() + 8, 26)
-    new_body_h = header_h + CARD_NEW_HEADER_TO_BODY_GAP + inline_input_h
+    subtitle_h = max(fm_body.height(), 16)
+    inline_input_h = max(fm_body.height() + 8, 25)
+    new_body_h = (
+        header_h
+        + CARD_NEW_HEADER_TO_BODY_GAP
+        + subtitle_h
+        + CARD_NEW_BODY_TO_INPUT_GAP
+        + inline_input_h
+    )
     content_h = max(THUMBNAIL_HEIGHT, saved_body_h, new_body_h)
     return int(content_h + 2 * CARD_PAD_Y + CARD_FRAME_BORDER_V)
 
@@ -1987,7 +2278,7 @@ class CacheLayoutCard(QFrame):
         title_text = (
             self.display_text
             if self.is_new_layout
-            else (
+            else _card_display_name(
                 (info.get("filename") if isinstance(info, dict) else None)
                 or self.display_text
             )
@@ -2013,13 +2304,14 @@ class CacheLayoutCard(QFrame):
             self.subtitle_line.setObjectName("cacheCardSubtitle")
             body.addWidget(self.subtitle_line)
             self.detail_lines = [self.subtitle_line]
+            body.addSpacing(CARD_NEW_BODY_TO_INPUT_GAP)
+            body.addStretch(1)
 
             self._new_input_host = QHBoxLayout()
             self._new_input_host.setContentsMargins(0, 0, 0, 0)
             self._new_input_host.setSpacing(6)
             self._new_input_host.addStretch(1)
             body.addLayout(self._new_input_host)
-            body.addStretch(1)
         else:
             self.badge_row = _BadgeRowWidget(self)
             self.badge_row.setObjectName("cacheCardBadges")
@@ -2053,10 +2345,45 @@ class CacheLayoutCard(QFrame):
     def uniform_card_height(self):
         return compute_uniform_card_height(self.font())
 
+    def _sync_new_input_bottom_margin(self):
+        if not self.is_new_layout or self._new_input_host is None:
+            return
+        inner_h = max(0, self.uniform_card_height() - 2 * CARD_PAD_Y - CARD_FRAME_BORDER_V)
+        extra_h = max(0, inner_h - THUMBNAIL_HEIGHT)
+        if extra_h <= 0:
+            bottom_margin = 0
+        else:
+            # _ThumbnailBox is vertically centered inside inner_h; match its bottom inset
+            # while guaranteeing enough room for the title, header gap, and inline input.
+            thumb_bottom_inset = extra_h - (extra_h // 2)
+            header_h = max(self.title_label.sizeHint().height(), 20)
+            subtitle_h = (
+                self.subtitle_line.height()
+                if self.subtitle_line is not None and self.subtitle_line.height() > 0
+                else max(QFontMetrics(self.font()).height(), 16)
+            )
+            if self._attached_input is not None:
+                input_h = max(self._attached_input.sizeHint().height(), 24)
+            else:
+                input_h = max(QFontMetrics(self.font()).height() + 8, 25)
+            max_margin = max(
+                0,
+                inner_h
+                - header_h
+                - CARD_NEW_HEADER_TO_BODY_GAP
+                - subtitle_h
+                - CARD_NEW_BODY_TO_INPUT_GAP
+                - input_h,
+            )
+            bottom_margin = min(thumb_bottom_inset, max_margin)
+        if self._new_input_host.contentsMargins().bottom() != bottom_margin:
+            self._new_input_host.setContentsMargins(0, 0, 0, bottom_margin)
+
     def _sync_uniform_height(self):
         h = self.uniform_card_height()
         if self.minimumHeight() != h or self.maximumHeight() != h:
             self.setFixedHeight(h)
+        self._sync_new_input_bottom_margin()
 
     def sizeHint(self):
         return QSize(THUMBNAIL_WIDTH + 160, self.uniform_card_height())
@@ -2082,13 +2409,14 @@ class CacheLayoutCard(QFrame):
                 0,
                 line_edit,
                 0,
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom,
             )
         if is_new_attachment:
             line_edit.textChanged.connect(self._on_inline_input_text_changed)
             line_edit.installEventFilter(self)
         self._style_inline_input()
         self._sync_new_layout_visibility()
+        self._sync_new_input_bottom_margin()
         self.sync_new_cache_input_width()
 
     def _disconnect_inline_input(self, line_edit):
@@ -2218,7 +2546,7 @@ class CacheLayoutCard(QFrame):
     def _sync_new_layout_visibility(self):
         if not self.is_new_layout or self.subtitle_line is None:
             return
-        self.subtitle_line.setVisible(not self._selected)
+        self.subtitle_line.setVisible(True)
 
     def set_selected(self, selected):
         selected = bool(selected)
@@ -2241,12 +2569,17 @@ class CacheLayoutCard(QFrame):
     def details_html(self):
         return self._details_html
 
-    def tip_html(self, *, cache_entry_meta=None):
+    def tip_html(self, *, cache_entry_meta=None, available_width=None, font=None):
         """Return full untruncated Tip Panel HTML for this card."""
         if self.is_new_layout:
             return self._details_html
         meta = self.cache_entry_meta if cache_entry_meta is None else cache_entry_meta
-        return build_cache_card_tip_html(self.info, cache_entry_meta=meta)
+        return build_cache_card_tip_html(
+            self.info,
+            cache_entry_meta=meta,
+            available_width=available_width,
+            font=font,
+        )
 
     def badge_specs(self):
         """Return pill badge metadata dicts for saved cache cards (empty for New Layout)."""
@@ -2281,7 +2614,7 @@ class CacheLayoutCard(QFrame):
             self._details_html = build_cache_card_details_html(self.info)
             self.setToolTip(
                 build_cache_card_tooltip(
-                    self.info, fallback_title=self.title_label.text()
+                    self.info, fallback_title=self.display_text
                 )
             )
             sc = self.info.get("session_config") if isinstance(self.info, dict) else None
@@ -2462,7 +2795,9 @@ class _AdaptiveCacheCardsLayout(QLayout):
         ]
 
     def columns_for_width(self, total_width, *, right_margin=None):
-        """Return 2 when inner width meets the two-column threshold, else 1."""
+        """Return 2 when 2+ cards are present and inner width meets the two-column threshold, else 1."""
+        if len(self._active_items()) <= 1:
+            return 1
         left, _top, right, _bottom = self.getContentsMargins()
         if right_margin is not None:
             right = int(right_margin)
@@ -2731,8 +3066,10 @@ class CacheCardListWidget(QFrame):
             self._items[index]["text"] = new_text
             card = self._items[index]["card"]
             card.display_text = new_text
-            if card.is_new_layout or not (isinstance(card.info, dict) and card.info.get("filename")):
+            if card.is_new_layout:
                 card.title_label.setText(new_text)
+            elif not (isinstance(card.info, dict) and card.info.get("filename")):
+                card.title_label.setText(_card_display_name(new_text))
 
     def cardWidgets(self):
         return [item["card"] for item in self._items]
@@ -2760,10 +3097,14 @@ class CacheCardListWidget(QFrame):
             return self._items[idx]["card"].details_html()
         return ""
 
-    def cardTipHtml(self, index=None, *, cache_entry_meta=None):
+    def cardTipHtml(self, index=None, *, cache_entry_meta=None, available_width=None, font=None):
         idx = self._current_index if index is None else index
         if 0 <= idx < len(self._items):
-            return self._items[idx]["card"].tip_html(cache_entry_meta=cache_entry_meta)
+            return self._items[idx]["card"].tip_html(
+                cache_entry_meta=cache_entry_meta,
+                available_width=available_width,
+                font=font,
+            )
         return ""
 
     def setEnabled(self, enabled):

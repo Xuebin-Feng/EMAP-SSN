@@ -366,6 +366,16 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertEqual(window.labels["LAYOUT_METHOD"].text(), "Method:")
             self.assertEqual(window.labels["TARGET_CACHE"].text(), "Layout Cache:")
             self.assertIs(window.labels["TARGET_CACHE"], window.labels["TARGET_CACHE_FILE"])
+            self.assertIn("font-weight: 400", window.labels["TARGET_CACHE_FILE"].styleSheet())
+            self.assertNotIn("font-weight: 600", window.labels["TARGET_CACHE_FILE"].styleSheet())
+            self.assertEqual(
+                window.cache_card_list.mapTo(page, QPoint()).y()
+                - (
+                    window.cache_header.mapTo(page, QPoint()).y()
+                    + window.cache_header.height()
+                ),
+                self.namespace["CONFIG_TAB_ROW_SPACING"],
+            )
             self.assertIs(window.btn_open_cache, window.btn_open_target_folder)
             self.assertEqual(
                 window.cb_fasta.mapTo(page, QPoint()).x(),
@@ -404,10 +414,13 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertLess(cache_btn_right, method_lbl_x)
             self.assertLess(method_lbl_right, method_x)
 
-            # Before selecting inputs: dual-function folder button is enabled, unstyled, and opens Saved_Layouts.
+            # Before selecting inputs: dual-function folder button is enabled, unstyled, and opens Saved_Layouts;
+            # neutral/subtle status text stays regular weight (not bold).
             btn = window.btn_open_cache
             self.assertTrue(btn.isEnabled())
             self.assertEqual(btn.styleSheet(), "")
+            self.assertIn("font-weight: 400", window.lbl_cache_section_meta.styleSheet())
+            self.assertFalse(window.lbl_cache_section_meta.font().bold())
             with mock.patch.object(
                 self.namespace["Desktop_Open"], "open_path", return_value=True
             ) as open_path:
@@ -430,6 +443,9 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertIn("2", btn.toolTip())
             self.assertEqual(window.lbl_cache_section_meta.text(), fx["ws_folder"].name)
             self.assertIn(Studio_Theme.status_color("success"), window.lbl_cache_section_meta.styleSheet())
+            self.assertIn("font-weight: 600", window.lbl_cache_section_meta.styleSheet())
+            self.assertNotIn("font-weight: 400", window.lbl_cache_section_meta.styleSheet())
+            self.assertTrue(window.lbl_cache_section_meta.font().bold())
 
             # Clicking the accented folder button opens the matched workspace subfolder.
             with mock.patch.object(
@@ -452,6 +468,9 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertEqual(btn.styleSheet(), "")
             self.assertEqual(window.lbl_cache_section_meta.text(), "No matching layout cache")
             self.assertIn(Studio_Theme.status_color("danger"), window.lbl_cache_section_meta.styleSheet())
+            self.assertIn("font-weight: 600", window.lbl_cache_section_meta.styleSheet())
+            self.assertNotIn("font-weight: 400", window.lbl_cache_section_meta.styleSheet())
+            self.assertTrue(window.lbl_cache_section_meta.font().bold())
             self.assertIn("does not exist yet", btn.toolTip())
             with mock.patch.object(
                 self.namespace["Desktop_Open"], "open_path", return_value=True
@@ -515,7 +534,8 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertTrue(cards[0].is_selected())
             self.assertFalse(cards[2].is_selected())
             self.assertTrue(cards[2].is_new_layout)
-            self.assertEqual(cards[0].title_label.text(), "version_02.h5")
+            self.assertEqual(cards[0].title_label.text(), "version_02")
+            self.assertEqual(cards[1].title_label.text(), "version_01")
             # No visual timestamp label or redundant top-right selection checkmark on any card face.
             for card in cards:
                 self.assertFalse(hasattr(card, "timestamp_label"))
@@ -877,11 +897,15 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertIn("EFI Alignment Score", window.cache_card_list.cardDetailsHtml(0))
             self.assertEqual(window._active_cache_overrides, {})
 
-            # 2. UMAP workspace: card shows UMAP k=25, min_dist=0.25 and editing triggers UMAP badges.
+            # 2. UMAP workspace: card shows scoring/norm + UMAP accent pills and editing triggers UMAP badges.
             window.cb_hdf5.setCurrentText(fx["net"].name)
             choose_layout(window, "umap")
             self._wait_discovery(window)
             self.assertIn("UMAP k=25, min_dist=0.25", window.cache_card_list.cardDetailsHtml(0))
+            self.assertEqual(
+                [(b["text"], b["role"]) for b in window.cache_card_list.cardWidgets()[0].badge_specs()],
+                [("Local", "neutral"), ("Short", "neutral"), ("k=25", "accent"), ("md=0.25", "accent")],
+            )
             self.assertEqual(window.spin_umap_k.value(), 25)
             self.assertAlmostEqual(window.spin_umap_md.value(), 0.25)
             window.spin_umap_k.setValue(30)
@@ -891,10 +915,14 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self._flush()
             self.assertFalse(window.override_badges["UMAP_NEIGHBORS"].isVisible())
 
-            # 3. PaCMAP workspace: card shows PaCMAP k=14 and editing triggers PaCMAP badge.
+            # 3. PaCMAP workspace: card shows scoring/norm + PaCMAP accent pill and editing triggers PaCMAP badge.
             choose_layout(window, "pacmap")
             self._wait_discovery(window)
             self.assertIn("PaCMAP k=14", window.cache_card_list.cardDetailsHtml(0))
+            self.assertEqual(
+                [(b["text"], b["role"]) for b in window.cache_card_list.cardWidgets()[0].badge_specs()],
+                [("Local", "neutral"), ("Short", "neutral"), ("k=14", "accent")],
+            )
             self.assertEqual(window.spin_pacmap_k.value(), 14)
             window.spin_pacmap_k.setValue(20)
             self._flush()
@@ -1035,14 +1063,26 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             new_card = card_list.cardWidgets()[new_idx]
             h_unselected = new_card.height()
             list_h_unselected = card_list.height()
+            self.assertTrue(new_card.subtitle_line.isVisible())
+            self.assertTrue(window.line_new_cache.isHidden())
             new_card.clicked.emit(new_idx)
             self._flush()
             self.assertEqual(new_card.height(), h_unselected)
             self.assertEqual(card_list.height(), list_h_unselected)
+            self.assertTrue(new_card.subtitle_line.isVisible())
             line_edit = window.line_new_cache
             self.assertEqual(line_edit.objectName(), "newCacheInlineInput")
             self.assertFalse(line_edit.isHidden())
             self.assertTrue(line_edit.isEnabled())
+            self.assertFalse(new_card.subtitle_line.geometry().intersects(line_edit.geometry()))
+            self.assertLess(new_card.subtitle_line.geometry().bottom(), line_edit.geometry().top())
+            self.assertLessEqual(
+                abs(
+                    line_edit.geometry().bottom()
+                    - new_card.thumbnail_box.geometry().bottom()
+                ),
+                1,
+            )
             line_edit.setFocus()
             self._flush()
 
@@ -1126,13 +1166,28 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self._flush()
             self.assertGreater(line_edit.width(), w_short)
             self.assertLessEqual(line_edit.geometry().right(), rebuilt_card.contentsRect().right())
+            self.assertLessEqual(
+                abs(
+                    line_edit.geometry().bottom()
+                    - rebuilt_card.thumbnail_box.geometry().bottom()
+                ),
+                1,
+            )
 
-            # Dark mode also keeps a neutral 1px border and NO accent focus ring.
+            # Dark mode also keeps a neutral 1px border, NO accent focus ring, and bottom alignment.
             self.addCleanup(self._restore_default_theme)
             dark_win = self._switch_window(window, root, window.switch_appearance_mode, "dark")
             dark_new_idx = dark_win.cache_card_list.new_layout_index()
-            dark_win.cache_card_list.cardWidgets()[dark_new_idx].clicked.emit(dark_new_idx)
+            dark_new_card = dark_win.cache_card_list.cardWidgets()[dark_new_idx]
+            dark_new_card.clicked.emit(dark_new_idx)
             self._flush()
+            self.assertLessEqual(
+                abs(
+                    dark_win.line_new_cache.geometry().bottom()
+                    - dark_new_card.thumbnail_box.geometry().bottom()
+                ),
+                1,
+            )
             dark_qss = dark_win.line_new_cache.styleSheet()
             self.assertIn(f"border: 1px solid {Studio_Theme.TOKENS['field_border']}", dark_qss)
             self.assertIn(f"border: 1px solid {Studio_Theme.TOKENS['field_border_hover']}", dark_qss)
@@ -1192,9 +1247,9 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self._flush()
             self.assertEqual(card_list.new_layout_index(), 3)
             self.assertTrue(cards[3].is_new_layout)
-            self.assertEqual(cards[0].title_label.text(), "version_03.h5")
-            self.assertEqual(cards[1].title_label.text(), "version_02.h5")
-            self.assertEqual(cards[2].title_label.text(), "version_01.h5")
+            self.assertEqual(cards[0].title_label.text(), "version_03")
+            self.assertEqual(cards[1].title_label.text(), "version_02")
+            self.assertEqual(cards[2].title_label.text(), "version_01")
             self.assertEqual(card_list.card_columns(), 2)
             self.assertEqual(card_list.existing_card_columns(), 2)
             self.assertEqual(card_list.property("cardColumns"), 2)
@@ -1309,7 +1364,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertEqual(two_cards[1].x(), two_cards[0].geometry().right() + 1 + CARD_COLUMN_SPACING)
             self.assertEqual(two_cards[0].width(), two_cards[1].width())
 
-            # 5. A lone New Layout card (0 saved caches) in wide mode sits at index 0 with exact half width.
+            # 5. A lone New Layout card (0 saved caches) in wide mode stays single-column full width.
             card_list.blockSignals(True)
             card_list.clear()
             card_list.addItem("New Layout", None)
@@ -1319,10 +1374,9 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             lone_cards = card_list.cardWidgets()
             self.assertEqual(card_list.new_layout_index(), 0)
             self.assertTrue(card_list.is_new_layout_index(0))
-            self.assertEqual(card_list.card_columns(), 2)
-            self.assertEqual(card_list.property("existingCardColumns"), 2)
-            expected_half_w = (card_list._cards_host.width() - CARD_COLUMN_SPACING) // 2
-            self.assertEqual(lone_cards[0].width(), expected_half_w)
+            self.assertEqual(card_list.card_columns(), 1)
+            self.assertEqual(card_list.property("existingCardColumns"), 1)
+            self.assertEqual(lone_cards[0].width(), card_list._cards_host.width())
 
     def test_format_cache_timestamp_converts_utc_to_local_timezone(self):
         from desktop.Cache_Cards import _format_cache_timestamp
@@ -1407,13 +1461,100 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
         )
         self.assertEqual(
             build_cache_card_badges(
-                {"layout_method": "umap", "umap_neighbors": 25, "umap_min_dist": 0.25}
+                {
+                    "layout_method": "ssn",
+                    "network_type": "blast",
+                    "score_kind": cache_manifest.SCORE_KIND_EFI,
+                    "top_edge_percent": 2.5,
+                }
             ),
-            [("UMAP", "neutral"), ("k=25", "neutral"), ("md=0.25", "neutral")],
+            [("BLAST", "neutral"), ("EFI", "neutral"), ("Top 2.5%", "accent")],
         )
         self.assertEqual(
-            build_cache_card_badges({"layout_method": "pacmap", "pacmap_neighbors": 14}),
-            [("PaCMAP", "neutral"), ("k=14", "neutral")],
+            build_cache_card_badges(
+                {
+                    "layout_method": "umap",
+                    "network_type": "alignment",
+                    "alignment_score": "global",
+                    "normalization": "alignment_length",
+                    "umap_neighbors": 25,
+                    "umap_min_dist": 0.25,
+                }
+            ),
+            [
+                ("Global", "neutral"),
+                ("Align", "neutral"),
+                ("k=25", "accent"),
+                ("md=0.25", "accent"),
+            ],
+        )
+        self.assertEqual(
+            build_cache_card_badges(
+                {
+                    "layout_method": "umap",
+                    "network_type": "blast",
+                    "score_kind": cache_manifest.SCORE_KIND_EFI,
+                    "umap_neighbors": 20,
+                    "umap_min_dist": 0.1,
+                }
+            ),
+            [
+                ("BLAST", "neutral"),
+                ("EFI", "neutral"),
+                ("k=20", "accent"),
+                ("md=0.1", "accent"),
+            ],
+        )
+        self.assertEqual(
+            build_cache_card_badges(
+                {
+                    "layout_method": "umap",
+                    "network_type": "blast",
+                    "score_kind": cache_manifest.SCORE_KIND_EVALUE,
+                    "umap_neighbors": 15,
+                    "umap_min_dist": 0.2,
+                }
+            ),
+            [
+                ("BLAST", "neutral"),
+                ("-Log10 E", "neutral"),
+                ("k=15", "accent"),
+                ("md=0.2", "accent"),
+            ],
+        )
+        self.assertEqual(
+            build_cache_card_badges(
+                {
+                    "layout_method": "pacmap",
+                    "network_type": "alignment",
+                    "alignment_score": "local",
+                    "normalization": "shorter_sequence",
+                    "pacmap_neighbors": 14,
+                }
+            ),
+            [("Local", "neutral"), ("Short", "neutral"), ("k=14", "accent")],
+        )
+        self.assertEqual(
+            build_cache_card_badges(
+                {
+                    "layout_method": "pacmap",
+                    "network_type": "blast",
+                    "score_kind": cache_manifest.SCORE_KIND_EFI,
+                    "pacmap_neighbors": 12,
+                }
+            ),
+            [("BLAST", "neutral"), ("EFI", "neutral"), ("k=12", "accent")],
+        )
+        self.assertEqual(
+            build_cache_card_badges(
+                {
+                    "layout_method": "pacmap",
+                    "network_type": "blast",
+                    "score_kind": cache_manifest.SCORE_KIND_EVALUE,
+                    "pacmap_neighbors": 10,
+                }
+            ),
+            [("BLAST", "neutral"), ("-Log10 E", "neutral"), ("k=10", "accent")],
         )
 
         with tempfile.TemporaryDirectory() as td:
@@ -1510,9 +1651,9 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertEqual([c.height() for c in cards], heights_before)
             self.assertEqual(card_list.height(), list_h_before)
 
-            # Long title, MSA, and Embedding lines elide single-line with "..." without overflow.
+            # Long title (without .h5), MSA, and Embedding lines elide single-line with "..." without overflow.
             long_card = cards[0]
-            self.assertEqual(long_card.title_label.text(), long_cache_name)
+            self.assertEqual(long_card.title_label.text(), long_cache_name[:-3])
             self.assertTrue(long_card.title_label.is_elided())
             self.assertTrue(long_card.title_label.elided_text().endswith("..."))
             self.assertGreater(
@@ -1738,8 +1879,14 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertEqual(len({c.height() for c in cards}), 1)
 
     def test_build_cache_card_tip_html_complete_details_and_theme_adaptation(self):
-        from desktop.Cache_Cards import build_cache_card_tip_html
-        from desktop.Tip_Panel import SpacedTipLabel
+        import re
+        from desktop.Cache_Cards import (
+            CARD_TITLE_PIXEL_SIZE,
+            _choose_physics_table_columns,
+            _format_cache_tip_physics_entries,
+            build_cache_card_tip_html,
+        )
+        from desktop.Tip_Panel import SpacedTipLabel, status_mark
 
         self.addCleanup(self._restore_default_theme)
         Studio_Theme.set_theme_color(
@@ -1764,7 +1911,26 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             .strftime("%Y-%m-%d %H:%M")
         )
 
-        # 1. Full SSN Global cache with present MSA + Ref ID + Offset, missing Embedding, and network size.
+        sample_physics = {
+            "LAYOUT_DEVICE_SELECTION": "auto",
+            "SPRING_K": 2.0,
+            "COULOMB_K": 18.0,
+            "COULOMB_CUTOFF": 50.0,
+            "DAMPING": 0.85,
+            "DT": 0.008,
+            "AUTO_DT": True,
+            "MAX_STEPS": 5000,
+            "RMSD_THRESHOLD": 0.0002,
+            "PERCENTAGE_DROP_THRESHOLD": 0.25,
+            "RMSD_WINDOW": 100,
+            "ENABLE_PROGRESSIVE_SIMULATION": True,
+            "PACKING_GEOMETRY": "Circle",
+            "PACKING_GRID_SIZE": 6.0,
+            "LAYOUT_SEED": 42,
+        }
+
+        # 1. Full SSN Global cache with larger filename, leading status icons, dedicated Reference row,
+        #    missing Embedding, network size, and structured Physics simulation table.
         info_global = {
             "filename": long_cache_name,
             "msa_exists": True,
@@ -1776,65 +1942,152 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 "normalization": "alignment_length",
                 "top_edge_percent": 10.0,
                 "similarity_threshold": None,
+                "min_occupancy_percent": 12.5,
                 "msa_file": f"/data/msa/{long_msa_name}",
                 "embedding_file": f"/data/embed/{long_embed_name}",
                 "alignment_reference_id": "XP_007399765.1",
                 "alignment_offset": 9,
                 "saved_at_utc": "2026-12-19T14:10:00Z",
+                "physics": sample_physics,
             },
         }
         entry_meta = {"node_count": 3817, "edge_count": 728140}
 
         light_html = build_cache_card_tip_html(info_global, cache_entry_meta=entry_meta)
         light_plain = light_html.replace("\u200b", "")
+        # Larger bold title line matching CARD_TITLE_PIXEL_SIZE.
+        self.assertIn(f"font-size: {CARD_TITLE_PIXEL_SIZE}px; font-weight: 600;", light_html)
         self.assertIn(long_cache_name, light_plain)
         self.assertIn(f"Saved {expected_ts}", light_plain)
         self.assertNotIn("UTC", light_plain)
         self.assertIn("Global (Needleman-Wunsch)", light_plain)
         self.assertIn("Alignment Length", light_plain)
         self.assertIn("Top 10%", light_plain)
+        self.assertIn("Min Occupancy 12.5%", light_plain)
         self.assertIn(long_msa_name, light_plain)
-        self.assertIn("found", light_plain)
-        self.assertIn("Ref: XP_007399765.1 (+9)", light_plain)
         self.assertIn(long_embed_name, light_plain)
-        self.assertIn("missing", light_plain)
+        self.assertIn("(missing)", light_plain)
+        self.assertNotIn("found", light_plain)
+        # Leading status icons sit in the first table column BEFORE MSA: and Embedding:.
+        success_mark_light = status_mark("success")
+        warning_mark_light = status_mark("warning")
+        self.assertIn(success_mark_light, light_html)
+        self.assertIn(warning_mark_light, light_html)
+        self.assertLess(light_html.index(success_mark_light), light_html.index("MSA:"))
+        self.assertLess(light_html.index(warning_mark_light), light_html.index("Embedding:"))
+        # Dedicated Reference: row separate from MSA:.
+        self.assertIn("Reference:", light_plain)
+        self.assertIn("XP_007399765.1 (+9)", light_plain)
+        self.assertLess(light_plain.index("Embedding:"), light_plain.index("Reference:"))
         self.assertIn("3,817 nodes", light_plain)
         self.assertIn("728,140 edges", light_plain)
+        # Structured 3x4 Physics parameter table rendered for SSN cache (no Seed).
+        for expected_cell in (
+            "Spring K:", "2",
+            "Coulomb K:", "18",
+            "Coulomb Cutoff:", "50",
+            "Damping:", "0.85",
+            "Step (DT):", "0.008 (Auto)",
+            "Max Steps:", "5,000",
+            "RMSD:", "0.0002",
+            "Drop:", "0.25%",
+            "Window:", "100",
+            "Progressive:", "On",
+            "Packing:", "Circle (6)",
+            "Device:", "Auto",
+        ):
+            self.assertIn(expected_cell, light_plain)
+        self.assertNotIn("Seed", light_plain)
 
         light_text_hex = Studio_Theme.TOKENS["text"]
         light_muted_hex = Studio_Theme.TOKENS["text_muted"]
-        light_success_hex = Studio_Theme.status_color("success")
         light_warning_hex = Studio_Theme.status_color("warning")
         self.assertIn(light_text_hex, light_html)
         self.assertIn(light_muted_hex, light_html)
-        self.assertIn(light_success_hex, light_html)
+        self.assertIn(Studio_Theme.TOKENS["separator"], light_html)
         self.assertIn(light_warning_hex, light_html)
 
-        # Renders cleanly inside SpacedTipLabel.setReport(..., "info") with zero horizontal overflow.
+        # Every (label, value) pair in the Physics table renders as two distinct <td> cells
+        # so titles and values align on their own vertical lines per column, defaulting to 4 cols (3 rows).
+        tables = re.findall(r"<table\b.*?</table>", light_html, flags=re.DOTALL)
+        self.assertEqual(len(tables), 2)
+        phys_table = tables[1]
+        phys_rows = re.findall(r"<tr>(.*?)</tr>", phys_table, flags=re.DOTALL)
+        self.assertEqual(len(phys_rows), 3)
+        for lbl, val in (
+            ("Spring K:", "2"),
+            ("Coulomb K:", "18"),
+            ("Coulomb Cutoff:", "50"),
+            ("Damping:", "0.85"),
+            ("Step (DT):", "0.008 (Auto)"),
+            ("Max Steps:", "5,000"),
+            ("RMSD:", "0.0002"),
+            ("Drop:", "0.25%"),
+            ("Window:", "100"),
+            ("Progressive:", "On"),
+            ("Packing:", "Circle (6)"),
+            ("Device:", "Auto"),
+        ):
+            self.assertRegex(
+                phys_table,
+                rf"<td\b[^>]*>{re.escape(lbl)}</td><td\b[^>]*>{re.escape(val)}</td>",
+            )
+
+        # Responsive column selection transitions cleanly across (6, 4, 3, 2, 1) -> (2, 3, 4, 6, 12) rows.
+        phys_entries = _format_cache_tip_physics_entries(sample_physics)
+        self.assertEqual(_choose_physics_table_columns(phys_entries, None), 4)
         tip_panel = SpacedTipLabel("Hint")
         self.addCleanup(tip_panel.deleteLater)
         Studio_Theme.add_hint_icon(tip_panel)
+        tip_panel.show()
+        tip_panel.setReportBuilder(
+            lambda avail: build_cache_card_tip_html(
+                info_global,
+                cache_entry_meta=entry_meta,
+                available_width=avail,
+                font=tip_panel.font(),
+            ),
+            "info",
+        )
+        observed_row_counts = set()
+        for panel_w in (980, 700, 560, 420, 300):
+            tip_panel.resize(panel_w, tip_panel.preferred_height())
+            self._flush()
+            self.assertEqual(tip_panel.horizontalScrollBar().maximum(), 0, panel_w)
+            cur_tables = re.findall(r"<table\b.*?</table>", tip_panel.text(), flags=re.DOTALL)
+            self.assertEqual(len(cur_tables), 2, panel_w)
+            row_count = len(re.findall(r"<tr>", cur_tables[1]))
+            observed_row_counts.add(row_count)
+        self.assertEqual(observed_row_counts, {2, 3, 4, 6, 12})
+
         tip_panel.resize(420, tip_panel.preferred_height())
-        tip_panel.setReport(light_html, "info")
         self._flush()
         self.assertEqual(tip_panel.horizontalScrollBar().maximum(), 0)
         rendered_plain = tip_panel.toPlainText().replace("\u200b", "")
         self.assertIn(long_cache_name, rendered_plain)
         self.assertIn(long_msa_name, rendered_plain)
         self.assertIn(long_embed_name, rendered_plain)
-        self.assertIn("Ref: XP_007399765.1 (+9)", rendered_plain)
+        self.assertIn("Reference:", rendered_plain)
+        self.assertIn("XP_007399765.1 (+9)", rendered_plain)
+        self.assertIn("Spring K:\n2", rendered_plain)
+        self.assertIn("Step (DT):\n0.008 (Auto)", rendered_plain)
+        self.assertIn("Packing:\nCircle (6)", rendered_plain)
 
-        # 2. Dark mode re-renders cleanly with live Dark TOKENS.
+        # 2. Dark mode re-renders cleanly with live Dark TOKENS and updated SVG marks.
         Studio_Theme.set_theme_color("teal", high_contrast=False, dark=True)
         dark_html = build_cache_card_tip_html(info_global, cache_entry_meta=entry_meta)
         self.assertNotEqual(Studio_Theme.TOKENS["text"], light_text_hex)
         self.assertIn(Studio_Theme.TOKENS["text"], dark_html)
         self.assertIn(Studio_Theme.TOKENS["text_muted"], dark_html)
-        self.assertIn(Studio_Theme.status_color("success"), dark_html)
+        self.assertIn(Studio_Theme.TOKENS["separator"], dark_html)
         self.assertIn(Studio_Theme.status_color("warning"), dark_html)
+        self.assertIn(status_mark("success"), dark_html)
+        self.assertIn(status_mark("warning"), dark_html)
+        self.assertNotEqual(status_mark("success"), success_mark_light)
         self.assertNotIn(light_text_hex, dark_html)
 
-        # 3. Local + Score threshold, UMAP, PaCMAP, BLAST-EFI, BLAST E-Value, and missing session_config.
+        # 3. Local + Score threshold (non-Auto DT, Random seed, Progressive Off), UMAP, PaCMAP,
+        #    BLAST-EFI, BLAST E-Value, and missing session_config.
         local_html = build_cache_card_tip_html(
             {
                 "filename": "local_v1.h5",
@@ -1849,16 +2102,46 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                     "embedding_file": None,
                     "alignment_reference_id": "REF_NEG",
                     "alignment_offset": -4,
+                    "physics": {
+                        "LAYOUT_DEVICE_SELECTION": "cpu",
+                        "SPRING_K": 5.0,
+                        "COULOMB_K": 10.0,
+                        "COULOMB_CUTOFF": 30.0,
+                        "DAMPING": 0.9,
+                        "DT": 0.005,
+                        "AUTO_DT": False,
+                        "MAX_STEPS": 10000,
+                        "RMSD_THRESHOLD": 0.0001,
+                        "PERCENTAGE_DROP_THRESHOLD": 0.1,
+                        "RMSD_WINDOW": 50,
+                        "ENABLE_PROGRESSIVE_SIMULATION": False,
+                        "PACKING_GEOMETRY": "Square",
+                        "PACKING_GRID_SIZE": 10.0,
+                        "LAYOUT_SEED": None,
+                    },
                 },
             }
         )
         self.assertIn("Local (Smith-Waterman)", local_html)
         self.assertIn("Shorter Sequence", local_html)
         self.assertIn("0.45", local_html)
-        self.assertIn("Ref: REF_NEG (-4)", local_html)
+        self.assertIn("Reference:", local_html)
+        self.assertIn("REF_NEG (-4)", local_html)
         self.assertIn("(none)", local_html)
-        self.assertIn("missing", local_html)
+        self.assertIn("(missing)", local_html)
+        self.assertIn("0.005", local_html)
+        self.assertNotIn("0.005 (Auto)", local_html)
+        self.assertIn("10,000", local_html)
+        self.assertIn("Drop:", local_html)
+        self.assertIn("0.1%", local_html)
+        self.assertIn("Window:", local_html)
+        self.assertIn("50", local_html)
+        self.assertIn("Off", local_html)
+        self.assertIn("Square (10)", local_html)
+        self.assertNotIn("Seed", local_html)
+        self.assertIn("cpu", local_html)
 
+        # UMAP and PaCMAP omit the force-directed Physics table even when physics defaults are stored.
         umap_html = build_cache_card_tip_html(
             {
                 "filename": "umap_v1.h5",
@@ -1869,12 +2152,20 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                     "normalization": "average_sequence",
                     "umap_neighbors": 15,
                     "umap_min_dist": 0.25,
+                    "physics": sample_physics,
                 },
             }
         )
         self.assertIn("UMAP (k=15, min_dist=0.25)", umap_html)
         self.assertIn("Global (Needleman-Wunsch)", umap_html)
         self.assertIn("Average Sequence", umap_html)
+        self.assertLess(
+            umap_html.index("Global (Needleman-Wunsch)"),
+            umap_html.index("UMAP (k=15, min_dist=0.25)"),
+        )
+        self.assertNotIn("Seed", umap_html)
+        self.assertNotIn("Spring K", umap_html)
+        self.assertNotIn("Coulomb K", umap_html)
 
         pacmap_html = build_cache_card_tip_html(
             {
@@ -1885,11 +2176,19 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                     "network_label": "BLAST-EFI",
                     "score_kind": cache_manifest.SCORE_KIND_EFI,
                     "pacmap_neighbors": 14,
+                    "physics": sample_physics,
                 },
             }
         )
         self.assertIn("PaCMAP (k=14)", pacmap_html)
         self.assertIn("BLAST (EFI Alignment Score)", pacmap_html)
+        self.assertLess(
+            pacmap_html.index("BLAST (EFI Alignment Score)"),
+            pacmap_html.index("PaCMAP (k=14)"),
+        )
+        self.assertNotIn("Seed", pacmap_html)
+        self.assertNotIn("Spring K", pacmap_html)
+        self.assertNotIn("Coulomb K", pacmap_html)
 
         blast_eval_html = build_cache_card_tip_html(
             {
@@ -1918,6 +2217,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
         self.assertIn(f"Saved {expected_ts}", legacy_html)
         self.assertIn("No saved session configuration.", legacy_html)
         self.assertIn("120 nodes", legacy_html)
+        self.assertNotIn("Spring K", legacy_html)
 
     def test_clicking_saved_cache_card_displays_full_details_in_tip_panel_with_live_theme_refresh(self):
         from PySide6.QtGui import QKeyEvent
@@ -1946,8 +2246,8 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             # 2 saved caches on Row 0, New Layout LAST on Row 1.
             self.assertEqual(len(cards), 3)
             self.assertEqual(card_list.new_layout_index(), 2)
-            self.assertEqual(cards[0].title_label.text(), "version_02.h5")
-            self.assertEqual(cards[1].title_label.text(), "version_01.h5")
+            self.assertEqual(cards[0].title_label.text(), "version_02")
+            self.assertEqual(cards[1].title_label.text(), "version_01")
             self.assertTrue(cards[2].is_new_layout)
             self.assertEqual(cards[0].y(), cards[1].y())
             self.assertGreater(cards[2].y(), cards[0].y())
@@ -1976,12 +2276,21 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertIn("Local (Smith-Waterman)", tip_plain_v2)
             self.assertIn("Shorter Sequence", tip_plain_v2)
             self.assertIn("Top 10%", tip_plain_v2)
+            self.assertIn("Min Occupancy 12.5%", tip_plain_v2)
             self.assertIn("expansins_alignment_sparse.h5", tip_plain_v2)
-            self.assertIn("found", tip_plain_v2)
-            self.assertIn("Ref: XP_007399765.1 (+9)", tip_plain_v2)
+            self.assertNotIn("found", tip_plain_v2)
+            self.assertIn("Reference:", tip_plain_v2)
+            self.assertIn("XP_007399765.1 (+9)", tip_plain_v2)
             self.assertIn("(none)", tip_plain_v2)
             self.assertIn("3,817 nodes", tip_plain_v2)
             self.assertIn("728,140 edges", tip_plain_v2)
+            self.assertIn("Spring K:\n2", tip_plain_v2)
+            self.assertIn("Coulomb K:\n18", tip_plain_v2)
+            self.assertIn("Step (DT):\n0.008 (Auto)", tip_plain_v2)
+            self.assertIn("Drop:\n0.25%", tip_plain_v2)
+            self.assertIn("Window:\n100", tip_plain_v2)
+            self.assertIn("Packing:\nCircle (6)", tip_plain_v2)
+            self.assertNotIn("Seed:", tip_plain_v2)
             self.assertNotIn("TARGET_CACHE_FILE", tip_plain_v2)
             # cardTipHtml(0) includes full network size metadata as well.
             self.assertIn("3,817 nodes", card_list.cardTipHtml(0).replace("\u200b", ""))
@@ -1998,7 +2307,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertIn(Studio_Theme.TOKENS["text"], dark_html)
             self.assertNotIn(light_text_token, dark_html)
             self.assertIn("version_02.h5", dark_html)
-            self.assertIn("Ref: XP_007399765.1 (+9)", dark_html)
+            self.assertIn("XP_007399765.1 (+9)", dark_html)
 
             self._switch_window(window, root, window.switch_theme_color, "teal")
             self._switch_window(window, root, window.switch_high_contrast, True)
@@ -2023,11 +2332,17 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertIn("Alignment Length", tip_plain_v1)
             self.assertIn("0.45", tip_plain_v1)
             self.assertIn("missing_old_msa.h5", tip_plain_v1)
-            self.assertIn("missing", tip_plain_v1)
+            self.assertIn("(missing)", tip_plain_v1)
             self.assertIn("expansins_ankh.h5", tip_plain_v1)
-            self.assertIn("found", tip_plain_v1)
+            self.assertNotIn("found", tip_plain_v1)
             self.assertIn("3,817 nodes", tip_plain_v1)
             self.assertIn("410,000 edges", tip_plain_v1)
+            self.assertIn("Spring K:\n3.5", tip_plain_v1)
+            self.assertIn("Step (DT):\n0.01", tip_plain_v1)
+            self.assertIn("Drop:\n0.2%", tip_plain_v1)
+            self.assertIn("Window:\n80", tip_plain_v1)
+            self.assertIn("Packing:\nSquare (12)", tip_plain_v1)
+            self.assertNotIn("Seed:", tip_plain_v1)
 
             # 4. Keyboard navigation inside cache_card_list updates tip_panel too.
             card_list.keyPressEvent(

@@ -1773,23 +1773,23 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">移动时减少绘制边：</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Cache_Cards.py" line="+578"/>
-        <location line="+49"/>
+        <location filename="../../../desktop/Cache_Cards.py" line="+573"/>
+        <location line="+62"/>
         <location filename="../../../EMAPSSN_Config.py" line="+4"/>
         <source>Global</source>
         <comment>alignment score</comment>
         <translation type="unfinished">全局</translation>
     </message>
     <message>
-        <location line="-48"/>
-        <location line="+49"/>
+        <location line="-61"/>
+        <location line="+62"/>
         <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Local</source>
         <comment>alignment score</comment>
         <translation type="unfinished">局部</translation>
     </message>
     <message>
-        <location line="-119"/>
+        <location line="-118"/>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="-1612"/>
         <location filename="../../../EMAPSSN_Config.py" line="-51"/>
         <source>Alignment Length</source>
@@ -2925,9 +2925,9 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">默认使用 `$cache_file$`，并随“缓存文件目录”变化；仍支持自定义的相对和绝对路径。</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Cache_Cards.py" line="+198"/>
+        <location filename="../../../desktop/Cache_Cards.py" line="+197"/>
         <location line="+62"/>
-        <location line="+252"/>
+        <location line="+424"/>
         <location filename="../../../EMAPSSN_Config.py" line="+165"/>
         <location line="+3"/>
         <location line="+3"/>
@@ -2946,15 +2946,15 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">关</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Cache_Cards.py" line="-433"/>
+        <location filename="../../../desktop/Cache_Cards.py" line="-605"/>
         <location line="+60"/>
-        <location line="+245"/>
+        <location line="+267"/>
         <location filename="../../../EMAPSSN_Config.py" line="+17"/>
         <source>Top {pct:g}%</source>
         <translation type="unfinished">前 {pct:g}%</translation>
     </message>
     <message>
-        <location line="-243"/>
+        <location line="-265"/>
         <location filename="../../../EMAPSSN_Config.py" line="+2"/>
         <source>Score {score:g}</source>
         <translation type="unfinished">得分 {score:g}</translation>
@@ -2996,18 +2996,18 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <location filename="../../../desktop/Cache_Cards.py" line="+23"/>
         <location line="+5"/>
         <location line="+87"/>
-        <location line="+182"/>
+        <location line="+347"/>
         <location line="+55"/>
         <source>No saved session configuration.</source>
         <translation type="unfinished">无已保存的会话配置。</translation>
     </message>
     <message>
-        <location line="-364"/>
+        <location line="-529"/>
         <source>UMAP k={k}, min_dist={md:g}</source>
         <translation type="unfinished">UMAP k={k}，min_dist={md:g}</translation>
     </message>
     <message>
-        <location line="-122"/>
+        <location line="-121"/>
         <source>Align</source>
         <translation type="unfinished">比对</translation>
     </message>
@@ -3027,19 +3027,19 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">平均</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+36"/>
         <source>-Log10 E</source>
         <translation type="unfinished">-Log10 E</translation>
     </message>
     <message>
-        <location line="+74"/>
+        <location line="+87"/>
         <source>PaCMAP k={k}</source>
         <translation type="unfinished">PaCMAP k={k}</translation>
     </message>
     <message>
         <location line="+65"/>
         <location line="+62"/>
-        <location line="+250"/>
+        <location line="+422"/>
         <source>missing</source>
         <translation type="unfinished">缺失</translation>
     </message>
@@ -3048,29 +3048,29 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">参考：{ref}{offset}</translation>
     </message>
     <message>
-        <location line="-311"/>
+        <location line="-483"/>
         <location line="+62"/>
-        <location line="+269"/>
-        <location line="+100"/>
+        <location line="+442"/>
+        <location line="+102"/>
         <source>MSA:</source>
         <translation type="unfinished">MSA：</translation>
     </message>
     <message>
-        <location line="-430"/>
+        <location line="-605"/>
         <location line="+62"/>
-        <location line="+369"/>
+        <location line="+544"/>
         <source>Embed:</source>
         <translation type="unfinished">Embedding：</translation>
     </message>
     <message>
-        <location line="-305"/>
+        <location line="-480"/>
         <location line="+3"/>
-        <location line="+130"/>
+        <location line="+295"/>
         <source>Saved {timestamp}</source>
         <translation type="unfinished">保存于 {timestamp}</translation>
     </message>
     <message>
-        <location line="-104"/>
+        <location line="-256"/>
         <source>Global (Needleman-Wunsch)</source>
         <translation type="unfinished">全局（Needleman-Wunsch）</translation>
     </message>
@@ -3080,7 +3080,20 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">局部（Smith-Waterman）</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+17"/>
+        <source>Min Occupancy {pct}%</source>
+        <translation type="unfinished">最低占有率 {pct}%</translation>
+    </message>
+    <message>
+        <source>Random</source>
+        <translation type="obsolete">随机</translation>
+    </message>
+    <message>
+        <source>Seed {seed}</source>
+        <translation type="obsolete">随机种子 {seed}</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>UMAP (k={k}, min_dist={md:g})</source>
         <translation type="unfinished">UMAP（k={k}，min_dist={md:g}）</translation>
     </message>
@@ -3095,27 +3108,113 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">得分 {gte} {score:g}</translation>
     </message>
     <message>
-        <location line="+122"/>
         <source>found</source>
-        <translation type="unfinished">已找到</translation>
+        <translation type="obsolete">已找到</translation>
     </message>
     <message>
-        <location line="+41"/>
         <source>Ref: {ref}</source>
-        <translation type="unfinished">参考：{ref}</translation>
+        <translation type="obsolete">参考：{ref}</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+325"/>
         <source>Offset: {offset}</source>
         <translation type="unfinished">偏移量：{offset}</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="-26"/>
         <source>Embedding:</source>
         <translation type="unfinished">Embedding：</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="-283"/>
+        <source>Auto</source>
+        <translation type="unfinished">自动</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>On</source>
+        <translation type="unfinished">开启</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Off</source>
+        <translation type="unfinished">关闭</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Spring K</source>
+        <translation type="unfinished">弹簧常数</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Coulomb K</source>
+        <translation type="unfinished">库仑常数</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Coulomb Cutoff</source>
+        <translation type="unfinished">库仑截断</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Damping</source>
+        <translation type="unfinished">阻尼</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Step (DT)</source>
+        <translation type="unfinished">步长（DT）</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Max Steps</source>
+        <translation type="unfinished">最大步数</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>RMSD</source>
+        <translation type="unfinished">RMSD</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Drop</source>
+        <translation type="unfinished">降幅</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Window</source>
+        <translation type="unfinished">窗口</translation>
+    </message>
+    <message>
+        <source>Drop / Window</source>
+        <translation type="obsolete">降幅 / 窗口</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Progressive</source>
+        <translation type="unfinished">渐进退火</translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Packing</source>
+        <translation type="unfinished">排布</translation>
+    </message>
+    <message>
+        <source>Seed</source>
+        <translation type="obsolete">随机种子</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Device</source>
+        <translation type="unfinished">设备</translation>
+    </message>
+    <message>
+        <location line="+203"/>
+        <source>Reference:</source>
+        <translation type="unfinished">参考序列：</translation>
+    </message>
+    <message>
+        <location line="+38"/>
         <source>{count} nodes</source>
         <translation type="unfinished">{count} 个节点</translation>
     </message>
@@ -3130,19 +3229,19 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">网络：</translation>
     </message>
     <message>
-        <location line="+1151"/>
+        <location line="+1209"/>
         <source>Generate a new layout cache in this workspace.</source>
         <translation type="unfinished">在此工作区中生成新的布局缓存。</translation>
     </message>
     <message>
-        <location line="-1654"/>
-        <location line="+240"/>
+        <location line="-1873"/>
+        <location line="+253"/>
         <source>EFI Alignment Score</source>
         <translation type="unfinished">EFI 比对得分</translation>
     </message>
     <message>
-        <location line="-236"/>
-        <location line="+241"/>
+        <location line="-249"/>
+        <location line="+254"/>
         <source>-Log10 E-Value</source>
         <translation type="unfinished">-Log10 期望值</translation>
     </message>
@@ -3167,9 +3266,9 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">PaCMAP k={k} · {occ} · {dims}D</translation>
     </message>
     <message>
-        <location line="-265"/>
+        <location line="-278"/>
         <location line="+58"/>
-        <location line="+250"/>
+        <location line="+272"/>
         <source>(unset)</source>
         <translation type="unfinished">（未设置）</translation>
     </message>
@@ -3571,7 +3670,8 @@ Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace fol
         <translation type="unfinished">排布形状：</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location filename="../../../desktop/Cache_Cards.py" line="+83"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+8"/>
         <location filename="../../../EMAPSSN_Config.py" line="+3"/>
         <source>Square</source>
         <comment>packing geometry</comment>
@@ -3579,13 +3679,14 @@ Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace fol
     </message>
     <message>
         <location line="+1"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+1"/>
         <location filename="../../../EMAPSSN_Config.py" line="+1"/>
         <source>Circle</source>
         <comment>packing geometry</comment>
         <translation type="unfinished">圆形</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+10"/>
         <location filename="../../../EMAPSSN_Config.py" line="+64"/>
         <source>Packing Grid Size:</source>
         <translation type="unfinished">排布网格大小：</translation>

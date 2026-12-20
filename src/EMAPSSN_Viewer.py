@@ -251,6 +251,7 @@ from desktop.Viewer_State import (
     low_resource_webserver,
     migrate_low_resource_mode,
     percent_to_score_threshold,
+    portable_session_path,
     prepare_network,
     read_cached_edges,
     resolve_selected_cache,
@@ -2775,32 +2776,25 @@ class MainViewer:
                             active_physics[key] = base_physics[key]
                     project_root = getattr(cfg, 'PROJECT_ROOT', None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-                    def _session_path(val):
-                        if not val:
-                            return ""
-                        text = str(val).strip()
-                        if not text or text.lower() == "none":
-                            return ""
-                        try:
-                            abs_p = os.path.abspath(os.path.normpath(text))
-                            abs_root = os.path.abspath(os.path.normpath(str(project_root)))
-                            if os.path.commonpath([abs_root, abs_p]) == abs_root:
-                                return os.path.relpath(abs_p, abs_root).replace("\\", "/")
-                            return abs_p
-                        except ValueError:
-                            return os.path.abspath(os.path.normpath(text))
+                    def _session_path(val, default_dir_key=None):
+                        return portable_session_path(
+                            val,
+                            directories=cfg,
+                            project_root=project_root,
+                            default_dir_key=default_dir_key,
+                        )
 
                     self._session_config = cache_manifest.build_session_config(
                         layout_dimensions=int(self.pos.shape[1]) if self.pos.ndim == 2 else 2,
                         layout_method=getattr(cfg, 'LAYOUT_METHOD', 'umap') or 'umap',
                         umap_mode=bool(getattr(cfg, 'UMAP_MODE', False)),
-                        network_file=_session_path(cfg.INPUT_HDF5),
+                        network_file=_session_path(cfg.INPUT_HDF5, "HDF5_DIR"),
                         network_sha256=self.cache_manifest["compatibility"]["network_sha256"],
                         network_label=network_label,
                         network_type=network_metadata.network_type,
                         score_kind=network_metadata.score_kind,
-                        msa_file=_session_path(getattr(cfg, 'MSA_FILE', '')),
-                        embedding_file=_session_path(getattr(cfg, 'EMBED_FILE', '')),
+                        msa_file=_session_path(getattr(cfg, 'MSA_FILE', ''), "MSA_DIR"),
+                        embedding_file=_session_path(getattr(cfg, 'EMBED_FILE', ''), "EMBED_DIR"),
                         alignment_score=getattr(cfg, 'ALIGNMENT_SCORE', None),
                         normalization=getattr(cfg, 'NORM_MODE', None),
                         alignment_reference_id=getattr(self, 'active_reference', getattr(cfg, 'ALIGNMENT_REFERENCE', '')),
@@ -3231,6 +3225,26 @@ class MainViewer:
                 self._refresh_after_history()
         return changed
 
+    def _resolve_runtime_optional_input(self, raw_path, default_dir_key):
+        text = str(raw_path or "").strip()
+        if not text or text.lower() == "none" or os.path.isfile(text):
+            return raw_path
+        dirs = {
+            key: getattr(cfg, key)
+            for key in DIRECTORY_PROFILE_DEFAULTS
+            if hasattr(cfg, key) and getattr(cfg, key) is not None
+        }
+        project_root = getattr(cfg, "PROJECT_ROOT", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        resolved = cache_manifest.resolve_saved_input_path(
+            text,
+            default_dir_key=default_dir_key,
+            project_root=project_root,
+            directories=dirs,
+        )
+        if resolved and os.path.isfile(resolved):
+            return resolved
+        return raw_path
+
     def load_global_alignment(self, reuse_loaded=False):
         """
         Loads alignment using the new standalone Alignment_Manager.
@@ -3240,8 +3254,11 @@ class MainViewer:
         asks for this, since a new reference changes nothing else.
         """
         import Alignment_Manager
+        msa_path = self._resolve_runtime_optional_input(getattr(cfg, 'MSA_FILE', ''), "MSA_DIR")
+        if msa_path and msa_path != getattr(cfg, 'MSA_FILE', ''):
+            cfg.MSA_FILE = msa_path
         self.alignment = Alignment_Manager.Alignment_Manager(
-            cfg.MSA_FILE,
+            msa_path,
             full_headers=self.full_headers,
             active_reference=self.active_reference,
             alignment_offset=self.alignment_offset,
@@ -3261,8 +3278,11 @@ class MainViewer:
         already read is kept when the file is unchanged on disk.
         """
         import Embedding_Manager
+        embed_path = self._resolve_runtime_optional_input(getattr(cfg, 'EMBED_FILE', ''), "EMBED_DIR")
+        if embed_path and embed_path != getattr(cfg, 'EMBED_FILE', ''):
+            cfg.EMBED_FILE = embed_path
         self.embedding = Embedding_Manager.Embedding_Manager(
-            getattr(cfg, 'EMBED_FILE', ''),
+            embed_path,
             full_headers=self.full_headers,
             sequences=getattr(self, 'sequences_map', None),
             reuse=getattr(self, 'embedding', None) if reuse_loaded else None,
