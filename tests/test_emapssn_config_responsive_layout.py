@@ -134,9 +134,9 @@ class ResponsiveConfigTests(unittest.TestCase):
         combo = self.window.cb_cache_file
         combo.blockSignals(True)
         combo.clear()
-        combo.addItem("New Layout", None)
         combo.addItem("A long existing cache filename " * 8, "existing.h5")
-        combo.setCurrentIndex(0)
+        combo.addItem("New Layout", None)
+        combo.setCurrentIndex(combo.new_layout_index())
         combo.setEnabled(True)
         combo.blockSignals(False)
         self.window._toggle_new_cache_input()

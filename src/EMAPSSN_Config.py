@@ -791,7 +791,12 @@ if __name__ == "__main__":
         translate,
     )
     from desktop.Adaptive_Switch_Grid import AdaptiveSwitchGridLayout
-    from desktop.Cache_Cards import CacheCardListWidget, ElidedLabel
+    from desktop.Cache_Cards import (
+        CacheCardListWidget,
+        CacheLayoutCard,
+        ElidedLabel,
+        build_cache_card_tip_html,
+    )
     from desktop.Studio_Theme import (
         TOKENS,
         CardShadows,
@@ -1717,6 +1722,8 @@ if __name__ == "__main__":
             self._statistics = None  # what the statistics report shows (show_statistics)
             self._last_consistency_checks = None
             self._last_consistency_report_html = None
+            self._active_cache_tip_data = None
+            self._active_cache_tip_html = None
             self._cache_section_meta_state = ("", "subtle", False)
             self.current_cache_folder = None
             self._workspace_folder_exists = False
@@ -2320,6 +2327,7 @@ if __name__ == "__main__":
                 and not self.tip_panel.shows_tip()
                 and self.tip_panel.text() == self._last_consistency_report_html
             )
+            showing_cache_tip = self._is_showing_active_cache_tip()
             showing_stats_progress = (
                 self._statistics_status_html is not None
                 and self._statistics_status_html == self.tip_panel.text()
@@ -2331,6 +2339,15 @@ if __name__ == "__main__":
                 self.tip_panel.setReport(
                     report_html, consistency_verdict(self._last_consistency_checks)
                 )
+                self.tip_panel.verticalScrollBar().setValue(tip_scroll)
+            elif showing_cache_tip:
+                tip_scroll = self.tip_panel.verticalScrollBar().value()
+                cache_info, cache_entry_meta = self._active_cache_tip_data
+                cache_tip_html = build_cache_card_tip_html(
+                    cache_info, cache_entry_meta=cache_entry_meta
+                )
+                self._active_cache_tip_html = cache_tip_html
+                self.tip_panel.setReport(cache_tip_html, "info")
                 self.tip_panel.verticalScrollBar().setValue(tip_scroll)
             self.tip_panel.refresh_theme()
             if showing_stats_progress:
@@ -2493,11 +2510,11 @@ if __name__ == "__main__":
             if not choice:
                 return False
             if choice["new"]:
-                index = 0
+                index = self.cb_cache_file.new_layout_index()
             else:
                 index = self.cb_cache_file.findData(choice["data"])
                 if index < 0:
-                    index = 1 if self.cb_cache_file.count() > 1 else 0
+                    index = self._default_cache_index()
             preserve = bool(choice.get("preserve_edits", False))
             previous_suppress = self._suppress_cache_autofill
             self._suppress_cache_autofill = preserve
@@ -2553,6 +2570,7 @@ if __name__ == "__main__":
 
             self._last_consistency_checks = None
             self._last_consistency_report_html = None
+            self._clear_active_cache_tip()
             self.tip_panel.setStatus("info", translate("Config", "Running Consistency Check..."))
             from PySide6.QtWidgets import QApplication
             QApplication.processEvents()
@@ -2601,6 +2619,82 @@ if __name__ == "__main__":
                     "Config", "Error during consistency check: {error}"
                 ).format(error=display_text(e)))
             
+        def _saved_cache_card_for(self, obj):
+            """Return the saved ``CacheLayoutCard`` containing ``obj``, or ``None``."""
+            widget = obj if isinstance(obj, QWidget) else None
+            card_list = getattr(self, "cache_card_list", None)
+            while widget is not None:
+                if isinstance(widget, CacheLayoutCard):
+                    return None if widget.is_new_layout else widget
+                if widget is self or widget is card_list:
+                    return None
+                widget = widget.parentWidget()
+            return None
+
+        def _is_showing_active_cache_tip(self):
+            return (
+                self._active_cache_tip_data is not None
+                and hasattr(self, "tip_panel")
+                and not self.tip_panel.shows_tip()
+                and self.tip_panel.text() == self._active_cache_tip_html
+            )
+
+        def _clear_active_cache_tip(self):
+            self._active_cache_tip_data = None
+            self._active_cache_tip_html = None
+
+        def _resolve_cache_tip_payload(self, index):
+            if not hasattr(self, "cb_cache_file") or not (0 <= index < self.cb_cache_file.count()):
+                return None
+            if self._new_cache_selected(index):
+                return None
+            rel_path = self.cb_cache_file.itemData(index)
+            entry_meta = self._workspace_cache_entries.get(rel_path) if rel_path else None
+            card_info = self.cb_cache_file.itemInfo(index)
+            if entry_meta is None and isinstance(card_info, dict):
+                entry_meta = card_info
+            if (
+                index == self.cb_cache_file.currentIndex()
+                and isinstance(self._active_cache_info, dict)
+            ):
+                info = self._active_cache_info
+            elif isinstance(card_info, dict):
+                info = card_info
+            elif isinstance(entry_meta, dict):
+                info = entry_meta
+            else:
+                info = {
+                    "path": rel_path,
+                    "filename": (
+                        os.path.basename(str(rel_path))
+                        if rel_path
+                        else self.cb_cache_file.itemText(index)
+                    ),
+                    "session_config": None,
+                }
+            return info, entry_meta
+
+        def _show_cache_card_tip(self, index):
+            payload = self._resolve_cache_tip_payload(index)
+            if payload is None or not hasattr(self, "tip_panel"):
+                return False
+            info, entry_meta = payload
+            tip_html = build_cache_card_tip_html(info, cache_entry_meta=entry_meta)
+            self._active_cache_tip_data = (info, entry_meta)
+            self._active_cache_tip_html = tip_html
+            self.tip_panel.setReport(tip_html, "info")
+            return True
+
+        def _show_new_layout_tip(self):
+            self._clear_active_cache_tip()
+            if not hasattr(self, "tip_panel") or not hasattr(self, "_field_tips"):
+                return
+            tip = self._field_tips.get("NEW_CACHE_NAME") or self._field_tips.get(
+                "TARGET_CACHE_FILE"
+            )
+            if tip is not None:
+                self.tip_panel.setTip(tip)
+
         def eventFilter(self, obj, event):
             from PySide6.QtCore import QEvent
             event_type = event.type()
@@ -2609,6 +2703,32 @@ if __name__ == "__main__":
                 QEvent.Type.MouseButtonPress,
                 QEvent.Type.ToolTip,
             ):
+                saved_card = self._saved_cache_card_for(obj)
+                if saved_card is not None:
+                    if event_type == QEvent.Type.MouseButtonPress:
+                        if event.button() == Qt.MouseButton.LeftButton and saved_card.isEnabled():
+                            self._show_cache_card_tip(saved_card.index)
+                        return super().eventFilter(obj, event)
+                    if event_type == QEvent.Type.FocusIn:
+                        if self._picks_tip_target(event) and saved_card.isEnabled():
+                            self._show_cache_card_tip(saved_card.index)
+                        return super().eventFilter(obj, event)
+                    if event_type == QEvent.Type.ToolTip:
+                        if hasattr(self, "tip_db") and self.tip_panel.shows_tip():
+                            tip = self.tip_db.get(obj, None)
+                            if not tip and isinstance(obj, QWidget):
+                                tip = obj.toolTip()
+                            if tip:
+                                self._clear_active_cache_tip()
+                                self.tip_panel.setTip(tip)
+                        return True
+                if (
+                    event_type == QEvent.Type.FocusIn
+                    and obj is getattr(self, "line_new_cache", None)
+                    and self._is_showing_active_cache_tip()
+                ):
+                    self._show_new_layout_tip()
+                    return super().eventFilter(obj, event)
                 if hasattr(self, 'tip_db'):
                     tip = self.tip_db.get(obj, None)
                     if not tip and isinstance(obj, QWidget):
@@ -2619,7 +2739,22 @@ if __name__ == "__main__":
                         # the user picks an element with a tip by a left click
                         # or the keyboard; then hovering works again.
                         if self.tip_panel.shows_tip() or self._picks_tip_target(event):
+                            self._clear_active_cache_tip()
                             self.tip_panel.setTip(tip)
+                            if (
+                                event_type == QEvent.Type.MouseButtonPress
+                                and event.button() == Qt.MouseButton.LeftButton
+                                and (
+                                    (
+                                        isinstance(obj, QLabel)
+                                        and obj.textInteractionFlags()
+                                        == Qt.TextInteractionFlag.NoTextInteraction
+                                    )
+                                    or obj is getattr(self, "cache_header", None)
+                                )
+                            ):
+                                event.accept()
+                                return True
                         if event_type == QEvent.Type.ToolTip:
                             return True
             return super().eventFilter(obj, event)
@@ -3196,7 +3331,7 @@ if __name__ == "__main__":
                     "TARGET_CACHE_FILE", self.tip_db_keys["TARGET_CACHE_FILE"]
                 )
                 self._register_tip_targets(
-                    self.cache_selection_section, cache_file_tip, overwrite=False
+                    self.cache_card_list, cache_file_tip, overwrite=False
                 )
                 self.cache_card_list.set_card_created_callback(
                     lambda card, tip=cache_file_tip: self._register_tip_targets(
@@ -3583,11 +3718,16 @@ if __name__ == "__main__":
             btn.setToolTip(tooltip)
             btn.setAccessibleName(tooltip)
 
+        def _default_cache_index(self):
+            """Return the first (newest) saved cache card index, or ``New Layout`` if none exist."""
+            for index in range(self.cb_cache_file.count()):
+                if not self.cb_cache_file.is_new_layout_index(index):
+                    return index
+            return self.cb_cache_file.new_layout_index()
+
         def _new_cache_selected(self, index=None):
-            # "New Layout" (index 0) is the only entry without a cache path.
-            if index is None:
-                index = self.cb_cache_file.currentIndex()
-            return index >= 0 and self.cb_cache_file.itemData(index) is None
+            # "New Layout" (the trailing card) is the only entry without a cache path.
+            return self.cb_cache_file.is_new_layout_index(index)
 
         def _toggle_new_cache_input(self):
             is_new_layout = self._new_cache_selected()
@@ -3636,6 +3776,8 @@ if __name__ == "__main__":
                 if info is None:
                     info = self._workspace_cache_entries.get(rel_path)
                 if info is None:
+                    info = self.cb_cache_file.itemInfo(index)
+                if info is None:
                     info = {
                         "path": abs_path or rel_path,
                         "filename": os.path.basename(str(rel_path)),
@@ -3649,7 +3791,11 @@ if __name__ == "__main__":
 
         def _cache_file_activated(self, index):
             if self._new_cache_selected(index):
+                self._clear_active_cache_tip()
                 self.line_new_cache.setFocus()
+                self._show_new_layout_tip()
+            elif 0 <= index < self.cb_cache_file.count():
+                self._show_cache_card_tip(index)
 
         def _directory_base_values(self):
             return {
@@ -3753,16 +3899,18 @@ if __name__ == "__main__":
             self.cb_cache_file.blockSignals(True)
             try:
                 self.cb_cache_file.clear()
-                self.cb_cache_file.addItem(translate("Config", "New Layout"), None)
                 for display_label, relative_path, entry in cache_items:
-                    self.cb_cache_file.addItem(display_label, relative_path, info=entry)
+                    self.cb_cache_file.addItem(
+                        display_label, relative_path, info=entry, cache_entry_meta=entry
+                    )
+                self.cb_cache_file.addItem(translate("Config", "New Layout"), None)
 
                 if new_cache_was_selected:
-                    selected_index = 0
+                    selected_index = self.cb_cache_file.new_layout_index()
                 else:
                     selected_index = self.cb_cache_file.findData(current_data)
                     if selected_index < 0:
-                        selected_index = 1 if cache_items else 0
+                        selected_index = self._default_cache_index()
                 self.cb_cache_file.setCurrentIndex(selected_index)
             finally:
                 self.cb_cache_file.blockSignals(False)
@@ -3777,8 +3925,12 @@ if __name__ == "__main__":
             self._refresh_cache_thumbnails()
             new_data = self.cb_cache_file.itemData(selected_index)
             same_selection = (
-                (new_cache_was_selected and selected_index == 0)
-                or (not new_cache_was_selected and new_data == current_data)
+                (new_cache_was_selected and self._new_cache_selected(selected_index))
+                or (
+                    not new_cache_was_selected
+                    and not self._new_cache_selected(selected_index)
+                    and new_data == current_data
+                )
             )
             if same_selection:
                 self._toggle_new_cache_input()
@@ -4048,7 +4200,6 @@ if __name__ == "__main__":
             self._last_duplicate_signature = None
             self._resolved_workspace_key = workspace_key
             self._workspace_default_folder = default_folder
-            self.cb_cache_file.addItem(translate("Config", "New Layout"), None)
             if matches:
                 active_folder = matches[0]["folder"]
                 self.current_cache_folder = active_folder
@@ -4058,7 +4209,9 @@ if __name__ == "__main__":
                     relative_path: entry for _disp, relative_path, entry in cache_items
                 }
                 for display_label, relative_path, entry in cache_items:
-                    self.cb_cache_file.addItem(display_label, relative_path, info=entry)
+                    self.cb_cache_file.addItem(
+                        display_label, relative_path, info=entry, cache_entry_meta=entry
+                    )
                 self._show_cache_status(translate(
                     "Config", "Workspace Folder: {folder}"
                 ).format(folder=os.path.basename(active_folder)), "success", bold=True)
@@ -4081,10 +4234,12 @@ if __name__ == "__main__":
                     bold=True,
                 )
 
+            self.cb_cache_file.addItem(translate("Config", "New Layout"), None)
+
             self.line_new_cache.setPlaceholderText(
                 self._default_new_cache_name(active_folder)
             )
-            default_index = 1 if cache_items else 0
+            default_index = self._default_cache_index()
             self.cb_cache_file.setEnabled(True)
             self.cb_cache_file.setCurrentIndex(default_index)
             self.cb_cache_file.blockSignals(False)

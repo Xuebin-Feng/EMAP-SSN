@@ -960,7 +960,7 @@ def build_cache_card_tip_html(info, *, cache_entry_meta=None):
     if not filename and merged.get("path"):
         filename = os.path.basename(str(merged["path"]))
     local_ts = _extract_cache_timestamp(
-        {"session_config": sc, **merged}, cache_entry_meta=cache_entry_meta
+        {**merged, "session_config": sc}, cache_entry_meta=cache_entry_meta
     )
     title_spans = []
     if filename:
@@ -1936,12 +1936,23 @@ class CacheLayoutCard(QFrame):
 
     clicked = Signal(int)
 
-    def __init__(self, index, text, data, *, info=None, is_new_layout=False, parent=None):
+    def __init__(
+        self,
+        index,
+        text,
+        data,
+        *,
+        info=None,
+        cache_entry_meta=None,
+        is_new_layout=False,
+        parent=None,
+    ):
         super().__init__(parent)
         self.index = index
         self.display_text = str(text)
         self.data = data
         self.info = info
+        self.cache_entry_meta = cache_entry_meta
         self.is_new_layout = bool(is_new_layout)
         self._selected = False
         self._hovered = False
@@ -2230,11 +2241,12 @@ class CacheLayoutCard(QFrame):
     def details_html(self):
         return self._details_html
 
-    def tip_html(self):
+    def tip_html(self, *, cache_entry_meta=None):
         """Return full untruncated Tip Panel HTML for this card."""
         if self.is_new_layout:
             return self._details_html
-        return build_cache_card_tip_html(self.info)
+        meta = self.cache_entry_meta if cache_entry_meta is None else cache_entry_meta
+        return build_cache_card_tip_html(self.info, cache_entry_meta=meta)
 
     def badge_specs(self):
         """Return pill badge metadata dicts for saved cache cards (empty for New Layout)."""
@@ -2699,6 +2711,20 @@ class CacheCardListWidget(QFrame):
                 return index
         return -1
 
+    def new_layout_index(self):
+        """Return the index of the ``New Layout`` card, or ``-1`` if absent."""
+        for index, item in enumerate(self._items):
+            if item["card"].is_new_layout:
+                return index
+        return -1
+
+    def is_new_layout_index(self, index=None):
+        """Return whether ``index`` (defaulting to ``currentIndex()``) is the ``New Layout`` card."""
+        idx = self._current_index if index is None else index
+        if 0 <= idx < len(self._items):
+            return bool(self._items[idx]["card"].is_new_layout)
+        return False
+
     def setItemText(self, index, text):
         if 0 <= index < len(self._items):
             new_text = str(text)
@@ -2734,10 +2760,10 @@ class CacheCardListWidget(QFrame):
             return self._items[idx]["card"].details_html()
         return ""
 
-    def cardTipHtml(self, index=None):
+    def cardTipHtml(self, index=None, *, cache_entry_meta=None):
         idx = self._current_index if index is None else index
         if 0 <= idx < len(self._items):
-            return self._items[idx]["card"].tip_html()
+            return self._items[idx]["card"].tip_html(cache_entry_meta=cache_entry_meta)
         return ""
 
     def setEnabled(self, enabled):
@@ -2782,7 +2808,7 @@ class CacheCardListWidget(QFrame):
         if old_index != -1 and not self.signalsBlocked():
             self.currentIndexChanged.emit(-1)
 
-    def addItem(self, text, userData=None, *, info=None):
+    def addItem(self, text, userData=None, *, info=None, cache_entry_meta=None):
         self._showing_status = False
         self._status_label.setVisible(False)
         self.scroll_area.setVisible(True)
@@ -2793,6 +2819,7 @@ class CacheCardListWidget(QFrame):
             text,
             userData,
             info=info,
+            cache_entry_meta=cache_entry_meta,
             is_new_layout=is_new_layout,
             parent=self._cards_host,
         )

@@ -1793,7 +1793,7 @@ class ConfigLiveInPlaceThemeTests(unittest.TestCase):
     def _wait_thumbnail_palette(self, window, expected_bg, timeout_s=5.0):
         import time
 
-        card = window.cache_card_list.cardWidgets()[1]
+        card = window.cache_card_list.cardWidgets()[0]
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             flush(self.app)
@@ -2001,7 +2001,38 @@ class ConfigLiveInPlaceThemeTests(unittest.TestCase):
             window._statistics_request = None
             window._update_statistics_button()
 
-            # 6. Cache header status color ("danger" when no matching cache exists) updates live too!
+            # 6. Active saved-cache detail report in Tip Panel refreshes live across Light/Dark/Color/HC!
+            self.assertEqual(window.cache_card_list.new_layout_index(), 1)
+            self.assertFalse(window.cache_card_list.is_new_layout_index(0))
+            QTest.mouseClick(card, Qt.MouseButton.LeftButton)
+            flush(self.app)
+            self.assertFalse(window.tip_panel.shows_tip())
+            self.assertIn("version_01.h5", window.tip_panel.text())
+            self.assertIn("Global (Needleman-Wunsch)", window.tip_panel.text())
+            self.assertIn("3 nodes", window.tip_panel.text())
+            self.assertIn("2 edges", window.tip_panel.text())
+            light_cache_tip_html = window.tip_panel.text()
+            self.assertIn(TOKENS["text"], light_cache_tip_html)
+
+            self.assertIs(window.switch_appearance_mode("dark"), window)
+            flush(self.app)
+            dark_cache_tip_html = window.tip_panel.text()
+            self.assertNotEqual(dark_cache_tip_html, light_cache_tip_html)
+            self.assertIn(TOKENS["text"], dark_cache_tip_html)
+            self.assertIn("version_01.h5", dark_cache_tip_html)
+
+            self.assertIs(window.switch_theme_color("blue"), window)
+            self.assertIs(window.switch_high_contrast(False), window)
+            flush(self.app)
+            self.assertIn("version_01.h5", window.tip_panel.text())
+            self.assertIn(TOKENS["text"], window.tip_panel.text())
+
+            self.assertIs(window.switch_appearance_mode("light"), window)
+            flush(self.app)
+            self.assertIn("version_01.h5", window.tip_panel.text())
+            self.assertIn(TOKENS["text"], window.tip_panel.text())
+
+            # 7. Cache header status color ("danger" when no matching cache exists) updates live too!
             from tests.config_gui_loader import choose_layout
             choose_layout(window, "umap")
             flush(self.app)

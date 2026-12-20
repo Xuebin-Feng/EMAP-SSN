@@ -49,19 +49,20 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             try:
                 combo = self.window.cb_cache_file
                 combo.clear()
-                combo.addItem("New Layout", None)
                 combo.addItem(
                     "older.h5", os.path.join("compatible-layout", "older.h5")
                 )
-                combo.setCurrentIndex(1)
+                combo.addItem("New Layout", None)
+                combo.setCurrentIndex(0)
 
                 combo.showPopup()
                 combo.hidePopup()
 
                 self.assertEqual(
                     [combo.itemText(index) for index in range(combo.count())],
-                    ["New Layout", "newer.h5", "older.h5"],
+                    ["newer.h5", "older.h5", "New Layout"],
                 )
+                self.assertEqual(combo.new_layout_index(), 2)
                 self.assertEqual(combo.currentText(), "older.h5")
             finally:
                 directory_input.blockSignals(True)
@@ -218,9 +219,9 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             self.window.tabs.setCurrentIndex(0)
             combo.blockSignals(True)
             combo.clear()
-            combo.addItem("New Layout", None)
             combo.addItem("existing.h5", "layout/existing.h5")
-            combo.setCurrentIndex(1)
+            combo.addItem("New Layout", None)
+            combo.setCurrentIndex(0)
             combo.setEnabled(True)
             combo.blockSignals(False)
             self.window._toggle_new_cache_input()
@@ -267,14 +268,16 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             self.assertEqual(card_list.scroll_area.verticalScrollBar().maximum(), 0)
 
             self.assertTrue(self.window.line_new_cache.isHidden())
-            combo.setCurrentIndex(0)
+            new_idx = combo.new_layout_index()
+            self.assertEqual(new_idx, combo.count() - 1)
+            combo.setCurrentIndex(new_idx)
             self.app.processEvents()
             self.assertFalse(self.window.line_new_cache.isHidden())
             self.assertTrue(self.window.line_new_cache.isEnabled())
-            self.assertIs(self.window.line_new_cache.parentWidget(), card_list.cardWidgets()[0])
+            self.assertIs(self.window.line_new_cache.parentWidget(), card_list.cardWidgets()[new_idx])
 
             self.window.line_new_cache.setText("temporary-name")
-            combo.setCurrentIndex(1)
+            combo.setCurrentIndex(0)
             self.app.processEvents()
             self.assertTrue(self.window.line_new_cache.isHidden())
             self.assertEqual(self.window.line_new_cache.text(), "")
@@ -850,7 +853,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         self._generate("a.fasta", target)
         self.window._recheck_saved_caches()
         self.assertEqual(self._tracker(), f"Workspace Folder: {target.name}")
-        self.assertEqual(self._items(), ["New Layout", "version_00.h5"])
+        self.assertEqual(self._items(), ["version_00.h5", "New Layout"])
         # Selected, so Save & Run opens it rather than computing another.
         self.assertEqual(self.window.cb_cache_file.currentText(), "version_00.h5")
         self.assertTrue(self.window._cache_launch_allowed)
@@ -881,7 +884,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
 
         self._generate("b.fasta", self.layout_folders["b.fasta"], "mine.h5")
         self.window._recheck_saved_caches()
-        self.assertEqual(self._items(), ["New Layout", "mine.h5"])
+        self.assertEqual(self._items(), ["mine.h5", "New Layout"])
         self.assertEqual(self.window.cb_cache_file.currentText(), "mine.h5")
         self.assertEqual(self.window.line_new_cache.text(), "")
 
@@ -893,7 +896,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         self._select("b.fasta")
         self._finish(self.workers[-1])
         combo = self.window.cb_cache_file
-        self.assertEqual(self._items(), ["New Layout", "newer.h5", "older.h5"])
+        self.assertEqual(self._items(), ["newer.h5", "older.h5", "New Layout"])
         combo.setCurrentIndex(combo.findText("older.h5"))
 
         # A layout folder for other inputs appears: the window is left alone.
@@ -906,16 +909,17 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         # A cache that goes is dropped from the list; the one chosen stays chosen.
         (folder / "newer.h5").unlink()
         self.window._recheck_saved_caches()
-        self.assertEqual(self._items(), ["New Layout", "older.h5"])
+        self.assertEqual(self._items(), ["older.h5", "New Layout"])
         self.assertEqual(combo.currentText(), "older.h5")
 
         # So does a new cache being named.
-        combo.setCurrentIndex(0)
+        combo.setCurrentIndex(combo.new_layout_index())
         self.window._toggle_new_cache_input()
         self.window.line_new_cache.setText("draft.h5")
         (folder / "older.h5").unlink()
         self.window._recheck_saved_caches()
         self.assertEqual(self._items(), ["New Layout"])
+        self.assertEqual(combo.new_layout_index(), 0)
         self.assertEqual(self.window.line_new_cache.text(), "draft.h5")
 
     def test_a_second_compatible_folder_shows_the_duplicate_error_at_the_next_look(self):

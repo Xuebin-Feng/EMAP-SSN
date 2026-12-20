@@ -490,26 +490,32 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self._wait_discovery(window)
 
             combo = window.cb_cache_file
-            # Item 0 is New Layout (UserRole None), Items 1..N sorted newest-first with summary labels.
+            # Saved caches appear FIRST (0..N-1, newest first with summary labels) and New Layout is LAST (count - 1).
             self.assertEqual(combo.count(), 3)
-            self.assertEqual(combo.itemText(0), "New Layout")
-            self.assertIsNone(combo.itemData(0))
-            self.assertTrue(combo.itemText(1).startswith("version_02.h5  ("))
-            self.assertIn("local", combo.itemText(1))
-            self.assertIn("Top 10%", combo.itemText(1))
-            self.assertTrue(str(combo.itemData(1)).replace("\\", "/").endswith("/version_02.h5"))
-            self.assertTrue(combo.itemText(2).startswith("version_01.h5  ("))
-            self.assertIn("global", combo.itemText(2))
-            self.assertIn("Score 0.45", combo.itemText(2))
-            self.assertTrue(str(combo.itemData(2)).replace("\\", "/").endswith("/version_01.h5"))
+            self.assertEqual(combo.new_layout_index(), 2)
+            self.assertTrue(combo.is_new_layout_index(2))
+            self.assertFalse(combo.is_new_layout_index(0))
+            self.assertFalse(combo.is_new_layout_index(1))
+            self.assertTrue(combo.itemText(0).startswith("version_02.h5  ("))
+            self.assertIn("local", combo.itemText(0))
+            self.assertIn("Top 10%", combo.itemText(0))
+            self.assertTrue(str(combo.itemData(0)).replace("\\", "/").endswith("/version_02.h5"))
+            self.assertTrue(combo.itemText(1).startswith("version_01.h5  ("))
+            self.assertIn("global", combo.itemText(1))
+            self.assertIn("Score 0.45", combo.itemText(1))
+            self.assertTrue(str(combo.itemData(1)).replace("\\", "/").endswith("/version_01.h5"))
+            self.assertEqual(combo.itemText(2), "New Layout")
+            self.assertIsNone(combo.itemData(2))
 
-            # Default selects newest cache (index 1: version_02.h5) and renders concise 3-row card layout.
-            self.assertEqual(combo.currentIndex(), 1)
+            # Default selects newest cache (index 0: version_02.h5) and renders concise 3-row card layout.
+            self.assertEqual(combo.currentIndex(), 0)
+            self.assertFalse(combo.is_new_layout_index())
             cards = window.cache_card_list.cardWidgets()
             self.assertEqual(len(cards), 3)
-            self.assertTrue(cards[1].is_selected())
-            self.assertFalse(cards[0].is_selected())
-            self.assertEqual(cards[1].title_label.text(), "version_02.h5")
+            self.assertTrue(cards[0].is_selected())
+            self.assertFalse(cards[2].is_selected())
+            self.assertTrue(cards[2].is_new_layout)
+            self.assertEqual(cards[0].title_label.text(), "version_02.h5")
             # No visual timestamp label or redundant top-right selection checkmark on any card face.
             for card in cards:
                 self.assertFalse(hasattr(card, "timestamp_label"))
@@ -521,47 +527,47 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 .strftime("%Y-%m-%d %H:%M")
             )
             # Plain-text summary tooltip holds full filename + local saved timestamp (no UTC).
-            self.assertIn("version_02.h5", cards[1].toolTip())
-            self.assertIn(expected_local_ts, cards[1].toolTip())
-            self.assertNotIn("UTC", cards[1].toolTip())
+            self.assertIn("version_02.h5", cards[0].toolTip())
+            self.assertIn(expected_local_ts, cards[0].toolTip())
+            self.assertNotIn("UTC", cards[0].toolTip())
             # Badges sit right-justified on Row 0 on the same vertical band as the title.
-            self.assertGreater(cards[1].badge_row.x(), cards[1].title_label.x())
+            self.assertGreater(cards[0].badge_row.x(), cards[0].title_label.x())
             self.assertLessEqual(
                 abs(
-                    (cards[1].badge_row.y() + cards[1].badge_row.height() / 2.0)
-                    - (cards[1].title_label.y() + cards[1].title_label.height() / 2.0)
+                    (cards[0].badge_row.y() + cards[0].badge_row.height() / 2.0)
+                    - (cards[0].title_label.y() + cards[0].title_label.height() / 2.0)
                 ),
                 2.0,
             )
             self.assertEqual(
-                [(b["text"], b["role"]) for b in cards[1].badge_specs()],
+                [(b["text"], b["role"]) for b in cards[0].badge_specs()],
                 [("Local", "neutral"), ("Short", "neutral"), ("Top 10%", "accent")],
             )
             self.assertEqual(
-                [(b["text"], b["role"]) for b in cards[2].badge_specs()],
+                [(b["text"], b["role"]) for b in cards[1].badge_specs()],
                 [("Global", "neutral"), ("Align", "neutral"), ("\u2265 0.45", "accent")],
             )
-            self.assertEqual(cards[0].thumbnail_box.size(), cards[1].thumbnail_box.size())
+            self.assertEqual(cards[0].thumbnail_box.size(), cards[2].thumbnail_box.size())
             self.assertEqual(cards[0].height(), cards[1].height())
             self.assertEqual(cards[1].height(), cards[2].height())
             self.assertGreaterEqual(cards[0].height(), 90)
             self.assertLessEqual(cards[0].height(), 98)
-            preview = window.cache_card_list.cardDetailsHtml(1)
+            preview = window.cache_card_list.cardDetailsHtml(0)
             self.assertIn("expansins_alignment_sparse.h5", preview)
             # MSA reference ID and offset are intentionally omitted from cache cards
             # (while still auto-filling Alignment Reference & Offset on Tab 1 below).
             self.assertNotIn("Ref:", preview)
             self.assertNotIn("XP_007399765.1", preview)
             self.assertNotIn("+9", preview)
-            self.assertNotIn("Ref:", cards[1].msa_line.rendered_text())
-            self.assertNotIn("XP_007399765.1", cards[1].msa_line.rendered_text())
-            self.assertEqual(cards[1].msa_line.icon_name, "check")
-            self.assertEqual(cards[1].msa_line.icon_color, Studio_Theme.TOKENS["success"])
-            self.assertIsNone(cards[1].embed_line.icon_name)
-            self.assertEqual(cards[2].msa_line.icon_name, "triangle-alert")
-            self.assertEqual(cards[2].msa_line.icon_color, Studio_Theme.TOKENS["warning"])
-            self.assertEqual(cards[2].embed_line.icon_name, "check")
-            self.assertEqual(cards[2].embed_line.icon_color, Studio_Theme.TOKENS["success"])
+            self.assertNotIn("Ref:", cards[0].msa_line.rendered_text())
+            self.assertNotIn("XP_007399765.1", cards[0].msa_line.rendered_text())
+            self.assertEqual(cards[0].msa_line.icon_name, "check")
+            self.assertEqual(cards[0].msa_line.icon_color, Studio_Theme.TOKENS["success"])
+            self.assertIsNone(cards[0].embed_line.icon_name)
+            self.assertEqual(cards[1].msa_line.icon_name, "triangle-alert")
+            self.assertEqual(cards[1].msa_line.icon_color, Studio_Theme.TOKENS["warning"])
+            self.assertEqual(cards[1].embed_line.icon_name, "check")
+            self.assertEqual(cards[1].embed_line.icon_color, Studio_Theme.TOKENS["success"])
             self.assertIn("(none)", preview)
             self.assertIn("Local (Shorter Sequence)", preview)
             self.assertIn("Top 10%", preview)
@@ -573,13 +579,13 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
 
             # Wait briefly for asynchronous network thumbnails to populate the layout cards.
             deadline = time.monotonic() + 5.0
-            while not (cards[1].thumbnail_box.has_pixmap() and cards[2].thumbnail_box.has_pixmap()):
+            while not (cards[0].thumbnail_box.has_pixmap() and cards[1].thumbnail_box.has_pixmap()):
                 self._flush()
                 if time.monotonic() > deadline:
                     break
                 time.sleep(0.02)
+            self.assertTrue(cards[0].thumbnail_box.has_pixmap())
             self.assertTrue(cards[1].thumbnail_box.has_pixmap())
-            self.assertTrue(cards[2].thumbnail_box.has_pixmap())
 
             # Tab 2 (Simulation & Physics) does NOT contain any cache selection panel.
             physics_page = window.tabs.widget(1).widget()
@@ -621,11 +627,11 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 self.assertFalse(badge.isVisible())
 
             # Click version_01.h5 card -> card details flag missing MSA & show present embedding, and auto-fill Tab 1 & Tab 2.
-            cards[2].clicked.emit(2)
+            cards[1].clicked.emit(1)
             self._flush()
-            self.assertEqual(combo.currentIndex(), 2)
-            self.assertTrue(cards[2].is_selected())
-            preview_v1 = window.cache_card_list.cardDetailsHtml(2)
+            self.assertEqual(combo.currentIndex(), 1)
+            self.assertTrue(cards[1].is_selected())
+            preview_v1 = window.cache_card_list.cardDetailsHtml(1)
             self.assertIn("missing_old_msa.h5", preview_v1)
             self.assertIn("missing", preview_v1)
             self.assertIn("expansins_ankh.h5", preview_v1)
@@ -635,11 +641,13 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertAlmostEqual(window.spin_thresh.optionalValue(), 0.45)
             self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 3.5)
 
-            # Select New Layout card -> reveals inline new cache name input inside the card.
-            cards[0].clicked.emit(0)
+            # Select New Layout card (last index) -> reveals inline new cache name input inside the card.
+            new_idx = combo.new_layout_index()
+            self.assertEqual(new_idx, 2)
+            cards[new_idx].clicked.emit(new_idx)
             self._flush()
-            self.assertEqual(combo.currentIndex(), 0)
-            self.assertTrue(cards[0].is_selected())
+            self.assertEqual(combo.currentIndex(), new_idx)
+            self.assertTrue(cards[new_idx].is_selected())
             self.assertFalse(window.line_new_cache.isHidden())
             self.assertTrue(window.line_new_cache.isEnabled())
 
@@ -655,7 +663,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             window.cb_fasta.setCurrentText(fx["fasta"].name)
             window.cb_hdf5.setCurrentText(fx["net"].name)
             self._wait_discovery(window)
-            self.assertEqual(window.cb_cache_file.currentIndex(), 1)
+            self.assertEqual(window.cb_cache_file.currentIndex(), 0)
 
             # Modify Top Edge % (Tab 1) and Spring Constant (Tab 2) -> amber ! badges appear!
             window.spin_top.setOptionalValue(5.0)
@@ -663,7 +671,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self._flush()
 
             # Changing overridable fields must NOT reset Selected Cache File!
-            self.assertEqual(window.cb_cache_file.currentIndex(), 1)
+            self.assertEqual(window.cb_cache_file.currentIndex(), 0)
             self.assertIn("TOP_EDGE_PERCENT", window._active_cache_overrides)
             self.assertIn("SPRING_K", window._active_cache_overrides)
 
@@ -686,7 +694,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.addCleanup(self._restore_default_theme)
             dark_win = self._switch_window(window, root, window.switch_appearance_mode, "dark")
             self.assertTrue(Studio_Theme.is_dark())
-            self.assertEqual(dark_win.cb_cache_file.currentIndex(), 1)
+            self.assertEqual(dark_win.cb_cache_file.currentIndex(), 0)
             self.assertAlmostEqual(dark_win.spin_top.optionalValue(), 5.0)
             self.assertAlmostEqual(dark_win.inputs["SPRING_K"].value(), 7.5)
             self.assertTrue(dark_win.override_badges["TOP_EDGE_PERCENT"].isVisibleTo(dark_win))
@@ -752,7 +760,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             dark_win.spin_top.setOptionalValue(3.0)
             self._flush()
             self.assertTrue(dark_win.override_badges["TOP_EDGE_PERCENT"].isVisibleTo(dark_win))
-            dark_win.cb_cache_file.setCurrentIndex(0)
+            dark_win.cb_cache_file.setCurrentIndex(dark_win.cb_cache_file.new_layout_index())
             self._flush()
             self.assertEqual(dark_win._active_cache_overrides, {})
             self.assertFalse(dark_win.override_badges["TOP_EDGE_PERCENT"].isVisible())
@@ -866,14 +874,14 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertFalse(window.cb_score_mode.isEnabled())
             self.assertFalse(window.cb_norm_mode.isEnabled())
             self.assertEqual(window.cb_score_mode.currentIndex(), -1)
-            self.assertIn("EFI Alignment Score", window.cache_card_list.cardDetailsHtml(1))
+            self.assertIn("EFI Alignment Score", window.cache_card_list.cardDetailsHtml(0))
             self.assertEqual(window._active_cache_overrides, {})
 
             # 2. UMAP workspace: card shows UMAP k=25, min_dist=0.25 and editing triggers UMAP badges.
             window.cb_hdf5.setCurrentText(fx["net"].name)
             choose_layout(window, "umap")
             self._wait_discovery(window)
-            self.assertIn("UMAP k=25, min_dist=0.25", window.cache_card_list.cardDetailsHtml(1))
+            self.assertIn("UMAP k=25, min_dist=0.25", window.cache_card_list.cardDetailsHtml(0))
             self.assertEqual(window.spin_umap_k.value(), 25)
             self.assertAlmostEqual(window.spin_umap_md.value(), 0.25)
             window.spin_umap_k.setValue(30)
@@ -886,7 +894,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             # 3. PaCMAP workspace: card shows PaCMAP k=14 and editing triggers PaCMAP badge.
             choose_layout(window, "pacmap")
             self._wait_discovery(window)
-            self.assertIn("PaCMAP k=14", window.cache_card_list.cardDetailsHtml(1))
+            self.assertIn("PaCMAP k=14", window.cache_card_list.cardDetailsHtml(0))
             self.assertEqual(window.spin_pacmap_k.value(), 14)
             window.spin_pacmap_k.setValue(20)
             self._flush()
@@ -917,8 +925,13 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertTrue(Studio_Theme.high_contrast())
             self.assertIn(Studio_Theme.TOKENS["primary"], hc_win.btn_open_target_folder.styleSheet())
             self.assertIn("background: transparent", hc_win.cache_card_list.styleSheet())
+            hc_new_idx = hc_win.cache_card_list.new_layout_index()
             self.assertIn(
                 Studio_Theme.TOKENS["field_border"],
+                hc_win.cache_card_list.cardWidgets()[hc_new_idx].styleSheet(),
+            )
+            self.assertIn(
+                Studio_Theme.TOKENS["accent"],
                 hc_win.cache_card_list.cardWidgets()[0].styleSheet(),
             )
             self._close_window(hc_win)
@@ -1013,14 +1026,16 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             window.cb_hdf5.setCurrentText(fx["net"].name)
             self._wait_discovery(window)
 
-            # Select New Layout card (index 0) and focus the inline filename input.
+            # Select New Layout card (last index) and focus the inline filename input.
             self._resize_left_tab_panel(window, 1100)
             self._flush()
             card_list = window.cache_card_list
-            new_card = card_list.cardWidgets()[0]
+            new_idx = card_list.new_layout_index()
+            self.assertEqual(new_idx, card_list.count() - 1)
+            new_card = card_list.cardWidgets()[new_idx]
             h_unselected = new_card.height()
             list_h_unselected = card_list.height()
-            new_card.clicked.emit(0)
+            new_card.clicked.emit(new_idx)
             self._flush()
             self.assertEqual(new_card.height(), h_unselected)
             self.assertEqual(card_list.height(), list_h_unselected)
@@ -1115,7 +1130,8 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             # Dark mode also keeps a neutral 1px border and NO accent focus ring.
             self.addCleanup(self._restore_default_theme)
             dark_win = self._switch_window(window, root, window.switch_appearance_mode, "dark")
-            dark_win.cache_card_list.cardWidgets()[0].clicked.emit(0)
+            dark_new_idx = dark_win.cache_card_list.new_layout_index()
+            dark_win.cache_card_list.cardWidgets()[dark_new_idx].clicked.emit(dark_new_idx)
             self._flush()
             dark_qss = dark_win.line_new_cache.styleSheet()
             self.assertIn(f"border: 1px solid {Studio_Theme.TOKENS['field_border']}", dark_qss)
@@ -1170,10 +1186,15 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                     for other in cards[idx + 1:]:
                         self.assertFalse(card.geometry().intersects(other.geometry()))
 
-            # 1. Wide tab width (>= 960 px): ALL cards (including New Layout) pack uniformly 2-per-row:
-            #    Row 0 = [New Layout (0) | version_03 (1)], Row 1 = [version_02 (2) | version_01 (3)].
+            # 1. Wide tab width (>= 960 px): saved caches appear FIRST, New Layout LAST:
+            #    Row 0 = [version_03 (0) | version_02 (1)], Row 1 = [version_01 (2) | New Layout (3)].
             self._resize_left_tab_panel(window, 980)
             self._flush()
+            self.assertEqual(card_list.new_layout_index(), 3)
+            self.assertTrue(cards[3].is_new_layout)
+            self.assertEqual(cards[0].title_label.text(), "version_03.h5")
+            self.assertEqual(cards[1].title_label.text(), "version_02.h5")
+            self.assertEqual(cards[2].title_label.text(), "version_01.h5")
             self.assertEqual(card_list.card_columns(), 2)
             self.assertEqual(card_list.existing_card_columns(), 2)
             self.assertEqual(card_list.property("cardColumns"), 2)
@@ -1246,30 +1267,49 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertEqual(len({c.height() for c in cards}), 1)
             assert_no_overlap_and_contained()
 
-            # 4. 3 cards in wide mode -> Row 0: [New Layout | v2], Row 1: [v1 | empty], equal widths/heights.
+            # 4. 3 cards (2 saved caches + New Layout) in wide mode ->
+            #    Row 0: [v2 (0) | v1 (1)], Row 1: [New Layout (2) | empty], equal widths/heights.
             card_list.blockSignals(True)
             card_list.clear()
-            card_list.addItem("New Layout", None)
             card_list.addItem("v2.h5", "ws/v2.h5", info={"filename": "v2.h5", "session_config": fx["sc_v2"]})
             card_list.addItem("v1.h5", "ws/v1.h5", info={"filename": "v1.h5", "session_config": fx["sc_v1"]})
+            card_list.addItem("New Layout", None)
             card_list.setCurrentIndex(0)
             card_list.blockSignals(False)
             self._flush()
             three_cards = card_list.cardWidgets()
+            self.assertEqual(card_list.new_layout_index(), 2)
+            self.assertTrue(three_cards[2].is_new_layout)
             self.assertEqual(card_list.card_columns(), 2)
             self.assertEqual(three_cards[0].y(), three_cards[1].y())
             self.assertEqual(three_cards[2].x(), three_cards[0].x())
             self.assertEqual(three_cards[2].y(), three_cards[0].geometry().bottom() + 1 + CARD_ROW_SPACING)
             self.assertEqual(len({c.width() for c in three_cards}), 1)
             self.assertEqual(len({c.height() for c in three_cards}), 1)
-            # Keyboard nav from col 1 on row 0 down to single card on row 1.
+            # Keyboard nav from col 1 on row 0 down to single New Layout card on row 1.
             card_list.setCurrentIndex(1)
             send_key(Qt.Key.Key_Down)
             self.assertEqual(card_list.currentIndex(), 2)
+            self.assertTrue(card_list.is_new_layout_index())
             send_key(Qt.Key.Key_Up)
             self.assertEqual(card_list.currentIndex(), 0)
 
-            # 5. A lone New Layout card in wide mode still occupies exact half column width consistently.
+            # 4b. 2 cards (1 saved cache + New Layout) in wide mode -> Row 0: [v1 (0) | New Layout (1)].
+            card_list.blockSignals(True)
+            card_list.clear()
+            card_list.addItem("v1.h5", "ws/v1.h5", info={"filename": "v1.h5", "session_config": fx["sc_v1"]})
+            card_list.addItem("New Layout", None)
+            card_list.setCurrentIndex(0)
+            card_list.blockSignals(False)
+            self._flush()
+            two_cards = card_list.cardWidgets()
+            self.assertEqual(card_list.new_layout_index(), 1)
+            self.assertTrue(two_cards[1].is_new_layout)
+            self.assertEqual(two_cards[0].y(), two_cards[1].y())
+            self.assertEqual(two_cards[1].x(), two_cards[0].geometry().right() + 1 + CARD_COLUMN_SPACING)
+            self.assertEqual(two_cards[0].width(), two_cards[1].width())
+
+            # 5. A lone New Layout card (0 saved caches) in wide mode sits at index 0 with exact half width.
             card_list.blockSignals(True)
             card_list.clear()
             card_list.addItem("New Layout", None)
@@ -1277,6 +1317,8 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             card_list.blockSignals(False)
             self._flush()
             lone_cards = card_list.cardWidgets()
+            self.assertEqual(card_list.new_layout_index(), 0)
+            self.assertTrue(card_list.is_new_layout_index(0))
             self.assertEqual(card_list.card_columns(), 2)
             self.assertEqual(card_list.property("existingCardColumns"), 2)
             expected_half_w = (card_list._cards_host.width() - CARD_COLUMN_SPACING) // 2
@@ -1455,19 +1497,21 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 self.assertEqual(card.thumbnail_box.width(), THUMBNAIL_WIDTH)
                 self.assertEqual(card.thumbnail_box.height(), THUMBNAIL_HEIGHT)
 
-            # Toggling New Layout selected/unselected changes height by 0 px.
+            # Toggling New Layout (last card) selected/unselected changes height by 0 px.
             list_h_before = card_list.height()
-            cards[0].clicked.emit(0)
+            new_idx = card_list.new_layout_index()
+            self.assertEqual(new_idx, 3)
+            cards[new_idx].clicked.emit(new_idx)
             self._flush()
             self.assertEqual([c.height() for c in cards], heights_before)
             self.assertEqual(card_list.height(), list_h_before)
-            cards[1].clicked.emit(1)
+            cards[0].clicked.emit(0)
             self._flush()
             self.assertEqual([c.height() for c in cards], heights_before)
             self.assertEqual(card_list.height(), list_h_before)
 
             # Long title, MSA, and Embedding lines elide single-line with "..." without overflow.
-            long_card = cards[1]
+            long_card = cards[0]
             self.assertEqual(long_card.title_label.text(), long_cache_name)
             self.assertTrue(long_card.title_label.is_elided())
             self.assertTrue(long_card.title_label.elided_text().endswith("..."))
@@ -1485,7 +1529,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertTrue(long_card.embed_line.is_elided())
             self.assertIn("...", long_card.embed_line.rendered_text())
             # Full HTML metadata summary remains intact for inspection & tests.
-            plain_details_html = card_list.cardDetailsHtml(1).replace("\u200b", "")
+            plain_details_html = card_list.cardDetailsHtml(0).replace("\u200b", "")
             self.assertIn(long_msa_name, plain_details_html)
             self.assertIn(long_embed_name, plain_details_html)
             # Selected card pill styling adapts cleanly in Light & Dark modes.
@@ -1497,7 +1541,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             dark_win = self._switch_window(window, root, window.switch_appearance_mode, "dark")
             dark_cards = dark_win.cache_card_list.cardWidgets()
             self.assertEqual(len({c.height() for c in dark_cards}), 1)
-            dark_badges = dark_cards[1].badge_specs()
+            dark_badges = dark_cards[0].badge_specs()
             self.assertEqual(dark_badges[0]["bg"], Studio_Theme.TOKENS["surface_muted"])
             self.assertEqual(dark_badges[2]["fg"], Studio_Theme.TOKENS["accent"])
             self._close_window(dark_win)
@@ -1564,10 +1608,13 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
 
             card_list = window.cache_card_list
             cards = card_list.cardWidgets()
-            # cards[0]=New Layout, cards[1]=version_03 (missing MSA + present Embed),
-            # cards[2]=version_02 (present MSA + (none) Embed), cards[3]=version_01.
+            # cards[0]=version_03 (missing MSA + present Embed),
+            # cards[1]=version_02 (present MSA + (none) Embed), cards[2]=version_01,
+            # cards[3]=New Layout (last).
             self.assertEqual(len(cards), 4)
             self.assertEqual(card_list.card_columns(), 2)
+            new_idx = card_list.new_layout_index()
+            self.assertEqual(new_idx, 3)
 
             # Uniform compact fixed height across New Layout (unselected & selected) and all saved cards.
             heights = [c.height() for c in cards]
@@ -1575,10 +1622,10 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertEqual(heights[0], compute_uniform_card_height(cards[0].font()))
             self.assertGreaterEqual(heights[0], 90)
             self.assertLessEqual(heights[0], 98)
-            cards[0].clicked.emit(0)
+            cards[new_idx].clicked.emit(new_idx)
             self._flush()
             self.assertEqual([c.height() for c in cards], heights)
-            cards[1].clicked.emit(1)
+            cards[0].clicked.emit(0)
             self._flush()
             self.assertEqual([c.height() for c in cards], heights)
             # New Layout and saved cards share the larger bold title size with no timestamp/checkmark.
@@ -1588,11 +1635,12 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 self.assertEqual(card.title_label.font().pixelSize(), CARD_TITLE_PIXEL_SIZE)
                 self.assertGreaterEqual(card.title_label.font().weight(), QFont.Weight.DemiBold)
 
-            absent_card = cards[1]
-            present_none_card = cards[2]
+            absent_card = cards[0]
+            present_none_card = cards[1]
+            saved_cards = [c for c in cards if not c.is_new_layout]
 
             # 1. No "Ref:" / reference ID shown on cache cards, while Tab 1 still auto-fills it.
-            for card in cards[1:]:
+            for card in saved_cards:
                 self.assertNotIn("Ref:", card.msa_line.rendered_text())
                 self.assertNotIn("XP_007399765.1", card.msa_line.rendered_text())
                 self.assertNotIn("Ref:", card.msa_line.toolTip())
@@ -1622,7 +1670,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertIsNone(present_none_card.embed_line.icon_color)
             self.assertEqual(present_none_card.embed_line.status, "none")
 
-            for card in cards[1:]:
+            for card in saved_cards:
                 msa = card.msa_line
                 emb = card.embed_line
                 # Row 0: larger bold title on the left + snug right-justified badges on the same band.
@@ -1870,6 +1918,157 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
         self.assertIn(f"Saved {expected_ts}", legacy_html)
         self.assertIn("No saved session configuration.", legacy_html)
         self.assertIn("120 nodes", legacy_html)
+
+    def test_clicking_saved_cache_card_displays_full_details_in_tip_panel_with_live_theme_refresh(self):
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtTest import QTest
+
+        self.addCleanup(self._restore_default_theme)
+        Studio_Theme.set_theme_color(
+            Studio_Theme.DEFAULT_THEME_COLOR, high_contrast=False, dark=False
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fx = self._create_workspace_fixture(root)
+            window = self._open_fixture_window(root)
+            self._resize_left_tab_panel(window, 980)
+            window.cb_fasta.refresh_callback()
+            window.cb_hdf5.refresh_callback()
+            window.cb_msa.refresh_callback()
+            window.cb_embed.refresh_callback()
+            window.cb_fasta.setCurrentText(fx["fasta"].name)
+            window.cb_hdf5.setCurrentText(fx["net"].name)
+            self._wait_discovery(window)
+
+            card_list = window.cache_card_list
+            cards = card_list.cardWidgets()
+            # 2 saved caches on Row 0, New Layout LAST on Row 1.
+            self.assertEqual(len(cards), 3)
+            self.assertEqual(card_list.new_layout_index(), 2)
+            self.assertEqual(cards[0].title_label.text(), "version_02.h5")
+            self.assertEqual(cards[1].title_label.text(), "version_01.h5")
+            self.assertTrue(cards[2].is_new_layout)
+            self.assertEqual(cards[0].y(), cards[1].y())
+            self.assertGreater(cards[2].y(), cards[0].y())
+
+            expected_ts_v2 = (
+                datetime(2026, 12, 19, 14, 10, tzinfo=timezone.utc)
+                .astimezone()
+                .strftime("%Y-%m-%d %H:%M")
+            )
+            expected_ts_v1 = (
+                datetime(2026, 12, 18, 9, 15, tzinfo=timezone.utc)
+                .astimezone()
+                .strftime("%Y-%m-%d %H:%M")
+            )
+
+            # 1. Real mouse click on already-selected version_02.h5 card shows full untruncated details
+            #    in window.tip_panel (never overwritten by the generic TARGET_CACHE_FILE field tip).
+            QTest.mouseClick(cards[0], Qt.MouseButton.LeftButton)
+            self._flush()
+            self.assertFalse(window.tip_panel.shows_tip())
+            self.assertTrue(window._is_showing_active_cache_tip())
+            tip_plain_v2 = window.tip_panel.toPlainText().replace("\u200b", "")
+            self.assertIn("version_02.h5", tip_plain_v2)
+            self.assertIn(f"Saved {expected_ts_v2}", tip_plain_v2)
+            self.assertNotIn("UTC", tip_plain_v2)
+            self.assertIn("Local (Smith-Waterman)", tip_plain_v2)
+            self.assertIn("Shorter Sequence", tip_plain_v2)
+            self.assertIn("Top 10%", tip_plain_v2)
+            self.assertIn("expansins_alignment_sparse.h5", tip_plain_v2)
+            self.assertIn("found", tip_plain_v2)
+            self.assertIn("Ref: XP_007399765.1 (+9)", tip_plain_v2)
+            self.assertIn("(none)", tip_plain_v2)
+            self.assertIn("3,817 nodes", tip_plain_v2)
+            self.assertIn("728,140 edges", tip_plain_v2)
+            self.assertNotIn("TARGET_CACHE_FILE", tip_plain_v2)
+            # cardTipHtml(0) includes full network size metadata as well.
+            self.assertIn("3,817 nodes", card_list.cardTipHtml(0).replace("\u200b", ""))
+            self.assertIn("728,140 edges", card_list.cardTipHtml(0).replace("\u200b", ""))
+
+            # 2. Live switching Light -> Dark -> Teal -> High Contrast -> Light refreshes tip_panel in place!
+            light_html = window.tip_panel.text()
+            light_text_token = Studio_Theme.TOKENS["text"]
+            self.assertIn(light_text_token, light_html)
+
+            self._switch_window(window, root, window.switch_appearance_mode, "dark")
+            dark_html = window.tip_panel.text()
+            self.assertNotEqual(dark_html, light_html)
+            self.assertIn(Studio_Theme.TOKENS["text"], dark_html)
+            self.assertNotIn(light_text_token, dark_html)
+            self.assertIn("version_02.h5", dark_html)
+            self.assertIn("Ref: XP_007399765.1 (+9)", dark_html)
+
+            self._switch_window(window, root, window.switch_theme_color, "teal")
+            self._switch_window(window, root, window.switch_high_contrast, True)
+            hc_dark_html = window.tip_panel.text()
+            self.assertIn(Studio_Theme.TOKENS["text"], hc_dark_html)
+            self.assertIn("version_02.h5", hc_dark_html)
+
+            self._switch_window(window, root, window.switch_high_contrast, False)
+            self._switch_window(window, root, window.switch_appearance_mode, "light")
+            self.assertIn(light_text_token, window.tip_panel.text())
+            self.assertIn("version_02.h5", window.tip_panel.text())
+
+            # 3. Clicking second saved card (version_01.h5) updates tip_panel to version_01.h5's full details.
+            QTest.mouseClick(cards[1], Qt.MouseButton.LeftButton)
+            self._flush()
+            self.assertEqual(card_list.currentIndex(), 1)
+            self.assertFalse(window.tip_panel.shows_tip())
+            tip_plain_v1 = window.tip_panel.toPlainText().replace("\u200b", "")
+            self.assertIn("version_01.h5", tip_plain_v1)
+            self.assertIn(f"Saved {expected_ts_v1}", tip_plain_v1)
+            self.assertIn("Global (Needleman-Wunsch)", tip_plain_v1)
+            self.assertIn("Alignment Length", tip_plain_v1)
+            self.assertIn("0.45", tip_plain_v1)
+            self.assertIn("missing_old_msa.h5", tip_plain_v1)
+            self.assertIn("missing", tip_plain_v1)
+            self.assertIn("expansins_ankh.h5", tip_plain_v1)
+            self.assertIn("found", tip_plain_v1)
+            self.assertIn("3,817 nodes", tip_plain_v1)
+            self.assertIn("410,000 edges", tip_plain_v1)
+
+            # 4. Keyboard navigation inside cache_card_list updates tip_panel too.
+            card_list.keyPressEvent(
+                QKeyEvent(
+                    QKeyEvent.Type.KeyPress, Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier
+                )
+            )
+            self._flush()
+            self.assertEqual(card_list.currentIndex(), 0)
+            self.assertIn("version_02.h5", window.tip_panel.toPlainText())
+
+            # 5. Clicking New Layout card switches tip_panel back to the New Layout / NEW_CACHE_NAME tip.
+            QTest.mouseClick(cards[2], Qt.MouseButton.LeftButton)
+            self._flush()
+            self.assertEqual(card_list.currentIndex(), 2)
+            self.assertTrue(card_list.is_new_layout_index())
+            self.assertTrue(window.tip_panel.shows_tip())
+            self.assertIsNone(window._active_cache_tip_data)
+            new_layout_tip_plain = window.tip_panel.toPlainText()
+            self.assertIn("New Layout", new_layout_tip_plain)
+            self.assertIn("NEW_CACHE_NAME", new_layout_tip_plain)
+
+            # 6. Clicking back to a saved card, then clicking cache_header / btn_open_cache / Method: /
+            #    empty space in cache_card_list / MSA_FILE cleanly shows each normal FieldTip!
+            QTest.mouseClick(cards[0], Qt.MouseButton.LeftButton)
+            self._flush()
+            self.assertFalse(window.tip_panel.shows_tip())
+            self.assertIn("version_02.h5", window.tip_panel.toPlainText())
+
+            for widget, expected_text in (
+                (window.labels["TARGET_CACHE"], "Workspace cache folder"),
+                (window.btn_open_cache, "Workspace cache folder"),
+                (window.cb_layout_method, "How the 2D coordinates are computed"),
+                (window.cache_card_list, "TARGET_CACHE_FILE"),
+                (window.labels["MSA_FILE"], "MSA_FILE"),
+            ):
+                window.eventFilter(widget, left_press())
+                self._flush()
+                self.assertTrue(window.tip_panel.shows_tip(), type(widget).__name__)
+                self.assertIsNone(window._active_cache_tip_data)
+                self.assertIn(expected_text, window.tip_panel.toPlainText(), type(widget).__name__)
 
 
 if __name__ == "__main__":

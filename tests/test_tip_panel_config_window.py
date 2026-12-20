@@ -51,6 +51,7 @@ class ConfigWindowTipTests(WithApplication):
 
     def _close(self):
         self.window.close()
+        self.window.deleteLater()
         self.app.processEvents()
 
     def hover(self, widget):
@@ -437,6 +438,69 @@ class ConfigWindowTipTests(WithApplication):
         self.assertEqual(shown, [("check", status_color("success")), ("x", status_color("danger"))])
         self.click(self.window.labels["ALIGNMENT_REFERENCE"])
         self.assertEqual(corner.icon_name, "info")
+
+    def test_clicking_saved_cache_card_and_new_layout_updates_tip_panel_cleanly(self):
+        from PySide6.QtTest import QTest
+
+        card_list = self.window.cache_card_list
+        saved_info = {
+            "filename": "version_01.h5",
+            "msa_exists": True,
+            "embedding_exists": False,
+            "node_count": 420,
+            "edge_count": 3100,
+            "session_config": {
+                "layout_method": "ssn",
+                "network_type": "alignment",
+                "alignment_score": "global",
+                "normalization": "alignment_length",
+                "top_edge_percent": 5.0,
+                "msa_file": "aligned.fasta",
+                "embedding_file": "missing_embed.h5",
+                "alignment_reference_id": "REF_01",
+                "alignment_offset": 4,
+                "saved_at_utc": "2026-12-19T12:00:00Z",
+            },
+        }
+        with mock.patch.object(self.window, "_request_cache_discovery"):
+            card_list.blockSignals(True)
+            card_list.clear()
+            card_list.addItem(
+                "version_01.h5",
+                "ws/version_01.h5",
+                info=saved_info,
+                cache_entry_meta=saved_info,
+            )
+            card_list.addItem("New Layout", None)
+            card_list.setEnabled(True)
+            card_list.setCurrentIndex(0)
+            card_list.blockSignals(False)
+            self.window._cache_file_selection_changed(0)
+            self.app.processEvents()
+
+            cards = card_list.cardWidgets()
+            self.assertEqual(card_list.new_layout_index(), 1)
+            QTest.mouseClick(cards[0], Qt.MouseButton.LeftButton)
+            self.app.processEvents()
+            self.assertFalse(self.panel.shows_tip())
+            rendered = plain_text(self.panel.text()).replace("\u200b", "")
+            self.assertIn("version_01.h5", rendered)
+            self.assertIn("Global (Needleman-Wunsch)", rendered)
+            self.assertIn("Top 5%", rendered)
+            self.assertIn("aligned.fasta", rendered)
+            self.assertIn("Ref: REF_01 (+4)", rendered)
+            self.assertIn("420 nodes", rendered)
+            self.assertIn("3,100 edges", rendered)
+
+            QTest.mouseClick(cards[1], Qt.MouseButton.LeftButton)
+            self.app.processEvents()
+            self.assertTrue(self.panel.shows_tip())
+            self.assertIn("NEW_CACHE_NAME", plain_text(self.panel.text()))
+
+            self.click(self.window.labels["TARGET_CACHE"])
+            self.assertIn("Workspace cache folder", plain_text(self.panel.text()))
+            self.click(self.window.cache_card_list)
+            self.assertIn("TARGET_CACHE_FILE", plain_text(self.panel.text()))
 
 
 if __name__ == "__main__":
