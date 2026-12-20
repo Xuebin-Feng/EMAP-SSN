@@ -643,6 +643,20 @@ class LayoutContractTests(unittest.TestCase):
         for key, value in Pipeline_Operations.layout_defaults().items():
             self.assertEqual(values[key], value, key)
 
+    def test_layout_contract_and_catalog_describe_v2_workspace_folders_and_session_config(self):
+        from mcp_server.pipeline.Pipeline_Operations import get_layout_schema, list_pipeline_tools
+
+        outputs = list_pipeline_tools().layout["outputs"]
+        self.assertIn("session_config_json", outputs)
+        self.assertIn("sequence_sha256, network_sha256, layout_mode", outputs)
+        self.assertIn("<SSN|UMAP|PaCMAP>[_3D]", outputs)
+
+        schema = get_layout_schema()
+        saved_dir_desc = schema["fields"]["SAVED_LAYOUT_DIR"]["description"]
+        self.assertIn("session_config_json", saved_dir_desc)
+        self.assertIn("v2 cache_manifest.json", saved_dir_desc)
+        self.assertTrue(any("session_config_json" in rule for rule in schema["rules"]))
+
 
 class LayoutExportTests(unittest.TestCase):
     def setUp(self):

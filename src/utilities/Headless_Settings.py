@@ -277,11 +277,23 @@ def config_export_document(kind, project_root, *, settings_path=None, overlay=No
             if newest_for_inputs and not umap and _blank(values["TOP_EDGE_PERCENT"]) and _blank(values["SIMILARITY_THRESHOLD"]):
                 chosen = newest_cache_for_inputs(values)
             else:
+                from Cache_Manifest import read_cache_session_config
+                from desktop.Viewer_State import edge_settings_differ_from_session
                 settings = LayoutGenerationSettings.from_namespace(SimpleNamespace(**values), cache_filename="version_00.h5", project_root=project_root)
                 settings.CACHE_NAME_MODE = "auto"
                 manifest = resolve_layout_selection(settings)
                 matches = find_matching_manifest_folders(settings.SAVED_LAYOUT_DIR, manifest["compatibility"])
-                candidates = [] if not matches else [p for p in Path(matches[0]["folder"]).iterdir() if p.is_file() and is_layout_cache_filename(p.name)]
+                all_candidates = [] if not matches else [p for p in Path(matches[0]["folder"]).iterdir() if p.is_file() and is_layout_cache_filename(p.name)]
+                # In v2 workspaces, multiple edge-filter variants share one folder; prefer caches matching the saved filter.
+                exact_candidates = [
+                    p for p in all_candidates
+                    if not edge_settings_differ_from_session(
+                        read_cache_session_config(p),
+                        settings,
+                        network_type=manifest.get("network_type"),
+                    )
+                ]
+                candidates = exact_candidates or all_candidates
                 if not candidates:
                     raise ValueError("No compatible layout cache exists; generate a layout first.")
                 chosen = sorted(candidates, key=lambda p: (-p.stat().st_mtime_ns, p.name))[0]

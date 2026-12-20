@@ -381,7 +381,7 @@
             </section>
 
 
-            <section class="command-card" id="cmd-save" data-source-sha256="8d2d9e87a6804da37be75cd4940372dbe8e319cfe0084f8a2b919e5ba6e1a9f0">
+            <section class="command-card" id="cmd-save" data-source-sha256="e7cef20d6bd92b4f50231988ea9a4a8a09e6068e523f9395afc77445c49338fc">
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">save</span>
@@ -393,7 +393,7 @@
                     <div class="syntax-content">save [filename / filename.h5]</div>
                     <button class="copy-btn" onclick="copyText('save', this)">复制</button>
                 </div>
-                <p><strong>功能：</strong>以原子方式把位置、颜色、大小、形状、可见性、持久的节点渲染顺序、簇、分组、元数据、受支持的可缓存节点属性、最新的聚类参数、生效聚类阈值溯源（<code>last_cluster_cutoff</code>）、当前 SSN 滑块阈值状态（<code>saved_slider_cutoff_active</code>、<code>saved_slider_threshold</code>、<code>saved_slider_percent</code>）以及缓存清单标识保存到 HDF5 布局缓存。保存成功后，还会将当前保存的坐标更新为新的 <code>reset network</code> 基准位置。未提供文件名时，会在当前缓存文件夹中创建下一个可用的简单版本名（例如 <code>version_00.h5</code>，然后是 <code>version_01.h5</code>）。提供的名称缺少 <code>.h5</code> 时会自动加上，且必须是安全的基本文件名。</p>
+                <p><strong>功能：</strong>以原子方式把位置、颜色、大小、形状、可见性、持久的节点渲染顺序、簇、分组、元数据、受支持的可缓存节点属性、最新的聚类参数、生效聚类阈值溯源（<code>last_cluster_cutoff</code>）、当前 SSN 滑块阈值状态（<code>saved_slider_cutoff_active</code>、<code>saved_slider_threshold</code>、<code>saved_slider_percent</code>）、自描述的选项卡 1 + 选项卡 2 会话配置（<code>session_config_json</code>，记录会话期间对 <code>alignment</code>、<code>embedding</code>、<code>reference</code>、<code>offset</code> 或阈值的更改）与 <code>layout_dimensions</code>，以及 v2 工作区缓存清单标识保存到 HDF5 布局缓存。保存成功后，还会将当前保存的坐标更新为新的 <code>reset network</code> 基准位置。未提供文件名时，会在当前工作区缓存文件夹中创建下一个可用的简单版本名（例如 <code>version_00.h5</code>，然后是 <code>version_01.h5</code>）。提供的名称缺少 <code>.h5</code> 时会自动加上，且必须是安全的基本文件名。</p>
                 <div class="subheading">示例</div>
                 <ul class="example-list">
                     <li class="example-item"><span>save</span><button class="copy-btn" onclick="copyText('save', this)">复制</button></li>

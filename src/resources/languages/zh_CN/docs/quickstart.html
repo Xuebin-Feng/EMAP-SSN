@@ -366,7 +366,7 @@
             </div>
 
             <!-- SECTION 4: CONFIGURATION GUI -->
-            <div id="gui-config" class="section-divider" data-source-sha256="7640dd0ac4bf8be0f74fb4aca16ebd9d14090cf3410911b1208ae38f672e5532">
+            <div id="gui-config" class="section-divider" data-source-sha256="817a39fde19561053f888f535d39d087c718905f349177bb41b1a0c7956dd3b0">
                 <span>4. EMAP-SSN 配置 GUI（EMAPSSN_Config.py）</span>
             </div>
 
@@ -379,7 +379,7 @@
                     <img src="../../../../../docs/assets/emapssn_config_gui.png" alt="EMAP-SSN 配置 GUI 截图" style="max-height: 520px;">
                 </div>
                 <div class="figure-caption">
-                    <strong>图 3：EMAP-SSN 配置 GUI 与网络统计面板。</strong>左侧：<em>输入与输出（Inputs &amp; Outputs）</em>选项卡绑定网络 H5 文件、FASTA 序列集、MSA 以及可选的 embedding，并控制阈值化、得分归一化（normalization）、参考锚定和布局缓存绑定。右侧：<strong>网络统计报告（Network Statistics Report）</strong>显示总节点数、边密度、得分分布和阈值百分位数。底部：操作按钮包括<strong>保存并运行（Save &amp; Run）</strong>、<strong>导出布局设置（Export Layout Settings）</strong>，以及关键的<strong>一致性检查（Consistency Check）</strong>。
+                    <strong>图 3：EMAP-SSN 配置 GUI 与网络统计面板。</strong>左侧：<em>输入与布局（Inputs &amp; Layout）</em>选项卡通过 FASTA 序列集、网络边 H5 和紧凑的<strong>方法（Method）</strong>选择器确定工作区缓存文件夹，支持选择已有缓存或<strong>新建布局（New Layout）</strong>并实时展示<strong>缓存预览（Cache Preview）</strong>卡片，同时绑定 MSA、可选 embedding、得分模式、归一化（normalization）、参考锚定与边过滤。右侧：<strong>网络统计报告（Network Statistics Report）</strong>显示总节点数、边密度、得分分布和阈值百分位数。底部：操作按钮包括<strong>保存并运行（Save &amp; Run）</strong>、<strong>导出布局设置（Export Layout Settings）</strong>，以及关键的<strong>一致性检查（Consistency Check）</strong>。
                 </div>
             </div>
 
@@ -391,19 +391,20 @@
                     <span class="badge badge-util">配置中心</span>
                 </div>
 
-                <h3>1. 输入与输出选项卡</h3>
+                <h3>1. 输入与布局选项卡（选项卡 1）</h3>
+                <p>
+                    配置界面将四个选项卡按“先绑定缓存、后环境与视图”的顺序排列——前两项为写入缓存的<strong>输入与布局</strong>（选项卡 1）和<strong>模拟与物理</strong>（选项卡 2），后两项为独立于缓存的<strong>视觉效果</strong>（选项卡 3）和<strong>目录</strong>（选项卡 4）。由于每个布局缓存 <code>.h5</code> 文件本身就是包含 <code>session_config_json</code> 的自描述选项卡 1 + 选项卡 2 快照，选项卡 1 不再设有 <code>Saved Config</code> 配置方案栏，选项卡 2、3 和 4 则继续保留各自的已保存配置方案。
+                </p>
                 <ul>
-                    <li><strong>已保存配置：</strong>在 <code>(custom)</code>（保存在 <code>viewer_settings.json</code> 中）与存放在 <code>Cache_Files/Saved_Config/</code> 下、用 <code>(new)</code> 创建的已命名项目配置方案之间切换。其他选项卡还提供 <code>(default)</code>，即只读的内置基线；本选项卡不提供。</li>
-                    <li><strong>序列集/子集（.fasta）：</strong>选择与网络节点对应的蛋白质序列。</li>
+                    <li><strong>序列集（.fasta）与方法：</strong>第 1 行左侧为<strong>序列集（.fasta）</strong>，右侧并排放置紧凑的<strong>方法</strong>下拉列表（<code>SSN</code>、<code>UMAP</code> 或 <code>PaCMAP</code>）。默认的 <code>SSN</code> 运行力导向物理模拟（见选项卡 2）；<code>UMAP</code> 和 <code>PaCMAP</code> 则改用每个节点最强的边绘制非线性流形投影：UMAP 在边过滤栏中并排提供可调的 <code>UMAP Nearest Neighbors</code> 与 <code>Min Distance</code>，PaCMAP 提供 <code>PaCMAP Nearest Neighbors</code>（2 到 50），而<strong>最低占有率 %</strong>始终保留在其右侧。</li>
+                    <li><strong>网络边输入（.h5）与工作区缓存文件夹：</strong>第 2 行左侧为<strong>网络边输入（.h5）</strong>（绑定全对全成对相似性、期望值或 EFI 比对得分矩阵），右侧与之对齐的是<strong>缓存</strong>文件夹按钮。由 <code>(sequence_sha256, network_sha256, layout_mode)</code> 共同确定 <code>Cache_Files/Saved_Layouts/</code> 下的单个 v2 工作区文件夹，默认命名为 <code>&lt;fasta&gt;_[&lt;network_label&gt;]_&lt;SSN|UMAP|PaCMAP&gt;[_3D]</code>，内含 <code>schema_version: 2</code> 的 <code>cache_manifest.json</code>（与旧版 v0.6.0 的 v1 文件夹完全隔离，旧文件夹原样保留在磁盘上且不会混用）。当工作区文件夹已存在时，<strong>缓存</strong>按钮显示当前主题强调色，点击即可打开该文件夹；尚未创建时按钮呈灰色禁用状态，并提示将在生成布局时新建该工作区文件夹。</li>
+                    <li><strong>所选缓存文件、缓存预览与实时覆盖徽标：</strong>第 3 行列出 <code>New Layout</code> 以及当前工作区文件夹中的全部 <code>.h5</code> 缓存（按最近修改时间倒序排列，并附带已保存的得分与过滤摘要）。选择 <code>New Layout</code> 会收起预览，供您配置参数并生成新的快照（自动分配 <code>version_NN.h5</code> 或自定义文件名）。选择已有的 <code>.h5</code> 缓存时，程序会以常数时间读取其中嵌入的 <code>session_config_json</code>，立即展示<strong>缓存预览</strong>面板（MSA/embedding 路径与文件状态、得分模式、边过滤、物理参数摘要、节点/边数量、簇/分组标记及保存时间），并自动回填选项卡 1 下半部分与选项卡 2（<strong>模拟与物理</strong>）的各项参数，同时完全保留选项卡 3（<strong>视觉效果</strong>）与选项卡 4（<strong>目录</strong>）不变。所有绑定缓存的字段均可继续编辑：只要修改后的值与缓存中保存的设置不同，字段旁即会显示琥珀色 <code>!</code> 覆盖徽标（悬停提示显示已保存的原值，改回原值后自动消失）。携带覆盖项启动查看器时，会沿用该缓存已保存的节点位置、样式、可见性、渲染顺序、簇与分组，同时应用修改后的边、得分、阈值、MSA、embedding 或物理参数——便于直接在查看器中运行实时<strong>播放</strong>、<strong>重新排布</strong>与 <code>save</code>。</li>
                     <li><strong>MSA 输入（.fasta / _sparse.h5）：</strong>绑定用于残基保守性映射和序列标识图（sequence logo）的多序列比对。</li>
                     <li><strong>Embedding 输入（.h5）：</strong>可选，绑定由 <code>Generate_Embeddings.py</code>（或提取、注入和裁剪工具）写入的逐残基蛋白质语言模型 embedding 数据库，供分析每条序列 embedding 的查看器命令使用。下拉列表列出 <code>.h5</code> 文件，它们位于 <strong>Embedding 目录</strong>中（默认为项目的 <code>Embeddings/</code> 文件夹，与工具中相同）；留空表示不使用。当文件中含有该节点的序列标题，且清理后的序列相同时，该节点就有 embedding；逐残基数据保留在磁盘上，仅在命令需要时才读取。</li>
-                    <li><strong>网络边输入（.h5）：</strong>绑定全对全的成对相似性、期望值或 EFI 比对得分矩阵。</li>
-                    <li><strong>得分模式与归一化模式：</strong>指定得分的解读方式（<code>global (Needleman-Wunsch)</code> 即“全局（Needleman-Wunsch）”，<code>local (Smith-Waterman)</code> 即“局部（Smith-Waterman）”）以及得分的归一化方式（<code>Alignment Length</code> 即“比对长度”、<code>Shorter Sequence</code> 即“较短序列长度”、<code>Longer Sequence</code> 即“较长序列长度”、<code>Average Sequence</code> 即“平均序列长度”；<code>Alignment Length</code> 仅适用于全局得分）。</li>
+                    <li><strong>得分模式与归一化模式：</strong>指定得分的解读方式（<code>global (Needleman-Wunsch)</code> 即“全局（Needleman-Wunsch）”，<code>local (Smith-Waterman)</code> 即“局部（Smith-Waterman）”）以及得分的归一化方式（<code>Alignment Length</code> 即“比对长度”、<code>Shorter Sequence</code> 即“较短序列长度”、<code>Longer Sequence</code> 即“较长序列长度”、<code>Average Sequence</code> 即“平均序列长度”；<code>Alignment Length</code> 仅适用于全局得分）。选择 BLAST 网络时会自动禁用。</li>
                     <li><strong>比对参考 ID 与偏移量：</strong>指定一个蛋白质，用其原生残基坐标锚定比对。该值会与网络中的序列标题匹配，优先精确匹配整个标题，其次匹配开头的标识符，再次是子串或通配符匹配；当 MSA 中含有解析出的标题时，比对即锚定在该标题上。随后，所有残基命令（例如 <code>style K188 red</code>）的编号都与这个参考蛋白质的原生残基坐标一一对应（1:1）。若没有任何匹配，或 MSA 中没有解析出的标题，查看器会在启动时发出警告，改用占有率（occupancy）编号，并忽略偏移量。</li>
-                    <li><strong>布局方法：</strong>选择布局的计算方式，位于边过滤栏和<strong>最低占有率 %</strong>所在行的末尾。<code>SSN</code>（默认）运行力导向物理模拟（见“模拟与物理”选项卡）。<code>UMAP</code> 和 <code>PaCMAP</code> 则改为绘制非线性流形投影：UMAP 在首栏并排提供可调的 <code>UMAP Nearest Neighbors</code> 和 <code>Min Distance</code>（最小距离）；PaCMAP 提供 <code>PaCMAP Nearest Neighbors</code>（2 到 50），即每个节点最强的、保持靠近且由查看器绘制的边的数量。这些输入项取代 SSN 边过滤栏，而<strong>最低占有率 %</strong>始终保留在其右侧。</li>
-                    <li><strong>最低占有率 %：</strong>比对列要在序列标识图、保守性等残基分析中被保留，所需的最低非空位（gap）字符百分比。默认为 10。</li>
                     <li><strong>相似性阈值 / 保留高分边 %：</strong>共用同一个 SSN 边过滤栏，通过右侧的切换按钮（<strong>改用高分边 %</strong> / <strong>改用阈值</strong>）在两种模式间切换：修剪低于给定相似性得分的边，或在整个网络中只保留得分最高的前 <i>X</i>% 的边以消除拓扑噪声。保存或运行时仅应用当前激活的模式；同一次会话中来回切换会保留各自输入的数值。在 BLAST 网络上，阈值使用网络自身的得分，即期望值的 -log10 或 EFI 比对得分；EFI 比对得分没有通用的阈值，请从较低的值开始，逐步提高，直到功能已知的序列彼此分开。</li>
-                    <li><strong>目标缓存与所选缓存文件：</strong>自动扫描 <code>Cache_Files/Saved_Layouts/</code> 中的预计算布局坐标。如果找到，查看器会立即加载已有布局，无需重新计算。选择 <code>(New Layout Cache)</code> 会启动一次全新的模拟。</li>
+                    <li><strong>最低占有率 %：</strong>比对列要在序列标识图、保守性等残基分析中被保留，所需的最低非空位（gap）字符百分比。默认为 10。</li>
                 </ul>
 
                 <h3>2. 诊断工具：运行前完整性检查与阈值优化</h3>
@@ -433,9 +434,9 @@
                     </div>
                 </div>
 
-                <h3>3. 模拟与物理选项卡</h3>
+                <h3>3. 模拟与物理选项卡（选项卡 2）</h3>
                 <p>
-                    使用力导向布局时，此选项卡配置物理模拟求解器：
+                    位于选项卡栏第 2 位，与<strong>输入与布局</strong>同属绑定缓存的选项卡，用于配置力导向物理模拟求解器。其参数会写入每个布局缓存的 <code>session_config_json</code>，在选择已有缓存时自动回填（被修改的参数旁显示琥珀色 <code>!</code> 徽标），同时保留选项卡级的 <code>Saved Config</code> 下拉列表（<code>(default)</code>、<code>(custom)</code> 及存放在 <code>Cache_Files/Saved_Config/</code> 下的命名预设），便于复用物理配置方案：
                 </p>
                 <div class="table-responsive">
                     <table>
@@ -501,7 +502,10 @@
                     </table>
                 </div>
 
-                <h3>4. 视觉效果与目录选项卡</h3>
+                <h3>4. 视觉效果（选项卡 3）与目录（选项卡 4）选项卡</h3>
+                <p>
+                    这两个选项卡存放独立于布局缓存之外的显示与环境设置（各自保留独立的 <code>Saved Config</code> 下拉列表，在选项卡 1 中选择缓存时不会被覆盖）：
+                </p>
                 <ul>
                     <li><strong>视觉效果：</strong>设置默认的节点大小、边宽、边的 alpha 透明度、标签字号和查看器颜色。六项颜色设置——<strong>背景色</strong>（<code>BACKGROUND_COLOR</code>）、<strong>文字颜色</strong>（<code>TEXT_COLOR</code>）、<strong>边颜色</strong>（<code>EDGE_COLOR</code>）、<strong>初始节点颜色</strong>（<code>INITIAL_NODE_COLOR</code>）、<strong>悬停颜色</strong>（<code>HOVER_COLOR</code>）和<strong>相连节点颜色</strong>（<code>CONNECTED_NODE_COLOR</code>）——默认为 <code>auto</code>（以浅色/深色对角双色块显示），可在浅色和深色模式间实时自适应，而显式指定的颜色在两种模式下均保持不变；<strong>节点边框颜色</strong>（<code>NODE_BOUNDARY_COLOR</code>）在两种模式下默认固定为深中性色（<code>#09090b</code>）。<strong>边不透明度</strong>旁的<strong>自动</strong>开关让每条边的不透明度随其得分而变（得分越高越不透明：阈值处为 15%，最高得分处为 85%），而不是所有边同一个不透明度；它只适用于 SSN 布局方法，默认关闭。节点数达到 16,777,216 个或以上、或边没有得分时，查看器改为按“边不透明度”绘制所有边，并在控制台中提示一次。其下的四个<strong>低资源模式</strong>开关各自为较慢的硬件省去查看器的一类工作：<strong>移动时减少绘制的边</strong>、<strong>无缩放动画</strong>、<strong>松开鼠标后再更新颜色</strong>和<strong>松开鼠标后再更新网页</strong>；<strong>显示帧率（FPS）</strong>在查看器右上角显示每秒绘制的新画面数以及相邻两幅新画面之间最慢的间隔（重绘未变的画面不计）。默认全部关闭。</li>
                     <li><strong>目录：</strong>配置文件系统的基础路径，包括<strong>数据库元数据目录</strong>（<code>DATABASE_METADATA_DIR</code>，默认为 <code>$cache_file$/Database_Metadata</code>，用于保存缓存的 UniProt/NCBI 注释和可选的本地 BLASTp 索引）。支持可移植的目录别名，如 <code>$input_file$</code>、<code>$cache_file$</code>、<code>$analysis_result$</code> 和 <code>$embedding$</code>，使配置可以在不同计算机之间无缝共享；节点元数据的编辑也会自动同步到同一布局缓存文件夹内共享的 <code>&lt;layout_cache_dir&gt;/metadata.h5</code>，供该文件夹下的各布局快照共用。</li>
@@ -711,7 +715,7 @@
             </div>
 
             <!-- SECTION 6: STEP-BY-STEP TUTORIAL -->
-            <div id="hands-on-tutorial" class="section-divider" data-source-sha256="4e3656564a872fe3b926c9bbe7350d4872909c61018af536424bac9067df10da">
+            <div id="hands-on-tutorial" class="section-divider" data-source-sha256="089d7c2a4f69bee7306ea943df233a694e95cab41eacd2110f7c642ad25ece16">
                 <span>6. 动手实践分步教程</span>
             </div>
 
@@ -776,7 +780,7 @@
                             启动<strong>配置 GUI</strong>（<code>python src/EMAPSSN_Config.py</code>）。
                         </p>
                         <ol style="margin-bottom: 12px;">
-                            <li>在下拉列表中选择序列集、网络边输入（H5）和 MSA 输入，也可以选择 Embedding 输入。</li>
+                            <li>在<strong>输入与布局</strong>选项卡的下拉列表中选择序列集、<strong>方法</strong>（<code>SSN</code>）、网络边输入（H5）和 MSA 输入，也可以选择 Embedding 输入；首次运行时保持<strong>所选缓存文件</strong>为 <code>New Layout</code>。</li>
                             <li>点击<strong>计算网络统计</strong>按钮。点击<strong>改用高分边 %</strong>将边过滤栏从 <code>Similarity Threshold</code> 切换为 <code>Top Edge %</code>，然后在右侧面板中查看报告，选出合适的百分比（例如 5.0% 或 10.0%），以免边过多而杂乱。</li>
                             <li>将 <code>Alignment Reference ID</code> 设为已知的参考蛋白质（例如已有晶体结构的家族原型）。</li>
                             <li>点击<strong>一致性检查</strong>按钮，以确认序列数量和序列标题 100% 匹配。</li>

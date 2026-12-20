@@ -519,10 +519,15 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
 
                 self.assertEqual(job["status"], "succeeded", job)
 
-                # Locate generated cache file in layouts_dir
+                # Locate generated cache file in layouts_dir under v2 workspace folder
                 cache_files = list(layouts_dir.rglob("version_00.h5"))
                 self.assertEqual(len(cache_files), 1)
                 cache_file = cache_files[0]
+                self.assertEqual(cache_file.parent.name, "nodes_[test_model]_SSN")
+                manifest_data = json.loads((cache_file.parent / "cache_manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual(manifest_data["schema_version"], 2)
+                self.assertEqual(set(manifest_data["compatibility"]), {"sequence_sha256", "network_sha256", "layout_mode"})
+                self.assertEqual(manifest_data["compatibility"]["layout_mode"], "physics")
 
                 # The job reports every artifact it published and a summary of the layout.
                 written = {pathlib.Path(item["path"]).relative_to(cache_file.parent).as_posix(): item["change"]
@@ -530,12 +535,17 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(written, {"version_00.h5": "created", "cache_manifest.json": "created",
                                            "nodes.fasta": "created"})
                 self.assertEqual(job["output_locations"]["TARGET_CACHE_PATH"], str(cache_file))
+                self.assertEqual(job["output_locations"]["WORKSPACE_FOLDER"], str(cache_file.parent))
                 self.assertEqual(
                     {key: job["result"][key] for key in ("nodes", "edges", "clusters", "isolated_nodes",
                                                          "largest_cluster_nodes", "edge_filter")},
                     {"nodes": 2, "edges": 1, "clusters": 1, "isolated_nodes": 0, "largest_cluster_nodes": 2,
                      "edge_filter": {"mode": "similarity_threshold", "value": 0.1}},
                 )
+                self.assertEqual(job["result"]["session_config"]["schema_version"], 2)
+                self.assertEqual(job["result"]["session_config"]["layout_method"], "ssn")
+                self.assertEqual(job["result"]["session_config"]["similarity_threshold"], 0.1)
+                self.assertIn("Score 0.1", job["result"]["summary_label"])
 
                 # 3. Inspect layout cache explicitly
                 inspected = await client.call_tool("emapssn_pipeline", {"action": "inspect_file", "arguments": {
@@ -548,6 +558,14 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(report["structural_validity"], "valid")
                 self.assertEqual(report["generation_completion"]["status"], "complete")
                 self.assertEqual(report["metadata"]["node_count"], 2)
+                self.assertEqual(report["metadata"]["edge_count"], 1)
+                self.assertEqual(report["metadata"]["session_config"]["schema_version"], 2)
+                self.assertEqual(report["metadata"]["session_config"]["alignment_score"], "global")
+                self.assertEqual(report["metadata"]["session_config"]["normalization"], "alignment_length")
+                self.assertIn("Score 0.1", report["metadata"]["summary_label"])
+                self.assertEqual(report["metadata"]["workspace_manifest"]["schema_version"], 2)
+                self.assertEqual(report["metadata"]["workspace_manifest"]["layout_mode"], "physics")
+                self.assertEqual(report["metadata"]["workspace_manifest"]["network_type"], "alignment")
 
                 # 4. Inspect layout cache with auto-detection
                 auto_inspected = await client.call_tool("emapssn_pipeline", {"action": "inspect_file", "arguments": {
@@ -555,6 +573,53 @@ class MCPProtocolTests(unittest.IsolatedAsyncioTestCase):
                 }})
                 self.assertFalse(auto_inspected.is_error)
                 self.assertEqual(auto_inspected.structured_content["detected_format"], "layout_cache")
+                self.assertEqual(auto_inspected.structured_content["metadata"]["session_config"]["similarity_threshold"], 0.1)
+
+                # 5. Second layout with different scoring & Top Edge % shares the same v2 workspace folder
+                second_started = await client.call_tool("emapssn_pipeline", {"action": "start_layout_job", "arguments": {
+                    "node_fasta_file": str(fasta),
+                    "input_hdf5": str(network_path),
+                    "alignment_score": "local",
+                    "norm_mode": "shorter_sequence",
+                    "top_edge_percent": 100.0,
+                    "directories": {"SAVED_LAYOUT_DIR": str(layouts_dir)},
+                }})
+                self.assertFalse(second_started.is_error, second_started)
+                second_job = second_started.structured_content
+                deadline = asyncio.get_running_loop().time() + 120
+                while second_job["status"] in {"queued", "running"} and asyncio.get_running_loop().time() < deadline:
+                    await asyncio.sleep(0.1)
+                    status = await client.call_tool("emapssn_pipeline", {"action": "get_job", "arguments": {"job_id": second_job["job_id"]}})
+                    second_job = status.structured_content
+                self.assertEqual(second_job["status"], "succeeded", second_job)
+                second_cache = pathlib.Path(second_job["output_locations"]["TARGET_CACHE_PATH"])
+                self.assertEqual(second_cache.parent, cache_file.parent)
+                self.assertEqual(second_cache.name, "version_01.h5")
+                self.assertEqual(second_job["result"]["session_config"]["alignment_score"], "local")
+                self.assertEqual(second_job["result"]["session_config"]["normalization"], "shorter_sequence")
+                self.assertEqual(second_job["result"]["session_config"]["top_edge_percent"], 100.0)
+                self.assertIsNone(second_job["result"]["session_config"]["similarity_threshold"])
+                self.assertIn("Top 100%", second_job["result"]["summary_label"])
+
+                # 6. Legacy v1 companion manifest triggers an inspection warning
+                legacy_dir = temp_path / "legacy_v1"
+                legacy_dir.mkdir()
+                legacy_cache = legacy_dir / "version_00.h5"
+                legacy_cache.write_bytes(cache_file.read_bytes())
+                (legacy_dir / "cache_manifest.json").write_text(json.dumps({
+                    "manifest_id": manifest_data["manifest_id"],
+                    "compatibility": {"sequence_sha256": "a" * 64},
+                }), encoding="utf-8")
+                legacy_inspected = await client.call_tool("emapssn_pipeline", {"action": "inspect_file", "arguments": {
+                    "path": str(legacy_cache),
+                }})
+                self.assertFalse(legacy_inspected.is_error)
+                legacy_report = legacy_inspected.structured_content
+                self.assertNotEqual(legacy_report["generation_completion"]["status"], "complete")
+                self.assertTrue(
+                    any("not a valid v2 workspace manifest" in item["message"] for item in legacy_report["findings"]),
+                    legacy_report["findings"],
+                )
 
 
 class MCPViewerClientTests(unittest.IsolatedAsyncioTestCase):

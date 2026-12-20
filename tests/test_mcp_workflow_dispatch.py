@@ -199,6 +199,50 @@ class WorkflowDispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["other_caches"][0]["cluster_labels"], {"clusters": 1, "noise_nodes": 1})
         self.assertEqual(result["other_caches"][0]["last_cluster_params"], ["LEIDEN_1.0", 20])
 
+    async def test_viewer_export_reports_v2_session_config_and_summary_across_workspace_caches(self):
+        import h5py
+        import numpy as np
+        from Cache_Manifest import build_session_config, write_cache_session_config_attrs
+
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary) / "set_[ankh_large]_SSN"
+            folder.mkdir()
+
+            def write_cache(name, *, align_score, norm, top_pct, edges):
+                with h5py.File(folder / name, "w") as hf:
+                    hf.create_dataset("headers", data=[b"A", b"B"])
+                    hf.create_dataset("positions", data=np.zeros((2, 2), np.float32))
+                    sc = build_session_config(
+                        layout_dimensions=2,
+                        layout_method="ssn",
+                        network_type="alignment",
+                        alignment_score=align_score,
+                        normalization=norm,
+                        top_edge_percent=top_pct,
+                        node_count=2,
+                        edge_count=edges,
+                    )
+                    write_cache_session_config_attrs(hf, sc, layout_dimensions=2)
+
+            write_cache("local_top10.h5", align_score="local", norm="shorter_sequence", top_pct=10.0, edges=12)
+            write_cache("global_top5.h5", align_score="global", norm="alignment_length", top_pct=5.0, edges=6)
+            # Shared workspace metadata.h5 must never appear as a layout cache choice.
+            with h5py.File(folder / "metadata.h5", "w") as hf:
+                hf.create_dataset("headers", data=[b"A", b"B"])
+
+            selected = str(folder / "global_top5.h5")
+            with mock.patch("utilities.Headless_Settings.export_config_settings",
+                            return_value={"settings_path": "export.json", "cache_path": selected}):
+                result = await dispatch("emapssn_viewer_control", "export_settings", {}, None)
+
+        self.assertEqual(result["cache_contents"]["summary_label"], "global · Align Len · Top 5%")
+        self.assertEqual(result["cache_contents"]["edge_count"], 6)
+        self.assertEqual(result["cache_contents"]["session_config"]["top_edge_percent"], 5.0)
+        self.assertEqual([entry["cache_filename"] for entry in result["other_caches"]], ["local_top10.h5"])
+        self.assertEqual(result["other_caches"][0]["summary_label"], "local · Shorter Seq · Top 10%")
+        self.assertEqual(result["other_caches"][0]["edge_count"], 12)
+        self.assertEqual(result["other_caches"][0]["session_config"]["alignment_score"], "local")
+
     async def test_models_and_errors_keep_original_payload(self):
         with mock.patch.object(pipeline_ops, "list_pipeline_jobs", new_callable=mock.AsyncMock,
                                return_value=pipeline_ops.PipelineJobList(jobs=[])):

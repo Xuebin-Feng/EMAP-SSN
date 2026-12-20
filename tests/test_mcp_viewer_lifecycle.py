@@ -102,6 +102,32 @@ class SettingsTests(unittest.TestCase):
         with self.assertRaises(ViewerSettingsError):
             validate_viewer_document(doc, fixtures.ROOT)
 
+    def test_v2_workspace_folder_session_config_and_viewer_overrides(self):
+        from Cache_Manifest import read_cache_session_config
+
+        cache_path = Path(self.cache)
+        self.assertEqual(cache_path.parent.name, "set_[model]_SSN")
+        sc = read_cache_session_config(cache_path)
+        self.assertIsInstance(sc, dict)
+        self.assertEqual(sc["schema_version"], 2)
+        self.assertEqual(sc["layout_method"], "ssn")
+
+        doc = deepcopy(self.document)
+        doc["overrides"] = {
+            "ALIGNMENT_SCORE": "local",
+            "NORM_MODE": "shorter_sequence",
+            "TOP_EDGE_PERCENT": 50.0,
+            "SPRING_K": 8.5,
+        }
+        validated = validate_viewer_document(doc, fixtures.ROOT)
+        self.assertEqual(validated["overrides"], doc["overrides"])
+
+        for bad_overrides in ({"NODE_FASTA_FILE": "other.fasta"}, {"NODE_SIZE": 12}, {"TYPO": 1}):
+            with self.subTest(bad_overrides=bad_overrides), self.assertRaises(ViewerSettingsError):
+                bad_doc = deepcopy(self.document)
+                bad_doc["overrides"] = bad_overrides
+                validate_viewer_document(bad_doc, fixtures.ROOT)
+
 
 class LifecycleTests(unittest.IsolatedAsyncioTestCase):
     async def test_public_validation_preserves_missing_reference_preferences(self):

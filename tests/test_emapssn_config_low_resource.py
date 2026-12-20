@@ -133,7 +133,7 @@ class SectionGeometry:
         self.addCleanup(window.deleteLater)
         self.addCleanup(window.close)
         window.show()
-        window.tabs.setCurrentIndex(1)
+        window.tabs.setCurrentIndex(2)
         window.resize(window.minimumSizeHint().width(), 1500)
         for _ in range(4):
             self.app.processEvents()
@@ -230,7 +230,7 @@ class SectionGeometry:
                 self.assertEqual(self.x(switch), self.x(self.field(key)))
                 self.assertGreaterEqual(self.field(key).width(), switch.width())
         # Both columns stay in the tab's width, which no tab's content leaves.
-        page = window.tabs.widget(1).widget()
+        page = window.tabs.widget(2).widget()
         content_right = self.x(page) + page.width() - (margin - self.x(page))
         for key in SWITCHES:
             self.assertLessEqual(self.x(self.field(key)) + self.field(key).width(), content_right, key)
@@ -260,7 +260,7 @@ class SectionGeometry:
                         self.assertEqual(self.x(self.field(key)), second_column + right_width + gap, key)
                         # Room for the label, the gap and the switch in what the grid leaves.
                         self.assertLessEqual(self.x(self.field(key)) + self.field(key).width(),
-                                             self.x(window.tabs.widget(1).widget()) + window.tabs.widget(1).widget().width())
+                                             self.x(window.tabs.widget(2).widget()) + window.tabs.widget(2).widget().width())
                         self.assertGreaterEqual(window.labels[key].width(), self.natural(window.labels[key]))
         finally:
             window.resize(size)
@@ -342,7 +342,7 @@ class SectionGeometry:
         colour = self.row_group("TEXT_COLOR", window)
         rows = [self.row_group(keys[0], window) for keys in self.ROWS[:2]]
         gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
-        page = window.tabs.widget(1).widget()
+        page = window.tabs.widget(2).widget()
         self.assertGreater(rows[0].layout()._wide_width(), colour.layout()._wide_width())
         waited = side_by_side = 0
         for width in self.sweep_widths(4200, colour, rows[0], window=window, between_points=6, wide_points=5):
@@ -373,7 +373,7 @@ class SectionGeometry:
         rows = [self.row_group(keys[0], window) for keys in self.ROWS[:2]]
         gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
         right_width = max(self.natural(window.labels[key]) for key in self.RIGHT)
-        page = window.tabs.widget(1).widget()
+        page = window.tabs.widget(2).widget()
         side_by_side = 0
         for width in self.sweep_widths(
             4200, colour, *rows, window=window,
@@ -422,7 +422,7 @@ class SectionGeometry:
             with self.subTest(tab=index):
                 self.assertLessEqual(scroll.widget().minimumSizeHint().width(), scroll.minimumWidth())
         # The section does not set the window's minimum: without it the window needs the same width.
-        section = window.tabs.widget(1).widget().findChild(QWidget, "lowResourceSection")
+        section = window.tabs.widget(2).widget().findChild(QWidget, "lowResourceSection")
         try:
             section.setVisible(False)
             self.app.processEvents()
@@ -451,7 +451,7 @@ class ConfigSectionTests(SectionGeometry, unittest.TestCase):
         cls.window._cache_hash_workers.clear()
         cls.window.resize(1300, 900)
         cls.window.show()
-        cls.window.tabs.setCurrentIndex(1)
+        cls.window.tabs.setCurrentIndex(2)
         cls.app.processEvents()
 
     @classmethod
@@ -490,7 +490,7 @@ class ConfigSectionTests(SectionGeometry, unittest.TestCase):
         self.assertLess(self.y(self.window.inputs["NODE_BOUNDARY_COLOR"]), self.y(separator))
         self.assertLess(self.y(separator), self.y(self.window.inputs["FEWER_EDGES_WHILE_MOVING"]))
         self.assertIsNone(self.window.findChild(QLabel, "lowResourceTitle"))
-        page = self.window.tabs.widget(1).widget()
+        page = self.window.tabs.widget(2).widget()
         self.assertFalse([label.text() for label in page.findChildren(QLabel)
                           if label.text() in ("Low Resource Mode", "Low Resource Mode:")])
 
@@ -600,8 +600,7 @@ class ConfigSectionTests(SectionGeometry, unittest.TestCase):
 
     def test_the_tips_tell_which_parts_do_not_apply_in_umap_mode(self):
         window = self.window
-        umap = window.labels["LAYOUT_METHOD"].text().rstrip(":")
-        self.assertEqual(umap, "Layout Method")
+        self.assertEqual(window.labels["LAYOUT_METHOD"].text().rstrip(":"), "Method")
         tips = window.tip_db_keys
 
         def text(key):
@@ -609,7 +608,7 @@ class ConfigSectionTests(SectionGeometry, unittest.TestCase):
 
         for key in ("FEWER_EDGES_WHILE_MOVING", "LOW_RESOURCE_DRAWING", "LOW_RESOURCE_WEBSERVER"):
             with self.subTest(key=key):
-                self.assertIn(umap, text(key))
+                self.assertIn("Layout Method", text(key))
                 self.assertIn("cannot be dragged", text(key))
         # What still applies is named.
         self.assertIn("threshold slider and the selection box apply", text("LOW_RESOURCE_DRAWING"))
@@ -637,7 +636,7 @@ class ConfigSectionTests(SectionGeometry, unittest.TestCase):
         everything_on = {key: (True, True, True) for key in SWITCHES}
         inputs_defaults = dict(self.namespace["TAB_PROFILE_SPECS"]["inputs_outputs"]["defaults"])
         try:
-            for shown_tab in (1, 0):                      # whichever tab is shown
+            for shown_tab in (2, 0):                      # whichever tab is shown
                 window.tabs.setCurrentIndex(shown_tab)
                 self.app.processEvents()
                 choose_layout(window, "ssn")
@@ -657,7 +656,7 @@ class ConfigSectionTests(SectionGeometry, unittest.TestCase):
             self.assertEqual({key: window.inputs[key].isChecked() for key in SWITCHES}, chosen)
         finally:
             choose_layout(window, "ssn")
-            window.tabs.setCurrentIndex(1)
+            window.tabs.setCurrentIndex(2)
             window._apply_profile_data("visual_effects", dict(WINDOW_VISUAL_DEFAULTS))
 
     def test_a_window_opened_with_umap_on_shows_every_switch_enabled_on_either_tab(self):
@@ -728,7 +727,7 @@ class ChineseConfigSectionTests(SectionGeometry, unittest.TestCase):
         cls.window._cache_hash_workers.clear()
         cls.window.resize(1300, 900)
         cls.window.show()
-        cls.window.tabs.setCurrentIndex(1)
+        cls.window.tabs.setCurrentIndex(2)
         cls.app.processEvents()
 
     def assert_label_texts(self):

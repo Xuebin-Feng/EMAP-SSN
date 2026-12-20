@@ -31,9 +31,66 @@ FOLDER_METADATA_FILENAME = "metadata.h5"
 RESERVED_CACHE_FILENAMES = frozenset({FOLDER_METADATA_FILENAME})
 HASH_CHUNK_SIZE = 8 * 1024 * 1024
 
+WORKSPACE_MANIFEST_SCHEMA_VERSION = 2
+SESSION_CONFIG_ATTR = "session_config_json"
+SESSION_CONFIG_SCHEMA_VERSION = 2
+
 # The two ways of laying a network out from each node's strongest edges, instead of by
 # physics (UMAP_MODE). A manifest written before LAYOUT_METHOD existed names UMAP.
 LAYOUT_METHODS = ("umap", "pacmap")
+SESSION_LAYOUT_METHODS = ("ssn", "umap", "pacmap")
+VALID_WORKSPACE_LAYOUT_MODES = frozenset({
+    "physics",
+    "umap",
+    "pacmap",
+    "physics_3d",
+    "umap_3d",
+    "pacmap_3d",
+})
+_LAYOUT_MODE_FOLDER_TAGS = {
+    "physics": "SSN",
+    "umap": "UMAP",
+    "pacmap": "PaCMAP",
+    "physics_3d": "SSN_3D",
+    "umap_3d": "UMAP_3D",
+    "pacmap_3d": "PaCMAP_3D",
+}
+_NORM_SHORT_LABELS = {
+    "alignment_length": "Align Len",
+    "shorter_sequence": "Shorter Seq",
+    "longer_sequence": "Longer Seq",
+    "average_sequence": "Avg Seq",
+}
+_DIRECTORY_ALIAS_KEYS = {
+    "$input_file$": "INPUT_FILE_DIR",
+    "$cache_file$": "CACHE_FILE_DIR",
+    "$analysis_result$": "ANALYSIS_RESULT_DIR",
+    "$embedding$": "EMBED_DIR",
+}
+_DEFAULT_ALIAS_DIRS = {
+    "INPUT_FILE_DIR": "Input_Files",
+    "CACHE_FILE_DIR": "Cache_Files",
+    "ANALYSIS_RESULT_DIR": "Analysis_Results",
+    "EMBED_DIR": "Embeddings",
+}
+SESSION_PHYSICS_DEFAULTS = {
+    "LAYOUT_DEVICE_SELECTION": "auto",
+    "SPRING_K": 5.0,
+    "COULOMB_K": 10.0,
+    "COULOMB_CUTOFF": 30.0,
+    "DAMPING": 0.9,
+    "DT": 0.005,
+    "AUTO_DT": False,
+    "MAX_STEPS": 10000,
+    "RMSD_THRESHOLD": 0.0001,
+    "PERCENTAGE_DROP_THRESHOLD": 0.1,
+    "RMSD_WINDOW": 50,
+    "ENABLE_PROGRESSIVE_SIMULATION": False,
+    "PACKING_GEOMETRY": "Square",
+    "PACKING_GRID_SIZE": 10.0,
+    "LAYOUT_SEED": 42,
+}
+SESSION_PHYSICS_KEYS = tuple(SESSION_PHYSICS_DEFAULTS.keys())
 # Raised when anything that decides a PaCMAP layout changes (the pair sets, the loss,
 # the schedule, the start: Layout_Engine_PaCMAP and utilities.PaCMAP_Pairs), so caches
 # made by the older method are not reused for the new one.
@@ -408,7 +465,9 @@ def network_name_label(network_source):
 
 
 def _optional_float(value):
-    if value is None or str(value).strip() in {"", "None"}:
+    if isinstance(value, bool):
+        raise CacheManifestError("Cache compatibility numeric values cannot be booleans.")
+    if value is None or str(value).strip() in {"", "None", "none"}:
         return None
     parsed = float(value)
     if not math.isfinite(parsed):
@@ -424,10 +483,83 @@ def _layout_method(value):
     return method
 
 
+def resolve_layout_mode(umap_mode=False, layout_method="umap", layout_dimensions=2):
+    """Return the canonical v2 workspace layout_mode string.
+
+    Returns one of ``physics``, ``umap``, ``pacmap``, ``physics_3d``,
+    ``umap_3d``, or ``pacmap_3d``.
+    """
+    if isinstance(layout_dimensions, bool):
+        raise CacheManifestError(
+            f"Unsupported layout dimensionality: {layout_dimensions}"
+        )
+    try:
+        dimensions = int(layout_dimensions)
+    except (TypeError, ValueError) as error:
+        raise CacheManifestError(
+            f"Unsupported layout dimensionality: {layout_dimensions}"
+        ) from error
+    if dimensions not in {2, 3}:
+        raise CacheManifestError(
+            f"Unsupported layout dimensionality: {layout_dimensions}"
+        )
+
+    is_umap = bool(umap_mode)
+    if is_umap:
+        base = "pacmap" if _layout_method(layout_method) == "pacmap" else "umap"
+    else:
+        base = "physics"
+    return f"{base}_3d" if dimensions == 3 else base
+
+
+def layout_mode_to_session_method(layout_mode):
+    """Return ``(layout_method, layout_dimensions)`` for a workspace ``layout_mode``.
+
+    ``layout_method`` is ``"ssn"``, ``"umap"``, or ``"pacmap"``; ``layout_dimensions`` is 2 or 3.
+    """
+    if not isinstance(layout_mode, str) or layout_mode not in VALID_WORKSPACE_LAYOUT_MODES:
+        raise CacheManifestError(f"Unsupported layout mode: {layout_mode!r}")
+    dimensions = 3 if layout_mode.endswith("_3d") else 2
+    base = layout_mode[:-3] if dimensions == 3 else layout_mode
+    method = "ssn" if base == "physics" else base
+    return method, dimensions
+
+
+def build_workspace_compatibility(
+    sequence_sha256,
+    network_sha256,
+    *,
+    umap_mode=False,
+    layout_method="umap",
+    layout_dimensions=2,
+    layout_mode=None,
+):
+    """Build the canonical v2 workspace compatibility key.
+
+    A v2 workspace folder is identified strictly by
+    ``(sequence_sha256, network_sha256, layout_mode)``.
+    """
+    if layout_mode is not None:
+        mode = str(layout_mode).strip().lower()
+        if mode not in VALID_WORKSPACE_LAYOUT_MODES:
+            raise CacheManifestError(f"Unsupported layout mode: {layout_mode!r}")
+    else:
+        mode = resolve_layout_mode(
+            umap_mode,
+            layout_method=layout_method,
+            layout_dimensions=layout_dimensions,
+        )
+    return {
+        "sequence_sha256": str(sequence_sha256).lower(),
+        "network_sha256": str(network_sha256).lower(),
+        "layout_mode": mode,
+    }
+
+
 def build_compatibility(
     sequence_sha256,
     network_sha256,
-    network_type,
+    network_type=None,
     alignment_score=None,
     normalization=None,
     umap_mode=False,
@@ -439,57 +571,25 @@ def build_compatibility(
     pacmap_neighbors=10,
     score_kind=SCORE_KIND_EVALUE,
 ):
-    """Build the canonical fields that define one compatible cache folder.
+    """Build the canonical v2 workspace compatibility dict.
 
-    umap_mode is "a manifold layout instead of physics"; layout_method says which one
-    ("umap" or "pacmap") and only matters when umap_mode is true. A PaCMAP cache is
-    identified by its neighbour count, as a UMAP cache is by its own. score_kind
-    (NetworkMetadata.score_kind) joins the fields only when it is not E-value, so the
-    identity of every cache made from an E-value network is the one it always had.
+    Retains the legacy keyword parameters so existing callers pass through cleanly
+    while producing the v2 3-field workspace identity:
+    ``{"sequence_sha256", "network_sha256", "layout_mode"}``.
     """
-    network_type = str(network_type).lower()
-    if network_type not in {"blast", "alignment"}:
-        raise CacheManifestError(f"Unsupported network type: {network_type}")
+    if network_type is not None:
+        normalized_type = str(network_type).lower()
+        if normalized_type not in {"blast", "alignment"}:
+            raise CacheManifestError(f"Unsupported network type: {network_type}")
     if score_kind not in SCORE_KINDS:
         raise CacheManifestError(f"Unsupported score kind: {score_kind!r}")
-
-    dimensions = int(layout_dimensions)
-    if dimensions not in {2, 3}:
-        raise CacheManifestError(
-            f"Unsupported layout dimensionality: {layout_dimensions}"
-        )
-
-    is_umap = bool(umap_mode)
-    is_pacmap = is_umap and _layout_method(layout_method) == "pacmap"
-    if is_pacmap:
-        edge_filter = {"mode": "pacmap_neighbors", "value": int(pacmap_neighbors)}
-    elif is_umap:
-        edge_filter = {"mode": "umap_neighbors", "value": int(umap_neighbors)}
-    else:
-        top_value = _optional_float(top_edge_percent)
-        if top_value is not None:
-            edge_filter = {"mode": "top_edge_percent", "value": top_value}
-        else:
-            edge_filter = {
-                "mode": "similarity_threshold",
-                "value": _optional_float(similarity_threshold),
-            }
-
-    return {
-        "sequence_sha256": str(sequence_sha256).lower(),
-        "network_sha256": str(network_sha256).lower(),
-        "network_type": network_type,
-        "alignment_score": None if network_type == "blast" else str(alignment_score),
-        "normalization": None if network_type == "blast" else str(normalization),
-        "layout_mode": (
-            ("pacmap" if is_pacmap else "umap" if is_umap else "physics")
-            + ("_3d" if dimensions == 3 else "")
-        ),
-        **({"umap_knn_revision": 2} if is_umap and not is_pacmap else {}),
-        **({"pacmap_revision": PACMAP_REVISION} if is_pacmap else {}),
-        **({"score_kind": score_kind} if score_kind != SCORE_KIND_EVALUE else {}),
-        "edge_filter": edge_filter,
-    }
+    return build_workspace_compatibility(
+        sequence_sha256,
+        network_sha256,
+        umap_mode=umap_mode,
+        layout_method=layout_method,
+        layout_dimensions=layout_dimensions,
+    )
 
 
 def is_3d_layout_mode(layout_mode):
@@ -509,41 +609,122 @@ def calculate_manifest_id(compatibility):
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def build_manifest(sequence_fingerprint, network_fingerprint, compatibility):
-    """Create a complete, human-inspectable folder manifest."""
-    return {
-        "manifest_id": calculate_manifest_id(compatibility),
+def build_workspace_manifest(
+    sequence_fingerprint,
+    network_fingerprint,
+    compatibility,
+    *,
+    network_type=None,
+    score_kind=SCORE_KIND_EVALUE,
+):
+    """Create a complete v2 workspace folder manifest."""
+    if not isinstance(compatibility, dict):
+        raise CacheManifestError("Workspace compatibility must be a mapping.")
+    expected_keys = {"sequence_sha256", "network_sha256", "layout_mode"}
+    if set(compatibility.keys()) != expected_keys:
+        raise CacheManifestError(
+            "Workspace compatibility must contain exactly sequence_sha256, "
+            "network_sha256, and layout_mode."
+        )
+    if compatibility["layout_mode"] not in VALID_WORKSPACE_LAYOUT_MODES:
+        raise CacheManifestError(
+            f"Unsupported layout mode: {compatibility['layout_mode']!r}"
+        )
+    if network_type is not None:
+        normalized_type = str(network_type).lower()
+        if normalized_type not in {"blast", "alignment"}:
+            raise CacheManifestError(f"Unsupported network type: {network_type}")
+    else:
+        normalized_type = None
+    if score_kind is not None and score_kind not in SCORE_KINDS:
+        raise CacheManifestError(f"Unsupported score kind: {score_kind!r}")
+
+    compat_copy = {
+        "sequence_sha256": str(compatibility["sequence_sha256"]).lower(),
+        "network_sha256": str(compatibility["network_sha256"]).lower(),
+        "layout_mode": str(compatibility["layout_mode"]),
+    }
+    manifest = {
+        "schema_version": WORKSPACE_MANIFEST_SCHEMA_VERSION,
+        "manifest_id": calculate_manifest_id(compat_copy),
         "created_at_utc": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "inputs": {
             "sequence": dict(sequence_fingerprint),
             "network": dict(network_fingerprint),
         },
-        "compatibility": compatibility,
+        "compatibility": compat_copy,
     }
+    if normalized_type is not None:
+        manifest["network_type"] = normalized_type
+    if score_kind is not None:
+        manifest["score_kind"] = str(score_kind)
+    return manifest
+
+
+def build_manifest(
+    sequence_fingerprint,
+    network_fingerprint,
+    compatibility,
+    *,
+    network_type=None,
+    score_kind=SCORE_KIND_EVALUE,
+):
+    """Create a complete v2 workspace folder manifest (alias for build_workspace_manifest)."""
+    return build_workspace_manifest(
+        sequence_fingerprint,
+        network_fingerprint,
+        compatibility,
+        network_type=network_type,
+        score_kind=score_kind,
+    )
 
 
 def build_manifest_for_files(sequence_path, network_path, **settings):
-    """Hash both inputs and construct their current manifest."""
+    """Hash both inputs and construct their current v2 workspace manifest."""
     sequence = fingerprint_file(sequence_path)
     network = fingerprint_file(network_path)
     metadata = validate_network_schema(network_path)
-    compatibility = build_compatibility(
+    compatibility = build_workspace_compatibility(
         sequence["sha256"],
         network["sha256"],
-        metadata.network_type,
-        score_kind=metadata.score_kind,
-        **settings,
+        umap_mode=settings.get("umap_mode", False),
+        layout_method=settings.get("layout_method", "umap"),
+        layout_dimensions=settings.get("layout_dimensions", 2),
+        layout_mode=settings.get("layout_mode"),
     )
-    return build_manifest(sequence, network, compatibility)
+    return build_workspace_manifest(
+        sequence,
+        network,
+        compatibility,
+        network_type=metadata.network_type,
+        score_kind=metadata.score_kind,
+    )
 
 
 def validate_manifest(manifest, expected_compatibility=None):
-    """Validate required fields and optionally compare current compatibility."""
+    """Validate a v2 workspace manifest and optionally compare current compatibility.
+
+    Legacy v1 manifests (missing ``schema_version`` or ``schema_version != 2``)
+    are strictly rejected so v1 folders are never mixed into v2 workspaces.
+    """
     if not isinstance(manifest, dict):
         raise CacheManifestError("Manifest root must be a JSON object.")
+    schema_version = manifest.get("schema_version")
+    if type(schema_version) is not int or schema_version != WORKSPACE_MANIFEST_SCHEMA_VERSION:
+        raise CacheManifestError(
+            "Manifest schema_version must be 2 (legacy v1 cache folders are not supported)."
+        )
     compatibility = manifest.get("compatibility")
     if not isinstance(compatibility, dict):
         raise CacheManifestError("Manifest compatibility must be a JSON object.")
+    if set(compatibility.keys()) != {"sequence_sha256", "network_sha256", "layout_mode"}:
+        raise CacheManifestError(
+            "Manifest compatibility must contain exactly sequence_sha256, "
+            "network_sha256, and layout_mode."
+        )
+    layout_mode = compatibility.get("layout_mode")
+    if not isinstance(layout_mode, str) or layout_mode not in VALID_WORKSPACE_LAYOUT_MODES:
+        raise CacheManifestError(f"Manifest has unsupported layout_mode {layout_mode!r}.")
     manifest_id = manifest.get("manifest_id")
     calculated_id = calculate_manifest_id(compatibility)
     if manifest_id != calculated_id:
@@ -562,6 +743,17 @@ def validate_manifest(manifest, expected_compatibility=None):
         if digest.lower() != compatibility.get(digest_key):
             raise CacheManifestError(f"Manifest input '{key}' conflicts with compatibility.")
 
+    if "network_type" in manifest and manifest["network_type"] is not None:
+        if manifest["network_type"] not in {"blast", "alignment"}:
+            raise CacheManifestError(
+                f"Manifest has unsupported network_type {manifest['network_type']!r}."
+            )
+    if "score_kind" in manifest and manifest["score_kind"] is not None:
+        if manifest["score_kind"] not in SCORE_KINDS:
+            raise CacheManifestError(
+                f"Manifest has unsupported score_kind {manifest['score_kind']!r}."
+            )
+
     if expected_compatibility is not None and compatibility != expected_compatibility:
         raise CacheManifestError("Manifest does not match the current inputs and settings.")
     return manifest
@@ -575,7 +767,7 @@ def read_manifest(folder_path, expected_compatibility=None):
 
 
 def write_manifest_atomic(folder_path, manifest):
-    """Validate and atomically publish a folder manifest."""
+    """Validate and atomically publish a v2 workspace folder manifest."""
     validate_manifest(manifest)
     os.makedirs(folder_path, exist_ok=True)
     final_path = os.path.join(folder_path, MANIFEST_FILENAME)
@@ -593,6 +785,16 @@ def write_manifest_atomic(folder_path, manifest):
     return final_path
 
 
+def ensure_manifest(folder_path, manifest):
+    """Ensure ``folder_path`` holds a valid v2 manifest matching ``manifest``."""
+    validate_manifest(manifest)
+    manifest_path = os.path.join(folder_path, MANIFEST_FILENAME)
+    if os.path.isfile(manifest_path):
+        return read_manifest(folder_path, manifest["compatibility"])
+    write_manifest_atomic(folder_path, manifest)
+    return manifest
+
+
 def _is_within(root_path, candidate_path):
     root = os.path.abspath(os.path.realpath(root_path))
     candidate = os.path.abspath(os.path.realpath(candidate_path))
@@ -602,8 +804,11 @@ def _is_within(root_path, candidate_path):
         return False
 
 
-def find_matching_manifest_folders(saved_layout_dir, expected_compatibility):
-    """Scan immediate safe child folders and return matching manifest records."""
+def find_matching_workspace_folders(saved_layout_dir, compatibility):
+    """Scan immediate safe child folders and return matching v2 workspace manifest records.
+
+    Legacy v1 folders (missing ``schema_version == 2``) are strictly ignored.
+    """
     root = os.path.abspath(os.path.normpath(saved_layout_dir))
     if not os.path.isdir(root):
         return []
@@ -619,41 +824,43 @@ def find_matching_manifest_folders(saved_layout_dir, expected_compatibility):
         if not os.path.isfile(manifest_path):
             continue
         try:
-            manifest = read_manifest(folder, expected_compatibility)
+            manifest = read_manifest(folder, compatibility)
         except (OSError, ValueError, TypeError, json.JSONDecodeError):
             continue
         matches.append({"folder": folder, "manifest": manifest})
     return sorted(matches, key=lambda item: os.path.normcase(item["folder"]))
 
 
-def build_canonical_cache_name(
+def find_matching_manifest_folders(saved_layout_dir, expected_compatibility):
+    """Scan immediate safe child folders and return matching v2 workspace records."""
+    return find_matching_workspace_folders(saved_layout_dir, expected_compatibility)
+
+
+def build_workspace_folder_name(
     sequence_path,
     network_path,
-    network_type,
-    alignment_score=None,
-    normalization=None,
-    umap_mode=False,
-    umap_neighbors=15,
-    top_edge_percent=None,
-    similarity_threshold=None,
-    layout_dimensions=2,
-    layout_method="umap",
-    pacmap_neighbors=10,
     *,
+    umap_mode=False,
+    layout_method="umap",
+    layout_dimensions=2,
+    layout_mode=None,
+    expected_network_type=None,
     legacy_model_label=False,
 ):
-    """Build a human-readable cache name from authoritative network metadata.
-
-    Folders of DIAMOND imports are labelled [DIAMOND], and of EFI networks
-    [BLAST-EFI] or [DIAMOND-EFI] (see network_name_label).
-    legacy_model_label=True gives the [model_name] label that earlier versions
-    used for every network, so a lookup by name can still find their folders.
-    No earlier version made EFI networks, so theirs keep the "-EFI" label.
-    """
+    """Build the default v2 workspace folder name: ``<sequence_stem>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D]``."""
     import h5py
 
     fasta_base = os.path.splitext(os.path.basename(sequence_path))[0] or "Network"
-    expected_type = str(network_type).lower()
+    expected_type = str(expected_network_type).lower() if expected_network_type is not None else None
+    mode = (
+        str(layout_mode).strip().lower()
+        if layout_mode is not None
+        else resolve_layout_mode(
+            umap_mode, layout_method=layout_method, layout_dimensions=layout_dimensions
+        )
+    )
+    if mode not in _LAYOUT_MODE_FOLDER_TAGS:
+        raise CacheManifestError(f"Unsupported layout mode: {mode!r}")
 
     def label_from(network):
         metadata = validate_network_schema(network, expected_network_type=expected_type)
@@ -669,29 +876,39 @@ def build_canonical_cache_name(
     else:
         with h5py.File(os.fspath(network_path), "r") as network:
             model_label = label_from(network)
-    model_string = f"_[{model_label}]"
 
-    suffix = ""
-    if str(network_type).lower() != "blast":
-        if normalization:
-            suffix += f"_{normalization}"
-        if alignment_score:
-            suffix += f"_{alignment_score}"
-    if umap_mode and _layout_method(layout_method) == "pacmap":
-        suffix += f"_PACMAP_k{int(pacmap_neighbors)}"
-    elif umap_mode:
-        suffix += f"_UMAP_k{int(umap_neighbors)}"
-    else:
-        top_value = _optional_float(top_edge_percent)
-        if top_value is not None:
-            suffix += f"_Top{top_value}Pct"
-        else:
-            threshold = _optional_float(similarity_threshold)
-            if threshold is not None:
-                suffix += f"_Score{threshold}"
-    if int(layout_dimensions) == 3:
-        suffix += "_3D"
-    return f"{fasta_base}{model_string}{suffix}"
+    return f"{fasta_base}_[{model_label}]_{_LAYOUT_MODE_FOLDER_TAGS[mode]}"
+
+
+def build_canonical_cache_name(
+    sequence_path,
+    network_path,
+    network_type=None,
+    alignment_score=None,
+    normalization=None,
+    umap_mode=False,
+    umap_neighbors=15,
+    top_edge_percent=None,
+    similarity_threshold=None,
+    layout_dimensions=2,
+    layout_method="umap",
+    pacmap_neighbors=10,
+    *,
+    legacy_model_label=False,
+):
+    """Build the default v2 workspace folder name from authoritative network metadata.
+
+    Format: ``<sequence_stem>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D]``.
+    """
+    return build_workspace_folder_name(
+        sequence_path,
+        network_path,
+        umap_mode=umap_mode,
+        layout_method=layout_method,
+        layout_dimensions=layout_dimensions,
+        expected_network_type=network_type,
+        legacy_model_label=legacy_model_label,
+    )
 
 
 def folder_is_free_for_cache(folder, allowed_names=()):
@@ -910,3 +1127,495 @@ def validate_cache_hdf5(hf, expected_headers, manifest_id):
         if not isinstance(groups, list) or len(groups) != node_count:
             raise CacheManifestError("Cache group labels do not match the node count.")
     return cached_headers, positions
+
+
+def _clean_text(value):
+    if value is None:
+        return ""
+    if isinstance(value, bytes):
+        value = value.decode("utf-8", errors="replace")
+    text = str(value).strip()
+    return "" if text.lower() == "none" else text
+
+
+def _coerce_session_int(value, default):
+    if value is None or (isinstance(value, str) and value.strip().lower() in {"", "none"}):
+        return default
+    if isinstance(value, bool):
+        raise CacheManifestError(f"Expected integer, got boolean {value!r}.")
+    number = float(value)
+    if not math.isfinite(number) or not number.is_integer():
+        raise CacheManifestError(f"Expected integer, got {value!r}.")
+    return int(number)
+
+
+def _coerce_session_float(value, default):
+    if value is None or (isinstance(value, str) and value.strip().lower() in {"", "none"}):
+        return default
+    if isinstance(value, bool):
+        raise CacheManifestError(f"Expected number, got boolean {value!r}.")
+    number = float(value)
+    if not math.isfinite(number):
+        raise CacheManifestError(f"Expected finite number, got {value!r}.")
+    return number
+
+
+def _coerce_session_bool(value, default):
+    if value is None:
+        return bool(default)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return bool(value)
+    text = str(value).strip().lower()
+    if text in {"true", "1", "yes", "on"}:
+        return True
+    if text in {"false", "0", "no", "off", ""}:
+        return False
+    return bool(default)
+
+
+def _normalize_session_physics(physics):
+    """Return a clean Tab-2 physics dictionary containing strictly SESSION_PHYSICS_KEYS.
+
+    Tab 3 (Visual Effects) and Tab 4 (Directories) keys are never retained.
+    """
+    source = physics if isinstance(physics, dict) else {}
+    normalized = {}
+    for key in SESSION_PHYSICS_KEYS:
+        default = SESSION_PHYSICS_DEFAULTS[key]
+        raw = source.get(key, default)
+        if key == "LAYOUT_SEED":
+            if raw is None or (isinstance(raw, str) and raw.strip().lower() in {"", "none"}):
+                normalized[key] = None
+            else:
+                seed = _coerce_session_int(raw, default)
+                if seed < 0:
+                    raise CacheManifestError("LAYOUT_SEED must be a non-negative integer or null.")
+                normalized[key] = seed
+        elif isinstance(default, bool):
+            normalized[key] = _coerce_session_bool(raw, default)
+        elif isinstance(default, int):
+            normalized[key] = _coerce_session_int(raw, default)
+        elif isinstance(default, float):
+            normalized[key] = _coerce_session_float(raw, default)
+        else:
+            text = _clean_text(raw)
+            normalized[key] = text if text else default
+    return normalized
+
+
+def build_session_config(
+    *,
+    layout_dimensions=2,
+    layout_method="ssn",
+    umap_mode=None,
+    network_file="",
+    network_sha256="",
+    network_label="",
+    network_type="alignment",
+    score_kind=SCORE_KIND_EVALUE,
+    msa_file="",
+    embedding_file="",
+    alignment_score=None,
+    normalization=None,
+    alignment_reference_id="",
+    alignment_offset=0,
+    top_edge_percent=None,
+    similarity_threshold=None,
+    min_occupancy_percent=10.0,
+    umap_neighbors=15,
+    umap_min_dist=0.1,
+    pacmap_neighbors=10,
+    physics=None,
+    node_count=None,
+    edge_count=None,
+    has_clusters=False,
+    has_groups=False,
+    saved_at_utc=None,
+):
+    """Build a JSON-serializable v2 ``session_config_json`` payload for a layout cache ``.h5``.
+
+    Includes Tab 1 (Inputs & Layout) and Tab 2 (Simulation & Physics) settings plus
+    summary counts, while strictly excluding Tab 3 (Visual Effects) and Tab 4 (Directories).
+    """
+    if isinstance(layout_dimensions, bool):
+        raise CacheManifestError(f"Unsupported layout dimensionality: {layout_dimensions}")
+    dims = int(layout_dimensions)
+    if dims not in {2, 3}:
+        raise CacheManifestError(f"Unsupported layout dimensionality: {layout_dimensions}")
+
+    if umap_mode is not None:
+        if bool(umap_mode):
+            resolved_method = _layout_method(layout_method)
+        else:
+            resolved_method = "ssn"
+    else:
+        raw_method = str(layout_method or "ssn").strip().lower()
+        if raw_method == "physics":
+            raw_method = "ssn"
+        if raw_method not in SESSION_LAYOUT_METHODS:
+            raise CacheManifestError(f"Unsupported layout method: {layout_method!r}")
+        resolved_method = raw_method
+
+    norm_network_type = str(network_type or "alignment").strip().lower()
+    if norm_network_type not in {"alignment", "blast"}:
+        raise CacheManifestError(f"Unsupported network type: {network_type!r}")
+    norm_score_kind = str(score_kind or SCORE_KIND_EVALUE).strip()
+    if norm_score_kind not in SCORE_KINDS:
+        raise CacheManifestError(f"Unsupported score kind: {score_kind!r}")
+    if norm_network_type == "alignment":
+        norm_score_kind = SCORE_KIND_EVALUE
+
+    if norm_network_type == "blast":
+        clean_align_score = None
+        clean_normalization = None
+    else:
+        score_text = _clean_text(alignment_score).lower()
+        norm_text = _clean_text(normalization).lower()
+        clean_align_score = score_text or None
+        clean_normalization = norm_text or None
+
+    if resolved_method != "ssn":
+        clean_top_edge = None
+        clean_similarity = None
+    else:
+        clean_top_edge = _optional_float(top_edge_percent)
+        clean_similarity = None if clean_top_edge is not None else _optional_float(similarity_threshold)
+
+    timestamp = (
+        str(saved_at_utc).strip()
+        if isinstance(saved_at_utc, str) and saved_at_utc.strip()
+        else datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    )
+
+    return {
+        "schema_version": SESSION_CONFIG_SCHEMA_VERSION,
+        "saved_at_utc": timestamp,
+        "layout_dimensions": dims,
+        "layout_method": resolved_method,
+        "network_file": _clean_text(network_file),
+        "network_sha256": _clean_text(network_sha256).lower(),
+        "network_label": _clean_text(network_label),
+        "network_type": norm_network_type,
+        "score_kind": norm_score_kind,
+        "msa_file": _clean_text(msa_file),
+        "embedding_file": _clean_text(embedding_file),
+        "alignment_score": clean_align_score,
+        "normalization": clean_normalization,
+        "alignment_reference_id": _clean_text(alignment_reference_id),
+        "alignment_offset": _coerce_session_int(alignment_offset, 0),
+        "top_edge_percent": clean_top_edge,
+        "similarity_threshold": clean_similarity,
+        "min_occupancy_percent": _coerce_session_float(min_occupancy_percent, 10.0),
+        "umap_neighbors": _coerce_session_int(umap_neighbors, 15),
+        "umap_min_dist": _coerce_session_float(umap_min_dist, 0.1),
+        "pacmap_neighbors": _coerce_session_int(pacmap_neighbors, 10),
+        "physics": _normalize_session_physics(physics),
+        "node_count": None if node_count is None else int(node_count),
+        "edge_count": None if edge_count is None else int(edge_count),
+        "has_clusters": bool(has_clusters),
+        "has_groups": bool(has_groups),
+    }
+
+
+def write_cache_session_config_attrs(hf, session_config, *, layout_dimensions=None):
+    """Write ``session_config_json`` and ``layout_dimensions`` onto an open HDF5 root."""
+    if not isinstance(session_config, dict):
+        raise CacheManifestError("session_config must be a JSON-serializable dict.")
+    payload = json.dumps(
+        session_config,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+    hf.attrs[SESSION_CONFIG_ATTR] = payload
+    dims = layout_dimensions if layout_dimensions is not None else session_config.get("layout_dimensions")
+    if dims is not None:
+        hf.attrs["layout_dimensions"] = int(dims)
+    return payload
+
+
+def read_cache_session_config(path_or_hf):
+    """Read and parse ``session_config_json`` from an open HDF5 file or path.
+
+    Returns a ``dict`` on success, or ``None`` when absent or unreadable.
+    """
+    import h5py
+
+    def _from_open(hf):
+        raw = hf.attrs.get(SESSION_CONFIG_ATTR)
+        if raw is None:
+            return None
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8", errors="replace")
+        if not isinstance(raw, str):
+            return None
+        try:
+            parsed = json.loads(raw)
+        except (TypeError, ValueError):
+            return None
+        return parsed if isinstance(parsed, dict) else None
+
+    if hasattr(path_or_hf, "attrs"):
+        return _from_open(path_or_hf)
+    try:
+        resolved = os.path.abspath(os.path.normpath(os.fspath(path_or_hf)))
+        with h5py.File(resolved, "r") as hf:
+            return _from_open(hf)
+    except (OSError, TypeError, ValueError, KeyError):
+        return None
+
+
+def _resolve_saved_input_path(raw_path, *, default_dir_key=None, project_root=None, directories=None):
+    """Resolve a saved path (project-relative, alias-prefixed, bare filename, or absolute)."""
+    text = _clean_text(raw_path)
+    if not text:
+        return None
+    dirs = directories if isinstance(directories, dict) else {}
+    root = os.path.abspath(os.path.normpath(os.fspath(project_root))) if project_root else None
+
+    def _resolve_dir_value(value, seen=()):
+        expanded = os.path.expandvars(os.path.expanduser(str(value).strip()))
+        for alias, key in _DIRECTORY_ALIAS_KEYS.items():
+            if expanded == alias or expanded.startswith((alias + "/", alias + "\\")):
+                if key in seen:
+                    return None
+                base_raw = dirs.get(key) or _DEFAULT_ALIAS_DIRS.get(key, "")
+                base_resolved = _resolve_dir_value(base_raw, (*seen, key))
+                if not base_resolved:
+                    return None
+                suffix = expanded[len(alias):].lstrip("/\\")
+                return os.path.abspath(os.path.join(base_resolved, suffix)) if suffix else base_resolved
+        if os.path.isabs(expanded):
+            return os.path.abspath(os.path.normpath(expanded))
+        if root is not None:
+            return os.path.abspath(os.path.join(root, expanded))
+        return os.path.abspath(expanded)
+
+    expanded = os.path.expandvars(os.path.expanduser(text))
+    for alias, key in _DIRECTORY_ALIAS_KEYS.items():
+        if expanded == alias or expanded.startswith((alias + "/", alias + "\\")):
+            base_raw = dirs.get(key) or _DEFAULT_ALIAS_DIRS.get(key, "")
+            base_resolved = _resolve_dir_value(base_raw, (key,))
+            if not base_resolved:
+                return None
+            suffix = expanded[len(alias):].lstrip("/\\")
+            return os.path.abspath(os.path.join(base_resolved, suffix)) if suffix else base_resolved
+
+    if os.path.isabs(expanded):
+        return os.path.abspath(os.path.normpath(expanded))
+
+    if not os.path.dirname(expanded) and default_dir_key:
+        default_dir_raw = dirs.get(default_dir_key)
+        if default_dir_raw:
+            base_dir = _resolve_dir_value(default_dir_raw)
+            if base_dir:
+                candidate = os.path.abspath(os.path.join(base_dir, expanded))
+                if os.path.isfile(candidate) or root is None:
+                    return candidate
+                root_candidate = os.path.abspath(os.path.join(root, expanded))
+                return root_candidate if os.path.isfile(root_candidate) else candidate
+
+    if root is not None:
+        return os.path.abspath(os.path.join(root, expanded))
+    return os.path.abspath(expanded)
+
+
+def format_session_summary_label(session_config):
+    """Build a compact human-readable tag describing a layout cache's session_config."""
+    if not isinstance(session_config, dict):
+        return ""
+    method = str(session_config.get("layout_method") or "ssn").strip().lower()
+    network_type = str(session_config.get("network_type") or "alignment").strip().lower()
+    align_score = _clean_text(session_config.get("alignment_score"))
+    norm_raw = _clean_text(session_config.get("normalization"))
+    norm_short = _NORM_SHORT_LABELS.get(norm_raw, norm_raw)
+
+    if method == "umap":
+        neighbors = session_config.get("umap_neighbors", 15)
+        parts = [f"UMAP k={int(neighbors)}"]
+        if network_type == "alignment" and align_score:
+            parts.append(align_score)
+            if norm_short:
+                parts.append(norm_short)
+        return " · ".join(parts)
+
+    if method == "pacmap":
+        neighbors = session_config.get("pacmap_neighbors", 10)
+        parts = [f"PaCMAP k={int(neighbors)}"]
+        if network_type == "alignment" and align_score:
+            parts.append(align_score)
+            if norm_short:
+                parts.append(norm_short)
+        return " · ".join(parts)
+
+    top_pct = session_config.get("top_edge_percent")
+    threshold = session_config.get("similarity_threshold")
+    filter_part = ""
+    if top_pct is not None and not isinstance(top_pct, bool):
+        try:
+            val = float(top_pct)
+            if math.isfinite(val):
+                filter_part = f"Top {val:g}%"
+        except (TypeError, ValueError):
+            pass
+    elif threshold is not None and not isinstance(threshold, bool):
+        try:
+            val = float(threshold)
+            if math.isfinite(val):
+                filter_part = f"Score {val:g}"
+        except (TypeError, ValueError):
+            pass
+
+    if network_type == "blast":
+        label = _clean_text(session_config.get("network_label")) or "BLAST"
+        parts = [label]
+        if filter_part:
+            parts.append(filter_part)
+        return " · ".join(parts)
+
+    parts = [p for p in (align_score, norm_short, filter_part) if p]
+    return " · ".join(parts)
+
+
+def inspect_layout_cache(path, *, project_root=None, directories=None):
+    """Constant-time (< 2 ms) inspection of one layout cache ``.h5`` file.
+
+    Reads ONLY file stat metadata, HDF5 root attributes, and dataset existence/shapes.
+    Never loads coordinate, edge, color, or metadata arrays into memory.
+    """
+    import h5py
+
+    resolved = os.path.abspath(os.path.normpath(os.fspath(path)))
+    stat = os.stat(resolved)
+    modified_utc = datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat().replace("+00:00", "Z")
+    info = {
+        "path": resolved,
+        "filename": os.path.basename(resolved),
+        "modified_utc": modified_utc,
+        "file_size": int(stat.st_size),
+        "manifest_id": None,
+        "layout_dimensions": None,
+        "session_config": None,
+        "node_count": None,
+        "edge_count": None,
+        "has_clusters": False,
+        "has_groups": False,
+        "msa_exists": None,
+        "embedding_exists": None,
+        "network_exists": None,
+        "summary_label": "",
+    }
+    try:
+        with h5py.File(resolved, "r") as hf:
+            raw_mid = hf.attrs.get("cache_manifest_id")
+            if isinstance(raw_mid, bytes):
+                raw_mid = raw_mid.decode("utf-8", errors="replace")
+            if isinstance(raw_mid, str) and raw_mid.strip():
+                info["manifest_id"] = raw_mid.strip()
+
+            session_config = read_cache_session_config(hf)
+            info["session_config"] = session_config
+
+            raw_dims = hf.attrs.get("layout_dimensions")
+            if raw_dims is not None and not isinstance(raw_dims, bool):
+                try:
+                    info["layout_dimensions"] = int(raw_dims)
+                except (TypeError, ValueError):
+                    pass
+            if info["layout_dimensions"] is None and isinstance(session_config, dict):
+                sc_dims = session_config.get("layout_dimensions")
+                if sc_dims is not None and not isinstance(sc_dims, bool):
+                    try:
+                        info["layout_dimensions"] = int(sc_dims)
+                    except (TypeError, ValueError):
+                        pass
+
+            # Dataset metadata only (shape/existence; never read array contents).
+            pos_ds = hf.get("positions")
+            if isinstance(pos_ds, h5py.Dataset) and len(pos_ds.shape) == 2:
+                info["node_count"] = int(pos_ds.shape[0])
+                if info["layout_dimensions"] is None:
+                    info["layout_dimensions"] = int(pos_ds.shape[1])
+            else:
+                headers_ds = hf.get("headers")
+                if isinstance(headers_ds, h5py.Dataset) and len(headers_ds.shape) >= 1:
+                    info["node_count"] = int(headers_ds.shape[0])
+            if info["node_count"] is None and isinstance(session_config, dict):
+                sc_nodes = session_config.get("node_count")
+                if sc_nodes is not None and not isinstance(sc_nodes, bool):
+                    info["node_count"] = int(sc_nodes)
+
+            if isinstance(session_config, dict) and session_config.get("edge_count") is not None:
+                info["edge_count"] = int(session_config["edge_count"])
+            else:
+                conn_ds = hf.get("connectivity")
+                if isinstance(conn_ds, h5py.Dataset) and len(conn_ds.shape) >= 1:
+                    info["edge_count"] = int(conn_ds.shape[0])
+                else:
+                    scores_ds = hf.get("edge_scores")
+                    if isinstance(scores_ds, h5py.Dataset) and len(scores_ds.shape) >= 1:
+                        info["edge_count"] = int(scores_ds.shape[0])
+
+            has_clusters = "cluster_labels" in hf
+            if not has_clusters and isinstance(session_config, dict):
+                has_clusters = bool(session_config.get("has_clusters", False))
+            info["has_clusters"] = has_clusters
+
+            if isinstance(session_config, dict) and "has_groups" in session_config:
+                info["has_groups"] = bool(session_config.get("has_groups", False))
+            else:
+                info["has_groups"] = "group_labels" in hf
+
+            if isinstance(session_config, dict):
+                for field_name, out_key, dir_key in (
+                    ("msa_file", "msa_exists", "MSA_DIR"),
+                    ("embedding_file", "embedding_exists", "EMBED_DIR"),
+                    ("network_file", "network_exists", "HDF5_DIR"),
+                ):
+                    resolved_input = _resolve_saved_input_path(
+                        session_config.get(field_name),
+                        default_dir_key=dir_key,
+                        project_root=project_root,
+                        directories=directories,
+                    )
+                    if resolved_input is not None:
+                        info[out_key] = os.path.isfile(resolved_input)
+                info["summary_label"] = format_session_summary_label(session_config)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        info["error"] = str(error)
+    return info
+
+
+def list_workspace_caches(folder, *, project_root=None, directories=None):
+    """List non-reserved ``.h5`` layout caches in ``folder``, most-recently-modified first."""
+    if not folder:
+        return []
+    resolved_folder = os.path.abspath(os.path.normpath(os.fspath(folder)))
+    if not os.path.isdir(resolved_folder):
+        return []
+
+    entries = []
+    for entry in os.scandir(resolved_folder):
+        if not entry.is_file() or not is_layout_cache_filename(entry.name):
+            continue
+        try:
+            mtime_ns = entry.stat().st_mtime_ns
+        except OSError:
+            continue
+        entries.append((mtime_ns, entry.name, entry.path))
+
+    entries.sort(key=lambda item: (-item[0], item[1].lower()))
+    results = []
+    for _mtime_ns, _name, entry_path in entries:
+        try:
+            results.append(
+                inspect_layout_cache(
+                    entry_path, project_root=project_root, directories=directories
+                )
+            )
+        except OSError:
+            continue
+    return results

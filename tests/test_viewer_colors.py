@@ -329,7 +329,7 @@ class ConfigGUIColorAndDarkModeTests(unittest.TestCase):
         window = self.open_config()
         window.resize(1750, 900)
         window.main_split.setSizes([1300, 420])
-        window.tabs.setCurrentIndex(1)
+        window.tabs.setCurrentIndex(2)
         flush(self.app)
 
         # BACKGROUND_COLOR is the first color field in the Visual Effects color grid.
@@ -440,7 +440,7 @@ class ConfigGUIColorAndDarkModeTests(unittest.TestCase):
         )
 
         # Switch to Dark Mode via choose_appearance_mode; unsaved fields (incl. BACKGROUND_COLOR) carry over.
-        window.tabs.setCurrentIndex(1)
+        window.tabs.setCurrentIndex(2)
         window.inputs["BACKGROUND_COLOR"].setText("#202024")
         window.inputs["ALIGNMENT_REFERENCE"].setText("REF_DARK")
         with mock.patch.object(self.namespace["ConfigGUI"], "_read_custom_settings", return_value={}):

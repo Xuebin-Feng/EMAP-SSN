@@ -129,13 +129,14 @@ Successful validation does not guarantee reference-based numbering; inspect the
 Viewer summary's requested/resolved reference and startup log after launch.
 A nonempty reference with an empty MSA_FILE remains invalid.
 
-Both execution formats require schema_version=2 and the matching kind. Layout
-sections are inputs, network, layout, simulation, physics, packing, and output.
-Viewer sections are inputs, alignment, embedding, visualization, and directories. Never add
-network, layout, physics, BOX_SCALE, or cache_fallback to Viewer JSON: verified
-cache provenance supplies score mode, normalization, edge filters, UMAP/PaCMAP settings,
-and box scale internally. Input FASTA/network paths remain explicit because cache
-metadata records fingerprints and basenames, not source locations.
+Both formats require schema_version=2 and the matching kind. Layout sections are
+inputs, network, layout, simulation, physics, packing, and output; layouts write
+self-describing .h5 caches (session_config_json) into v2 (sequence_sha256,
+network_sha256, layout_mode) workspace folders. Viewer sections are inputs,
+alignment, embedding, visualization, directories, and optional overrides (Tab 1
+scoring/cutoff/k-NN or Tab 2 physics/packing). Never add top-level network,
+layout, physics, BOX_SCALE, or cache_fallback to Viewer JSON: cache provenance
+supplies generation settings internally, while FASTA/network paths stay explicit.
 
 Launch modes: `normal` opens a visible Viewer (start-up screen, no terminal). `hidden` opens no window
 but renders, so capture_view and print work; `emapssn_viewer_control(action="show_session")`

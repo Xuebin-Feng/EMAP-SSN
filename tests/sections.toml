@@ -402,6 +402,7 @@ modules = [
     "test_emapssn_config_score_mode",
     "test_emapssn_config_statistics",
     "test_emapssn_config_tip_status_lock",
+    "test_emapssn_config_workspace_cache",
     "test_statistics_report",
     "test_tip_panel_config_window",
     "test_tip_panel_widget",

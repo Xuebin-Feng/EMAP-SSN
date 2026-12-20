@@ -137,8 +137,9 @@ class LayoutGenerationSettings:
     TARGET_CACHE_PATH: str | None = None
     CACHE_NAME_MODE: str = "explicit"
 
-    # Viewer launches may bind a GUI-resolved folder. This field is never JSON.
+    # Viewer launches may bind a GUI-resolved folder. These fields are never JSON.
     _target_cache_path: str | None = field(default=None, repr=False, compare=False)
+    _session_extras: dict[str, Any] | None = field(default=None, repr=False, compare=False)
 
     @classmethod
     def from_document(
@@ -434,15 +435,9 @@ class LayoutGenerationResult:
 
 def _manifest_settings(settings: LayoutGenerationSettings) -> dict[str, Any]:
     return {
-        "alignment_score": settings.ALIGNMENT_SCORE,
-        "normalization": settings.NORM_MODE,
         "umap_mode": settings.UMAP_MODE,
-        "umap_neighbors": settings.UMAP_NEIGHBORS,
-        "top_edge_percent": settings.TOP_EDGE_PERCENT,
-        "similarity_threshold": settings.SIMILARITY_THRESHOLD,
         "layout_dimensions": settings.LAYOUT_DIMENSIONS,
         "layout_method": settings.LAYOUT_METHOD,
-        "pacmap_neighbors": settings.PACMAP_NEIGHBORS,
     }
 
 
@@ -491,7 +486,7 @@ def _resolve_cache_target(
     settings: LayoutGenerationSettings, manifest: Mapping[str, Any]
 ) -> tuple[str, str]:
     saved_root = os.path.abspath(os.path.normpath(settings.SAVED_LAYOUT_DIR))
-    matches = cache_manifest.find_matching_manifest_folders(
+    matches = cache_manifest.find_matching_workspace_folders(
         saved_root, manifest["compatibility"]
     )
     if len(matches) > 1:
@@ -519,12 +514,14 @@ def _resolve_cache_target(
     elif matches:
         folder = matches[0]["folder"]
     else:
-        network_type = manifest["compatibility"]["network_type"]
-        folder_name = cache_manifest.build_canonical_cache_name(
+        network_type = manifest["network_type"]
+        folder_name = cache_manifest.build_workspace_folder_name(
             settings.NODE_FASTA_FILE,
             settings.INPUT_HDF5,
-            network_type,
-            **_manifest_settings(settings),
+            umap_mode=settings.UMAP_MODE,
+            layout_method=settings.LAYOUT_METHOD,
+            layout_dimensions=settings.LAYOUT_DIMENSIONS,
+            expected_network_type=network_type,
         )
         folder = cache_manifest.resolve_default_cache_folder(
             saved_root, folder_name, manifest["compatibility"],
@@ -574,7 +571,7 @@ def resolve_layout_selection(settings):
     manifest = cache_manifest.build_manifest_for_files(
         settings.NODE_FASTA_FILE, settings.INPUT_HDF5, **_manifest_settings(settings)
     )
-    if manifest["compatibility"]["network_type"] == "alignment" and (
+    if manifest["network_type"] == "alignment" and (
         settings.ALIGNMENT_SCORE is None or settings.NORM_MODE is None
     ):
         raise LayoutGenerationError("Alignment networks require ALIGNMENT_SCORE and NORM_MODE.")
@@ -678,10 +675,12 @@ def _publish_cache_without_overwrite(staged: str, destination: str) -> None:
 
 def generate_layout_cache(
     settings: LayoutGenerationSettings,
+    *,
+    session_extras: Mapping[str, Any] | None = None,
 ) -> LayoutGenerationResult:
     settings.validate()
     with _generation_lock(settings.SAVED_LAYOUT_DIR):
-        return _generate_layout_cache_locked(settings)
+        return _generate_layout_cache_locked(settings, session_extras=session_extras)
 
 
 def _pacmap_mid_near_pairs(settings, seed, scan, source, index_map, node_count, edges, edge_scores):
@@ -708,8 +707,12 @@ def _pacmap_mid_near_pairs(settings, seed, scan, source, index_map, node_count, 
     )
 
 
-def _generate_layout_cache_locked(settings: LayoutGenerationSettings) -> LayoutGenerationResult:
-    """Generate and atomically publish one minimal layout cache."""
+def _generate_layout_cache_locked(
+    settings: LayoutGenerationSettings,
+    *,
+    session_extras: Mapping[str, Any] | None = None,
+) -> LayoutGenerationResult:
+    """Generate and atomically publish one minimal self-describing layout cache."""
     settings.validate()
     if not os.path.isfile(settings.NODE_FASTA_FILE):
         raise FileNotFoundError(f"Input FASTA was not found: {settings.NODE_FASTA_FILE}")
@@ -721,7 +724,7 @@ def _generate_layout_cache_locked(settings: LayoutGenerationSettings) -> LayoutG
         settings.INPUT_HDF5,
         **_manifest_settings(settings),
     )
-    if manifest["compatibility"]["network_type"] == "alignment" and (
+    if manifest["network_type"] == "alignment" and (
         settings.ALIGNMENT_SCORE is None or settings.NORM_MODE is None
     ):
         raise LayoutGenerationError(
@@ -754,6 +757,7 @@ def _generate_layout_cache_locked(settings: LayoutGenerationSettings) -> LayoutG
         )
         scan = PaCMAP_Pairs.MidNearScan(settings.PACMAP_NEIGHBORS, mid_near_seed)
     with h5py.File(settings.INPUT_HDF5, "r") as raw_data:
+        network_label = cache_manifest.network_name_label(raw_data)
         full_headers, edges, edge_scores = prepare_network(
             raw_data,
             settings=preparation_settings,
@@ -829,10 +833,47 @@ def _generate_layout_cache_locked(settings: LayoutGenerationSettings) -> LayoutG
             layout_compatibility, layout_compatibility_id = (
                 _layout_compatibility_metadata(settings)
             )
+            extras = (
+                session_extras
+                if isinstance(session_extras, Mapping)
+                else (settings._session_extras if isinstance(settings._session_extras, Mapping) else {})
+            )
+            session_config = cache_manifest.build_session_config(
+                layout_dimensions=int(settings.LAYOUT_DIMENSIONS),
+                layout_method=settings.LAYOUT_METHOD,
+                umap_mode=bool(settings.UMAP_MODE),
+                network_file=_portable_path(settings.INPUT_HDF5, PROJECT_ROOT),
+                network_sha256=manifest["compatibility"]["network_sha256"],
+                network_label=network_label,
+                network_type=manifest["network_type"],
+                score_kind=manifest.get("score_kind", cache_manifest.SCORE_KIND_EVALUE),
+                msa_file=extras.get("msa_file", ""),
+                embedding_file=extras.get("embedding_file", ""),
+                alignment_score=settings.ALIGNMENT_SCORE,
+                normalization=settings.NORM_MODE,
+                alignment_reference_id=extras.get("alignment_reference_id", ""),
+                alignment_offset=extras.get("alignment_offset", 0),
+                top_edge_percent=settings.TOP_EDGE_PERCENT,
+                similarity_threshold=settings.SIMILARITY_THRESHOLD,
+                min_occupancy_percent=extras.get("min_occupancy_percent", 10.0),
+                umap_neighbors=settings.UMAP_NEIGHBORS,
+                umap_min_dist=settings.UMAP_MIN_DIST,
+                pacmap_neighbors=settings.PACMAP_NEIGHBORS,
+                physics={
+                    key: getattr(settings, key)
+                    for key in cache_manifest.SESSION_PHYSICS_KEYS
+                },
+                node_count=n_nodes,
+                edge_count=int(len(edges)),
+                has_clusters=False,
+                has_groups=False,
+            )
             output.attrs["cache_manifest_id"] = manifest["manifest_id"]
             output.attrs["layout_compatibility_json"] = layout_compatibility
             output.attrs["layout_compatibility_id"] = layout_compatibility_id
-            output.attrs["layout_dimensions"] = int(settings.LAYOUT_DIMENSIONS)
+            cache_manifest.write_cache_session_config_attrs(
+                output, session_config, layout_dimensions=int(settings.LAYOUT_DIMENSIONS)
+            )
             output.create_dataset(
                 "headers",
                 data=np.asarray(full_headers, dtype=object),
@@ -944,6 +985,27 @@ def main(argv: list[str] | None = None) -> int:
                 settings_path.unlink()
             except OSError:
                 pass
+        if viewer_document is not None:
+            alignment_sec = viewer_document.get("alignment") if isinstance(viewer_document, dict) else {}
+            embedding_sec = viewer_document.get("embedding") if isinstance(viewer_document, dict) else {}
+            session_extras = {}
+            if isinstance(alignment_sec, dict):
+                msa_raw = str(alignment_sec.get("MSA_FILE") or "").strip()
+                if msa_raw:
+                    session_extras["msa_file"] = msa_raw
+                ref_raw = str(alignment_sec.get("ALIGNMENT_REFERENCE") or "").strip()
+                if ref_raw:
+                    session_extras["alignment_reference_id"] = ref_raw
+                if "ALIGNMENT_OFFSET" in alignment_sec:
+                    session_extras["alignment_offset"] = alignment_sec["ALIGNMENT_OFFSET"]
+                if "FILTER_MIN_OCCUPANCY" in alignment_sec:
+                    session_extras["min_occupancy_percent"] = alignment_sec["FILTER_MIN_OCCUPANCY"]
+            if isinstance(embedding_sec, dict):
+                embed_raw = str(embedding_sec.get("EMBED_FILE") or "").strip()
+                if embed_raw:
+                    session_extras["embedding_file"] = embed_raw
+            if session_extras:
+                settings._session_extras = session_extras
         result = generate_layout_cache(settings)
     except Exception as error:
         if args.delete_settings:

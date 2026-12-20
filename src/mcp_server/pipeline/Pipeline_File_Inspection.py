@@ -39,9 +39,10 @@ def base_report(path):
 
 
 class Inspector:
-    def __init__(self, path, deadline):
+    def __init__(self, path, deadline, project_root=None):
         self.path = path
         self.deadline = deadline
+        self.project_root = project_root
         self.report = base_report(path)
 
     def tick(self):
@@ -232,6 +233,7 @@ class Inspector:
 
     def layout_cache(self, hf):
         import h5py
+        from Cache_Manifest import inspect_layout_cache, read_manifest
 
         for key in ("cache_manifest_id", "layout_compatibility_id", "layout_compatibility_json"):
             self.require(key in hf.attrs, f"Missing layout cache attribute: {key}.")
@@ -260,23 +262,44 @@ class Inspector:
             layout_compatibility_id=str(compat_id),
             contents=self.layout_cache_contents(hf, count),
         )
-        self.report["checks_performed"].append("Layout cache datasets (headers, positions) and compatibility attributes")
+        try:
+            cache_preview = inspect_layout_cache(self.path, project_root=self.project_root)
+        except OSError:
+            cache_preview = None
+        if isinstance(cache_preview, dict):
+            self.report["metadata"]["session_config"] = cache_preview.get("session_config")
+            if cache_preview.get("summary_label"):
+                self.report["metadata"]["summary_label"] = cache_preview["summary_label"]
+            if cache_preview.get("edge_count") is not None:
+                self.report["metadata"]["edge_count"] = cache_preview["edge_count"]
+            for exists_key in ("msa_exists", "embedding_exists", "network_exists"):
+                if cache_preview.get(exists_key) is not None:
+                    self.report["metadata"][exists_key] = cache_preview[exists_key]
+        self.report["checks_performed"].append("Layout cache datasets (headers, positions), session_config, and compatibility attributes")
 
         manifest_file = self.path.parent / "cache_manifest.json"
         if manifest_file.is_file():
             try:
-                with open(manifest_file, "r", encoding="utf-8") as handle:
-                    manifest_data = json.load(handle)
+                manifest_data = read_manifest(str(self.path.parent))
                 if manifest_data.get("manifest_id") == manifest_id:
-                    self.report["checks_performed"].append("Companion cache_manifest.json ID verified")
+                    compat = manifest_data.get("compatibility") or {}
+                    self.report["metadata"]["workspace_manifest"] = {
+                        "schema_version": manifest_data.get("schema_version"),
+                        "layout_mode": compat.get("layout_mode"),
+                        "network_type": manifest_data.get("network_type"),
+                        "score_kind": manifest_data.get("score_kind"),
+                        "sequence_sha256": compat.get("sequence_sha256"),
+                        "network_sha256": compat.get("network_sha256"),
+                    }
+                    self.report["checks_performed"].append("Companion v2 cache_manifest.json schema and ID verified")
                     self.report["generation_completion"] = dict(
                         status="complete",
-                        evidence=f"Layout cache contains {count} nodes with valid manifest_id {manifest_id[:16]}."
+                        evidence=f"Layout cache contains {count} nodes with valid v2 manifest_id {manifest_id[:16]}."
                     )
                 else:
                     self.finding("warning", "Companion cache_manifest.json manifest_id does not match layout cache.")
             except Exception as error:
-                self.finding("warning", f"Could not read companion cache_manifest.json: {error}")
+                self.finding("warning", f"Companion cache_manifest.json is not a valid v2 workspace manifest: {error}")
         else:
             self.report["generation_completion"] = dict(
                 status="complete",
@@ -498,7 +521,7 @@ def layout_cache_contents(hf, count):
 def inspect_local(path, file_type="auto", tool_id=None, parameters=None, project_root=None, budget=18):
     import h5py
     path = Path(path)
-    inspector = Inspector(path, time.monotonic() + budget)
+    inspector = Inspector(path, time.monotonic() + budget, project_root=project_root)
     report = inspector.report
     before = None
     try:

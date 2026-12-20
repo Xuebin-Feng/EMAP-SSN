@@ -221,11 +221,14 @@ from desktop.Viewer_Widgets import (
     score_scale_decimals,
 )
 from desktop.Viewer_State import (
+    apply_provenance_overrides,
     build_maximum_spanning_forest,
     capture_cutoff_snapshot,
     count_scores_at_or_above,
     edge_opacity_follows_score,
+    edge_settings_differ_from_session,
     fewer_edges_while_moving,
+    filter_network_headers,
     format_cutoff_summary,
     knn_topology_layout,
     low_resource_animations,
@@ -233,6 +236,7 @@ from desktop.Viewer_State import (
     low_resource_webserver,
     percent_to_score_threshold,
     prepare_network,
+    read_cached_edges,
     resolve_selected_cache,
     score_threshold_to_percent,
     slice_edges_at_cutoff,
@@ -2427,13 +2431,11 @@ class MainViewer:
             self.sequences_map = _build_sequence_lookup(self._selected_fasta_records)
             selected_fasta_headers = [header for header, _ in self._selected_fasta_records]
             current_manifest = cache_manifest.build_manifest_for_files(
-                selected_fasta_path, cfg.INPUT_HDF5,
-                alignment_score=cfg.ALIGNMENT_SCORE, normalization=cfg.NORM_MODE,
-                umap_mode=cfg.UMAP_MODE, umap_neighbors=cfg.UMAP_NEIGHBORS,
+                selected_fasta_path,
+                cfg.INPUT_HDF5,
+                umap_mode=cfg.UMAP_MODE,
                 layout_method=getattr(cfg, 'LAYOUT_METHOD', None) or 'umap',
-                pacmap_neighbors=getattr(cfg, 'PACMAP_NEIGHBORS', None) or 10,
-                top_edge_percent=cfg.TOP_EDGE_PERCENT,
-                similarity_threshold=cfg.SIMILARITY_THRESHOLD,
+                layout_dimensions=2,
             )
             stored_manifest = cache_manifest.read_manifest(
                 os.path.dirname(cache_path), current_manifest["compatibility"]
@@ -2442,10 +2444,10 @@ class MainViewer:
             self.cache_manifest_id = stored_manifest["manifest_id"]
             self.layout_cache_dir = os.path.dirname(cache_path)
             cfg.CACHE_MANIFEST_ID = self.cache_manifest_id
-            with h5py.File(cfg.INPUT_HDF5, "r") as raw_data:
-                expected_headers, expected_edges, expected_edge_scores = prepare_network(
-                    raw_data, settings=cfg, selected_fasta_headers=selected_fasta_headers,
-                )
+
+            network_metadata = cache_manifest.validate_network_schema(cfg.INPUT_HDF5)
+            cfg.INPUT_IS_EVALUE = network_metadata.network_type == "blast"
+            network_label = cache_manifest.network_name_label(cfg.INPUT_HDF5)
 
             raw_loaded = False
 
@@ -2457,6 +2459,68 @@ class MainViewer:
                 try:
                     import json
                     with h5py.File(cache_path, "r") as hf:
+                        saved_session_config = cache_manifest.read_cache_session_config(hf)
+
+                        # When launching without an explicit SSN filter on cfg, inherit from the cache's session config.
+                        if (
+                            not bool(getattr(cfg, 'UMAP_MODE', False))
+                            and getattr(cfg, 'TOP_EDGE_PERCENT', None) is None
+                            and getattr(cfg, 'SIMILARITY_THRESHOLD', None) is None
+                            and isinstance(saved_session_config, dict)
+                        ):
+                            if saved_session_config.get("top_edge_percent") is not None:
+                                cfg.TOP_EDGE_PERCENT = float(saved_session_config["top_edge_percent"])
+                                cfg.SIMILARITY_THRESHOLD = None
+                            elif saved_session_config.get("similarity_threshold") is not None:
+                                cfg.SIMILARITY_THRESHOLD = float(saved_session_config["similarity_threshold"])
+
+                        configured_top_edge_percent = getattr(cfg, 'TOP_EDGE_PERCENT', None)
+                        if isinstance(configured_top_edge_percent, str):
+                            configured_top_edge_percent = (
+                                None
+                                if configured_top_edge_percent.strip().lower() in {"", "none"}
+                                else float(configured_top_edge_percent)
+                            )
+                        configured_similarity_threshold = (
+                            None
+                            if (bool(getattr(cfg, 'UMAP_MODE', False)) or configured_top_edge_percent is not None)
+                            else getattr(cfg, 'SIMILARITY_THRESHOLD', None)
+                        )
+                        if isinstance(configured_similarity_threshold, str):
+                            configured_similarity_threshold = (
+                                None
+                                if configured_similarity_threshold.strip().lower() in {"", "none"}
+                                else float(configured_similarity_threshold)
+                            )
+
+                        edge_overridden = edge_settings_differ_from_session(
+                            saved_session_config, cfg, network_type=network_metadata.network_type
+                        )
+                        self._edge_settings_overridden = bool(edge_overridden)
+
+                        expected_headers = None
+                        expected_edges = None
+                        expected_edge_scores = None
+                        used_cached_edges = False
+                        if not edge_overridden and "connectivity" in hf and "edge_scores" in hf:
+                            with h5py.File(cfg.INPUT_HDF5, "r") as raw_data:
+                                expected_headers = filter_network_headers(raw_data, selected_fasta_headers)
+                            cached_edges = read_cached_edges(hf, len(expected_headers))
+                            if cached_edges is not None:
+                                expected_edges, expected_edge_scores = cached_edges
+                                used_cached_edges = True
+                                if (
+                                    configured_top_edge_percent is not None
+                                    and getattr(cfg, 'SIMILARITY_THRESHOLD', None) is None
+                                    and len(expected_edge_scores) > 0
+                                ):
+                                    cfg.SIMILARITY_THRESHOLD = float(np.min(expected_edge_scores))
+                        if not used_cached_edges:
+                            with h5py.File(cfg.INPUT_HDF5, "r") as raw_data:
+                                expected_headers, expected_edges, expected_edge_scores = prepare_network(
+                                    raw_data, settings=cfg, selected_fasta_headers=selected_fasta_headers,
+                                )
+
                         raw_headers = hf["headers"][:]
                         self.full_headers = [h.decode('utf-8') if isinstance(h, bytes) else h for h in raw_headers]
                         self.pos = hf["positions"][:].astype(np.float32)
@@ -2465,8 +2529,27 @@ class MainViewer:
                             hf, expected_headers, self.cache_manifest_id
                         )
                         from utilities.Cache_Metadata import validate_cache_provenance
-                        self._cache_provenance = validate_cache_provenance(
+                        raw_provenance = validate_cache_provenance(
                             hf.attrs, self.cache_manifest_id
+                        )
+                        launch_override_params = {
+                            key: getattr(cfg, key)
+                            for key in (
+                                "UMAP_NEIGHBORS",
+                                "UMAP_MIN_DIST",
+                                "PACMAP_NEIGHBORS",
+                                "BOX_SCALE",
+                                "PACKING_PADDING",
+                                "MAX_FORCE_LIMIT",
+                                "MAX_TOTAL_REPULSION_FORCE",
+                                *cache_manifest.SESSION_PHYSICS_KEYS,
+                            )
+                            if hasattr(cfg, key)
+                        }
+                        launch_override_params["TOP_EDGE_PERCENT"] = configured_top_edge_percent
+                        launch_override_params["SIMILARITY_THRESHOLD"] = configured_similarity_threshold
+                        self._cache_provenance = apply_provenance_overrides(
+                            raw_provenance, launch_override_params
                         )
 
                         self.n_nodes = len(self.full_headers)
@@ -2601,7 +2684,7 @@ class MainViewer:
                                     saved_slider_state["percent"] = val
                             except (TypeError, ValueError):
                                 pass
-                        self._saved_slider_state = saved_slider_state or None
+                        self._saved_slider_state = None if edge_overridden else (saved_slider_state or None)
 
                     # Shared folder-level metadata.h5 takes precedence over the snapshot's
                     # embedded metadata group so every saved layout in the folder sees the
@@ -2616,6 +2699,68 @@ class MainViewer:
 
                     self.edges = expected_edges.astype(np.int32, copy=False)
                     self.edge_scores = expected_edge_scores.astype(np.float32, copy=False)
+
+                    # Record the active self-describing session config for `save` and inspection.
+                    effective_layout_params = json.loads(
+                        self._cache_provenance["layout_compatibility_json"]
+                    )
+                    base_physics = (
+                        saved_session_config.get("physics")
+                        if isinstance(saved_session_config, dict) and isinstance(saved_session_config.get("physics"), dict)
+                        else {}
+                    )
+                    active_physics = {}
+                    for key in cache_manifest.SESSION_PHYSICS_KEYS:
+                        if hasattr(cfg, key):
+                            active_physics[key] = getattr(cfg, key)
+                        elif key in effective_layout_params:
+                            active_physics[key] = effective_layout_params[key]
+                        elif key in base_physics:
+                            active_physics[key] = base_physics[key]
+                    project_root = getattr(cfg, 'PROJECT_ROOT', None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+                    def _session_path(val):
+                        if not val:
+                            return ""
+                        text = str(val).strip()
+                        if not text or text.lower() == "none":
+                            return ""
+                        try:
+                            abs_p = os.path.abspath(os.path.normpath(text))
+                            abs_root = os.path.abspath(os.path.normpath(str(project_root)))
+                            if os.path.commonpath([abs_root, abs_p]) == abs_root:
+                                return os.path.relpath(abs_p, abs_root).replace("\\", "/")
+                            return abs_p
+                        except ValueError:
+                            return os.path.abspath(os.path.normpath(text))
+
+                    self._session_config = cache_manifest.build_session_config(
+                        layout_dimensions=int(self.pos.shape[1]) if self.pos.ndim == 2 else 2,
+                        layout_method=getattr(cfg, 'LAYOUT_METHOD', 'umap') or 'umap',
+                        umap_mode=bool(getattr(cfg, 'UMAP_MODE', False)),
+                        network_file=_session_path(cfg.INPUT_HDF5),
+                        network_sha256=self.cache_manifest["compatibility"]["network_sha256"],
+                        network_label=network_label,
+                        network_type=network_metadata.network_type,
+                        score_kind=network_metadata.score_kind,
+                        msa_file=_session_path(getattr(cfg, 'MSA_FILE', '')),
+                        embedding_file=_session_path(getattr(cfg, 'EMBED_FILE', '')),
+                        alignment_score=getattr(cfg, 'ALIGNMENT_SCORE', None),
+                        normalization=getattr(cfg, 'NORM_MODE', None),
+                        alignment_reference_id=getattr(self, 'active_reference', getattr(cfg, 'ALIGNMENT_REFERENCE', '')),
+                        alignment_offset=getattr(self, 'alignment_offset', getattr(cfg, 'ALIGNMENT_OFFSET', 0)),
+                        top_edge_percent=configured_top_edge_percent,
+                        similarity_threshold=configured_similarity_threshold,
+                        min_occupancy_percent=getattr(cfg, 'FILTER_MIN_OCCUPANCY', 10.0),
+                        umap_neighbors=getattr(cfg, 'UMAP_NEIGHBORS', 15),
+                        umap_min_dist=getattr(cfg, 'UMAP_MIN_DIST', 0.1),
+                        pacmap_neighbors=getattr(cfg, 'PACMAP_NEIGHBORS', 10),
+                        physics=active_physics,
+                        node_count=self.n_nodes,
+                        edge_count=int(len(self.edges)),
+                        has_clusters=getattr(self, 'cluster_labels', None) is not None,
+                        has_groups=any(bool(g) for g in getattr(self, 'group_labels', ()) or ()),
+                    )
 
                     base_box = np.sqrt(self.n_nodes) * 2.5 + 5.0
                     self.box_limit = base_box * cfg.BOX_SCALE

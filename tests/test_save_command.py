@@ -637,5 +637,213 @@ class CustomDatasetLoadingTests(HeadlessSettingsFixture, unittest.TestCase):
                 self.assertAlmostEqual(float(cache.attrs["saved_slider_percent"]), 12.5)
 
 
+class ViewerOverrideLoadingAndSaveTests(unittest.TestCase):
+    """Desktop Viewer fast-path vs override edge loading, physics overrides, and save roundtrip."""
+
+    def _build_five_node_workspace(self, root):
+        from Layout_Cache_Generator import LayoutGenerationSettings, generate_layout_cache
+        from desktop.Viewer_State import DEFAULTS, encode_document
+        from tests.layout_fixtures import preload_network_preparation
+
+        preload_network_preparation()
+        fasta = root / "set.fasta"
+        fasta.write_text(
+            "".join(f">P{i}\n{'A' * (10 + 2 * i)}\n" for i in range(5)),
+            encoding="utf-8",
+        )
+        pairs = [(a, b) for a in range(5) for b in range(a + 1, 5)]
+        network = root / "network.h5"
+        with h5py.File(network, "w") as hf:
+            hf.attrs["model_name"] = "ankh_test"
+            hf.create_dataset(
+                "headers",
+                data=np.asarray([f"P{i}" for i in range(5)], dtype=object),
+                dtype=h5py.string_dtype("utf-8"),
+            )
+            hf.create_dataset("seq_lens", data=np.asarray([10 + 2 * i for i in range(5)], dtype=np.uint16))
+            hf.create_dataset("i", data=np.asarray([a for a, _ in pairs], dtype=np.uint16))
+            hf.create_dataset("j", data=np.asarray([b for _, b in pairs], dtype=np.uint16))
+            # Distinct global vs local scores so score/norm overrides produce measurably different edges!
+            g_scores = np.asarray([1.0 + (a + b) for a, b in pairs], dtype=np.float32)  # /10 -> 0.2 .. 0.8
+            l_scores = np.asarray([10.0 - (a + b) for a, b in pairs], dtype=np.float32)  # reversed!
+            hf.create_dataset("g_score", data=g_scores)
+            hf.create_dataset("l_score", data=l_scores)
+            hf.create_dataset("g_len", data=np.full(len(pairs), 10, dtype=np.uint16))
+            hf.create_dataset("l_len", data=np.full(len(pairs), 10, dtype=np.uint16))
+
+        layout_doc = encode_document("layout", {
+            **DEFAULTS,
+            "SAVED_LAYOUT_DIR": str(root / "layouts"),
+            "NODE_FASTA_FILE": str(fasta),
+            "INPUT_HDF5": str(network),
+            "CACHE_FILENAME": "version_00.h5",
+            "TARGET_CACHE_PATH": None,
+            "CACHE_NAME_MODE": "explicit",
+            "ALIGNMENT_SCORE": "global",
+            "NORM_MODE": "alignment_length",
+            "SIMILARITY_THRESHOLD": 0.45,
+            "TOP_EDGE_PERCENT": None,
+            "SPRING_K": 5.0,
+            "PACKING_GEOMETRY": "Square",
+        })
+        saved_pos = np.arange(10, dtype=np.float32).reshape(5, 2)
+        engine = SimpleNamespace(calculate_layout=lambda *a: (saved_pos.copy(), 12.0))
+        with mock.patch.dict(sys.modules, {"Layout_Engine_SSN": engine}), redirect_stdout(io.StringIO()):
+            result = generate_layout_cache(LayoutGenerationSettings.from_document(layout_doc, project_root=root))
+
+        # Populate rich visual/annotation state and embedded connectivity/edge_scores on version_00.h5.
+        saved_colors = np.tile([0.2, 0.8, 0.4, 0.75], (5, 1)).astype(np.float32)
+        saved_sizes = np.array([10, 12, 14, 16, 18], dtype=np.float32)
+        saved_shapes = ["square", "disc", "triangle", "disc", "square"]
+        saved_visible = np.array([True, False, True, True, True])
+        saved_order = np.array([4, 3, 2, 1, 0], dtype=np.int32)
+        saved_clusters = np.array([0, 0, 1, 1, -1], dtype=np.int32)
+        saved_groups = [["grpA"], [], ["grpB"], [], ["grpA", "grpB"]]
+        with h5py.File(result.cache_path, "a") as hf:
+            hf.create_dataset("colors", data=saved_colors)
+            hf.create_dataset("sizes", data=saved_sizes)
+            hf.attrs["base_node_size"] = 10.0
+            hf.create_dataset("shapes", data=np.asarray(saved_shapes, dtype=object), dtype=h5py.string_dtype("utf-8"))
+            hf.create_dataset("visible_mask", data=saved_visible)
+            hf.create_dataset("node_render_order", data=saved_order)
+            hf.create_dataset("cluster_labels", data=saved_clusters)
+            hf.create_dataset("group_labels", data=json.dumps(saved_groups))
+            hf.create_dataset("connectivity", data=result.edges.astype(np.int32))
+            hf.create_dataset("edge_scores", data=result.edge_scores.astype(np.float32))
+            hf.attrs["saved_slider_cutoff_active"] = True
+            hf.attrs["saved_slider_threshold"] = 0.6
+
+        viewer_doc = encode_document("viewer", {
+            **DEFAULTS,
+            "SAVED_LAYOUT_DIR": str(root / "layouts"),
+            "NODE_FASTA_FILE": str(fasta),
+            "INPUT_HDF5": str(network),
+            "TARGET_CACHE_PATH": str(result.cache_path),
+            "MSA_FILE": "",
+            "EMBED_FILE": "",
+            "NODE_SIZE": 10,
+        })
+        return SimpleNamespace(
+            fasta=fasta, network=network, cache_path=Path(result.cache_path), viewer_doc=viewer_doc,
+            pos=saved_pos, colors=saved_colors, sizes=saved_sizes, shapes=saved_shapes,
+            visible=saved_visible, order=saved_order, clusters=saved_clusters, groups=saved_groups,
+            edges=result.edges, edge_scores=result.edge_scores,
+        )
+
+    def test_fast_path_reuses_cached_edges_and_override_path_reextracts_and_saves(self):
+        import EMAPSSN_Viewer
+        from desktop.Viewer_State import extract_ssn_packing_params, extract_ssn_physics_params
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            fx = self._build_five_node_workspace(root)
+
+            # 1. Fast path (unchanged settings): loads embedded connectivity/edge_scores without prepare_network!
+            runtime_fast = resolve_viewer_document(fx.viewer_doc, root)
+            fast_viewer = EMAPSSN_Viewer.MainViewer.__new__(EMAPSSN_Viewer.MainViewer)
+            with mock.patch.multiple(
+                EMAPSSN_Viewer.cfg, create=True, CACHE_MANIFEST_ID=None, INPUT_IS_EVALUE=False, **runtime_fast
+            ), mock.patch.object(
+                EMAPSSN_Viewer, "prepare_network", side_effect=AssertionError("fast path must not call prepare_network")
+            ), redirect_stdout(io.StringIO()):
+                fast_viewer.load_and_simulate()
+
+            self.assertFalse(fast_viewer._edge_settings_overridden)
+            np.testing.assert_array_equal(fast_viewer.edges, fx.edges)
+            np.testing.assert_allclose(fast_viewer.edge_scores, fx.edge_scores)
+            np.testing.assert_allclose(fast_viewer.pos, fx.pos)
+            self.assertIsNotNone(fast_viewer._saved_slider_state)
+
+            # 2. Override path: override scoring, normalization, Top Edge %, MSA, offset, and physics!
+            msa_file = root / "msa.fasta"
+            msa_file.write_text(">P0\nAAAAAAAAAA\n>P1\nAAAAAAAAAAAA\n", encoding="utf-8")
+            override_doc = copy.deepcopy(fx.viewer_doc)
+            override_doc["alignment"].update(
+                MSA_FILE=str(msa_file),
+                ALIGNMENT_REFERENCE="P0",
+                ALIGNMENT_OFFSET=7,
+                FILTER_MIN_OCCUPANCY=25.0,
+            )
+            override_doc["overrides"] = {
+                "ALIGNMENT_SCORE": "local",
+                "NORM_MODE": "shorter_sequence",
+                "TOP_EDGE_PERCENT": 30.0,
+                "SPRING_K": 15.0,
+                "PACKING_GEOMETRY": "Circle",
+            }
+            runtime_ov = resolve_viewer_document(override_doc, root)
+            ov_viewer = EMAPSSN_Viewer.MainViewer.__new__(EMAPSSN_Viewer.MainViewer)
+            ov_viewer.active_reference = runtime_ov["ALIGNMENT_REFERENCE"]
+            ov_viewer.alignment_offset = runtime_ov["ALIGNMENT_OFFSET"]
+            with mock.patch.multiple(
+                EMAPSSN_Viewer.cfg, create=True, CACHE_MANIFEST_ID=None, INPUT_IS_EVALUE=False, **runtime_ov
+            ), redirect_stdout(io.StringIO()):
+                ov_viewer.load_and_simulate()
+
+            self.assertTrue(ov_viewer._edge_settings_overridden)
+            # Saved positions and visual/annotation state are completely preserved!
+            np.testing.assert_allclose(ov_viewer.pos, fx.pos)
+            np.testing.assert_allclose(ov_viewer.current_colors, fx.colors)
+            np.testing.assert_allclose(ov_viewer.current_sizes, fx.sizes)
+            self.assertEqual(list(ov_viewer.current_shapes), fx.shapes)
+            np.testing.assert_array_equal(ov_viewer.visible_mask, fx.visible)
+            np.testing.assert_array_equal(ov_viewer.node_render_order, fx.order)
+            np.testing.assert_array_equal(ov_viewer.cluster_labels, fx.clusters)
+            self.assertEqual(ov_viewer.group_labels, [set(g) for g in fx.groups])
+            # Stale saved slider position is cleared because the edge pool changed.
+            self.assertIsNone(ov_viewer._saved_slider_state)
+            # Edges were re-extracted with local + shorter_sequence + Top 30% (3 of 10 pairs, highest l_scores are small indices!).
+            self.assertEqual(len(ov_viewer.edges), 3)
+            self.assertIn((0, 1), {tuple(e) for e in ov_viewer.edges.tolist()})
+            self.assertNotIn((0, 1), {tuple(e) for e in fx.edges.tolist()})
+            # Overridden physics & packing immediately reach LiveSimController / RepackController via _cache_provenance!
+            phys, phys_err = extract_ssn_physics_params(ov_viewer._cache_provenance)
+            pack, pack_err = extract_ssn_packing_params(ov_viewer._cache_provenance)
+            self.assertIsNone(phys_err)
+            self.assertIsNone(pack_err)
+            self.assertEqual(phys["SPRING_K"], 15.0)
+            self.assertEqual(pack["PACKING_GEOMETRY"], "Circle")
+
+            # 3. `save` persists the overridden Tab 1 + Tab 2 session_config_json plus live in-session updates!
+            ov_viewer.alignment_offset = 11
+            ov_viewer.active_reference = "P1"
+            with mock.patch.multiple(
+                Core_Commands.cfg, create=True, **runtime_ov
+            ), mock.patch.object(
+                Core_Commands, "resolve_selected_cache", return_value=str(fx.cache_path)
+            ), mock.patch.object(Core_Commands.Command_Engine, "print_help"), mock.patch.object(
+                Core_Commands.Command_Engine, "command_failed"
+            ) as failed:
+                save_command.run(ov_viewer, ["overridden_snap.h5"])
+            failed.assert_not_called()
+
+            saved_path = fx.cache_path.parent / "overridden_snap.h5"
+            sc = Cache_Manifest.read_cache_session_config(saved_path)
+            self.assertEqual(sc["alignment_score"], "local")
+            self.assertEqual(sc["normalization"], "shorter_sequence")
+            self.assertEqual(sc["top_edge_percent"], 30.0)
+            self.assertIsNone(sc["similarity_threshold"])
+            self.assertEqual(sc["alignment_reference_id"], "P1")
+            self.assertEqual(sc["alignment_offset"], 11)
+            self.assertEqual(sc["min_occupancy_percent"], 25.0)
+            self.assertEqual(sc["physics"]["SPRING_K"], 15.0)
+            self.assertEqual(sc["physics"]["PACKING_GEOMETRY"], "Circle")
+            self.assertEqual(sc["edge_count"], 3)
+            self.assertTrue(sc["has_clusters"])
+            self.assertTrue(sc["has_groups"])
+            self.assertEqual(sc["layout_dimensions"], 2)
+
+            # Reopening the saved snapshot without overrides automatically resolves the new settings!
+            reopen_doc = copy.deepcopy(fx.viewer_doc)
+            reopen_doc["inputs"]["TARGET_CACHE_PATH"] = str(saved_path)
+            reopened_runtime = resolve_viewer_document(reopen_doc, root)
+            self.assertEqual(reopened_runtime["ALIGNMENT_SCORE"], "local")
+            self.assertEqual(reopened_runtime["NORM_MODE"], "shorter_sequence")
+            self.assertEqual(reopened_runtime["TOP_EDGE_PERCENT"], 30.0)
+            self.assertIsNone(reopened_runtime["SIMILARITY_THRESHOLD"])
+            self.assertEqual(reopened_runtime["SPRING_K"], 15.0)
+            self.assertEqual(reopened_runtime["PACKING_GEOMETRY"], "Circle")
+
+
 if __name__ == "__main__":
     unittest.main()

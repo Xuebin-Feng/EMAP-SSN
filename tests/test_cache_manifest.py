@@ -85,7 +85,7 @@ class CacheSelectionTests(unittest.TestCase):
             )
             self.assertEqual(
                 pathlib.Path(cache_path).parent.name,
-                "set_[model]_alignment_length_global_Score0.4",
+                "set_[model]_SSN",
             )
             self.assertFalse(settings.INPUT_IS_EVALUE)
 
@@ -99,13 +99,13 @@ class CacheSelectionTests(unittest.TestCase):
             settings.LAYOUT_DIMENSIONS = 3
             self.assertEqual(
                 pathlib.Path(resolve_selected_cache(settings)).parent.name,
-                "set_[model]_alignment_length_global_Score0.4_3D",
+                "set_[model]_SSN_3D",
             )
             self.assertEqual(
                 pathlib.Path(
                     resolve_selected_cache(settings, layout_dimensions=2)
                 ).parent.name,
-                "set_[model]_alignment_length_global_Score0.4",
+                "set_[model]_SSN",
             )
 
     def test_explicit_relative_path_resolves_and_rejects_traversal(self):
@@ -127,27 +127,33 @@ class CacheSelectionTests(unittest.TestCase):
 
 
 class ManifestIdentityTests(unittest.TestCase):
-    def test_umap_revision_rejects_old_caches_and_reuses_corrected_caches(self):
+    def test_v2_workspace_manifest_rejects_legacy_v1_and_accepts_v2(self):
         current = make_compatibility(umap_mode=True)
-        self.assertEqual(current['umap_knn_revision'], 2)
-        self.assertEqual(current['edge_filter']['value'], 15)
-        for revision in (None, 1):
-            old = dict(current)
-            if revision is None:
-                old.pop('umap_knn_revision')
-            else:
-                old['umap_knn_revision'] = revision
-            with self.assertRaises(Cache_Manifest.CacheManifestError):
-                Cache_Manifest.validate_manifest(make_manifest(old), current)
+        self.assertEqual(
+            current,
+            {
+                "sequence_sha256": "a" * 64,
+                "network_sha256": "b" * 64,
+                "layout_mode": "umap",
+            },
+        )
         manifest = make_manifest(current)
+        self.assertEqual(manifest["schema_version"], Cache_Manifest.WORKSPACE_MANIFEST_SCHEMA_VERSION)
         self.assertEqual(Cache_Manifest.validate_manifest(manifest, current), manifest)
+        for bad_version in (None, 1, "2"):
+            legacy = dict(manifest)
+            if bad_version is None:
+                legacy.pop("schema_version", None)
+            else:
+                legacy["schema_version"] = bad_version
+            with self.assertRaises(Cache_Manifest.CacheManifestError):
+                Cache_Manifest.validate_manifest(legacy, current)
 
-    def test_physics_compatibility_has_no_umap_revision(self):
+    def test_physics_compatibility_has_strict_v2_three_field_key(self):
         expected = {
-            'sequence_sha256': 'a' * 64, 'network_sha256': 'b' * 64,
-            'network_type': 'alignment', 'alignment_score': 'global',
-            'normalization': 'alignment_length', 'layout_mode': 'physics',
-            'edge_filter': {'mode': 'similarity_threshold', 'value': 0.4},
+            "sequence_sha256": "a" * 64,
+            "network_sha256": "b" * 64,
+            "layout_mode": "physics",
         }
         self.assertEqual(make_compatibility(), expected)
 
@@ -177,9 +183,9 @@ class ManifestIdentityTests(unittest.TestCase):
 
         self.assertEqual(first["manifest_id"], second["manifest_id"])
         self.assertNotEqual(first["created_at_utc"], "")
-        self.assertNotIn("schema_version", first)
+        self.assertEqual(first["schema_version"], 2)
 
-    def test_only_active_edge_selection_affects_identity(self):
+    def test_workspace_identity_collapses_edge_filters_and_separates_layout_modes(self):
         threshold = make_compatibility(similarity_threshold=0.4)
         different_threshold = make_compatibility(similarity_threshold=0.5)
         top_percent = make_compatibility(top_edge_percent=1.0)
@@ -191,17 +197,31 @@ class ManifestIdentityTests(unittest.TestCase):
         )
         same_umap = make_compatibility(
             umap_mode=True,
-            umap_neighbors=25,
+            umap_neighbors=10,
             top_edge_percent=None,
             similarity_threshold=0.1,
         )
+        pacmap = make_compatibility(
+            umap_mode=True,
+            layout_method="pacmap",
+            pacmap_neighbors=10,
+        )
 
-        self.assertNotEqual(
+        # In v2 workspaces, all SSN edge filters share one folder identity; UMAP/PaCMAP are separate.
+        self.assertEqual(
             Cache_Manifest.calculate_manifest_id(threshold),
             Cache_Manifest.calculate_manifest_id(different_threshold),
         )
-        self.assertEqual(top_percent["edge_filter"]["mode"], "top_edge_percent")
+        self.assertEqual(threshold, top_percent)
         self.assertEqual(umap, same_umap)
+        self.assertNotEqual(
+            Cache_Manifest.calculate_manifest_id(threshold),
+            Cache_Manifest.calculate_manifest_id(umap),
+        )
+        self.assertNotEqual(
+            Cache_Manifest.calculate_manifest_id(umap),
+            Cache_Manifest.calculate_manifest_id(pacmap),
+        )
 
     def test_blast_ignores_alignment_score_and_normalization(self):
         first = Cache_Manifest.build_compatibility(
@@ -251,7 +271,7 @@ class ManifestIdentityTests(unittest.TestCase):
             )
         self.assertEqual(
             name,
-            "example_[model]_alignment_length_global_Score0.4",
+            "example_[model]_SSN",
         )
 
     def test_next_cache_version_filename_uses_simple_numbering(self):
@@ -404,7 +424,7 @@ class ManifestDiscoveryTests(unittest.TestCase):
 
     def test_manifest_tampering_is_rejected(self):
         manifest = make_manifest(make_compatibility())
-        manifest["compatibility"]["edge_filter"]["value"] = 0.9
+        manifest["compatibility"]["layout_mode"] = "umap"
         with self.assertRaisesRegex(
             Cache_Manifest.CacheManifestError, "Manifest ID"
         ):
@@ -412,10 +432,8 @@ class ManifestDiscoveryTests(unittest.TestCase):
 
 
 class CanonicalCacheNameTests(unittest.TestCase):
-    """build_canonical_cache_name gives the folder that the desktop Viewer and
-    opt_vr look up (resolve_selected_cache), so existing caches are found only
-    while these names stay exactly the same. (DIAMOND networks' [DIAMOND] label
-    is the one change; resolve_selected_cache also tries their old [BLAST] name.)"""
+    """build_canonical_cache_name / build_workspace_folder_name produces
+    ``<sequence_stem>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D]``."""
 
     def canonical_name(self, model_name, network_type="alignment",
                        sequence_path="d/my set.fasta", **settings):
@@ -426,17 +444,17 @@ class CanonicalCacheNameTests(unittest.TestCase):
                 sequence_path, network_path, network_type, **settings
             )
 
-    def test_alignment_name_lists_the_score_settings_and_the_top_filter(self):
+    def test_alignment_name_uses_sanitized_model_label_and_ssn_tag(self):
         self.assertEqual(
             self.canonical_name(
                 "esm/c:300m", alignment_score="local",
                 normalization="average_sequence", top_edge_percent=12.5,
                 similarity_threshold=0.3,
             ),
-            "my set_[esm_c_300m]_average_sequence_local_Top12.5Pct",
+            "my set_[esm_c_300m]_SSN",
         )
 
-    def test_umap_name_records_neighbors_and_ignores_edge_filters(self):
+    def test_umap_and_pacmap_names_use_method_and_3d_tags(self):
         self.assertEqual(
             self.canonical_name(
                 "esm/c:300m", alignment_score="local",
@@ -444,12 +462,25 @@ class CanonicalCacheNameTests(unittest.TestCase):
                 umap_neighbors=15, top_edge_percent=12.5,
                 similarity_threshold=0.3,
             ),
-            "my set_[esm_c_300m]_average_sequence_local_UMAP_k15",
+            "my set_[esm_c_300m]_UMAP",
+        )
+        self.assertEqual(
+            self.canonical_name(
+                "esm/c:300m", umap_mode=True, layout_method="pacmap",
+                pacmap_neighbors=10,
+            ),
+            "my set_[esm_c_300m]_PaCMAP",
+        )
+        self.assertEqual(
+            self.canonical_name(
+                "esm/c:300m", umap_mode=True, layout_method="pacmap",
+                layout_dimensions=3,
+            ),
+            "my set_[esm_c_300m]_PaCMAP_3D",
         )
 
-    def test_blast_name_omits_score_settings_and_formats_thresholds_as_floats(self):
-        for threshold, expected in ((1e-5, "set_[BLAST]_Score1e-05"),
-                                    (10, "set_[BLAST]_Score10.0")):
+    def test_blast_name_uses_workspace_ssn_tag_regardless_of_threshold(self):
+        for threshold in (1e-5, 10, None, "", "None"):
             with self.subTest(threshold=threshold):
                 self.assertEqual(
                     self.canonical_name(
@@ -458,18 +489,7 @@ class CanonicalCacheNameTests(unittest.TestCase):
                         normalization="alignment_length",
                         similarity_threshold=threshold,
                     ),
-                    expected,
-                )
-
-    def test_no_active_edge_filter_adds_no_suffix(self):
-        for threshold in (None, "", "None"):
-            with self.subTest(threshold=threshold):
-                self.assertEqual(
-                    self.canonical_name(
-                        "BLAST", "blast", sequence_path="set.fasta",
-                        top_edge_percent=None, similarity_threshold=threshold,
-                    ),
-                    "set_[BLAST]",
+                    "set_[BLAST]_SSN",
                 )
 
 
@@ -508,11 +528,11 @@ class DiamondCacheLabelTests(unittest.TestCase):
             ("diamond", "BLAST"), (np.int64(7), "BLAST"),
         ):
             with self.subTest(program=program):
-                self.assertEqual(self.name(program), f"set_[{label}]_Score10.0")
+                self.assertEqual(self.name(program), f"set_[{label}]_SSN")
 
     def test_legacy_label_and_alignment_networks_keep_the_model_name(self):
-        self.assertEqual(self.name("DIAMOND", legacy=True), "set_[BLAST]_Score10.0")
-        self.assertEqual(self.name("DIAMOND", network_type="alignment"), "set_[esm2]_Score10.0")
+        self.assertEqual(self.name("DIAMOND", legacy=True), "set_[BLAST]_SSN")
+        self.assertEqual(self.name("DIAMOND", network_type="alignment"), "set_[esm2]_SSN")
 
     def test_label_helper_reads_paths_and_open_files(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -529,7 +549,7 @@ class DiamondCacheLabelTests(unittest.TestCase):
         self.assertEqual(Cache_Manifest.DIAMOND_SEARCH_PROGRAM, DIAMOND_PROGRAM)
         self.assertEqual(SearchHeader(program=DIAMOND_PROGRAM).network_tag, "DIAMOND")
 
-    def test_selection_by_name_still_finds_folders_named_before_the_label(self):
+    def test_selection_by_name_resolves_diamond_workspace_folder(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = pathlib.Path(temp_dir)
             write_blast_network(root / "network.h5", "DIAMOND")
@@ -544,20 +564,14 @@ class DiamondCacheLabelTests(unittest.TestCase):
             def folder(**kwargs):
                 return pathlib.Path(resolve_selected_cache(settings, **kwargs)).parent.name
 
-            self.assertEqual(folder(), "set_[DIAMOND]_Score10.0")
-            (layouts / "set_[BLAST]_Score10.0").mkdir(parents=True)
-            (layouts / "set_[BLAST]_Score10.0_3D").mkdir()
-            self.assertEqual(folder(), "set_[BLAST]_Score10.0")
-            self.assertEqual(folder(layout_dimensions=3), "set_[BLAST]_Score10.0_3D")
-            (layouts / "set_[DIAMOND]_Score10.0").mkdir()
-            self.assertEqual(folder(), "set_[DIAMOND]_Score10.0")
-            self.assertEqual(folder(layout_dimensions=3), "set_[BLAST]_Score10.0_3D")
+            self.assertEqual(folder(), "set_[DIAMOND]_SSN")
+            self.assertEqual(folder(layout_dimensions=3), "set_[DIAMOND]_SSN_3D")
 
 
 class DiamondCacheReuseTests(HeadlessSettingsFixture, unittest.TestCase):
-    """A layout job finds compatible caches by manifest, whatever their folder is called."""
+    """A layout job finds compatible v2 workspace folders by manifest, whatever their folder is called."""
 
-    def test_new_diamond_caches_get_the_label_and_old_folders_are_reused(self):
+    def test_new_diamond_caches_get_the_label_and_renamed_folders_are_reused(self):
         write_inputs(self.root)
         network = self.root / "network.h5"
         network.unlink()
@@ -573,13 +587,13 @@ class DiamondCacheReuseTests(HeadlessSettingsFixture, unittest.TestCase):
         document["output"]["CACHE_NAME_MODE"] = "auto"
 
         first = pathlib.Path(self.generate(document).cache_path)
-        self.assertEqual(first.parent.name, "set_[DIAMOND]_Score0.1")
+        self.assertEqual(first.parent.name, "set_[DIAMOND]_SSN")
 
-        # A folder made before the label existed holds the same manifest.
-        legacy = first.parent.with_name("set_[BLAST]_Score0.1")
-        first.parent.rename(legacy)
+        # Renaming a v2 workspace folder preserves its manifest match.
+        renamed = first.parent.with_name("set_[BLAST]_SSN")
+        first.parent.rename(renamed)
         second = pathlib.Path(self.generate(document).cache_path)
-        self.assertEqual(second, legacy / "version_01.h5")
+        self.assertEqual(second, renamed / "version_01.h5")
         self.assertFalse(first.parent.exists())
 
     def test_efi_networks_get_their_own_label_and_name_their_kind_in_the_manifest(self):
@@ -599,10 +613,10 @@ class DiamondCacheReuseTests(HeadlessSettingsFixture, unittest.TestCase):
 
         cache = pathlib.Path(self.generate(document).cache_path)
 
-        self.assertEqual(cache.parent.name, "set_[BLAST-EFI]_Score0.1")
-        compatibility = Cache_Manifest.read_manifest(cache.parent)["compatibility"]
-        self.assertEqual(compatibility["score_kind"], "efi_alignment_score")
-        self.assertEqual(compatibility["network_type"], "blast")
+        self.assertEqual(cache.parent.name, "set_[BLAST-EFI]_SSN")
+        manifest = Cache_Manifest.read_manifest(cache.parent)
+        self.assertEqual(manifest["score_kind"], "efi_alignment_score")
+        self.assertEqual(manifest["network_type"], "blast")
 
 
 class NetworkMetadataTests(unittest.TestCase):
@@ -742,89 +756,82 @@ class EfiScoreKindTests(unittest.TestCase):
                 legacy_model_label=legacy,
             )
 
-        self.assertEqual(name(), "set_[BLAST]_Score10.0")
-        self.assertEqual(name(search_program="DIAMOND"), "set_[DIAMOND]_Score10.0")
-        self.assertEqual(name(score_kind=self.EFI), "set_[BLAST-EFI]_Score10.0")
+        self.assertEqual(name(), "set_[BLAST]_SSN")
+        self.assertEqual(name(search_program="DIAMOND"), "set_[DIAMOND]_SSN")
+        self.assertEqual(name(score_kind=self.EFI), "set_[BLAST-EFI]_SSN")
         self.assertEqual(
-            name(search_program="DIAMOND", score_kind=self.EFI), "set_[DIAMOND-EFI]_Score10.0"
+            name(search_program="DIAMOND", score_kind=self.EFI), "set_[DIAMOND-EFI]_SSN"
         )
         # The E-value fallback to the model_name label must never reach an E-value folder.
-        self.assertEqual(name(legacy=True), "set_[BLAST]_Score10.0")
+        self.assertEqual(name(legacy=True), "set_[BLAST]_SSN")
         self.assertEqual(
             name(legacy=True, search_program="DIAMOND", score_kind=self.EFI),
-            "set_[BLAST-EFI]_Score10.0",
+            "set_[BLAST-EFI]_SSN",
         )
 
-    def test_existing_evalue_identities_are_pinned(self):
-        # Ids made before score_kind existed, for fixed hashes. They must never change,
-        # or every cache of an E-value network (and of an embedding network) is orphaned.
-        pinned = (
-            ("blast", {"similarity_threshold": 10},
-             "b73747be4e200c0164be263f5fa7a3551cf173d561e04c06468eca67cb4c7783"),
-            ("blast", {"top_edge_percent": 12.5},
-             "d6fa559f39ac2186321b2261992b31652668fd45e7148d7f99b09f5837fec5b8"),
-            ("blast", {"umap_mode": True, "umap_neighbors": 15},
-             "5fdd54210a0bb77812a04aa5aa4cd40dead56d03ff211cf7665d81be637e3d6a"),
-            ("alignment", {"alignment_score": "global", "normalization": "alignment_length",
-                           "similarity_threshold": 0.4},
-             "de471c23fe72f0b6ae4c4f826e9aec0f61735fa5d8368f0104760307ca128361"),
+    def test_v2_workspace_identities_are_keyed_strictly_by_hashes_and_layout_mode(self):
+        physics_compat = Cache_Manifest.build_workspace_compatibility(
+            "a" * 64, "b" * 64, umap_mode=False, layout_dimensions=2
         )
-        for network_type, settings, manifest_id in pinned:
-            with self.subTest(network_type=network_type, settings=settings):
-                compatibility = Cache_Manifest.build_compatibility(
-                    "a" * 64, "b" * 64, network_type, **settings
-                )
-                self.assertNotIn("score_kind", compatibility)
-                self.assertEqual(Cache_Manifest.calculate_manifest_id(compatibility), manifest_id)
-                self.assertEqual(
-                    Cache_Manifest.build_compatibility(
-                        "a" * 64, "b" * 64, network_type, score_kind="evalue", **settings
-                    ),
-                    compatibility,
-                )
+        umap_compat = Cache_Manifest.build_workspace_compatibility(
+            "a" * 64, "b" * 64, umap_mode=True, layout_method="umap", layout_dimensions=2
+        )
+        pacmap_compat = Cache_Manifest.build_workspace_compatibility(
+            "a" * 64, "b" * 64, umap_mode=True, layout_method="pacmap", layout_dimensions=2
+        )
+        self.assertEqual(
+            Cache_Manifest.build_compatibility(
+                "a" * 64, "b" * 64, "blast", similarity_threshold=10
+            ),
+            physics_compat,
+        )
+        self.assertEqual(
+            Cache_Manifest.build_compatibility(
+                "a" * 64, "b" * 64, "alignment", alignment_score="global",
+                normalization="alignment_length", top_edge_percent=12.5,
+            ),
+            physics_compat,
+        )
+        self.assertEqual(
+            Cache_Manifest.build_compatibility(
+                "a" * 64, "b" * 64, "blast", umap_mode=True, umap_neighbors=15
+            ),
+            umap_compat,
+        )
+        self.assertEqual(
+            len({
+                Cache_Manifest.calculate_manifest_id(physics_compat),
+                Cache_Manifest.calculate_manifest_id(umap_compat),
+                Cache_Manifest.calculate_manifest_id(pacmap_compat),
+            }),
+            3,
+        )
 
-    def test_efi_compatibility_names_its_kind_and_differs_from_evalue(self):
-        evalue = Cache_Manifest.build_compatibility(
-            "a" * 64, "b" * 64, "blast", similarity_threshold=10
-        )
-        efi = Cache_Manifest.build_compatibility(
-            "a" * 64, "b" * 64, "blast", similarity_threshold=10, score_kind=self.EFI
-        )
-        self.assertEqual(efi, {**evalue, "score_kind": self.EFI})
-        self.assertNotEqual(
-            Cache_Manifest.calculate_manifest_id(efi),
-            Cache_Manifest.calculate_manifest_id(evalue),
-        )
-        # Every layout mode carries it.
-        for settings in ({"umap_mode": True}, {"umap_mode": True, "layout_method": "pacmap"},
-                         {"layout_dimensions": 3}, {"top_edge_percent": 5}):
-            with self.subTest(settings=settings):
-                self.assertEqual(
-                    Cache_Manifest.build_compatibility(
-                        "a" * 64, "b" * 64, "blast", score_kind=self.EFI, **settings
-                    )["score_kind"],
-                    self.EFI,
-                )
-        # A folder made for one score kind is not matched by the other.
-        manifest = make_manifest(efi)
-        self.assertEqual(Cache_Manifest.validate_manifest(manifest, efi), manifest)
-        with self.assertRaises(Cache_Manifest.CacheManifestError):
-            Cache_Manifest.validate_manifest(manifest, evalue)
+    def test_efi_score_kind_is_validated_and_stored_on_manifest(self):
         with self.assertRaisesRegex(Cache_Manifest.CacheManifestError, "Unsupported score kind"):
             Cache_Manifest.build_compatibility("a" * 64, "b" * 64, "blast", score_kind="bits")
+        compat = Cache_Manifest.build_workspace_compatibility("a" * 64, "b" * 64)
+        manifest = Cache_Manifest.build_workspace_manifest(
+            {"basename": "set.fasta", "size_bytes": 10, "sha256": "a" * 64},
+            {"basename": "net.h5", "size_bytes": 20, "sha256": "b" * 64},
+            compat,
+            network_type="blast",
+            score_kind=self.EFI,
+        )
+        self.assertEqual(manifest["score_kind"], self.EFI)
+        self.assertEqual(Cache_Manifest.validate_manifest(manifest, compat), manifest)
 
     def test_manifest_for_files_takes_the_kind_from_the_network(self):
         sequence = self.root / "set.fasta"
         sequence.write_text(">A\nAAAA\n", encoding="utf-8")
-        for kind, present in ((None, False), ("evalue", False), (self.EFI, True)):
+        for kind, expected in ((None, "evalue"), ("evalue", "evalue"), (self.EFI, self.EFI)):
             with self.subTest(kind=kind):
                 write_blast_network(self.path, score_kind=kind)
-                compatibility = Cache_Manifest.build_manifest_for_files(
+                manifest = Cache_Manifest.build_manifest_for_files(
                     sequence, self.path, similarity_threshold=10
-                )["compatibility"]
-                self.assertEqual("score_kind" in compatibility, present)
-                if present:
-                    self.assertEqual(compatibility["score_kind"], self.EFI)
+                )
+                self.assertEqual(manifest["score_kind"], expected)
+                self.assertEqual(manifest["network_type"], "blast")
 
     def test_selection_by_name_finds_efi_folders_and_never_an_evalue_one(self):
         write_blast_network(self.path, "DIAMOND", self.EFI)
@@ -839,11 +846,11 @@ class EfiScoreKindTests(unittest.TestCase):
         def folder():
             return pathlib.Path(resolve_selected_cache(settings)).parent.name
 
-        self.assertEqual(folder(), "set_[DIAMOND-EFI]_Score10.0")
+        self.assertEqual(folder(), "set_[DIAMOND-EFI]_SSN")
         # The folders of the E-value network of the same set are not this network's.
-        (layouts / "set_[BLAST]_Score10.0").mkdir(parents=True)
-        (layouts / "set_[DIAMOND]_Score10.0").mkdir()
-        self.assertEqual(folder(), "set_[DIAMOND-EFI]_Score10.0")
+        (layouts / "set_[BLAST]_SSN").mkdir(parents=True)
+        (layouts / "set_[DIAMOND]_SSN").mkdir()
+        self.assertEqual(folder(), "set_[DIAMOND-EFI]_SSN")
 
 
 class CachePathAndHdf5Tests(unittest.TestCase):
@@ -1056,6 +1063,334 @@ class ViewerCacheIntegrationTests(unittest.TestCase):
                 loaded.load_and_simulate()
             np.testing.assert_allclose(loaded.pos, expected_positions)
             np.testing.assert_array_equal(loaded.node_render_order, [1, 0])
+
+
+class WorkspaceManifestV2Tests(unittest.TestCase):
+    """v2 workspace compatibility, folder naming, collision disambiguation, and v1 isolation."""
+
+    def test_resolve_layout_mode_all_six_modes_and_validation(self):
+        self.assertEqual(Cache_Manifest.resolve_layout_mode(False, "umap", 2), "physics")
+        self.assertEqual(Cache_Manifest.resolve_layout_mode(False, "pacmap", 2), "physics")
+        self.assertEqual(Cache_Manifest.resolve_layout_mode(True, "umap", 2), "umap")
+        self.assertEqual(Cache_Manifest.resolve_layout_mode(True, "pacmap", 2), "pacmap")
+        self.assertEqual(Cache_Manifest.resolve_layout_mode(False, "umap", 3), "physics_3d")
+        self.assertEqual(Cache_Manifest.resolve_layout_mode(True, "umap", 3), "umap_3d")
+        self.assertEqual(Cache_Manifest.resolve_layout_mode(True, "pacmap", 3), "pacmap_3d")
+        with self.assertRaises(Cache_Manifest.CacheManifestError):
+            Cache_Manifest.resolve_layout_mode(False, "umap", 4)
+        with self.assertRaises(Cache_Manifest.CacheManifestError):
+            Cache_Manifest.resolve_layout_mode(False, "umap", True)
+        with self.assertRaises(Cache_Manifest.CacheManifestError):
+            Cache_Manifest.resolve_layout_mode(True, "tsne", 2)
+
+    def test_workspace_folder_naming_covers_all_methods_dims_and_network_types(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            cases = (
+                ("ankh_large", "alignment", None, None, False, "umap", 2, "seq_[ankh_large]_SSN"),
+                ("ankh_large", "alignment", None, None, True, "umap", 2, "seq_[ankh_large]_UMAP"),
+                ("ankh_large", "alignment", None, None, True, "pacmap", 2, "seq_[ankh_large]_PaCMAP"),
+                ("ankh_large", "alignment", None, None, False, "umap", 3, "seq_[ankh_large]_SSN_3D"),
+                ("ankh_large", "alignment", None, None, True, "umap", 3, "seq_[ankh_large]_UMAP_3D"),
+                ("ankh_large", "alignment", None, None, True, "pacmap", 3, "seq_[ankh_large]_PaCMAP_3D"),
+                ("BLAST", "blast", None, None, False, "umap", 2, "seq_[BLAST]_SSN"),
+                ("BLAST", "blast", "DIAMOND", None, True, "umap", 2, "seq_[DIAMOND]_UMAP"),
+                ("BLAST", "blast", None, "efi_alignment_score", False, "umap", 2, "seq_[BLAST-EFI]_SSN"),
+                ("BLAST", "blast", "DIAMOND", "efi_alignment_score", True, "pacmap", 3, "seq_[DIAMOND-EFI]_PaCMAP_3D"),
+            )
+            for idx, (model, net_type, prog, kind, umap_mode, method, dims, expected) in enumerate(cases):
+                with self.subTest(expected=expected):
+                    net_path = root / f"net_{idx}.h5"
+                    if net_type == "blast":
+                        write_blast_network(net_path, search_program=prog, score_kind=kind)
+                    else:
+                        write_network(net_path, model, "alignment")
+                    actual = Cache_Manifest.build_workspace_folder_name(
+                        "seq.fasta", net_path, umap_mode=umap_mode, layout_method=method, layout_dimensions=dims
+                    )
+                    self.assertEqual(actual, expected)
+
+    def test_legacy_v1_folders_are_never_matched_or_overwritten(self):
+        compat = Cache_Manifest.build_workspace_compatibility("a" * 64, "b" * 64, umap_mode=False)
+        v2_manifest = make_manifest(compat)
+        # Legacy v1 manifests lacked schema_version (or had schema_version == 1) and extra keys.
+        v1_compat = {
+            "sequence_sha256": "a" * 64,
+            "network_sha256": "b" * 64,
+            "network_type": "alignment",
+            "alignment_score": "global",
+            "normalization": "alignment_length",
+            "layout_mode": "physics",
+            "edge_filter": {"mode": "similarity_threshold", "value": 0.4},
+        }
+        v1_no_ver = {
+            "manifest_id": Cache_Manifest.calculate_manifest_id(v1_compat),
+            "created_at_utc": "2026-01-01T00:00:00Z",
+            "inputs": {
+                "sequence": {"basename": "set.fasta", "size_bytes": 10, "sha256": "a" * 64},
+                "network": {"basename": "net.h5", "size_bytes": 20, "sha256": "b" * 64},
+            },
+            "compatibility": v1_compat,
+        }
+        v1_explicit = {**v1_no_ver, "schema_version": 1}
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            legacy_a = root / "set_[model]_SSN"
+            legacy_b = root / "legacy_v1_explicit"
+            legacy_a.mkdir()
+            legacy_b.mkdir()
+            (legacy_a / Cache_Manifest.MANIFEST_FILENAME).write_text(json.dumps(v1_no_ver), encoding="utf-8")
+            (legacy_b / Cache_Manifest.MANIFEST_FILENAME).write_text(json.dumps(v1_explicit), encoding="utf-8")
+            before_a = (legacy_a / Cache_Manifest.MANIFEST_FILENAME).read_bytes()
+
+            # Discovery strictly skips all v1 folders.
+            self.assertEqual(Cache_Manifest.find_matching_workspace_folders(root, compat), [])
+            self.assertEqual(Cache_Manifest.find_matching_manifest_folders(root, compat), [])
+
+            # Resolving default folder disambiguates instead of touching the legacy v1 folder.
+            resolved = pathlib.Path(
+                Cache_Manifest.resolve_default_cache_folder(root, "set_[model]_SSN", compat)
+            )
+            self.assertEqual(resolved.name, f"set_[model]_SSN_[{v2_manifest['manifest_id'][:8]}]")
+            Cache_Manifest.ensure_manifest(resolved, v2_manifest)
+            self.assertEqual((legacy_a / Cache_Manifest.MANIFEST_FILENAME).read_bytes(), before_a)
+
+            matches = Cache_Manifest.find_matching_workspace_folders(root, compat)
+            self.assertEqual([pathlib.Path(m["folder"]) for m in matches], [resolved])
+            # ensure_manifest is idempotent on matching v2 folder and rejects incompatible manifest.
+            self.assertEqual(Cache_Manifest.ensure_manifest(resolved, v2_manifest)["manifest_id"], v2_manifest["manifest_id"])
+            other = make_manifest(Cache_Manifest.build_workspace_compatibility("a" * 64, "b" * 64, umap_mode=True))
+            with self.assertRaises(Cache_Manifest.CacheManifestError):
+                Cache_Manifest.ensure_manifest(resolved, other)
+
+
+class SessionConfigAndInspectionTests(unittest.TestCase):
+    """Self-describing session_config_json, constant-time inspect_layout_cache, and list_workspace_caches."""
+
+    def test_build_session_config_includes_tab1_tab2_and_excludes_tab3_tab4(self):
+        from desktop.Viewer_State import (
+            DIRECTORY_PROFILE_DEFAULTS,
+            PHYSICS_PROFILE_DEFAULTS,
+            VISUAL_PROFILE_DEFAULTS,
+        )
+
+        self.assertEqual(
+            set(Cache_Manifest.SESSION_PHYSICS_KEYS),
+            {*PHYSICS_PROFILE_DEFAULTS.keys(), "LAYOUT_SEED"},
+        )
+        noisy_physics = {
+            **PHYSICS_PROFILE_DEFAULTS,
+            "SPRING_K": 12.5,
+            "PACKING_GEOMETRY": "Circle",
+            "LAYOUT_SEED": 99,
+            # Inject Tab 3 & Tab 4 keys that MUST be stripped:
+            "NODE_SIZE": 20,
+            "BACKGROUND_COLOR": "#000000",
+            "FASTA_DIR": "/tmp/fastas",
+            "SAVED_LAYOUT_DIR": "/tmp/layouts",
+        }
+        sc = Cache_Manifest.build_session_config(
+            layout_dimensions=2,
+            layout_method="ssn",
+            network_file="Input_Files/Networks_EValues/set_[ankh_large]_network.h5",
+            network_sha256="b" * 64,
+            network_label="ankh_large",
+            network_type="alignment",
+            msa_file="Input_Files/Multiple_Alignments/aln.h5",
+            embedding_file="Embeddings/emb.h5",
+            alignment_score="local",
+            normalization="shorter_sequence",
+            alignment_reference_id="XP_001",
+            alignment_offset=9,
+            top_edge_percent=10.0,
+            similarity_threshold=0.5,  # cleared when top_edge_percent is active
+            min_occupancy_percent=15.0,
+            physics=noisy_physics,
+            node_count=100,
+            edge_count=500,
+            has_clusters=True,
+            has_groups=False,
+        )
+        self.assertEqual(sc["schema_version"], Cache_Manifest.SESSION_CONFIG_SCHEMA_VERSION)
+        self.assertEqual(sc["layout_method"], "ssn")
+        self.assertEqual(sc["top_edge_percent"], 10.0)
+        self.assertIsNone(sc["similarity_threshold"])
+        self.assertEqual(sc["alignment_score"], "local")
+        self.assertEqual(sc["normalization"], "shorter_sequence")
+        self.assertEqual(sc["alignment_reference_id"], "XP_001")
+        self.assertEqual(sc["alignment_offset"], 9)
+        self.assertEqual(sc["physics"]["SPRING_K"], 12.5)
+        self.assertEqual(sc["physics"]["PACKING_GEOMETRY"], "Circle")
+        self.assertEqual(sc["physics"]["LAYOUT_SEED"], 99)
+        self.assertEqual(set(sc["physics"].keys()), set(Cache_Manifest.SESSION_PHYSICS_KEYS))
+        serialized = json.dumps(sc)
+        for forbidden in (*VISUAL_PROFILE_DEFAULTS.keys(), *DIRECTORY_PROFILE_DEFAULTS.keys()):
+            self.assertNotIn(forbidden, serialized)
+
+        # BLAST clears alignment_score/normalization; UMAP/PaCMAP clear SSN cutoffs.
+        blast_sc = Cache_Manifest.build_session_config(
+            network_type="blast", network_label="BLAST", alignment_score="local",
+            normalization="shorter_sequence", similarity_threshold=1e-20,
+        )
+        self.assertIsNone(blast_sc["alignment_score"])
+        self.assertIsNone(blast_sc["normalization"])
+        self.assertEqual(Cache_Manifest.format_session_summary_label(blast_sc), "BLAST · Score 1e-20")
+
+        umap_sc = Cache_Manifest.build_session_config(
+            network_type="blast", umap_mode=True, layout_method="umap", umap_neighbors=15, top_edge_percent=10.0,
+        )
+        self.assertIsNone(umap_sc["top_edge_percent"])
+        self.assertIsNone(umap_sc["similarity_threshold"])
+        self.assertEqual(Cache_Manifest.format_session_summary_label(umap_sc), "UMAP k=15")
+
+        pacmap_sc = Cache_Manifest.build_session_config(
+            network_type="blast", umap_mode=True, layout_method="pacmap", pacmap_neighbors=10,
+        )
+        self.assertEqual(Cache_Manifest.format_session_summary_label(pacmap_sc), "PaCMAP k=10")
+        self.assertEqual(Cache_Manifest.format_session_summary_label(sc), "local · Shorter Seq · Top 10%")
+
+    def test_inspect_layout_cache_never_reads_datasets_and_checks_input_paths(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = pathlib.Path(temp_dir)
+            msa_dir = root / "Input_Files" / "Multiple_Alignments"
+            embed_dir = root / "Embeddings"
+            net_dir = root / "Input_Files" / "Networks_EValues"
+            msa_dir.mkdir(parents=True)
+            embed_dir.mkdir(parents=True)
+            net_dir.mkdir(parents=True)
+            (msa_dir / "aln.h5").write_bytes(b"msa")
+            (net_dir / "net.h5").write_bytes(b"net")
+
+            sc = Cache_Manifest.build_session_config(
+                layout_dimensions=2,
+                layout_method="ssn",
+                network_file="Input_Files/Networks_EValues/net.h5",
+                network_sha256="b" * 64,
+                network_label="ankh_large",
+                network_type="alignment",
+                msa_file="$input_file$/Multiple_Alignments/aln.h5",
+                embedding_file="missing_emb.h5",
+                alignment_score="local",
+                normalization="shorter_sequence",
+                top_edge_percent=10.0,
+                node_count=4,
+                edge_count=6,
+                has_clusters=True,
+                has_groups=True,
+            )
+            cache_path = root / "version_00.h5"
+            with h5py.File(cache_path, "w") as hf:
+                hf.attrs["cache_manifest_id"] = "c" * 64
+                Cache_Manifest.write_cache_session_config_attrs(hf, sc, layout_dimensions=2)
+                hf.create_dataset("headers", data=[b"A", b"B", b"C", b"D"])
+                hf.create_dataset("positions", data=np.zeros((4, 2), dtype=np.float32))
+                hf.create_dataset("connectivity", data=np.zeros((6, 2), dtype=np.int32))
+                hf.create_dataset("edge_scores", data=np.ones(6, dtype=np.float32))
+                hf.create_dataset("colors", data=np.ones((4, 4), dtype=np.float32))
+                hf.create_dataset("cluster_labels", data=np.array([0, 0, 1, 1], dtype=np.int32))
+                hf.create_dataset("group_labels", data=json.dumps([["g1"], [], [], []]))
+
+            directories = {
+                "INPUT_FILE_DIR": str(root / "Input_Files"),
+                "MSA_DIR": str(msa_dir),
+                "EMBED_DIR": str(embed_dir),
+                "HDF5_DIR": str(net_dir),
+            }
+            # Strictly forbid any Dataset.__getitem__ array read during constant-time inspection!
+            with mock.patch.object(
+                h5py.Dataset,
+                "__getitem__",
+                side_effect=AssertionError("inspect_layout_cache must never read dataset arrays"),
+            ):
+                info = Cache_Manifest.inspect_layout_cache(
+                    cache_path, project_root=root, directories=directories
+                )
+
+            self.assertEqual(info["filename"], "version_00.h5")
+            self.assertEqual(info["manifest_id"], "c" * 64)
+            self.assertEqual(info["layout_dimensions"], 2)
+            self.assertEqual(info["node_count"], 4)
+            self.assertEqual(info["edge_count"], 6)
+            self.assertTrue(info["has_clusters"])
+            self.assertTrue(info["has_groups"])
+            self.assertIs(info["msa_exists"], True)
+            self.assertIs(info["embedding_exists"], False)
+            self.assertIs(info["network_exists"], True)
+            self.assertEqual(info["summary_label"], "local · Shorter Seq · Top 10%")
+            self.assertEqual(Cache_Manifest.read_cache_session_config(cache_path), sc)
+
+    def test_list_workspace_caches_sorts_newest_first_and_skips_reserved_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            folder = pathlib.Path(temp_dir)
+            (folder / "metadata.h5").write_bytes(b"reserved")
+            (folder / "notes.txt").write_text("ignore", encoding="utf-8")
+            older = folder / "version_00.h5"
+            newer = folder / "custom.h5"
+            for path, top in ((older, 5.0), (newer, 10.0)):
+                with h5py.File(path, "w") as hf:
+                    sc = Cache_Manifest.build_session_config(
+                        alignment_score="local", normalization="shorter_sequence", top_edge_percent=top,
+                    )
+                    Cache_Manifest.write_cache_session_config_attrs(hf, sc, layout_dimensions=2)
+                    hf.create_dataset("positions", data=np.zeros((2, 2), dtype=np.float32))
+            os.utime(older, ns=(1_000_000_000, 1_000_000_000))
+            os.utime(newer, ns=(2_000_000_000, 2_000_000_000))
+
+            listed = Cache_Manifest.list_workspace_caches(folder)
+            self.assertEqual([item["filename"] for item in listed], ["custom.h5", "version_00.h5"])
+            self.assertEqual(listed[0]["summary_label"], "local · Shorter Seq · Top 10%")
+            self.assertEqual(listed[1]["summary_label"], "local · Shorter Seq · Top 5%")
+
+
+class ViewerStateOverrideHelpersTests(unittest.TestCase):
+    """Auto-fill mapping, override diff detection, edge-config diffing, and provenance overrides."""
+
+    def test_session_config_autofill_and_override_diff_detection(self):
+        from desktop.Viewer_State import (
+            compute_cache_overrides,
+            edge_settings_differ_from_session,
+            extract_viewer_overrides_payload,
+            session_config_to_viewer_settings,
+        )
+
+        sc = Cache_Manifest.build_session_config(
+            layout_method="ssn",
+            network_type="alignment",
+            msa_file="Input_Files/Multiple_Alignments/aln.h5",
+            alignment_score="local",
+            normalization="shorter_sequence",
+            alignment_reference_id="XP_1",
+            alignment_offset=4,
+            top_edge_percent=10.0,
+            min_occupancy_percent=12.0,
+            physics={"SPRING_K": 6.0, "PACKING_GEOMETRY": "Square", "LAYOUT_SEED": 42},
+        )
+        autofilled = session_config_to_viewer_settings(sc)
+        self.assertEqual(autofilled["ALIGNMENT_SCORE"], "local")
+        self.assertEqual(autofilled["NORM_MODE"], "shorter_sequence")
+        self.assertEqual(autofilled["TOP_EDGE_PERCENT"], 10.0)
+        self.assertIsNone(autofilled["SIMILARITY_THRESHOLD"])
+        self.assertEqual(autofilled["SPRING_K"], 6.0)
+        self.assertNotIn("NODE_SIZE", autofilled)
+        self.assertNotIn("SAVED_LAYOUT_DIR", autofilled)
+
+        # Identical values report zero overrides.
+        self.assertEqual(compute_cache_overrides(autofilled, sc), {})
+        self.assertFalse(edge_settings_differ_from_session(sc, autofilled))
+
+        # Edit Tab 1 & Tab 2 fields and check override detection + launch payload.
+        edited = dict(autofilled)
+        edited["TOP_EDGE_PERCENT"] = None
+        edited["SIMILARITY_THRESHOLD"] = 0.55
+        edited["SPRING_K"] = 14.0
+        edited["ALIGNMENT_OFFSET"] = 9
+        diff = compute_cache_overrides(edited, sc)
+        self.assertEqual(set(diff.keys()), {"TOP_EDGE_PERCENT", "SIMILARITY_THRESHOLD", "SPRING_K", "ALIGNMENT_OFFSET"})
+        self.assertTrue(edge_settings_differ_from_session(sc, edited))
+
+        payload = extract_viewer_overrides_payload(edited, sc)
+        self.assertEqual(payload, {"TOP_EDGE_PERCENT": None, "SIMILARITY_THRESHOLD": 0.55, "SPRING_K": 14.0})
 
 
 if __name__ == "__main__":

@@ -328,8 +328,8 @@ class PassThroughTests(LayoutCase):
         self.assertEqual(info["outline"], info["clade"])
 
     def test_the_viewer_never_keeps_a_hidden_node_in_its_selection(self):
-        # What the page is told of the selection is the Viewer's, and the Viewer drops what it hides (commands/hide.py).
-        source = (PROJECT_ROOT / "src" / "commands" / "hide.py").read_text(encoding="utf-8")
+        # What the page is told of the selection is the Viewer's, and the Viewer drops what it hides (Core_Commands.py).
+        source = (PROJECT_ROOT / "src" / "Core_Commands.py").read_text(encoding="utf-8")
         self.assertIn("The Viewer never keeps a hidden node selected", source)
 
     def folded_with_one_shown(self, kind):

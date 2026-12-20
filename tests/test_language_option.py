@@ -430,7 +430,7 @@ class ConfigWindowCase(LanguageTestCase):
         window.inputs["ALIGNMENT_REFERENCE"].setText("REF_7")
         window.inputs["SIMILARITY_THRESHOLD"].setOptionalValue(0.42)
         window.show_statistics(STATISTICS)
-        window.tabs.setCurrentIndex(2)
+        window.tabs.setCurrentIndex(1)
         flush(self.app)
         scroll_bar = window.tabs.currentWidget().verticalScrollBar()
         scroll_bar.setValue(scroll_bar.maximum() // 2)
@@ -601,17 +601,17 @@ class ConfigLanguageTests(ConfigWindowCase):
             with mock.patch.object(
                 window, "_cache_paths_from_inputs", return_value=(str(root / "set.fasta"), str(root / "network.h5"))
             ), mock.patch.object(
-                cache_manifest, "build_canonical_cache_name", return_value="canonical"
+                cache_manifest, "build_workspace_folder_name", return_value="canonical"
             ), mock.patch.object(
-                cache_manifest, "find_matching_manifest_folders", return_value=[{"folder": str(layouts)}]
+                cache_manifest, "find_matching_workspace_folders", return_value=[{"folder": str(layouts)}]
             ):
                 window._apply_cache_discovery(records)
 
         discover()
-        self.assertEqual(window.cb_cache_file.currentText(), "newer.h5", window.lbl_cache_tracker.text())
+        self.assertEqual(window.cb_cache_file.currentText(), "newer.h5", window._workspace_status_text)
         for choice, shown in (
             ({"new": False, "data": older, "name": ""}, ("older.h5", "")),
-            ({"new": True, "data": None, "name": "my_layout"}, ("(New Layout Cache)", "my_layout")),
+            ({"new": True, "data": None, "name": "my_layout"}, ("New Layout", "my_layout")),
         ):
             with self.subTest(choice=choice):
                 window._carried_cache_choice = choice

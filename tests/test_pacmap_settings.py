@@ -46,39 +46,39 @@ PACMAP = dict(umap_mode=True, layout_method="pacmap", pacmap_neighbors=12)
 
 
 class ManifestTests(unittest.TestCase):
-    def test_a_pacmap_manifest_names_the_method_its_revision_and_its_neighbours(self):
+    def test_a_pacmap_manifest_names_its_v2_layout_mode(self):
         compatibility = make_compatibility(**PACMAP)
-        self.assertEqual(compatibility["layout_mode"], "pacmap")
-        self.assertEqual(compatibility["pacmap_revision"], Cache_Manifest.PACMAP_REVISION)
-        self.assertEqual(compatibility["edge_filter"], {"mode": "pacmap_neighbors", "value": 12})
-        self.assertNotIn("umap_knn_revision", compatibility)
+        self.assertEqual(
+            compatibility,
+            {
+                "sequence_sha256": "a" * 64,
+                "network_sha256": "b" * 64,
+                "layout_mode": "pacmap",
+            },
+        )
         self.assertEqual(make_compatibility(**PACMAP, layout_dimensions=3)["layout_mode"], "pacmap_3d")
 
-    def test_umap_and_physics_manifests_are_what_they_were(self):
-        # The manifest id of every cache made before PaCMAP existed must come out the same.
+    def test_umap_and_physics_manifests_use_v2_layout_mode(self):
         umap = make_compatibility(umap_mode=True, umap_neighbors=25)
         self.assertEqual(umap, {
-            "sequence_sha256": "a" * 64, "network_sha256": "b" * 64, "network_type": "alignment",
-            "alignment_score": "global", "normalization": "alignment_length", "layout_mode": "umap",
-            "umap_knn_revision": 2, "edge_filter": {"mode": "umap_neighbors", "value": 25},
+            "sequence_sha256": "a" * 64, "network_sha256": "b" * 64, "layout_mode": "umap",
         })
-        # The method is only read when the layout is a manifold layout; its neighbours never are otherwise.
         self.assertEqual(make_compatibility(umap_mode=True, umap_neighbors=25, layout_method="umap",
                                             pacmap_neighbors=3), umap)
         physics = make_compatibility()
         self.assertEqual(make_compatibility(layout_method="pacmap", pacmap_neighbors=3), physics)
         self.assertEqual(physics["layout_mode"], "physics")
-        self.assertNotIn("pacmap_revision", physics)
 
-    def test_the_manifest_tells_umap_from_pacmap_and_one_neighbour_count_from_another(self):
+    def test_the_manifest_tells_umap_pacmap_and_3d_workspaces_apart(self):
         ids = {Cache_Manifest.calculate_manifest_id(make_compatibility(**kwargs)) for kwargs in (
             dict(umap_mode=True, umap_neighbors=12),
             dict(umap_mode=True, layout_method="pacmap", pacmap_neighbors=12),
-            dict(umap_mode=True, layout_method="pacmap", pacmap_neighbors=13),
             dict(umap_mode=True, layout_method="pacmap", pacmap_neighbors=12, layout_dimensions=3),
+            dict(umap_mode=False, layout_dimensions=2),
         )}
         self.assertEqual(len(ids), 4)
-        # UMAP_NEIGHBORS means nothing to PaCMAP, so it is not part of a PaCMAP cache's identity.
+        # Different neighbour counts of PaCMAP share one v2 PaCMAP workspace folder.
+        self.assertEqual(make_compatibility(**PACMAP), make_compatibility(**{**PACMAP, "pacmap_neighbors": 25}))
         self.assertEqual(make_compatibility(**PACMAP), make_compatibility(**PACMAP, umap_neighbors=99))
 
     def test_a_missing_or_unknown_method(self):
@@ -100,10 +100,10 @@ class ManifestTests(unittest.TestCase):
             ):
                 names[label] = Cache_Manifest.build_canonical_cache_name(
                     fasta, network, "alignment", "global", "alignment_length", **kwargs)
-        self.assertEqual(names["umap"], "set_[model]_alignment_length_global_UMAP_k15")
-        self.assertEqual(names["pacmap"], "set_[model]_alignment_length_global_PACMAP_k12")
-        self.assertEqual(names["pacmap_3d"], "set_[model]_alignment_length_global_PACMAP_k12_3D")
-        self.assertEqual(names["physics"], "set_[model]_alignment_length_global_Score0.5")
+        self.assertEqual(names["umap"], "set_[model]_UMAP")
+        self.assertEqual(names["pacmap"], "set_[model]_PaCMAP")
+        self.assertEqual(names["pacmap_3d"], "set_[model]_PaCMAP_3D")
+        self.assertEqual(names["physics"], "set_[model]_SSN")
 
 
 class SettingsDocumentTests(unittest.TestCase):
@@ -310,7 +310,7 @@ class GenerationTests(HeadlessSettingsFixture, unittest.TestCase):
         # Two nodes are too few for a mid-near partner (six sampled nodes each); the pairs are looked up all the same.
         self.assertEqual(np.asarray(params["PACMAP_MID_NEAR"]).shape, (0, 2))
         self.assertEqual(result.manifest["compatibility"]["layout_mode"], "pacmap")
-        self.assertEqual(pathlib.Path(result.cache_path).parent.name, "set_[model]_alignment_length_global_PACMAP_k7")
+        self.assertEqual(pathlib.Path(result.cache_path).parent.name, "set_[model]_PaCMAP")
         with h5py.File(result.cache_path) as cache:
             recorded = json.loads(cache.attrs["layout_compatibility_json"])
         self.assertEqual((recorded["LAYOUT_METHOD"], recorded["PACMAP_NEIGHBORS"]), ("pacmap", 7))
@@ -376,8 +376,8 @@ class GenerationTests(HeadlessSettingsFixture, unittest.TestCase):
         self.assertEqual((settings["UMAP_MODE"], settings["LAYOUT_METHOD"], settings["SIMILARITY_THRESHOLD"]),
                          (False, "umap", 0.2))
 
-    def rewrite_provenance(self, path, change_parameters=None, change_manifest=None):
-        """A cache whose provenance (and, where asked, folder manifest) is edited and re-hashed, as a forger would."""
+    def rewrite_provenance(self, path, change_parameters=None, change_manifest=None, change_session=None):
+        """A cache whose provenance (and, where asked, folder manifest or session_config) is edited."""
         import hashlib
         folder = pathlib.Path(path).parent
         if change_parameters is not None:
@@ -387,6 +387,11 @@ class GenerationTests(HeadlessSettingsFixture, unittest.TestCase):
                 text = json.dumps(parameters, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
                 cache.attrs["layout_compatibility_json"] = text
                 cache.attrs["layout_compatibility_id"] = hashlib.sha256(text.encode()).hexdigest()
+        if change_session is not None:
+            with h5py.File(path, "a") as cache:
+                sc = Cache_Manifest.read_cache_session_config(cache)
+                change_session(sc)
+                Cache_Manifest.write_cache_session_config_attrs(cache, sc)
         if change_manifest is not None:
             manifest_path = folder / Cache_Manifest.MANIFEST_FILENAME
             manifest = json.loads(manifest_path.read_text())
@@ -397,17 +402,16 @@ class GenerationTests(HeadlessSettingsFixture, unittest.TestCase):
                 cache.attrs["cache_manifest_id"] = manifest["manifest_id"]
 
     def test_provenance_that_contradicts_itself_is_refused(self):
-        for label, parameters, manifest, message in (
-            ("method says umap", lambda p: p.update(LAYOUT_METHOD="umap"), None, "conflicting LAYOUT_METHOD"),
-            ("neighbours out of range", lambda p: p.update(PACMAP_NEIGHBORS=51), None, "invalid PACMAP_NEIGHBORS"),
-            ("neighbours missing", lambda p: p.pop("PACMAP_NEIGHBORS"), None, "invalid PACMAP_NEIGHBORS"),
-            ("filter differs", None, lambda c: c["edge_filter"].update(value=8), "conflicting PaCMAP neighbor filter"),
-            ("filter is UMAP's", None, lambda c: c.update(edge_filter={"mode": "umap_neighbors", "value": 7}),
-             "conflicting PaCMAP neighbor filter"),
+        for label, parameters, manifest, session_edit, message in (
+            ("method says umap", lambda p: p.update(LAYOUT_METHOD="umap"), None, None, "conflicting LAYOUT_METHOD"),
+            ("neighbours out of range", lambda p: p.update(PACMAP_NEIGHBORS=51), None, None, "invalid PACMAP_NEIGHBORS"),
+            ("neighbours missing", lambda p: p.pop("PACMAP_NEIGHBORS"), None, None, "invalid PACMAP_NEIGHBORS"),
+            ("filter differs", None, None, lambda s: s.update(pacmap_neighbors=8), "conflicting PaCMAP neighbor filter"),
+            ("session method is umap", None, None, lambda s: s.update(layout_method="umap"), "conflicting layout_method"),
         ):
             with self.subTest(label):
                 path, _ = self.make(LAYOUT_METHOD="pacmap", PACMAP_NEIGHBORS=7)
-                self.rewrite_provenance(path, parameters, manifest)
+                self.rewrite_provenance(path, parameters, manifest, session_edit)
                 with self.assertRaisesRegex(ViewerSettingsError, message):
                     resolve_cache_settings(path)
         # And a UMAP cache that names the other method.
@@ -430,7 +434,7 @@ class GenerationTests(HeadlessSettingsFixture, unittest.TestCase):
             resolve_cache_settings(path)
         settings = resolve_cache_settings(path, allow_3d=True)
         self.assertEqual((settings["LAYOUT_METHOD"], settings["PACMAP_NEIGHBORS"]), ("pacmap", 7))
-        self.assertEqual(pathlib.Path(path).parent.name, "set_[model]_alignment_length_global_PACMAP_k7_3D")
+        self.assertEqual(pathlib.Path(path).parent.name, "set_[model]_PaCMAP_3D")
 
     def test_the_selected_cache_folder_names_the_method(self):
         settings = SimpleNamespace(
@@ -438,12 +442,12 @@ class GenerationTests(HeadlessSettingsFixture, unittest.TestCase):
             SAVED_LAYOUT_DIR=str(self.root / "layouts"), ALIGNMENT_SCORE="global", NORM_MODE="alignment_length",
             UMAP_MODE=True, UMAP_NEIGHBORS=15, SIMILARITY_THRESHOLD=None, TOP_EDGE_PERCENT=None)
         self.assertEqual(pathlib.Path(resolve_selected_cache(settings)).parent.name,
-                         "set_[model]_alignment_length_global_UMAP_k15")
+                         "set_[model]_UMAP")
         settings.LAYOUT_METHOD, settings.PACMAP_NEIGHBORS = "pacmap", 9
         self.assertEqual(pathlib.Path(resolve_selected_cache(settings)).parent.name,
-                         "set_[model]_alignment_length_global_PACMAP_k9")
+                         "set_[model]_PaCMAP")
         self.assertEqual(pathlib.Path(resolve_selected_cache(settings, layout_dimensions=3)).parent.name,
-                         "set_[model]_alignment_length_global_PACMAP_k9_3D")
+                         "set_[model]_PaCMAP_3D")
 
     def test_the_summary_and_the_export_name_the_method(self):
         preload_network_preparation()

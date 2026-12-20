@@ -335,17 +335,18 @@ class ConfigInputsTests(SharedConfigWindowCase):
                 validate("ALPHA", ["alpha"])
 
     def test_profile_controls_default_and_new_behavior(self):
+        self.assertNotIn("inputs_outputs", self.window.profile_selectors)
         visual_selector = self.window.profile_selectors["visual_effects"]
-        input_selector = self.window.profile_selectors["inputs_outputs"]
+        physics_selector = self.window.profile_selectors["simulation_physics"]
         visual_content = self.window.profile_content_widgets["visual_effects"]
         name_input = self.window.profile_name_inputs["visual_effects"]
 
         self.assertEqual(
             [
-                input_selector.itemText(index)
-                for index in range(max(0, input_selector.count() - 2), input_selector.count())
+                physics_selector.itemText(index)
+                for index in range(max(0, physics_selector.count() - 3), physics_selector.count())
             ],
-            ["(custom)", "(new)"],
+            ["(custom)", "(default)", "(new)"],
         )
         self.assertEqual(
             [
@@ -514,9 +515,9 @@ class ConfigInputsTests(SharedConfigWindowCase):
                 with mock.patch.object(
                     self.namespace["Desktop_Open"], "open_path", return_value=True
                 ) as open_path:
-                    self.window.profile_folder_buttons["inputs_outputs"].click()
+                    self.window.profile_folder_buttons["simulation_physics"].click()
 
-                expected = pathlib.Path(temp_dir, "inputs_outputs").resolve()
+                expected = pathlib.Path(temp_dir, "simulation_physics").resolve()
                 self.assertTrue(expected.is_dir())
                 self.assertEqual(
                     pathlib.Path(open_path.call_args.args[0]).resolve(),
@@ -862,10 +863,9 @@ class ConfigInputsTests(SharedConfigWindowCase):
 
         original_index = self.window.tabs.currentIndex()
         checks = (
-            ("inputs_outputs", None, "NODE_FASTA_FILE"),
-            ("visual_effects", None, "TEXT_SIZE"),
-            ("simulation_physics", None, "LAYOUT_DEVICE_SELECTION"),
-            ("directories", "SAVED_CONFIG_DIR", "INPUT_FILE_DIR"),
+            (1, "simulation_physics", None, "LAYOUT_DEVICE_SELECTION"),
+            (2, "visual_effects", None, "TEXT_SIZE"),
+            (3, "directories", "SAVED_CONFIG_DIR", "INPUT_FILE_DIR"),
         )
         expected_margin = self.namespace["CONFIG_TAB_CONTENT_MARGIN"]
         expected_spacing = self.namespace["CONFIG_SEPARATOR_PADDING"]
@@ -906,7 +906,20 @@ class ConfigInputsTests(SharedConfigWindowCase):
         )
 
         try:
-            for index, (tab_id, preceding_key, first_key) in enumerate(checks):
+            # Tab 0 (Inputs & Layout) has no Saved Config bar; check its padding and workspace divider.
+            self.window.tabs.setCurrentIndex(0)
+            self.app.processEvents()
+            tab0 = self.window.tabs.widget(0).widget()
+            margins0 = tab0.layout().contentsMargins()
+            self.assertEqual((margins0.left(), margins0.top()), (expected_margin, expected_margin))
+            self.assertNotIn("inputs_outputs", self.window.profile_selectors)
+            fasta_pos = self.window.labels["NODE_FASTA_FILE"].mapTo(tab0, QPoint(0, 0))
+            fasta_field_pos = self.window.inputs["NODE_FASTA_FILE"].parentWidget().mapTo(tab0, QPoint(0, 0))
+            self.assertEqual((fasta_pos.x(), fasta_pos.y()), (expected_margin, expected_margin))
+            self.assertEqual(fasta_field_pos.x(), expected_field_x)
+            setting_field_positions.append(fasta_field_pos.x())
+
+            for index, tab_id, preceding_key, first_key in checks:
                 self.window.tabs.setCurrentIndex(index)
                 self.app.processEvents()
                 tab = self.window.tabs.widget(index).widget()
@@ -919,11 +932,7 @@ class ConfigInputsTests(SharedConfigWindowCase):
                 separator = self.window.profile_separators[tab_id]
                 setting_label = self.window.labels[first_key]
                 setting_input = self.window.inputs[first_key]
-                setting_field = (
-                    setting_input
-                    if tab_id == "simulation_physics"
-                    else setting_input.parentWidget()
-                )
+                setting_field = setting_input.parentWidget()
                 profile_position = profile_label.mapTo(tab, QPoint(0, 0))
                 profile_field_position = self.window.profile_selectors[
                     tab_id
@@ -999,9 +1008,10 @@ class ConfigInputsTests(SharedConfigWindowCase):
             )
         cases.extend(
             (
-                (self.window.labels["TARGET_CACHE"], "Compatibility-specific folder"),
-                (self.window.lbl_cache_tracker, "Compatibility-specific folder"),
-                (self.window.btn_open_cache, "Compatibility-specific folder"),
+                (self.window.labels["TARGET_CACHE"], "Workspace cache folder"),
+                (self.window.btn_open_target_folder, "Workspace cache folder"),
+                (self.window.btn_open_cache, "Selects"),
+                (self.window.cache_preview_card, "Shows the saved MSA, embedding, scoring"),
             )
         )
         try:
@@ -1025,7 +1035,7 @@ class ConfigInputsTests(SharedConfigWindowCase):
             self.window.eventFilter(self.window.labels["NODE_FASTA_FILE"], left_press())
             self.assertIn("Primary FASTA file", self.window.tip_panel.text())
             handled = self.window.eventFilter(
-                self.window.btn_open_cache,
+                self.window.btn_open_target_folder,
                 QHelpEvent(
                     QEvent.Type.ToolTip,
                     QPoint(1, 1),
@@ -1034,7 +1044,7 @@ class ConfigInputsTests(SharedConfigWindowCase):
             )
 
             self.assertTrue(handled)
-            self.assertIn("Compatibility-specific folder", self.window.tip_panel.text())
+            self.assertIn("Workspace cache folder", self.window.tip_panel.text())
         finally:
             self.window.tip_panel.setText(original_tip)
 

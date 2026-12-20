@@ -8,6 +8,11 @@ still change before version 1.0.0.
 
 ### Added
 
+- **Sequence+Network v2 workspace cache folders & self-describing `.h5` caches.**
+  - Replaced the legacy 9-field cache-folder identity with v2 workspace folders (`schema_version: 2`, clean break from v0.6.0 v1 folders which stay untouched on disk and are never mixed in) keyed strictly by `(sequence_sha256, network_sha256, layout_mode)` and named `<fasta>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D]`, allowing all scoring modes, normalizations, edge-filter thresholds/Top-%, k-NN settings, MSA/embedding bindings, and physics variants for the same `(sequence, network, method)` to share one workspace folder alongside `metadata.h5` and `cli_history.txt`.
+  - Both `Layout_Cache_Generator.py` and the Viewer `save` command now write a structured `session_config_json` root attribute (plus `layout_dimensions`) capturing all Tab 1 (`Inputs & Layout`) and Tab 2 (`Simulation & Physics`) settings and summary counts (strictly excluding Tab 3 `Visual Effects` and Tab 4 `Directories`), inspected in constant time (`< 2 ms`) via `Cache_Manifest.inspect_layout_cache()` and `list_workspace_caches()`.
+  - Viewer sessions and MCP Viewer settings documents now support launching an existing `.h5` cache with Tab 1 (scoring/cutoff/k-NN/MSA/embedding) and Tab 2 (physics/packing) overrides while keeping the cache's saved node positions, styles, visibility, render order, clusters, and groups, and persisting updated `session_config_json` on `save`.
+  - MCP pipeline layout jobs, `inspect_file`, and `emapssn_viewer_control(action="export_settings")` now surface v2 workspace manifest metadata, `session_config`, and `summary_label` across sibling caches in the workspace folder.
 - **OS-linked Light / Dark Mode & adaptive Viewer `"auto"` colors.** Added a shared
   `APPEARANCE_MODE` setting (`system`, `light`, `dark`; default `system`, synced live
   with the OS Light/Dark color scheme via Qt `colorSchemeChanged`) across the Config,
@@ -45,6 +50,9 @@ still change before version 1.0.0.
 
 ### Changed
 
+- **Config & VR Config tab reorder and Tab 1 workspace/preview/override redesign.**
+  - Swapped **Simulation & Physics** into Tab 2 and **Visual Effects** into Tab 3 across both desktop Config (`src/EMAPSSN_Config.py`) and VR Config (`opt_vr/src/EMAPSSN_Config_VR.py`), placing the two cache-bound tabs first (`Inputs & Layout`, `Simulation & Physics`) and environment/presentation tabs after (`Visual Effects`, `Directories`).
+  - Removed the `Saved Config:` bar from Tab 1 (`Inputs & Layout`) only (Tabs 2–4 retain theirs) and redesigned Tab 1 top-down: aligned Row 1 (`Sequence Set` + compact `Method:`), Row 2 (`Network Edges Input` + theme-colored/greyed `Cache:` folder button), Row 3 (`Selected Cache File` listing `New Layout` and workspace `.h5` snapshots sorted most-recently-modified first), a Studio-themed **Cache Preview** card, automatic Tab 1 + Tab 2 auto-fill when selecting a cache, and live amber `!` (`triangle-alert`) override badges beside any edited cache-bound field showing its saved cache value.
 - **Renamed `color` command to `style` (removing `colour` alias).** `src/commands/color.py`
   is replaced by `src/commands/style.py`, reflecting that the command styles color,
   alpha, size, shape, and presets together; update scripts and Agent workflows from

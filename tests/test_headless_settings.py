@@ -103,7 +103,13 @@ class HeadlessSettingsTests(HeadlessSettingsFixture, unittest.TestCase):
         self.assertNotIn("MSA_FILE", section)
         self.assertIn(str(self.root / "custom-cache"), section["TARGET_CACHE_PATH"])
         before = section["TARGET_CACHE_PATH"]
+        # In v2 workspaces, editing threshold keeps the same SSN workspace folder; switching to UMAP picks a separate folder.
         result["settings_document"]["network"]["SIMILARITY_THRESHOLD"] = 0.2
+        Path(result["settings_path"]).write_text(json.dumps(result["settings_document"]))
+        same_workspace = export_config_settings("layout", self.root, settings_path=result["settings_path"])
+        self.assertEqual(Path(same_workspace["cache_path"]).parent, Path(before).parent)
+        result["settings_document"]["layout"]["UMAP_MODE"] = True
+        result["settings_document"]["network"]["SIMILARITY_THRESHOLD"] = None
         Path(result["settings_path"]).write_text(json.dumps(result["settings_document"]))
         updated = export_config_settings("layout", self.root, settings_path=result["settings_path"])
         self.assertNotEqual(updated["cache_path"], before)

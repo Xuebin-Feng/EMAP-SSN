@@ -50,7 +50,7 @@ def read_cache_metadata(path):
     if not isinstance(path, str) or not path.strip():
         return {"cache_path": None, "cache_filename": None, "status": "unavailable",
                 "diagnostics": ["Viewer did not report a cache path."], "attributes": {},
-                "generation_parameters": None, "folder_manifest": None}
+                "generation_parameters": None, "folder_manifest": None, "session_config": None}
     path = os.path.abspath(path)
     manifest = os.path.join(os.path.dirname(path), "cache_manifest.json")
     return deepcopy(_read(path, _signature(path), _signature(manifest)))
@@ -62,7 +62,7 @@ def _read(path, cache_signature, manifest_signature):
     import Cache_Manifest
     result = {"cache_path": path, "cache_filename": os.path.basename(path),
               "status": "complete", "diagnostics": [], "attributes": {},
-              "generation_parameters": None, "folder_manifest": None}
+              "generation_parameters": None, "folder_manifest": None, "session_config": None}
     errors = result["diagnostics"]
     invalid = False
     try:
@@ -77,6 +77,7 @@ def _read(path, cache_signature, manifest_signature):
                 if not isinstance(value, str):
                     raise ValueError(f"{name} must be text")
                 result["attributes"][name] = value
+            result["session_config"] = Cache_Manifest.read_cache_session_config(cache)
         attrs = result["attributes"]
         if "layout_compatibility_json" in attrs:
             result["generation_parameters"] = _generation_parameters(attrs)

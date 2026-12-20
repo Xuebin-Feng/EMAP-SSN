@@ -49,18 +49,18 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             try:
                 combo = self.window.cb_cache_file
                 combo.clear()
+                combo.addItem("New Layout", None)
                 combo.addItem(
                     "older.h5", os.path.join("compatible-layout", "older.h5")
                 )
-                combo.addItem("(New Layout Cache)", None)
-                combo.setCurrentIndex(0)
+                combo.setCurrentIndex(1)
 
                 combo.showPopup()
                 combo.hidePopup()
 
                 self.assertEqual(
                     [combo.itemText(index) for index in range(combo.count())],
-                    ["newer.h5", "older.h5", "(New Layout Cache)"],
+                    ["New Layout", "newer.h5", "older.h5"],
                 )
                 self.assertEqual(combo.currentText(), "older.h5")
             finally:
@@ -103,7 +103,7 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             previous_cache_folder = self.window.current_cache_folder
             previous_saved_cache_look = self.window._saved_cache_look
             previous_launch_allowed = self.window._cache_launch_allowed
-            previous_tracker = self.window.lbl_cache_tracker.text()
+            previous_tracker = self.window._workspace_status_text
             directory_input.blockSignals(True)
             directory_input.setText(str(root))
             directory_input.blockSignals(False)
@@ -114,15 +114,15 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
                     return_value=(str(root / "set.fasta"), str(root / "network.h5")),
                 ), mock.patch.object(
                     cache_manifest,
-                    "build_compatibility",
+                    "build_workspace_compatibility",
                     return_value=current_compatibility,
                 ), mock.patch.object(
                     cache_manifest,
-                    "build_canonical_cache_name",
+                    "build_workspace_folder_name",
                     return_value=canonical.name,
                 ), mock.patch.object(
                     cache_manifest,
-                    "find_matching_manifest_folders",
+                    "find_matching_workspace_folders",
                     return_value=[],
                 ):
                     self.window._apply_cache_discovery(
@@ -140,7 +140,7 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
                 self.assertEqual(
                     pathlib.Path(self.window.current_cache_folder), expected
                 )
-                self.assertIn(expected.name, self.window.lbl_cache_tracker.text())
+                self.assertIn(expected.name, self.window._workspace_status_text)
                 self.assertEqual(
                     cache_manifest.read_manifest(canonical)["manifest_id"],
                     incompatible_manifest["manifest_id"],
@@ -152,7 +152,7 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
                 self.window.current_cache_folder = previous_cache_folder
                 self.window._saved_cache_look = previous_saved_cache_look
                 self.window._cache_launch_allowed = previous_launch_allowed
-                self.window.lbl_cache_tracker.setText(previous_tracker)
+                self.window._workspace_status_text = previous_tracker
 
     def test_folder_dropdown_refresh_does_not_reset_dependent_score_mode(self):
         from PySide6.QtWidgets import QComboBox
@@ -218,22 +218,22 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             self.window.tabs.setCurrentIndex(0)
             combo.blockSignals(True)
             combo.clear()
+            combo.addItem("New Layout", None)
             combo.addItem("existing.h5", "layout/existing.h5")
-            combo.addItem("(New Layout Cache)", None)
-            combo.setCurrentIndex(0)
+            combo.setCurrentIndex(1)
             combo.setEnabled(True)
             combo.blockSignals(False)
             self.window._toggle_new_cache_input()
             self.app.processEvents()
 
             tab = self.window.tabs.widget(0).widget()
-            button_container = self.window.btn_stats.parentWidget()
-            tracker_container = self.window.lbl_cache_tracker.parentWidget()
+            preview_card = self.window.cache_preview_card
+            msa_label = self.window.labels["MSA_FILE"]
             separator = self.window.cache_file_separator
             cache_label = self.window.labels["TARGET_CACHE"]
             target_label = self.window.labels["TARGET_CACHE_FILE"]
-            button_position = button_container.mapTo(tab, QPoint(0, 0))
-            tracker_position = tracker_container.mapTo(tab, QPoint(0, 0))
+            preview_position = preview_card.mapTo(tab, QPoint(0, 0))
+            msa_position = msa_label.mapTo(tab, QPoint(0, 0))
             separator_position = separator.mapTo(tab, QPoint(0, 0))
             cache_position = cache_label.mapTo(tab, QPoint(0, 0))
             target_position = target_label.mapTo(tab, QPoint(0, 0))
@@ -249,20 +249,22 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             )
             self.assertEqual(
                 separator_position.y()
-                - button_position.y()
-                - button_container.height(),
+                - preview_position.y()
+                - preview_card.height(),
                 expected_spacing,
             )
             self.assertEqual(
-                cache_position.y() - separator_position.y() - separator.height(),
+                msa_position.y() - separator_position.y() - separator.height(),
                 expected_spacing,
             )
-            self.assertEqual(cache_label.text(), "Target Cache:")
-            self.assertEqual(tracker_position.y(), cache_position.y())
-            self.assertGreater(target_position.y(), tracker_position.y())
+            self.assertEqual(cache_label.text(), "Cache:")
+            self.assertGreater(target_position.y(), cache_position.y())
+            self.assertGreater(preview_position.y(), target_position.y())
+            self.assertGreater(separator_position.y(), preview_position.y())
+            self.assertGreater(msa_position.y(), separator_position.y())
 
             self.assertTrue(self.window.line_new_cache.isHidden())
-            combo.setCurrentText("(New Layout Cache)")
+            combo.setCurrentIndex(0)
             self.app.processEvents()
             self.assertFalse(self.window.line_new_cache.isHidden())
             self.assertTrue(self.window.line_new_cache.isEnabled())
@@ -270,7 +272,7 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             self.assertEqual(target_layout.stretch(0), target_layout.stretch(1))
 
             self.window.line_new_cache.setText("temporary-name")
-            combo.setCurrentText("existing.h5")
+            combo.setCurrentIndex(1)
             self.app.processEvents()
             self.assertTrue(self.window.line_new_cache.isHidden())
             self.assertEqual(self.window.line_new_cache.text(), "")
@@ -301,7 +303,7 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             self.window.activateWindow()
             combo.blockSignals(True)
             combo.clear()
-            combo.addItem("(New Layout Cache)", None)
+            combo.addItem("New Layout", None)
             combo.setCurrentIndex(0)
             combo.setEnabled(True)
             combo.blockSignals(False)
@@ -330,7 +332,7 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
 
                 self.assertEqual(self.window.line_ref.text(), "ref42")
                 self.assertEqual(self.window.line_new_cache.text(), "cache-name")
-                self.assertEqual(combo.currentText(), "(New Layout Cache)")
+                self.assertEqual(combo.currentText(), "New Layout")
                 self.assertTrue(self.window.spin_alignment_offset.isEnabled())
                 self.assertTrue(self.window.lbl_alignment_offset.isEnabled())
 
@@ -614,10 +616,10 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         self.app.processEvents()
 
     def _tracker(self):
-        return self.window.lbl_cache_tracker.text()
+        return self.window._workspace_status_text
 
     def _shown(self, fasta_name):
-        return f"Compatible Folder: {self.layout_folders[fasta_name].name}"
+        return f"Workspace Folder: {self.layout_folders[fasta_name].name}"
 
     def _items(self):
         combo = self.window.cb_cache_file
@@ -630,7 +632,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         self._finish(self.workers[-1])
         target = pathlib.Path(self.window.current_cache_folder)
         self.assertEqual(self._tracker(), f"Target Folder: {target.name} [Needs Computing]")
-        self.assertEqual(self._items(), ["(New Layout Cache)"])
+        self.assertEqual(self._items(), ["New Layout"])
         return target
 
     def _generate(self, fasta_name, folder, cache_name="version_00.h5"):
@@ -707,7 +709,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         self.assertEqual(self._tracker(), self._shown("b.fasta"))
 
     def test_discovery_names_the_score_kind_of_an_efi_network_as_its_manifest_does(self):
-        """An EFI network's manifest carries score_kind, so the window must look for it."""
+        """An EFI network resolves its v2 workspace folder with the -EFI label and manifest score_kind."""
         efi_network = self.work / "efi.h5"
         shutil.copyfile(self.work / "network.h5", efi_network)
         with h5py.File(efi_network, "a") as network:
@@ -715,26 +717,32 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         sequence = self.cache_manifest.fingerprint_file(self.work / "a.fasta")
         network = self.cache_manifest.fingerprint_file(efi_network)
         layouts = pathlib.Path(self.window.inputs["SAVED_LAYOUT_DIR"].text())
-        # One folder was made for the EFI network, one as if it were an E-value network.
-        for kind, folder in (("evalue", "as_evalue"), ("efi_alignment_score", "as_efi")):
-            compatibility = self.cache_manifest.build_compatibility(
-                sequence["sha256"], network["sha256"], "blast", score_kind=kind,
-                **self.window._cache_setting_values(),
-            )
-            self.cache_manifest.write_manifest_atomic(
-                layouts / folder,
-                self.cache_manifest.build_manifest(sequence, network, compatibility),
-            )
 
+        # Before a workspace folder exists, the default name reflects the EFI score_kind.
         self.window.cb_hdf5.refresh_callback()
         self._select("b.fasta")
         self.window.cb_hdf5.setCurrentText("efi.h5")
         self.assertEqual(self.window.cb_hdf5.currentText(), "efi.h5")
         self._select("a.fasta")
         self._finish(self.workers[-1])
+        self.assertIn("[BLAST-EFI]", pathlib.Path(self.window.current_cache_folder).name)
+        self.assertFalse(self.window.btn_open_target_folder.isEnabled())
 
-        self.assertEqual(self._tracker(), "Compatible Folder: as_efi")
+        # Once a v2 workspace folder exists for the EFI network, discovery resolves and enables it.
+        compatibility = self.cache_manifest.build_workspace_compatibility(
+            sequence["sha256"], network["sha256"], layout_mode="physics",
+        )
+        manifest = self.cache_manifest.build_workspace_manifest(
+            sequence, network, compatibility,
+            network_type="blast", score_kind="efi_alignment_score",
+        )
+        self.assertEqual(manifest["score_kind"], "efi_alignment_score")
+        self.cache_manifest.write_manifest_atomic(layouts / "as_efi", manifest)
+        self.window._recheck_saved_caches()
+
+        self.assertEqual(self._tracker(), "Workspace Folder: as_efi")
         self.assertEqual(pathlib.Path(self.window.current_cache_folder), layouts / "as_efi")
+        self.assertTrue(self.window.btn_open_target_folder.isEnabled())
 
     def test_giving_up_on_the_selected_inputs_stops_their_hashing(self):
         """However discovery gives up on the selected inputs, it stops the
@@ -835,8 +843,8 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
 
         self._generate("a.fasta", target)
         self.window._recheck_saved_caches()
-        self.assertEqual(self._tracker(), f"Compatible Folder: {target.name}")
-        self.assertEqual(self._items(), ["version_00.h5", "(New Layout Cache)"])
+        self.assertEqual(self._tracker(), f"Workspace Folder: {target.name}")
+        self.assertEqual(self._items(), ["New Layout", "version_00.h5"])
         # Selected, so Save & Run opens it rather than computing another.
         self.assertEqual(self.window.cb_cache_file.currentText(), "version_00.h5")
         self.assertTrue(self.window._cache_launch_allowed)
@@ -846,8 +854,8 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         target = self._needs_computing("a.fasta")
         self._write_layout_folder(target.parent, "a.fasta", target.name)
         self.window._recheck_saved_caches()
-        self.assertEqual(self._tracker(), f"Compatible Folder: {target.name}")
-        self.assertEqual(self._items(), ["(New Layout Cache)"])
+        self.assertEqual(self._tracker(), f"Workspace Folder: {target.name}")
+        self.assertEqual(self._items(), ["New Layout"])
 
         # Still being written: the Layout Generator's .partial file is no cache yet.
         (target / ".version_00.h5.x1y2.partial").write_bytes(b"")
@@ -862,12 +870,12 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
     def test_a_cache_generated_into_the_compatible_folder_is_selected(self):
         self._select("b.fasta")
         self._finish(self.workers[-1])
-        self.assertEqual(self._items(), ["(New Layout Cache)"])
+        self.assertEqual(self._items(), ["New Layout"])
         self.window.line_new_cache.setText("mine.h5")
 
         self._generate("b.fasta", self.layout_folders["b.fasta"], "mine.h5")
         self.window._recheck_saved_caches()
-        self.assertEqual(self._items(), ["mine.h5", "(New Layout Cache)"])
+        self.assertEqual(self._items(), ["New Layout", "mine.h5"])
         self.assertEqual(self.window.cb_cache_file.currentText(), "mine.h5")
         self.assertEqual(self.window.line_new_cache.text(), "")
 
@@ -879,7 +887,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         self._select("b.fasta")
         self._finish(self.workers[-1])
         combo = self.window.cb_cache_file
-        self.assertEqual(self._items(), ["newer.h5", "older.h5", "(New Layout Cache)"])
+        self.assertEqual(self._items(), ["New Layout", "newer.h5", "older.h5"])
         combo.setCurrentIndex(combo.findText("older.h5"))
 
         # A layout folder for other inputs appears: the window is left alone.
@@ -892,16 +900,16 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         # A cache that goes is dropped from the list; the one chosen stays chosen.
         (folder / "newer.h5").unlink()
         self.window._recheck_saved_caches()
-        self.assertEqual(self._items(), ["older.h5", "(New Layout Cache)"])
+        self.assertEqual(self._items(), ["New Layout", "older.h5"])
         self.assertEqual(combo.currentText(), "older.h5")
 
         # So does a new cache being named.
-        combo.setCurrentIndex(combo.count() - 1)
+        combo.setCurrentIndex(0)
         self.window._toggle_new_cache_input()
         self.window.line_new_cache.setText("draft.h5")
         (folder / "older.h5").unlink()
         self.window._recheck_saved_caches()
-        self.assertEqual(self._items(), ["(New Layout Cache)"])
+        self.assertEqual(self._items(), ["New Layout"])
         self.assertEqual(self.window.line_new_cache.text(), "draft.h5")
 
     def test_a_second_compatible_folder_shows_the_duplicate_error_at_the_next_look(self):
@@ -921,7 +929,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         """What a search looks at is read before it runs, so a cache it missed
         still counts as a change at the next look."""
         target = self._needs_computing("a.fasta")
-        find_matching = self.cache_manifest.find_matching_manifest_folders
+        find_matching = self.cache_manifest.find_matching_workspace_folders
 
         def search_then_generate(saved_layout_dir, compatibility):
             matches = find_matching(saved_layout_dir, compatibility)
@@ -930,7 +938,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
 
         (target.parent / "unrelated").mkdir()  # so the next look searches
         with mock.patch.object(
-            self.cache_manifest, "find_matching_manifest_folders", side_effect=search_then_generate
+            self.cache_manifest, "find_matching_workspace_folders", side_effect=search_then_generate
         ):
             self.window._recheck_saved_caches()
         self.assertIn("[Needs Computing]", self._tracker())
@@ -944,7 +952,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         combo = self.window.cb_cache_file
         combo.showPopup()
         combo.hidePopup()
-        self.assertEqual(self._tracker(), f"Compatible Folder: {target.name}")
+        self.assertEqual(self._tracker(), f"Workspace Folder: {target.name}")
         self.assertEqual(combo.currentText(), "version_00.h5")
 
     def test_a_shown_window_looks_again_by_itself(self):
@@ -967,7 +975,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
             deadline = time.monotonic() + 5.0
             while "[Needs Computing]" in self._tracker() and time.monotonic() < deadline:
                 QTest.qWait(10)
-        self.assertEqual(self._tracker(), f"Compatible Folder: {target.name}")
+        self.assertEqual(self._tracker(), f"Workspace Folder: {target.name}")
 
     def test_a_slow_layout_folder_is_looked_at_less_often(self):
         timer = self.window._cache_recheck_timer
@@ -986,10 +994,10 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         self.assertIsNotNone(self.window._saved_cache_look)
         gone = str(self.layout_folders["b.fasta"].parent / "removed_layout")
         with mock.patch.object(
-            self.cache_manifest, "find_matching_manifest_folders",
+            self.cache_manifest, "find_matching_workspace_folders",
             return_value=[{"folder": gone, "manifest": {}}],
         ):
-            self.window.update_live_validators()  # b.fasta's hashes are cached
+            self.window._request_cache_discovery(refresh=True)  # b.fasta's hashes are cached
             self.assertTrue(
                 self._tracker().startswith("Cache compatibility error: "), self._tracker()
             )

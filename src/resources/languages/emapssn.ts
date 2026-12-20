@@ -599,15 +599,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Inputs &amp; Outputs</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Visual Effects</source>
+        <source>Inputs &amp; Layout</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Simulation &amp; Physics</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Visual Effects</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -910,6 +910,30 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Overridden from cache (saved: {saved}).</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Workspace folder: {folder}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Path: {path}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cached layouts: {count}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Workspace folder {folder} does not exist yet — a new workspace folder will be created when generating a layout.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Target path: {path}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Selects the settings profile used for this tab.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1050,19 +1074,39 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Compatibility-specific folder for layout cache files matching the selected sequence set and network.</source>
+        <source>Workspace cache folder keyed by the selected sequence set, network file, and layout method.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The status reports whether a compatible target folder is available; the folder button opens the layout-cache root.</source>
+        <source>Lights up in the active theme color when the workspace folder exists on disk; click to open it, or generate a new layout to create it.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Selects a pre-computed 2D layout coordinate cache file (`.h5`) from the cache directory.</source>
+        <source>Workspace Cache Folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Instantly restores previously computed node positions to bypass physics simulation.</source>
+        <source>Selects `{entry}` to generate a fresh cache, or chooses an existing 2D layout cache (`.h5`) from this workspace folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New Layout</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Selecting an existing cache previews its saved inputs and physics and auto-fills the fields below; editing any field shows an amber override indicator.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shows the saved MSA, embedding, scoring, edge filter, physics parameters, and node/edge counts stored inside the selected layout cache.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reads only HDF5 root metadata without loading coordinate or edge arrays.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cache Preview</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1071,10 +1115,6 @@
     </message>
     <message>
         <source>Only editable when Selected Cache File is set to `{entry}`.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>(New Layout Cache)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1558,6 +1598,175 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>(none)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>global (Needleman-Wunsch)</source>
+        <comment>alignment score mode</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>local (Smith-Waterman)</source>
+        <comment>alignment score mode</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ON</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>OFF</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto Benchmark</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top {pct:g}%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Score {score:g}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Overridden from cache (saved: {saved})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto ON</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Auto OFF</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Overridden from cache (saved: {auto}, Step Size {dt})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New layout — configure inputs and parameters below to generate a cache in this workspace.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{n:,} nodes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{n:,} edges</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clusters</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Groups</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No saved session configuration.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ref: {ref}{offset}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MSA:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Embed:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>EFI Alignment Score</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>-Log10 E-Value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Scoring:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min Occupancy {occ:g}%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UMAP k={k}, min_dist={md:g} · {occ} · {dims}D</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PaCMAP k={k} · {occ} · {dims}D</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>(unset)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Filter:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>random</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Spring {spring:g} · Coulomb {coulomb:g} · Damping {damping:g} · Seed {seed}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Physics:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open workspace cache folder: {folder}
+Path: {path}
+Cached layouts: {count}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Workspace folder &apos;{folder}&apos; does not exist yet.
+A new workspace folder will be created when generating a layout.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Select a Sequence Set and Network Edges Input to resolve the workspace cache folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New layout — configure inputs and parameters below to generate a new cache in {folder}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New workspace {folder} — configure inputs and parameters below to generate a new layout cache.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>New layout — configure inputs and parameters below to generate a layout cache.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Target Cache: Missing input files</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1572,7 +1781,7 @@
         </translation>
     </message>
     <message>
-        <source>Compatible Folder: {folder}</source>
+        <source>Workspace Folder: {folder}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1608,7 +1817,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Method:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Network Edges Input (.h5):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Workspace Cache Folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cache:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Saved Layouts Folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Selected Cache File:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1617,16 +1846,6 @@
     </message>
     <message>
         <source>Embedding Input (.h5):</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>global (Needleman-Wunsch)</source>
-        <comment>alignment score mode</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>local (Smith-Waterman)</source>
-        <comment>alignment score mode</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1662,10 +1881,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Layout Method:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Use Top %</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1690,27 +1905,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Target Folder: None</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open Target Cache Folder</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Target Cache:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open Specific Target Folder</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Selected Cache File:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Inputs &amp;&amp; Outputs</source>
+        <source>Inputs &amp;&amp; Layout</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1783,18 +1978,6 @@
     </message>
     <message>
         <source>Pick</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Auto ON</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Auto OFF</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Auto Benchmark</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1902,7 +2085,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Layout settings can only be exported for (New Layout Cache).</source>
+        <source>Layout settings can only be exported for New Layout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

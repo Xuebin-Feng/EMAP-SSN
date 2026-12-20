@@ -191,16 +191,13 @@ class LayoutCacheGenerationTests(unittest.TestCase):
             incompatible["manifest_id"] = Cache_Manifest.calculate_manifest_id(
                 incompatible["compatibility"]
             )
-            folder_name = Cache_Manifest.build_canonical_cache_name(
+            folder_name = Cache_Manifest.build_workspace_folder_name(
                 settings.NODE_FASTA_FILE,
                 settings.INPUT_HDF5,
-                manifest["compatibility"]["network_type"],
-                alignment_score=settings.ALIGNMENT_SCORE,
-                normalization=settings.NORM_MODE,
                 umap_mode=settings.UMAP_MODE,
-                umap_neighbors=settings.UMAP_NEIGHBORS,
-                top_edge_percent=settings.TOP_EDGE_PERCENT,
-                similarity_threshold=settings.SIMILARITY_THRESHOLD,
+                layout_method=settings.LAYOUT_METHOD,
+                layout_dimensions=settings.LAYOUT_DIMENSIONS,
+                expected_network_type=manifest["network_type"],
             )
             Cache_Manifest.write_manifest_atomic(
                 pathlib.Path(settings.SAVED_LAYOUT_DIR) / folder_name,
@@ -791,7 +788,7 @@ class LayoutTargetProtectionTests(unittest.TestCase):
             settings.TARGET_CACHE_PATH,
             os.path.join(settings.SAVED_LAYOUT_DIR, "foo", "version_00.h5"),
         )
-        self.assertEqual(manifest["compatibility"]["network_type"], "alignment")
+        self.assertEqual(manifest["network_type"], "alignment")
         self.assertFalse(self.layouts.exists())
 
     def test_target_holding_another_inputs_manifest_is_refused(self):
@@ -1075,6 +1072,87 @@ class ViewerHandOffTests(unittest.TestCase):
         self.assertIn(cache, output.getvalue())
         self.assertIn("Launching EMAP-SSN Viewer", output.getvalue())
         hand_off.assert_called_once()
+
+
+class SessionConfigGenerationTests(unittest.TestCase):
+    """Layout_Cache_Generator writes v2 workspace manifests and self-describing session_config_json."""
+
+    def test_generates_v2_manifest_and_session_config_across_methods_and_dimensions(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_path = pathlib.Path(temp_dir)
+            _write_inputs(temp_path)
+            cases = (
+                ("ssn_2d", False, "umap", 2, None, 0.25, "set_[model]_SSN", "ssn"),
+                ("ssn_top_2d", False, "umap", 2, 50.0, None, "set_[model]_SSN", "ssn"),
+                ("umap_2d", True, "umap", 2, None, None, "set_[model]_UMAP", "umap"),
+                ("pacmap_2d", True, "pacmap", 2, None, None, "set_[model]_PaCMAP", "pacmap"),
+                ("ssn_3d", False, "umap", 3, None, 0.25, "set_[model]_SSN_3D", "ssn"),
+                ("umap_3d", True, "umap", 3, None, None, "set_[model]_UMAP_3D", "umap"),
+                ("pacmap_3d", True, "pacmap", 3, None, None, "set_[model]_PaCMAP_3D", "pacmap"),
+            )
+            fake_engine = SimpleNamespace(
+                calculate_layout=lambda _conn, n, params: (
+                    np.zeros((n, int(params["LAYOUT_DIMENSIONS"])), dtype=np.float32),
+                    10.0,
+                )
+            )
+            modules = {
+                "Layout_Engine_SSN": fake_engine,
+                "Layout_Engine_UMAP": fake_engine,
+                "Layout_Engine_PaCMAP": fake_engine,
+            }
+            for tag, umap_mode, method, dims, top_pct, sim_thr, expected_folder, expected_method in cases:
+                with self.subTest(tag=tag):
+                    doc = _settings_document(temp_path, cache_filename=f"{tag}.h5")
+                    doc["layout"].update(
+                        UMAP_MODE=umap_mode,
+                        LAYOUT_METHOD=method,
+                        LAYOUT_DIMENSIONS=dims,
+                        UMAP_NEIGHBORS=12,
+                        PACMAP_NEIGHBORS=8,
+                        LAYOUT_SEED=77,
+                    )
+                    doc["network"].update(
+                        ALIGNMENT_SCORE="local" if tag == "ssn_top_2d" else "global",
+                        NORM_MODE="shorter_sequence" if tag == "ssn_top_2d" else "alignment_length",
+                        TOP_EDGE_PERCENT=top_pct,
+                        SIMILARITY_THRESHOLD=sim_thr,
+                    )
+                    doc["physics"]["SPRING_K"] = 9.5
+                    settings = LayoutGenerationSettings.from_document(doc)
+                    with mock.patch.dict(sys.modules, modules), redirect_stdout(io.StringIO()):
+                        result = generate_layout_cache(settings)
+
+                    cache_path = pathlib.Path(result.cache_path)
+                    self.assertEqual(cache_path.parent.name, expected_folder)
+                    manifest = Cache_Manifest.read_manifest(cache_path.parent)
+                    self.assertEqual(manifest["schema_version"], 2)
+                    self.assertEqual(
+                        set(manifest["compatibility"].keys()),
+                        {"sequence_sha256", "network_sha256", "layout_mode"},
+                    )
+                    sc = Cache_Manifest.read_cache_session_config(cache_path)
+                    self.assertIsInstance(sc, dict)
+                    self.assertEqual(sc["schema_version"], 2)
+                    self.assertEqual(sc["layout_dimensions"], dims)
+                    self.assertEqual(sc["layout_method"], expected_method)
+                    self.assertEqual(sc["top_edge_percent"], top_pct)
+                    self.assertEqual(sc["similarity_threshold"], sim_thr)
+                    self.assertEqual(sc["physics"]["SPRING_K"], 9.5)
+                    self.assertEqual(sc["physics"]["LAYOUT_SEED"], 77)
+                    self.assertEqual(sc["node_count"], 2)
+                    self.assertFalse(sc["has_clusters"])
+                    self.assertFalse(sc["has_groups"])
+                    with h5py.File(cache_path, "r") as hf:
+                        self.assertEqual(int(hf.attrs["layout_dimensions"]), dims)
+
+            # Both 2D SSN caches share the single set_[model]_SSN workspace folder!
+            ssn_folder = temp_path / "layouts" / "set_[model]_SSN"
+            listed = Cache_Manifest.list_workspace_caches(ssn_folder)
+            self.assertEqual({item["filename"] for item in listed}, {"ssn_2d.h5", "ssn_top_2d.h5"})
+            labels = {item["filename"]: item["summary_label"] for item in listed}
+            self.assertEqual(labels["ssn_2d.h5"], "global · Align Len · Score 0.25")
+            self.assertEqual(labels["ssn_top_2d.h5"], "local · Shorter Seq · Top 50%")
 
 
 if __name__ == "__main__":

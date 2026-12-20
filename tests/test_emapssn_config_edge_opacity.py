@@ -61,7 +61,7 @@ class EdgeOpacityConfigTests(unittest.TestCase):
         window._cache_hash_workers.clear()
         window.resize(1300, 900)
         window.show()
-        window.tabs.setCurrentIndex(1)
+        window.tabs.setCurrentIndex(2)
         self.flush()
         self.addCleanup(self.flush)
         self.addCleanup(window.close)

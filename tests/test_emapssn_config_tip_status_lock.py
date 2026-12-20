@@ -48,6 +48,7 @@ class TipPanelStatusLockTests(unittest.TestCase):
 
     def _close_window(self):
         self.window.close()
+        self.window.deleteLater()
         self.app.processEvents()
 
     def panel(self):

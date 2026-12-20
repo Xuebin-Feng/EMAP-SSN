@@ -259,8 +259,9 @@ def list_pipeline_tools() -> PipelineCatalog:
             "actions": ["network_statistics", "get_layout_schema", "export_layout_settings", "start_layout_job"],
             "job_tool_id": "generate_layout_cache",
             "inputs": "A node FASTA and a network file from any network-building tool.",
-            "outputs": "A new cache <SAVED_LAYOUT_DIR>/<inputs and filter>/version_NN.h5 with a cache_manifest.json "
-                       "and a FASTA backup; existing caches are never overwritten.",
+            "outputs": "A new self-describing cache <SAVED_LAYOUT_DIR>/<fasta>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D]/version_NN.h5 "
+                       "(recording session_config_json) in a v2 workspace folder keyed by (sequence_sha256, network_sha256, layout_mode), "
+                       "with a v2 cache_manifest.json and a FASTA backup; existing caches are never overwritten.",
             "next": "Viewer settings (emapssn_viewer_control export_settings) to open the cache.",
             "examples": LAYOUT_CALL_EXAMPLES,
         },
@@ -325,7 +326,10 @@ async def inspect_pipeline_file(
     annotation terms (partial, fragment, ... by exact spelling) and example
     headers; a network report gives its type, model, pair coverage and gap
     penalties, precision or BLAST matrix; an embedding report gives the model
-    and feature_dimension. Relative paths use the project root (not a tool's
+    and feature_dimension; a layout_cache report gives node_count,
+    layout_dimensions, companion v2 workspace manifest metadata, saved
+    cluster/group/metadata contents, and session_config (scoring, edge filter,
+    MSA/embedding references, and physics). Relative paths use the project root (not a tool's
     input directory). Plain BLAST text may require file_type.
     Optional tool_id/parameters supplies inspection context (e.g. BLAST columns).
     Structure, generation completion, and pair coverage are separate conclusions;
@@ -480,8 +484,10 @@ async def start_layout_job(
     Validate and enqueue into the shared pipeline FIFO queue; this is separate
     from the pipeline IDs in list_pipeline_tools and has no standalone validator.
     Calculates node coordinates via iterative force-directed physics, or UMAP or PaCMAP
-    (UMAP_MODE with LAYOUT_METHOD) and publishes an HDF5 layout cache file along with a canonical FASTA backup and
-    manifest. Coordinates are 2D unless LAYOUT_DIMENSIONS is set to 3 in parameters or the
+    (UMAP_MODE with LAYOUT_METHOD) and publishes a self-describing HDF5 layout cache file
+    (recording session_config_json and layout_dimensions) into the v2 (sequence_sha256,
+    network_sha256, layout_mode) workspace folder (<fasta>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D])
+    along with a canonical FASTA backup and v2 manifest. Coordinates are 2D unless LAYOUT_DIMENSIONS is set to 3 in parameters or the
     settings document; LAYOUT_SEED (default 42, or null for an unseeded run) seeds the layout.
     Supply either individual parameters, settings_document, or settings_path.
     With individual arguments, omitted settings use built-in defaults, SAVED_LAYOUT_DIR

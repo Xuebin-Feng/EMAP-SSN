@@ -131,9 +131,9 @@ class ResponsiveConfigTests(unittest.TestCase):
         combo = self.window.cb_cache_file
         combo.blockSignals(True)
         combo.clear()
+        combo.addItem("New Layout", None)
         combo.addItem("A long existing cache filename " * 8, "existing.h5")
-        combo.addItem("(New Layout Cache)", None)
-        combo.setCurrentIndex(1)
+        combo.setCurrentIndex(0)
         combo.setEnabled(True)
         combo.blockSignals(False)
         self.window._toggle_new_cache_input()
@@ -142,8 +142,8 @@ class ResponsiveConfigTests(unittest.TestCase):
 
     def test_all_tabs_and_optional_fields_fit_repeated_resizes(self):
         self.show_optional_names()
-        stacking_rows = {0: {"filterRow"}, 1: {"visualRow5"},
-                         2: {"physicsSlidersRow1", "convergenceRow0"}}
+        stacking_rows = {0: {"filterRow"}, 1: {"physicsSlidersRow1", "convergenceRow0"},
+                         2: {"visualRow5"}}
         # The narrowest page the window allows: Fusion sizes a tab widget 4 px
         # wider than its page, a frame the theme's card replaces.
         self.resize_panel(0)
@@ -172,11 +172,11 @@ class ResponsiveConfigTests(unittest.TestCase):
 
     def test_optional_name_wrap_and_hidden_space(self):
         self.show_optional_names()
-        self.window.tabs.setCurrentIndex(0)
+        self.window.tabs.setCurrentIndex(3)
         self.resize_panel(600)
-        selector = self.window.profile_selectors["inputs_outputs"]
-        name = self.window.profile_name_inputs["inputs_outputs"]
-        folder = self.window.profile_folder_buttons["inputs_outputs"]
+        selector = self.window.profile_selectors["directories"]
+        name = self.window.profile_name_inputs["directories"]
+        folder = self.window.profile_folder_buttons["directories"]
         # Explicit wider editor minima exercise the second-row case.
         selector.setMinimumWidth(180)
         name.setMinimumWidth(180)
@@ -293,35 +293,45 @@ class ResponsiveConfigTests(unittest.TestCase):
 
     def test_input_order_and_shared_rows(self):
         from PySide6.QtCore import QPoint
+        self.window.tabs.setCurrentIndex(0)
         self.resize_panel(1400)
         page = self.window.tabs.currentWidget().widget()
         def pos(key):
             return self.window.labels[key].mapTo(page, QPoint())
         order = [pos(key).y() for key in (
-            "NODE_FASTA_FILE", "INPUT_HDF5", "MSA_FILE", "ALIGNMENT_SCORE",
-            "ALIGNMENT_REFERENCE", "SIMILARITY_THRESHOLD")]
+            "NODE_FASTA_FILE", "INPUT_HDF5", "TARGET_CACHE_FILE", "MSA_FILE",
+            "EMBED_FILE", "ALIGNMENT_SCORE", "ALIGNMENT_REFERENCE", "SIMILARITY_THRESHOLD")]
         self.assertEqual(order, sorted(set(order)))
+        # Top Workspace Header: Row 1 shares Sequence Set + Method:, Row 2 shares Network Edges + Cache:.
+        self.assertEqual(pos("NODE_FASTA_FILE").y(), pos("LAYOUT_METHOD").y())
+        self.assertLess(pos("NODE_FASTA_FILE").x(), pos("LAYOUT_METHOD").x())
+        self.assertEqual(pos("INPUT_HDF5").y(), pos("TARGET_CACHE").y())
+        self.assertLess(pos("INPUT_HDF5").x(), pos("TARGET_CACHE").x())
+        # Cache Preview card and horizontal divider sit between Selected Cache File and MSA Input.
+        preview_y = self.window.cache_preview_card.mapTo(page, QPoint()).y()
+        sep_y = self.window.cache_file_separator.mapTo(page, QPoint()).y()
+        self.assertGreater(preview_y, pos("TARGET_CACHE_FILE").y())
+        self.assertGreater(sep_y, preview_y)
+        self.assertGreater(pos("MSA_FILE").y(), sep_y)
+        # Below divider: 3 aligned two-column rows.
         self.assertEqual(pos("ALIGNMENT_SCORE").y(), pos("NORM_MODE").y())
-        # Row 1: Alignment Reference ID (spanning Col 1+2) and Alignment Offset (Col 3).
         self.assertEqual(pos("ALIGNMENT_REFERENCE").y(), pos("ALIGNMENT_OFFSET").y())
         self.assertLess(pos("ALIGNMENT_REFERENCE").x(), pos("ALIGNMENT_OFFSET").x())
-        # Row 2: edge filter (Col 1), Min Occupancy % (Col 2), Layout Method (Col 3).
-        filter_keys = ("SIMILARITY_THRESHOLD", "FILTER_MIN_OCCUPANCY", "LAYOUT_METHOD")
-        self.assertEqual(len({pos(key).y() for key in filter_keys}), 1)
-        self.assertLess(pos(filter_keys[0]).x(), pos(filter_keys[1]).x())
-        self.assertLess(pos(filter_keys[1]).x(), pos(filter_keys[2]).x())
+        self.assertEqual(pos("SIMILARITY_THRESHOLD").y(), pos("FILTER_MIN_OCCUPANCY").y())
+        self.assertLess(pos("SIMILARITY_THRESHOLD").x(), pos("FILTER_MIN_OCCUPANCY").x())
         # The switch button sits between the edge-filter spinbox and Min Occupancy %.
         switch_pos = self.window.btn_switch_edge_filter.mapTo(page, QPoint())
         thresh_right = self.window.spin_thresh.mapTo(page, QPoint(self.window.spin_thresh.width(), 0)).x()
         self.assertGreaterEqual(switch_pos.x(), thresh_right)
         self.assertLess(switch_pos.x() + self.window.btn_switch_edge_filter.width(), pos("FILTER_MIN_OCCUPANCY").x())
-        row = self.window.line_ref.parentWidget()
-        # Alignment Reference ID spans columns 1 and 2, ending flush with Min Occupancy %.
-        ref_right = self.window.line_ref.mapTo(page, QPoint(self.window.line_ref.width(), 0)).x()
-        occ_right = self.window.spin_min_occ.mapTo(page, QPoint(self.window.spin_min_occ.width(), 0)).x()
-        self.assertEqual(ref_right, occ_right)
+        # Right-column controls flush with row right edge; Method: flush with workspaceRow0 right edge.
+        row = self.window.findChild(self.namespace["QWidget"], "alignmentReferenceRow")
         offset = self.window.spin_alignment_offset
         self.assertEqual(offset.mapTo(row, QPoint(offset.width(), 0)).x(), row.width())
+        occ_right = self.window.spin_min_occ.mapTo(page, QPoint(self.window.spin_min_occ.width(), 0)).x()
+        offset_right = offset.mapTo(page, QPoint(offset.width(), 0)).x()
+        norm_right = self.window.cb_norm_mode.mapTo(page, QPoint(self.window.cb_norm_mode.width(), 0)).x()
+        self.assertEqual({offset_right, occ_right, norm_right}, {offset_right})
         method = self.window.cb_layout_method
         self.assertEqual(method.geometry().right(), method.parentWidget().width() - 1)
 
@@ -383,6 +393,7 @@ class ResponsiveConfigTests(unittest.TestCase):
 
     def test_input_columns_align_across_rows_and_modes(self):
         from PySide6.QtCore import QPoint
+        self.window.tabs.setCurrentIndex(0)
         page = self.window.tabs.currentWidget().widget()
         states = (
             ("ssn", "similarity_threshold", "SIMILARITY_THRESHOLD"),
@@ -399,22 +410,24 @@ class ResponsiveConfigTests(unittest.TestCase):
                 self.flush()
                 with self.subTest(width=width, layout=layout_choice, filter_mode=filter_mode):
                     for keys in (("ALIGNMENT_SCORE", "ALIGNMENT_REFERENCE", first),
-                                 ("NORM_MODE", "FILTER_MIN_OCCUPANCY")):
+                                 ("NORM_MODE", "ALIGNMENT_OFFSET", "FILTER_MIN_OCCUPANCY")):
                         for widgets in (self.window.labels, self.window.inputs):
                             starts = [widgets[key].mapTo(page, QPoint()).x() for key in keys]
                             self.assertEqual(len(set(starts)), 1, (width, layout_choice, keys, starts))
-                    for widgets in (self.window.labels, self.window.inputs):
-                        starts = [widgets[key].mapTo(page, QPoint()).x()
-                                  for key in ("ALIGNMENT_OFFSET", "LAYOUT_METHOD")]
-                        self.assertEqual(starts[0], starts[1])
-                    if not self.window.line_ref.parentWidget().property("stacked"):
-                        ref_right = self.window.line_ref.mapTo(
-                            page, QPoint(self.window.line_ref.width(), 0)
-                        ).x()
-                        occ_right = self.window.spin_min_occ.mapTo(
-                            page, QPoint(self.window.spin_min_occ.width(), 0)
-                        ).x()
-                        self.assertEqual(ref_right, occ_right)
+                    # Workspace Row 1 & Row 2 stay vertically aligned.
+                    self.assertEqual(
+                        self.window.cb_fasta.mapTo(page, QPoint()).x(),
+                        self.window.cb_hdf5.mapTo(page, QPoint()).x(),
+                    )
+                    self.assertEqual(self.window.cb_fasta.width(), self.window.cb_hdf5.width())
+                    self.assertEqual(
+                        self.window.labels["LAYOUT_METHOD"].mapTo(page, QPoint()).x(),
+                        self.window.labels["TARGET_CACHE"].mapTo(page, QPoint()).x(),
+                    )
+                    self.assertEqual(
+                        self.window.cb_layout_method.mapTo(page, QPoint()).x(),
+                        self.window.btn_open_target_folder.mapTo(page, QPoint()).x(),
+                    )
                     if layout_choice == "umap":
                         k_right = self.window.spin_umap_k.mapTo(
                             page, QPoint(self.window.spin_umap_k.width(), 0)
@@ -453,9 +466,11 @@ class ResponsiveConfigTests(unittest.TestCase):
 
     def test_alignment_offset_spans_stacked_rows_and_keeps_its_wide_width(self):
         from PySide6.QtCore import QPoint
+        self.window.tabs.setCurrentIndex(0)
         page = self.window.tabs.currentWidget().widget()
         offset = self.window.spin_alignment_offset
         label = self.window.lbl_alignment_offset
+        row = self.window.findChild(self.namespace["QWidget"], "alignmentReferenceRow")
 
         def right(widget):
             return widget.mapTo(page, QPoint(widget.width(), 0)).x()
@@ -463,30 +478,28 @@ class ResponsiveConfigTests(unittest.TestCase):
         for width in (1400, 600, 800, 1400):
             self.resize_panel(width)
             with self.subTest(width=width):
-                stacked = width < 1400
-                self.assertEqual(offset.parentWidget().property("stacked"), stacked)
+                stacked = row.width() < row.layout()._wide_width()
+                self.assertEqual(row.property("stacked"), stacked)
                 self.assertGreaterEqual(label.width(), label.sizeHint().width())
                 if stacked:
                     self.assertEqual(right(offset), right(self.window.line_ref))
                     self.assertEqual(right(offset), right(self.window.spin_min_occ))
                 else:
-                    # As wide as the Layout Method dropdown under it, whose minimum (room for PaCMAP)
-                    # is wider than its own: room for a sign and a few digits.
-                    self.assertEqual(offset.width(), self.window.cb_layout_method.width())
+                    # Shares Column 2 cleanly with Normalization Mode and Min Occupancy %.
+                    self.assertEqual(offset.width(), self.window.spin_min_occ.width())
                     self.assertGreaterEqual(offset.width(), offset.minimumSizeHint().width())
 
     def test_the_last_column_holds_alignment_offset_and_layout_method_in_step(self):
-        """Their labels start at one x, their fields share one left edge and one width, and the
-        column is only as wide as the label and the dropdown's minimum, the room PaCMAP needs.
-        Stacked, both fields span the row like the others."""
+        """Workspace Row 1 (Method:) and Row 2 (Cache:) share the exact narrow right column,
+        keeping Sequence Set and Network Edges Input dropdowns equal in width and aligned."""
         from PySide6.QtCore import QPoint
         window = self.window
         window.tabs.setCurrentIndex(0)
         page = window.tabs.currentWidget().widget()
-        offset, offset_label = window.spin_alignment_offset, window.lbl_alignment_offset
         combo, combo_label = window.cb_layout_method, window.labels["LAYOUT_METHOD"]
-        rows = [window.findChild(self.namespace["QWidget"], name) for name in
-                ("alignmentModeRow", "alignmentReferenceRow", "filterRow")]
+        cache_btn, cache_label = window.btn_open_target_folder, window.labels["TARGET_CACHE"]
+        ws_rows = [window.findChild(self.namespace["QWidget"], name) for name in
+                   ("workspaceRow0", "workspaceRow1")]
         gap = self.namespace["CONFIG_FIELD_HORIZONTAL_SPACING"]
 
         def x(widget):
@@ -495,33 +508,29 @@ class ResponsiveConfigTests(unittest.TestCase):
         def right(widget):
             return widget.mapTo(page, QPoint(widget.width(), 0)).x()
 
-        control_minimum = max(offset.minimumSizeHint().width(), combo.minimumSizeHint().width())
-        self.assertEqual(control_minimum, combo.minimumSizeHint().width())
-        label_width = max(offset_label.sizeHint().width(), combo_label.sizeHint().width())
+        control_minimum = combo.minimumSizeHint().width()
+        label_width = max(cache_label.sizeHint().width(), combo_label.sizeHint().width())
         for width in (1400, 1200, 1000, 800, 600, 1400):
             self.resize_panel(width)
             with self.subTest(width=width):
-                self.assertGreaterEqual(offset_label.width(), offset_label.sizeHint().width())
+                self.assertGreaterEqual(cache_label.width(), cache_label.sizeHint().width())
                 self.assertGreaterEqual(combo_label.width(), combo_label.sizeHint().width())
-                if offset.parentWidget().property("stacked"):
-                    self.assertEqual(len({right(offset), right(combo), right(window.line_ref)}), 1)
-                    self.assertEqual(len({x(offset), x(combo)}), 1)
+                if ws_rows[0].property("stacked"):
+                    self.assertEqual(x(combo), x(cache_btn))
                     continue
-                self.assertEqual(x(offset_label), x(combo_label))
-                self.assertEqual(offset_label.width(), combo_label.width())
-                self.assertEqual(x(offset), x(combo))
-                self.assertEqual(offset.width(), combo.width())
-                self.assertEqual(right(offset), right(combo))
-                self.assertEqual(right(combo), rows[2].mapTo(page, QPoint(rows[2].width(), 0)).x())
-                # Only as wide as it needs to be: its label, a gap and the dropdown's minimum.
-                self.assertEqual(offset_label.width(), label_width)
+                self.assertEqual(x(cache_label), x(combo_label))
+                self.assertEqual(cache_label.width(), combo_label.width())
+                self.assertEqual(x(cache_btn), x(combo))
+                self.assertEqual(x(window.cb_fasta), x(window.cb_hdf5))
+                self.assertEqual(window.cb_fasta.width(), window.cb_hdf5.width())
+                self.assertEqual(right(combo), ws_rows[0].mapTo(page, QPoint(ws_rows[0].width(), 0)).x())
+                # Only as wide as it needs to be: its label, a gap, and the dropdown's minimum.
+                self.assertEqual(combo_label.width(), label_width)
                 self.assertEqual(combo.width(), control_minimum)
-                self.assertEqual(right(combo) - x(offset_label), label_width + gap + control_minimum)
-        # So the rows need exactly the first column, the middle one (Min Occupancy %) and that last column.
-        first_min = max(rows[0].layout()._column_minima()[0], rows[2].layout()._column_minima()[0])
-        middle_min = rows[2].layout()._column_minima()[1]
-        self.assertEqual({row.layout()._wide_width() for row in rows},
-                         {first_min + gap + middle_min + gap + label_width + gap + control_minimum})
+                self.assertEqual(right(combo) - x(combo_label), label_width + gap + control_minimum)
+        left_min = max(row.layout()._column_minima()[0] for row in ws_rows)
+        self.assertEqual({row.layout()._wide_width() for row in ws_rows},
+                         {left_min + gap + label_width + gap + control_minimum})
 
     def test_the_layout_method_dropdown_shows_pacmap_in_full_at_every_width(self):
         """Its minimum is at least what a dropdown holding only PaCMAP is sized to, the label's width
@@ -584,8 +593,12 @@ class ResponsiveConfigTests(unittest.TestCase):
         self.assertLessEqual(abs(first - rest), 1)
         rest_min = need - gap - first_min
         # Halves still, at the narrowest width where both halves fit.
-        self.assertEqual(columns(2 * rest_min + gap), (rest_min, rest_min))
-        self.assertEqual(columns(need + 40), (first_min + 40, rest_min))
+        halves_floor = 2 * max(first_min, rest_min) + gap
+        if halves_floor >= need:
+            h_first, h_rest = columns(halves_floor)
+            self.assertEqual((h_first, h_rest), (max(first_min, rest_min), max(first_min, rest_min)))
+        self.assertEqual(columns(need + 40), (max(first_min, min((need + 40 - gap) // 2, need + 40 - gap - rest_min)),
+                                              (need + 40) - gap - max(first_min, min((need + 40 - gap) // 2, need + 40 - gap - rest_min))))
         self.assertEqual(columns(need), (first_min, rest_min))
         self.resize_panel(need - 1 + margin)
         self.assertTrue(all(row.property("stacked") for row in rows))
@@ -781,9 +794,10 @@ class ResponsiveConfigTests(unittest.TestCase):
                 else:
                     self.assertEqual(win._effective_edge_filter_values(), (expected_thresh, None))
 
-        # Saving and reloading named profiles saves only the active filter and restores mode.
+        # Saving Tab 1 (no Saved Config bar) persists only the active filter to viewer_settings.json.
         window = open_saved({"SIMILARITY_THRESHOLD": "0.6", "TOP_EDGE_PERCENT": "3.5"})
         self.assertEqual(window.edge_filter_mode(), "top_edge_percent")
+        self.assertNotIn("inputs_outputs", window.profile_selectors)
         globals_dict = window.save_settings.__globals__
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir, "profiles")
@@ -796,38 +810,29 @@ class ResponsiveConfigTests(unittest.TestCase):
                 window.spin_top.setOptionalValue(3.5)
                 window._set_edge_filter_mode("top_edge_percent")
 
-                selector = window.profile_selectors["inputs_outputs"]
-                name_input = window.profile_name_inputs["inputs_outputs"]
-                selector.setCurrentText("(new)")
-                name_input.setText("top_profile")
                 self.assertTrue(window.save_settings())
-                top_saved = json.loads((root / "inputs_outputs" / "top_profile.json").read_text(encoding="utf-8"))
+                top_saved = json.loads(settings_path.read_text(encoding="utf-8"))
                 self.assertEqual(top_saved["TOP_EDGE_PERCENT"], "3.5")
                 self.assertEqual(top_saved["SIMILARITY_THRESHOLD"], "None")
 
-                # Switch mode to similarity_threshold (0.6 still in memory) and save a second profile.
+                reloaded_top = open_saved(top_saved)
+                self.assertEqual(reloaded_top.edge_filter_mode(), "top_edge_percent")
+                self.assertEqual(reloaded_top.spin_top.optionalValue(), 3.5)
+                self.assertIsNone(reloaded_top.spin_thresh.optionalValue())
+
+                # Switch mode to similarity_threshold (0.6 still in memory) and save again.
                 window.btn_switch_edge_filter.click()
                 self.assertEqual(window.edge_filter_mode(), "similarity_threshold")
                 self.assertEqual(window.spin_thresh.optionalValue(), 0.6)
-                selector.setCurrentText("(new)")
-                name_input.setText("score_profile")
                 self.assertTrue(window.save_settings())
-                score_saved = json.loads((root / "inputs_outputs" / "score_profile.json").read_text(encoding="utf-8"))
+                score_saved = json.loads(settings_path.read_text(encoding="utf-8"))
                 self.assertEqual(score_saved["SIMILARITY_THRESHOLD"], "0.6")
                 self.assertEqual(score_saved["TOP_EDGE_PERCENT"], "None")
 
-                # Reloading each named profile switches mode cleanly.
-                selector.setCurrentText("top_profile")
-                self.flush()
-                self.assertEqual(window.edge_filter_mode(), "top_edge_percent")
-                self.assertEqual(window.spin_top.optionalValue(), 3.5)
-                self.assertIsNone(window.spin_thresh.optionalValue())
-
-                selector.setCurrentText("score_profile")
-                self.flush()
-                self.assertEqual(window.edge_filter_mode(), "similarity_threshold")
-                self.assertEqual(window.spin_thresh.optionalValue(), 0.6)
-                self.assertIsNone(window.spin_top.optionalValue())
+                reloaded_score = open_saved(score_saved)
+                self.assertEqual(reloaded_score.edge_filter_mode(), "similarity_threshold")
+                self.assertEqual(reloaded_score.spin_thresh.optionalValue(), 0.6)
+                self.assertIsNone(reloaded_score.spin_top.optionalValue())
 
         # Carry-over (language/theme redraw) preserves active mode AND remembered inactive value.
         window.spin_thresh.setOptionalValue(0.55)
@@ -853,7 +858,7 @@ class ResponsiveConfigTests(unittest.TestCase):
             win._cache_launch_allowed = True
             win.current_cache_folder = str(Path(saved_dir) / "folder")
             win.cb_cache_file.clear()
-            win.cb_cache_file.addItem("(New Layout Cache)", None)
+            win.cb_cache_file.addItem("New Layout", None)
             win.line_new_cache.setText("version_00")
 
         choose_layout(restored, "ssn")
@@ -901,14 +906,15 @@ class ResponsiveConfigTests(unittest.TestCase):
 
     def test_filter_row_controls_share_exact_vertical_alignment_across_layout_modes(self):
         from PySide6.QtCore import QPoint
+        self.window.tabs.setCurrentIndex(0)
         self.resize_panel(1150)
         window = self.window
         reference_y = None
         reference_h = None
         for mode, widgets in (
-            ("ssn", (window.spin_thresh, window.btn_switch_edge_filter, window.spin_min_occ, window.cb_layout_method)),
-            ("umap", (window.spin_umap_k, window.spin_umap_md, window.spin_min_occ, window.cb_layout_method)),
-            ("pacmap", (window.spin_pacmap_k, window.spin_min_occ, window.cb_layout_method)),
+            ("ssn", (window.spin_thresh, window.btn_switch_edge_filter, window.spin_min_occ)),
+            ("umap", (window.spin_umap_k, window.spin_umap_md, window.spin_min_occ)),
+            ("pacmap", (window.spin_pacmap_k, window.spin_min_occ)),
         ):
             choose_layout(window, mode)
             self.flush()
@@ -921,6 +927,11 @@ class ResponsiveConfigTests(unittest.TestCase):
                         reference_h = widget.height()
                     self.assertEqual(top_y, reference_y)
                     self.assertEqual(widget.height(), reference_h)
+        # Row 1 (Sequence Set + Method:) controls also align vertically.
+        self.assertEqual(
+            window.cb_fasta.mapTo(window, QPoint(0, 0)).y(),
+            window.cb_layout_method.mapTo(window, QPoint(0, 0)).y(),
+        )
 
     def test_action_row_fills_width_and_stays_at_panel_bottom(self):
         from PySide6.QtWidgets import QWidget

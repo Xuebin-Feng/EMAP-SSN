@@ -417,10 +417,8 @@ class ConfigWindowTipTests(WithApplication):
                         if name == "(custom)":
                             expected.append("viewer_settings.json")
                 self.assertEqual(chips(self.panel.text()), expected)
-        # The Inputs & Outputs tab has no read-only defaults to offer.
-        self.assertNotIn("(default)", [selector.itemData(i) for selector in
-                                       [self.window.profile_selectors["inputs_outputs"]]
-                                       for i in range(selector.count())])
+        # The Inputs & Layout tab has no Saved Config bar (persisted in each .h5 layout cache).
+        self.assertNotIn("inputs_outputs", self.window.profile_selectors)
 
     def test_the_facts_come_from_the_defaults_and_the_widgets(self):
         self.click(self.window.labels["ALIGNMENT_REFERENCE"])

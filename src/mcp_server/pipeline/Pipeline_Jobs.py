@@ -925,8 +925,23 @@ class PipelineJobManager:
             {key: value for key, value in layout_result.items() if isinstance(value, str)}
         )
         job.output_locations["EXECUTED_SETTINGS"] = result_path + ".settings.json"
-        job.result = summary if isinstance(summary, dict) else None
         cache_path = layout_result["TARGET_CACHE_PATH"]
+        job.output_locations["WORKSPACE_FOLDER"] = os.path.dirname(os.path.abspath(cache_path))
+        if isinstance(summary, dict):
+            result_payload = dict(summary)
+            if os.path.isfile(cache_path):
+                try:
+                    from Cache_Manifest import inspect_layout_cache
+                    preview = inspect_layout_cache(cache_path)
+                    if isinstance(preview.get("session_config"), dict):
+                        result_payload["session_config"] = preview["session_config"]
+                        if preview.get("summary_label"):
+                            result_payload["summary_label"] = preview["summary_label"]
+                except Exception:
+                    pass
+            job.result = result_payload
+        else:
+            job.result = None
         try:
             size = os.path.getsize(cache_path)
         except OSError:

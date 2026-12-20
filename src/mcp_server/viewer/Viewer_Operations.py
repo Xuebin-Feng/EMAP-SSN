@@ -432,7 +432,10 @@ async def validate_viewer_settings(
     """Check the full export from export_config_settings(kind='viewer') before launch.
     Preserve inherited settings when editing it. Required version 2 sections and
     fields must be explicit. Validation resolves generation settings from verified
-    cache metadata internally; those settings are never added to the returned JSON.
+    v2 cache provenance (session_config_json and v2 workspace manifest) internally;
+    those settings are never added to the returned top-level sections, while an
+    optional overrides object may override Tab 1 (scoring/cutoff/k-NN) and Tab 2
+    (physics/packing) settings on top of the cache's session_config_json at launch.
     Supply exactly one settings_document or settings_path following
     get_viewer_settings_schema. Checks source files and cache identity and returns
     valid plus a normalized settings_document; invalid settings raise a tool error.
@@ -496,33 +499,55 @@ async def read_viewer_log(ctx: Context[AppContext], session_id: str | None = Non
 
 
 def _cache_choices(cache_path, limit=20):
-    """Describe the selected cache and its folder's other caches by saved state."""
+    """Describe the selected cache and its workspace folder's other caches by saved state and session_config."""
     import h5py
-    from datetime import datetime, timezone
-    from Cache_Manifest import is_layout_cache_filename
+    from Cache_Manifest import inspect_layout_cache, list_workspace_caches
     from mcp_server.pipeline.Pipeline_File_Inspection import layout_cache_contents
 
-    def describe(path):
+    def describe(path, preview=None):
         try:
             with h5py.File(path, "r") as hf:
                 headers = hf.get("headers")
                 contents, problem = layout_cache_contents(hf, len(headers) if headers is not None else 0)
         except (OSError, ValueError, TypeError) as error:
             return {"error": str(error)[:200]}
-        return {**contents, "error": problem} if problem else contents
+        info = {**contents, "error": problem} if problem else dict(contents)
+        if preview is None:
+            try:
+                preview = inspect_layout_cache(path, project_root=_PROJECT_ROOT)
+            except OSError:
+                preview = None
+        if isinstance(preview, dict):
+            if preview.get("session_config") is not None:
+                info["session_config"] = preview["session_config"]
+            if preview.get("summary_label"):
+                info["summary_label"] = preview["summary_label"]
+            if preview.get("edge_count") is not None:
+                info["edge_count"] = preview["edge_count"]
+        return info
 
-    selected = Path(cache_path)
-    others = sorted((path for path in selected.parent.iterdir()
-                     if path.is_file() and is_layout_cache_filename(path.name) and path != selected),
-                    key=lambda path: (-path.stat().st_mtime_ns, path.name))
+    selected = Path(cache_path).resolve()
+    workspace_entries = list_workspace_caches(selected.parent, project_root=_PROJECT_ROOT)
+    selected_preview = None
+    others = []
+    for entry in workspace_entries:
+        entry_path = Path(entry["path"]).resolve()
+        if entry_path == selected:
+            selected_preview = entry
+        else:
+            others.append((entry_path, entry))
     summaries = []
-    for path in others[:limit]:
-        contents = describe(path)
-        summaries.append({"cache_filename": path.name,
-                          "modified_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(),
-                          **{key: contents.get(key) for key in
-                             ("cluster_labels", "group_labels", "last_cluster_params", "error") if key in contents}})
-    result = {"cache_contents": describe(selected), "other_caches": summaries}
+    for path, entry in others[:limit]:
+        contents = describe(path, preview=entry)
+        summaries.append({
+            "cache_filename": path.name,
+            "modified_at": entry["modified_utc"],
+            **{key: contents.get(key) for key in
+               ("cluster_labels", "group_labels", "last_cluster_params",
+                "summary_label", "session_config", "edge_count", "error")
+               if key in contents},
+        })
+    result = {"cache_contents": describe(selected, preview=selected_preview), "other_caches": summaries}
     if len(others) > limit:
         result["other_caches_omitted"] = len(others) - limit
     return result
@@ -543,9 +568,10 @@ async def export_viewer_settings(
     Without a TARGET_CACHE_PATH the newest compatible cache is selected; with no saved edge
     filter, the newest cache built from these inputs. output_path must not exist;
     omitted output paths are unique. Export writes settings but does not launch.
-    cache_contents reports the selected cache's saved cluster labels, groups and
-    metadata columns; other_caches lists the folder's other caches (newest first)
-    by the same state, so a saved figure cache can be selected with an overlay.
+    cache_contents reports the selected cache's session_config, summary_label, saved
+    cluster labels, groups and metadata columns; other_caches lists the v2 workspace
+    folder's other caches (newest first) by the same state, so a saved figure or
+    threshold variant cache can be selected with an overlay.
     """
     result = await export_config_settings("viewer", output_path, settings_path, settings_document)
     if result.get("cache_path"):

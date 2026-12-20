@@ -31,7 +31,7 @@
     "PACKING_GRID_SIZE": {"type": "number", "exclusiveMinimum": 0, "gui_range": [1, 200], "default": 10.0, "description": "Grid cell used to pack components; smaller packs tighter but slower."},
     "BOX_SCALE": {"type": "number", "exclusiveMinimum": 0, "default": 2.0, "description": "Initial simulation box scale (hidden in the Config GUI; raise it only if the log asks for more room)."},
     "PACKING_PADDING": {"type": "number", "minimum": 0, "default": 10.0, "description": "Clearance kept between packed components (hidden in the Config GUI)."},
-    "SAVED_LAYOUT_DIR": {"type": "string", "description": "Root folder of layout caches; each input/filter combination gets its own subfolder with a cache_manifest.json. Default: the user's saved Config directory, else Cache_Files/Saved_Layouts."},
+    "SAVED_LAYOUT_DIR": {"type": "string", "description": "Root folder of layout caches; each (sequence_sha256, network_sha256, layout_mode) workspace gets its own subfolder <fasta>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D] with a v2 cache_manifest.json, and each .h5 cache stores its own session_config_json. Default: the user's saved Config directory, else Cache_Files/Saved_Layouts."},
     "TARGET_CACHE_PATH": {"type": ["string", "null"], "description": "Set by export and by the finished job; a layout job always publishes a new cache file."},
     "CACHE_FILENAME": {"type": "string", "description": "Cache file name; with CACHE_NAME_MODE auto the next free version_NN.h5 is chosen when the job runs."},
     "CACHE_NAME_MODE": {"type": "string", "enum": ["auto", "explicit"], "description": "auto picks the next free version; explicit uses CACHE_FILENAME and fails if that file exists."}
@@ -39,7 +39,7 @@
   "rules": [
     "A physics layout needs SIMILARITY_THRESHOLD or TOP_EDGE_PERCENT; TOP_EDGE_PERCENT wins when both are set, and UMAP and PaCMAP ignore both.",
     "Embedding-alignment networks need ALIGNMENT_SCORE and NORM_MODE; local scores cannot use alignment_length.",
-    "A layout job never overwrites a cache; caches with the same inputs and edge filter share a folder as version_00.h5, version_01.h5, ...",
+    "A layout job never overwrites a cache; caches sharing the same sequence set, network, and layout mode (SSN, UMAP, or PaCMAP, 2D or 3D) share one workspace folder as version_00.h5, version_01.h5, ..., with each .h5 storing its own scoring, edge-filter, and physics session_config_json.",
     "gui_range is the Config GUI's slider range; the job accepts any value meeting the minimum and maximum."
   ],
   "choosing_an_edge_filter": [

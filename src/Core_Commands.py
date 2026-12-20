@@ -3138,6 +3138,187 @@ def _run_reset(viewer, args):
 # 9. save — Save Layout Cache Snapshot
 # =====================================================================
 
+def _portable_session_path(path_value):
+    """Store paths inside PROJECT_ROOT as POSIX-relative paths; keep external paths absolute."""
+    if path_value is None:
+        return ""
+    text = str(path_value).strip()
+    if not text or text.lower() == "none":
+        return ""
+    project_root = getattr(cfg, "PROJECT_ROOT", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        resolved = os.path.abspath(os.path.normpath(text))
+        root_resolved = os.path.abspath(os.path.normpath(str(project_root)))
+        if os.path.commonpath([root_resolved, resolved]) == root_resolved:
+            rel = os.path.relpath(resolved, root_resolved)
+            return rel.replace("\\", "/")
+        return resolved
+    except ValueError:
+        return os.path.abspath(os.path.normpath(text))
+
+
+def _build_save_session_config(viewer, folder_manifest, provenance, default_path):
+    """Build the updated v2 ``session_config_json`` reflecting the active Viewer session."""
+    compat = folder_manifest.get("compatibility") if isinstance(folder_manifest, dict) else {}
+    if not isinstance(compat, dict):
+        compat = {}
+    pos = getattr(viewer, "pos", None)
+    if pos is not None and getattr(pos, "ndim", 0) == 2 and pos.shape[1] in (2, 3):
+        pos_dims = int(pos.shape[1])
+    else:
+        pos_dims = 2
+
+    layout_mode = compat.get("layout_mode")
+    if layout_mode in cache_manifest.VALID_WORKSPACE_LAYOUT_MODES:
+        layout_method, mode_dims = cache_manifest.layout_mode_to_session_method(layout_mode)
+        layout_dimensions = pos_dims if (pos is not None and getattr(pos, "ndim", 0) == 2 and pos.shape[1] in (2, 3)) else mode_dims
+    else:
+        layout_dimensions = pos_dims
+        layout_method = "ssn"
+
+    base = getattr(viewer, "_session_config", None)
+    has_live_session = isinstance(base, dict)
+    if not has_live_session and default_path and os.path.isfile(default_path):
+        base = cache_manifest.read_cache_session_config(default_path)
+    base = base if isinstance(base, dict) else {}
+
+    try:
+        layout_params = json.loads(provenance["layout_compatibility_json"])
+    except (TypeError, ValueError, KeyError):
+        layout_params = {}
+    if not isinstance(layout_params, dict):
+        layout_params = {}
+
+    network_type = (
+        folder_manifest.get("network_type")
+        or base.get("network_type")
+        or ("blast" if getattr(cfg, "INPUT_IS_EVALUE", False) else "alignment")
+    )
+    score_kind = (
+        folder_manifest.get("score_kind")
+        or base.get("score_kind")
+        or cache_manifest.SCORE_KIND_EVALUE
+    )
+
+    network_file = base.get("network_file") or ""
+    if has_live_session or not network_file:
+        cfg_net = getattr(cfg, "INPUT_HDF5", "")
+        if cfg_net:
+            network_file = _portable_session_path(cfg_net)
+    network_label = base.get("network_label") or ""
+    if not network_label:
+        cfg_net = getattr(cfg, "INPUT_HDF5", "")
+        if cfg_net and os.path.isfile(cfg_net):
+            try:
+                network_label = cache_manifest.network_name_label(cfg_net)
+            except Exception:
+                network_label = ""
+
+    # Live in-session alignment / embedding / reference / offset / occupancy state
+    if has_live_session or hasattr(viewer, "alignment"):
+        msa_file = _portable_session_path(getattr(cfg, "MSA_FILE", ""))
+    else:
+        msa_file = base.get("msa_file", "")
+
+    if has_live_session or hasattr(viewer, "embedding"):
+        embedding_file = _portable_session_path(getattr(cfg, "EMBED_FILE", ""))
+    else:
+        embedding_file = base.get("embedding_file", "")
+
+    if hasattr(viewer, "active_reference"):
+        raw_ref = getattr(viewer, "active_reference", "")
+        alignment_reference_id = "" if raw_ref is None or str(raw_ref).strip().lower() == "none" else str(raw_ref).strip()
+    elif has_live_session:
+        raw_ref = getattr(cfg, "ALIGNMENT_REFERENCE", "")
+        alignment_reference_id = "" if raw_ref is None or str(raw_ref).strip().lower() == "none" else str(raw_ref).strip()
+    else:
+        alignment_reference_id = base.get("alignment_reference_id", "")
+
+    if hasattr(viewer, "alignment_offset"):
+        alignment_offset = getattr(viewer, "alignment_offset", 0)
+    elif has_live_session:
+        alignment_offset = getattr(cfg, "ALIGNMENT_OFFSET", 0)
+    else:
+        alignment_offset = base.get("alignment_offset", 0)
+
+    if has_live_session or hasattr(viewer, "alignment"):
+        min_occupancy_percent = getattr(cfg, "FILTER_MIN_OCCUPANCY", base.get("min_occupancy_percent", 10.0))
+    else:
+        min_occupancy_percent = base.get("min_occupancy_percent", 10.0)
+
+    # Edge-pool / scoring / k-NN settings from the active session (or base/provenance for minimal test viewers)
+    if network_type == "blast":
+        alignment_score = None
+        normalization = None
+    else:
+        alignment_score = base.get("alignment_score")
+        normalization = base.get("normalization")
+        if alignment_score is None:
+            alignment_score = getattr(cfg, "ALIGNMENT_SCORE", "global")
+        if normalization is None:
+            normalization = getattr(cfg, "NORM_MODE", "alignment_length")
+
+    if layout_method != "ssn":
+        top_edge_percent_val = None
+        similarity_threshold_val = None
+    else:
+        if "top_edge_percent" in base or "similarity_threshold" in base:
+            top_edge_percent_val = base.get("top_edge_percent")
+            similarity_threshold_val = None if top_edge_percent_val is not None else base.get("similarity_threshold")
+        else:
+            top_edge_percent_val = None
+            similarity_threshold_val = layout_params.get("SIMILARITY_THRESHOLD")
+
+    umap_neighbors = base.get("umap_neighbors", layout_params.get("UMAP_NEIGHBORS", 15))
+    umap_min_dist = base.get("umap_min_dist", layout_params.get("UMAP_MIN_DIST", 0.1))
+    pacmap_neighbors = base.get("pacmap_neighbors", layout_params.get("PACMAP_NEIGHBORS", 10))
+
+    # Tab 2 physics: base session_config physics merged with validated provenance parameters
+    physics_dict = {}
+    base_physics = base.get("physics") if isinstance(base.get("physics"), dict) else {}
+    for key in cache_manifest.SESSION_PHYSICS_KEYS:
+        if key in base_physics:
+            physics_dict[key] = base_physics[key]
+        elif key in layout_params:
+            physics_dict[key] = layout_params[key]
+
+    edges = getattr(viewer, "edges", None)
+    edge_count = int(len(edges)) if edges is not None else base.get("edge_count")
+    has_clusters = getattr(viewer, "cluster_labels", None) is not None
+    raw_groups = getattr(viewer, "group_labels", None)
+    if raw_groups is not None:
+        has_groups = any(bool(g) for g in raw_groups)
+    else:
+        has_groups = bool(base.get("has_groups", False))
+
+    return cache_manifest.build_session_config(
+        layout_dimensions=layout_dimensions,
+        layout_method=layout_method,
+        network_file=network_file,
+        network_sha256=compat.get("network_sha256", ""),
+        network_label=network_label,
+        network_type=network_type,
+        score_kind=score_kind,
+        msa_file=msa_file,
+        embedding_file=embedding_file,
+        alignment_score=alignment_score,
+        normalization=normalization,
+        alignment_reference_id=alignment_reference_id,
+        alignment_offset=alignment_offset,
+        top_edge_percent=top_edge_percent_val,
+        similarity_threshold=similarity_threshold_val,
+        min_occupancy_percent=min_occupancy_percent,
+        umap_neighbors=umap_neighbors,
+        umap_min_dist=umap_min_dist,
+        pacmap_neighbors=pacmap_neighbors,
+        physics=physics_dict,
+        node_count=len(viewer.full_headers),
+        edge_count=edge_count,
+        has_clusters=has_clusters,
+        has_groups=has_groups,
+    ), layout_dimensions
+
+
 def _run_save(viewer, args):
     if args and args[0].lower() in _HELP_WORDS:
         msg = JoinedMessage([
@@ -3184,6 +3365,9 @@ def _run_save(viewer, args):
         provenance = validate_cache_provenance(
             getattr(viewer, '_cache_provenance', None), manifest_id
         )
+        session_config, layout_dimensions = _build_save_session_config(
+            viewer, folder_manifest, provenance, default_path
+        )
         partial_save_path = final_save_path + ".partial"
         if os.path.exists(partial_save_path):
             os.remove(partial_save_path)
@@ -3191,6 +3375,9 @@ def _run_save(viewer, args):
         with h5py.File(partial_save_path, "w") as hf:
             for name, value in provenance.items():
                 hf.attrs[name] = value
+            cache_manifest.write_cache_session_config_attrs(
+                hf, session_config, layout_dimensions=layout_dimensions
+            )
             dt_str = h5py.string_dtype(encoding='utf-8')
             hf.create_dataset("headers", data=np.array(viewer.full_headers, dtype=object), dtype=dt_str, compression="gzip")
             hf.create_dataset("positions", data=viewer.pos, compression="gzip")
@@ -3279,6 +3466,8 @@ def _run_save(viewer, args):
 
         if hasattr(viewer, 'original_pos'):
             viewer.original_pos = viewer.pos.copy()
+        if hasattr(viewer, '_session_config'):
+            viewer._session_config = session_config
 
         msg = Message("State successfully saved: {name}", name=save_name)
         Command_Engine.print_help(viewer, msg)

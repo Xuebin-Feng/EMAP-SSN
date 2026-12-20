@@ -303,15 +303,13 @@ class ViewerSettingsDocumentTests(HeadlessSettingsFixture, unittest.TestCase):
 
     def test_local_scores_normalized_by_alignment_length_are_refused(self):
         # Generation refuses this pair, so the cache that claims it is edited:
-        # its folder manifest is rebound to local scores.
+        # its session_config_json is rebound to local scores with alignment_length.
         path, viewer = self.cache_and_viewer()
-        folder = pathlib.Path(path).parent
-        manifest = Cache_Manifest.read_manifest(folder)
-        manifest["compatibility"]["alignment_score"] = "local"
-        manifest["manifest_id"] = Cache_Manifest.calculate_manifest_id(manifest["compatibility"])
-        Cache_Manifest.write_manifest_atomic(folder, manifest)
         with h5py.File(path, "a") as cache:
-            cache.attrs["cache_manifest_id"] = manifest["manifest_id"]
+            sc = Cache_Manifest.read_cache_session_config(cache)
+            sc["alignment_score"] = "local"
+            sc["normalization"] = "alignment_length"
+            Cache_Manifest.write_cache_session_config_attrs(cache, sc)
         with self.assertRaisesRegex(
             ViewerSettingsError, "NORM_MODE: alignment_length is unavailable for local scores"
         ):
@@ -538,6 +536,58 @@ class AliasFormTests(unittest.TestCase):
                 self.assertIn("$", values["INPUT_HDF5"])
                 resolved = normalize_viewer_paths(values, self.root, require_cache=False)
                 self.assertEqual(pathlib.Path(resolved["INPUT_HDF5"]), path)
+
+
+class ViewerOverrideDocumentTests(HeadlessSettingsFixture, unittest.TestCase):
+    """Viewer settings documents carry optional Tab 1/Tab 2 launch overrides cleanly."""
+
+    def setUp(self):
+        super().setUp()
+        self.saved = self.saved_config()
+
+    def test_viewer_document_overrides_apply_on_top_of_cache_and_validate(self):
+        _path, viewer = self.cache_and_viewer(SIMILARITY_THRESHOLD=0.1, SPRING_K=5.0)
+        overridden = copy.deepcopy(viewer)
+        overridden["overrides"] = {
+            "ALIGNMENT_SCORE": "local",
+            "NORM_MODE": "shorter_sequence",
+            "TOP_EDGE_PERCENT": 50.0,
+            "SPRING_K": 14.0,
+            "PACKING_GEOMETRY": "Circle",
+        }
+        runtime = resolve_viewer_document(overridden, self.root)
+        self.assertEqual(runtime["ALIGNMENT_SCORE"], "local")
+        self.assertEqual(runtime["NORM_MODE"], "shorter_sequence")
+        self.assertEqual(runtime["TOP_EDGE_PERCENT"], 50.0)
+        self.assertIsNone(runtime["SIMILARITY_THRESHOLD"])
+        self.assertEqual(runtime["SPRING_K"], 14.0)
+        self.assertEqual(runtime["PACKING_GEOMETRY"], "Circle")
+
+        validated = validate_viewer_document(overridden, self.root)
+        self.assertIn("overrides", validated)
+        self.assertEqual(validated["overrides"]["SPRING_K"], 14.0)
+        self.assertEqual(validated["overrides"]["TOP_EDGE_PERCENT"], 50.0)
+
+        # Switching back to raw threshold clears TOP_EDGE_PERCENT automatically.
+        score_override = copy.deepcopy(viewer)
+        score_override["overrides"] = {"SIMILARITY_THRESHOLD": 0.45}
+        runtime_score = resolve_viewer_document(score_override, self.root)
+        self.assertEqual(runtime_score["SIMILARITY_THRESHOLD"], 0.45)
+        self.assertIsNone(runtime_score["TOP_EDGE_PERCENT"])
+
+    def test_invalid_or_disallowed_overrides_are_rejected(self):
+        _path, viewer = self.cache_and_viewer(SIMILARITY_THRESHOLD=0.1)
+        for bad_overrides, pattern in (
+            ({"NODE_SIZE": 20}, "unknown or misplaced"),
+            ({"UMAP_MODE": True}, "unknown or misplaced"),
+            ({"ALIGNMENT_SCORE": "local", "NORM_MODE": "alignment_length"}, "alignment_length is unavailable for local"),
+            ({"TOP_EDGE_PERCENT": 50.0, "SIMILARITY_THRESHOLD": 0.2}, "SIMILARITY_THRESHOLD must be null"),
+        ):
+            with self.subTest(bad_overrides=bad_overrides):
+                doc = copy.deepcopy(viewer)
+                doc["overrides"] = bad_overrides
+                with self.assertRaisesRegex(ViewerSettingsError, pattern):
+                    resolve_viewer_document(doc, self.root)
 
 
 if __name__ == "__main__":
