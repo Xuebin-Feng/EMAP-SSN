@@ -1160,7 +1160,7 @@ class MainViewer:
             #    middle of its line. ("center" because VisPy's "top" and
             #    "bottom" are flipped on this canvas, whose y grows downward.)
             "status_x_offset": 10.0,       # Distance from the right edge of the window, the box's too
-            "status_line_spacing": 34.0,   # Middle to middle; leaves ~15 px between Hidden Nodes and the box
+            "status_line_spacing": 36.0,   # Middle to middle; leaves 8 px between Hidden Nodes and the Zoom box
             "status_anchor_x": "right",
             "status_anchor_y": "center"
         }
@@ -2029,6 +2029,22 @@ class MainViewer:
             }
             QWidget#zoomBox QDoubleSpinBox { font-family: %(font)s; font-size: 12pt; }
         """ % {"font": UI_QSS_FONT_STACK, "text_color": resolved})
+        self._sync_hidden_nodes_width()
+
+    def _sync_hidden_nodes_width(self, width=None):
+        """Match HiddenNodesOverlay's horizontal span to ZoomBox so their icons and right edges align."""
+        hidden = getattr(self, "hidden_text", None)
+        box = getattr(self, "zoom_box", None)
+        if not isinstance(hidden, HiddenNodesOverlay) or not isinstance(box, QtWidgets.QWidget):
+            return
+        if width is None:
+            if getattr(self, "_zoom_box_positioned", False) and box.width() > 0:
+                width = box.width()
+            else:
+                box.ensurePolished()
+                width = box.sizeHint().width()
+        if width > 0:
+            hidden.target_width = width
 
     def _apply_initial_node_color_change(self, *, dark=None):
         """Update unmodified default-colored nodes to the newly resolved INITIAL_NODE_COLOR, preserving alpha."""
@@ -3347,7 +3363,14 @@ class MainViewer:
                 size = box.sizeHint()
                 top = _slider_row_centre(canvas_h) - size.height() / 2.0
                 box.setGeometry(round(right - size.width()), round(top), size.width(), size.height())
+                self._zoom_box_positioned = True
                 box_room = size.width() + SLIDER_BOX_GAP
+                self._sync_hidden_nodes_width(size.width())
+            else:
+                self._sync_hidden_nodes_width()
+            hidden = getattr(self, 'hidden_text', None)
+            if isinstance(hidden, HiddenNodesOverlay):
+                hidden.pos = self._status_hud_position(0, (canvas_w, canvas_h))
             overlay_w = max(100, round(right - box_room - SLIDER_ROW_LEFT))
             overlay_y = canvas_h - SLIDER_ROW_HEIGHT - SLIDER_ROW_BOTTOM
             self.slider_overlay.setGeometry(SLIDER_ROW_LEFT, overlay_y, overlay_w, SLIDER_ROW_HEIGHT)
@@ -4169,6 +4192,7 @@ class MainViewer:
                 pos=self._status_hud_position(0),
                 font_size=hud_font_size,
             )
+            self._sync_hidden_nodes_width()
             self.hidden_text.show()
         else:
             self.hidden_text = scene.visuals.Text(
@@ -4710,6 +4734,7 @@ class MainViewer:
 
         # 2. Update Hidden Nodes Indicator
         if hasattr(self, 'hidden_text') and hasattr(self, 'visible_mask'):
+            self._sync_hidden_nodes_width()
             hidden_count = self._color_hidden_count()
             self.hidden_text.text = translate("Viewer", "Hidden Nodes: {count}").format(count=hidden_count)
             self.hidden_text.pos = self._status_hud_position(0, effective_size)
@@ -5217,7 +5242,7 @@ class MainViewer:
         left = round(width)
         right = self._top_row_right(left)
         top = self._legend_top()
-        spacing = getattr(self, 'hud_layout', {}).get("status_line_spacing", 34.0)
+        spacing = getattr(self, 'hud_layout', {}).get("status_line_spacing", 36.0)
         bottom = _slider_row_centre(height) - 2 * spacing - spacing / 2 - BADGE_GAP / 2
         room = right - SESSION_CARD_MARGIN
         button = getattr(self, 'controls_button', None)
@@ -6693,6 +6718,8 @@ class MainViewer:
                             repack._packing_params[pk] = validated[pk]
                 else:
                     repack._params_error = packing_err
+                if hasattr(repack, "refresh_availability"):
+                    repack.refresh_availability()
 
             if sim is not None:
                 if hasattr(sim, "refresh_physics_params"):
@@ -6871,6 +6898,54 @@ class MainViewer:
 
         self._active_visual_profile = "(custom)"
         return True, f"Saved visual settings to (custom) in {target.name}."
+
+    _LIVE_PHYSICS_SAVE_KEYS = (
+        "LAYOUT_DEVICE_SELECTION",
+        "SPRING_K",
+        "COULOMB_K",
+        "COULOMB_CUTOFF",
+        "DAMPING",
+        "AUTO_DT",
+        "DT",
+        "RMSD_WINDOW",
+        "PACKING_GEOMETRY",
+        "PACKING_GRID_SIZE",
+    )
+
+    def save_physics_settings_to_custom(self, *, settings_path=None):
+        """Persist active live/repack Physics settings to Config's ``(custom)`` profile atomically.
+
+        Preserves all unrelated settings as well as initial-layout-only physics keys
+        (``MAX_STEPS``, ``RMSD_THRESHOLD``, ``PERCENTAGE_DROP_THRESHOLD``,
+        ``ENABLE_PROGRESSIVE_SIMULATION``) already stored in ``viewer_settings.json``.
+        """
+        from pathlib import Path
+
+        target = Path(settings_path or getattr(cfg, "DEFAULT_SETTINGS_FILE", "viewer_settings.json"))
+        existing = {}
+        if target.exists():
+            try:
+                with open(target, "r", encoding="utf-8") as handle:
+                    loaded = json.load(handle)
+                if not isinstance(loaded, dict):
+                    return False, f"Settings file '{target.name}' does not hold a JSON object."
+                existing = dict(migrate_low_resource_mode(loaded))
+            except (OSError, UnicodeError, ValueError) as error:
+                return False, f"Could not read '{target.name}': {error}"
+
+        physics_values = self._current_physics_settings_dict()
+        for key in self._LIVE_PHYSICS_SAVE_KEYS:
+            if key in physics_values:
+                existing[key] = physics_values[key]
+        try:
+            cfg._atomic_write_json(target, existing)
+        except Exception as error:
+            return False, f"Failed to save physics settings: {error}"
+
+        self._active_physics_profile = "(custom)"
+        return True, f"Saved physics settings to (custom) in {target.name}."
+
+    save_physics_settings_to_config = save_physics_settings_to_custom
 
     def apply_alignment_occupancy(self, min_occupancy):
         """Validate ``FILTER_MIN_OCCUPANCY`` in ``[0, 100]`` and refresh any loaded alignment live."""
@@ -7520,6 +7595,12 @@ class ViewerSessionCardController:
 
     def save_visual_to_custom(self) -> tuple[bool, str]:
         return self._viewer.save_visual_settings_to_custom()
+
+    def save_physics_settings_to_config(self) -> tuple[bool, str]:
+        return self._viewer.save_physics_settings_to_custom()
+
+    def save_physics_to_custom(self) -> tuple[bool, str]:
+        return self.save_physics_settings_to_config()
 
 
 if __name__ == '__main__':

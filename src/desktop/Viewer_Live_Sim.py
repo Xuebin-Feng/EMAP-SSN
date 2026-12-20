@@ -204,8 +204,21 @@ def build_local_component_frame(
     }
 
 
-def _select_live_device(selection, active_count, edge_count, cached_spec=None, report=print):
-    """Choose a simulation device quickly without running a multi-second benchmark."""
+def _select_live_device(
+    selection,
+    active_count,
+    edge_count,
+    cached_spec=None,
+    report=print,
+    *,
+    probe_kernels=True,
+):
+    """Choose a simulation device quickly without running a multi-second benchmark.
+
+    When ``probe_kernels`` is ``False`` (e.g. resolving UI dropdown labels on the Qt
+    main thread), CUDA candidates are checked only against cached kernel availability so
+    cold Viewer sessions never initialize CUDA or compile kernels on the UI thread.
+    """
     if not getattr(ssn_engine, "HAS_TORCH", False):
         return None
     from utilities import Hardware_Acceleration as hw
@@ -230,9 +243,14 @@ def _select_live_device(selection, active_count, edge_count, cached_spec=None, r
 
     cuda_candidates = [c for c in available if c.backend == "cuda"]
     if cuda_candidates and (active_count >= GPU_MIN_ACTIVE_NODES or edge_count >= GPU_MIN_EDGES):
-        for candidate in cuda_candidates:
-            if gpu_kernels.layout_kernels(candidate.device, 2) is not None:
-                return candidate
+        if probe_kernels:
+            for candidate in cuda_candidates:
+                if gpu_kernels.layout_kernels(candidate.device, 2) is not None:
+                    return candidate
+        elif not gpu_kernels.kernels_disabled():
+            for candidate in cuda_candidates:
+                if gpu_kernels.known_kernel_availability(candidate.device, 2) is not False:
+                    return candidate
 
     return cpu_candidate
 

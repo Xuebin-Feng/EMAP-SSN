@@ -52,6 +52,7 @@ from desktop.Viewer_Widgets import (  # noqa: E402
     THRESHOLD_READOUT_GAP,
     ConsoleButton,
     ControlsButton,
+    HiddenNodesOverlay,
     ThresholdDragReadout,
     controls_rows,
 )
@@ -172,6 +173,66 @@ class SliderOverlayTests(unittest.TestCase):
         row = viewer.slider_overlay.geometry()
         self.assertEqual(box.geometry().right() + 1, CANVAS_SIZE[0] - 10)
         self.assertGreaterEqual(box.x() - (row.x() + row.width()), 16)
+
+    def test_hidden_nodes_overlay_aligns_icons_and_right_edge_above_zoom_box(self):
+        from desktop.Studio_Theme import TOKENS
+
+        viewer = self.make_viewer()
+        viewer.hud_layout = {"status_x_offset": 10.0, "status_line_spacing": 36.0}
+        viewer.visible_mask = np.array([True, True, True, True, True], dtype=bool)
+        viewer.view = SimpleNamespace(camera=SimpleNamespace(rect=SimpleNamespace(width=100.0)))
+        viewer.update_console_background = lambda: None
+        viewer.hud_displays = {}
+        viewer.canvas.update = lambda: None
+        viewer.hidden_text = HiddenNodesOverlay(
+            viewer.canvas.native,
+            color=viewer._viewer_color("TEXT_COLOR"),
+            pos=viewer._status_hud_position(0, CANVAS_SIZE),
+        )
+        viewer.canvas.native.resize(*CANVAS_SIZE)
+        viewer.canvas.native.show()
+        viewer.hidden_text.show()
+
+        for width in (CANVAS_SIZE[0], CANVAS_SIZE[0] - 160):
+            with self.subTest(width=width):
+                viewer.canvas.size = (width, CANVAS_SIZE[1])
+                viewer.canvas.native.resize(width, CANVAS_SIZE[1])
+                viewer.position_slider_overlay()
+                with mock.patch("desktop.Viewer_Zoom.zoom_limits", return_value=(1.0, 200000.0)):
+                    viewer._update_hud_elements()
+                self.app.processEvents()
+                viewer.zoom_box.layout().activate()
+                viewer.hidden_text.layout().activate()
+
+                zoom_icon_left = viewer.zoom_box.icon_label.mapTo(viewer.canvas.native, QPoint(0, 0)).x()
+                hidden_icon_left = viewer.hidden_text.icon_label.mapTo(viewer.canvas.native, QPoint(0, 0)).x()
+                zoom_pct_right = viewer.zoom_box.after.mapTo(
+                    viewer.canvas.native, QPoint(viewer.zoom_box.after.width() - 1, 0),
+                ).x()
+                count_box_right = viewer.hidden_text.count_box.mapTo(
+                    viewer.canvas.native, QPoint(viewer.hidden_text.count_box.width() - 1, 0),
+                ).x()
+
+                self.assertEqual(hidden_icon_left, zoom_icon_left)
+                self.assertEqual(count_box_right, zoom_pct_right)
+                self.assertEqual(count_box_right, viewer.zoom_box.geometry().right())
+                self.assertEqual(viewer.hidden_text.text, "Hidden Nodes: 0")
+                self.assertEqual(viewer.hidden_text.text_label.text(), "Hidden Nodes:")
+                self.assertEqual(viewer.hidden_text.count_box.text(), "0")
+                # Comfortable vertical breathing room between the two boxed rows (no touching borders).
+                v_gap = viewer.zoom_box.geometry().top() - (viewer.hidden_text.geometry().bottom() + 1)
+                self.assertGreaterEqual(v_gap, 6)
+
+        # Hiding nodes highlights icon, label, and read-only boxed count with accent_text.
+        viewer.visible_mask[:2] = False
+        with mock.patch("desktop.Viewer_Zoom.zoom_limits", return_value=(1.0, 200000.0)):
+            viewer._update_hud_elements()
+        self.assertEqual(viewer.hidden_text.text, "Hidden Nodes: 2")
+        self.assertEqual(viewer.hidden_text.count_box.text(), "2")
+        self.assertEqual(viewer.hidden_text.color, TOKENS["accent_text"])
+        self.assertEqual(viewer.hidden_text.icon_label.icon_color, TOKENS["accent_text"])
+        self.assertEqual(viewer.hidden_text.count_box.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertTrue(viewer.hidden_text.count_box.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
 
     def test_the_zoom_box_zooms_as_zoom_does(self):
         viewer = self.make_viewer()

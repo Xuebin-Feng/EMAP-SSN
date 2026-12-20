@@ -36,9 +36,11 @@
   magnifier: it shows the view's zoom, a percentage, and sets it. The percent
   sign is the text after the box, not part of it.
 * Hidden nodes. HiddenNodesOverlay sits above ZoomBox on the canvas's bottom
-  right, showing a borderless eye-off icon before the translated "Hidden Nodes:
-  {count}" text with the same VisPy-compatible properties (.text, .color, .pos,
-  .visible, .font_size).
+  right, showing a borderless eye-off icon, the translated "Hidden Nodes:"
+  label, and a read-only boxed count aligned to ZoomBox's horizontal span
+  (eye-off icon aligned with ZoomBox's icon on the left, count box right edge
+  aligned with ZoomBox's "%" on the right), with the same VisPy-compatible
+  properties (.text, .color, .pos, .visible, .font_size).
 * The threshold. ThresholdSpinBox, before the threshold slider, shows the
   edge threshold and sets it. Each of its numbers is one of the slider's
   positions, so the two follow each other.
@@ -72,6 +74,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QStyle,
     QStyleOptionButton,
     QVBoxLayout,
@@ -1318,9 +1321,13 @@ ZOOM_LABEL_GAP = 12
 # Size of and gap after the borderless icon shown before the Zoom spin box.
 ZOOM_ICON_SIZE = 16
 ZOOM_ICON_GAP = 6
-# Size of and gap after the borderless eye-off icon before "Hidden Nodes: N".
+# Size of and gap after the borderless eye-off icon before "Hidden Nodes:".
 HIDDEN_ICON_SIZE = 16
 HIDDEN_ICON_GAP = 6
+# Gap between the "Hidden Nodes:" label and the read-only count box, matching ZoomBox.
+HIDDEN_LABEL_GAP = ZOOM_LABEL_GAP
+# Minimum width of the read-only count box so single-digit counts ("0") keep a balanced box.
+HIDDEN_COUNT_MIN_WIDTH = 40
 # Between the box and a percent sign after it, in px: the sign is the box's unit,
 # so it sits close.
 ZOOM_UNIT_GAP = 4
@@ -1830,8 +1837,37 @@ def _normalize_css_color(color):
     return str(color) if color is not None else TOKENS["text"]
 
 
+def split_hidden_nodes_text(text):
+    """Split a translated Hidden Nodes string into ``(label, count)`` on its last colon.
+
+    Supports both ASCII (``"Hidden Nodes: 0"``) and full-width (``"隐藏节点：42"``)
+    colons without needing extra translation keys. Returns ``("", "")`` for empty
+    text, or ``(stripped, "")`` when there is no trailing value after a colon.
+    """
+    raw = "" if text is None else str(text)
+    stripped = raw.strip()
+    if not stripped:
+        return "", ""
+    colon = max(stripped.rfind(":"), stripped.rfind("\uff1a"))
+    if colon < 0:
+        return stripped, ""
+    label = stripped[: colon + 1].strip()
+    count = stripped[colon + 1 :].strip()
+    if not count:
+        return stripped, ""
+    return label, count
+
+
 class HiddenNodesOverlay(QWidget):
-    """Borderless canvas overlay showing an eye-off icon before the Hidden Nodes count.
+    """Canvas overlay above ZoomBox showing an eye-off icon, label, and read-only boxed count.
+
+    Layout: ``[eye-off]  Hidden Nodes:  [ count ]`` where the count sits in a
+    non-editable, mouse-transparent box styled to match ZoomBox's spin box. When
+    ``target_width`` is set (to ZoomBox's width), the overlay spans the same
+    horizontal width so the eye-off icon aligns with ZoomBox's leading icon on
+    the left and the count box right edge aligns with ZoomBox's right edge
+    (``%``), expanding leftward only when a very long label or huge count needs
+    more room.
 
     Exposes the same ``.text``, ``.color``, ``.pos`` (right-aligned, vertically
     centred), ``.visible`` and ``.font_size`` attributes as the VisPy Text
@@ -1840,7 +1876,8 @@ class HiddenNodesOverlay(QWidget):
     """
 
     def __init__(self, parent=None, *, text="", color="black", pos=None,
-                 font_size=12.0, icon="eye-off", icon_size=HIDDEN_ICON_SIZE):
+                 font_size=12.0, icon="eye-off", icon_size=HIDDEN_ICON_SIZE,
+                 target_width=None):
         super().__init__(parent)
         self.setObjectName("hiddenNodesOverlay")
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
@@ -1851,63 +1888,65 @@ class HiddenNodesOverlay(QWidget):
         self._pos = None
         self._font_size = float(font_size)
         self._icon_name = icon
+        self._target_width = int(round(target_width)) if (target_width is not None and target_width > 0) else None
+        self._applied_theme = None
+        self._applied_css_color = None
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(HIDDEN_ICON_GAP)
+        layout.setSpacing(0)
 
         self.icon_label = IconLabel(icon, size=icon_size, color=_normalize_css_color(color), parent=self)
         self.icon_label.setObjectName("hiddenNodesIcon")
         self.icon_label.setStyleSheet("background: transparent; border: none;")
-        self.icon_label.setVisible(bool(text))
+        self.icon_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.icon_label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.icon_label.setVisible(False)
 
         self.text_label = QLabel("", self)
         self.text_label.setObjectName("hiddenNodesLabel")
-        self.text_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.text_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.text_label.setFixedHeight(SLIDER_BOX_HEIGHT)
+        self.text_label.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self.text_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.text_label.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.text_label.setVisible(False)
+
+        self.count_box = QLabel("", self)
+        self.count_box.setObjectName("hiddenCountBox")
+        self.count_box.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.count_box.setIndent(0)  # Prevent Qt's automatic frameWidth>0 extra horizontal indent
+        self.count_box.setFixedHeight(SLIDER_BOX_HEIGHT)
+        self.count_box.setMinimumWidth(HIDDEN_COUNT_MIN_WIDTH)
+        self.count_box.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.count_box.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.count_box.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.count_box.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.count_box.setVisible(False)
 
         layout.addWidget(self.icon_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addSpacing(HIDDEN_ICON_GAP)
         layout.addWidget(self.text_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.count_box, 1, Qt.AlignmentFlag.AlignVCenter)
 
         self.color = color
         self.text = text
         if pos is not None:
             self.pos = pos
 
-    def _sync_geometry(self):
-        self.ensurePolished()
-        self.layout().invalidate()
-        size = self.sizeHint()
-        self.resize(size)
-        self.layout().activate()
-        if self._pos is not None:
-            right_x, center_y = self._pos
-            self.move(round(right_x - size.width()), round(center_y - size.height() / 2.0))
+    @staticmethod
+    def _theme_signature():
+        t = TOKENS
+        return (t["field"], t["field_border"], t["radius"])
 
-    @property
-    def text(self):
-        return self._text
-
-    @text.setter
-    def text(self, value):
-        new_text = "" if value is None else str(value)
-        if new_text == self._text and self.text_label.text() == new_text:
-            return
-        self._text = new_text
-        self.text_label.setText(new_text)
-        self.icon_label.setVisible(bool(new_text))
-        self._sync_geometry()
-
-    @property
-    def color(self):
-        return self._color
-
-    @color.setter
-    def color(self, value):
-        if value == self._color:
-            return
-        self._color = value
-        css_color = _normalize_css_color(value)
+    def _apply_theme_style(self, *, force=False):
+        signature = self._theme_signature()
+        css_color = _normalize_css_color(self._color)
+        if not force and signature == self._applied_theme and css_color == self._applied_css_color:
+            return False
+        self._applied_theme = signature
+        self._applied_css_color = css_color
+        t = TOKENS
         self.icon_label.set_icon(self._icon_name, css_color)
         self.setStyleSheet(f"""
             QWidget#hiddenNodesOverlay {{ background: transparent; border: none; }}
@@ -1918,7 +1957,101 @@ class HiddenNodesOverlay(QWidget):
                 background: transparent;
                 border: none;
             }}
+            QWidget#hiddenNodesOverlay QLabel#hiddenCountBox {{
+                font-family: {UI_QSS_FONT_STACK};
+                font-size: 12pt;
+                color: {css_color};
+                background: {t['field']};
+                border: 1px solid {t['field_border']};
+                border-radius: {t['radius']}px;
+                padding: 0px 8px;
+            }}
         """)
+        return True
+
+    def refresh_theme(self):
+        """Re-apply the active Studio theme tokens (border, fill, radius) and icon color."""
+        self._apply_theme_style(force=True)
+        self._sync_geometry()
+        self.update()
+
+    def natural_size(self):
+        """Minimum unclipped size needed for the icon, label, gap, and count box."""
+        if not self._text:
+            return QSize(0, 0)
+        self.ensurePolished()
+        for child in (self.icon_label, self.text_label, self.count_box):
+            child.ensurePolished()
+        self.layout().invalidate()
+        hint = super().sizeHint()
+        return QSize(hint.width(), max(hint.height(), SLIDER_BOX_HEIGHT))
+
+    def sizeHint(self):
+        hint = self.natural_size()
+        if not self._text:
+            return hint
+        if self._target_width is not None and not self.count_box.isHidden():
+            return QSize(max(hint.width(), self._target_width), hint.height())
+        return hint
+
+    def _sync_geometry(self):
+        size = self.sizeHint()
+        self.resize(size)
+        self.layout().activate()
+        if self._pos is not None:
+            right_x, center_y = self._pos
+            self.move(round(right_x - size.width()), round(center_y - size.height() / 2.0))
+
+    @property
+    def target_width(self):
+        return self._target_width
+
+    @target_width.setter
+    def target_width(self, value):
+        new_width = int(round(value)) if (value is not None and value > 0) else None
+        if new_width == self._target_width:
+            return
+        self._target_width = new_width
+        self._sync_geometry()
+
+    @property
+    def text(self):
+        return self._text
+
+    @text.setter
+    def text(self, value):
+        new_text = "" if value is None else str(value)
+        label_text, count_text = split_hidden_nodes_text(new_text)
+        if (
+            new_text == self._text
+            and self.text_label.text() == label_text
+            and self.count_box.text() == count_text
+        ):
+            return
+        self._text = new_text
+        has_text = bool(new_text)
+        has_label = bool(label_text)
+        has_count = bool(count_text)
+        self.text_label.setText(label_text)
+        self.count_box.setText(count_text)
+        self.text_label.setContentsMargins(0, 0, HIDDEN_LABEL_GAP if (has_label and has_count) else 0, 0)
+        self.icon_label.setVisible(has_text)
+        self.text_label.setVisible(has_label)
+        self.count_box.setVisible(has_count)
+        self._sync_geometry()
+
+    @property
+    def color(self):
+        return self._color
+
+    @color.setter
+    def color(self, value):
+        changed = value != self._color
+        self._color = value
+        if self._apply_theme_style(force=False) or changed:
+            if self._text:
+                self._sync_geometry()
+            self.update()
 
     @property
     def pos(self):
@@ -1971,6 +2104,7 @@ def refresh_viewer_overlays_theme(viewer):
         "console_button",
         "cutoff_mode_button",
         "threshold_drag_readout",
+        "hidden_text",
         "legend_card",
         "history_buttons",
     ):
@@ -2025,8 +2159,10 @@ __all__ = [
     "ControlsButton",
     "ControlsCard",
     "CutoffModeButton",
+    "HIDDEN_COUNT_MIN_WIDTH",
     "HIDDEN_ICON_GAP",
     "HIDDEN_ICON_SIZE",
+    "HIDDEN_LABEL_GAP",
     "HiddenNodesOverlay",
     "PERCENT_READOUT_SAMPLES",
     "PathField",
@@ -2052,5 +2188,6 @@ __all__ = [
     "score_readout_samples",
     "score_scale_decimals",
     "shown_zoom",
+    "split_hidden_nodes_text",
     "zoom_decimals",
 ]

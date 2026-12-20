@@ -618,6 +618,84 @@ class TestLiveForceParamsAndGating(unittest.TestCase):
         with self.assertRaises(ValueError):
             viewer.apply_physics_settings({"SPRING_K": 999.0})
 
+    def test_select_live_device_probe_kernels_and_cached_availability(self):
+        from desktop.Viewer_Live_Sim import _select_live_device
+        from utilities import Hardware_Acceleration as hw
+        from utilities import Layout_GPU_Kernels as gpu_kernels
+
+        cpu_candidate = hw.DeviceCandidate(spec="cpu", label="CPU", device="cpu", backend="cpu")
+        gpu0 = hw.DeviceCandidate(
+            spec="cuda:0",
+            label="NVIDIA GeForce RTX 4090 (CUDA)",
+            device="cuda:0",
+            backend="cuda",
+            index=0,
+        )
+        gpu1 = hw.DeviceCandidate(
+            spec="cuda:1",
+            label="NVIDIA GeForce RTX 4080 (CUDA)",
+            device="cuda:1",
+            backend="cuda",
+            index=1,
+        )
+
+        # Direct unit checks for Layout_GPU_Kernels.known_kernel_availability().
+        with mock.patch.dict(gpu_kernels._KERNELS, {}, clear=True), \
+                mock.patch.dict(os.environ, {gpu_kernels.DISABLE_ENVIRONMENT_VARIABLE: ""}):
+            self.assertIs(gpu_kernels.known_kernel_availability("cpu", 2), False)
+            self.assertIsNone(gpu_kernels.known_kernel_availability("cuda:0", 2))
+            gpu_kernels._KERNELS[(0, 2)] = None
+            self.assertIs(gpu_kernels.known_kernel_availability("cuda:0", 2), False)
+            gpu_kernels._KERNELS[(0, 2)] = object()
+            self.assertIs(gpu_kernels.known_kernel_availability("cuda:0", 2), True)
+            with mock.patch.dict(os.environ, {gpu_kernels.DISABLE_ENVIRONMENT_VARIABLE: "0"}):
+                self.assertIs(gpu_kernels.known_kernel_availability("cuda:0", 2), False)
+
+        # probe_kernels=False: never calls layout_kernels; respects kernels_disabled() & cached failures.
+        with mock.patch.object(ssn_engine, "HAS_TORCH", True), \
+                mock.patch.object(
+                    gpu_kernels,
+                    "layout_kernels",
+                    side_effect=AssertionError("layout_kernels must not be called when probe_kernels=False"),
+                ) as probe_mock:
+            with mock.patch.object(hw, "get_available_devices", return_value=[cpu_candidate, gpu0]), \
+                    mock.patch.dict(gpu_kernels._KERNELS, {}, clear=True), \
+                    mock.patch.dict(os.environ, {gpu_kernels.DISABLE_ENVIRONMENT_VARIABLE: ""}):
+                # Cold start: returns GPU candidate immediately without probing.
+                self.assertEqual(_select_live_device("auto", 1200, 5000, probe_kernels=False), gpu0)
+
+                # Cached working probe: returns GPU candidate without probing.
+                gpu_kernels._KERNELS[(0, 2)] = object()
+                self.assertEqual(_select_live_device("auto", 1200, 5000, probe_kernels=False), gpu0)
+
+                # Cached failed probe on sole GPU: falls back to CPU without probing.
+                gpu_kernels._KERNELS[(0, 2)] = None
+                self.assertEqual(_select_live_device("auto", 1200, 5000, probe_kernels=False), cpu_candidate)
+
+                # Disabled via env switch: falls back to CPU even if cache entry looks working.
+                gpu_kernels._KERNELS[(0, 2)] = object()
+                with mock.patch.dict(os.environ, {gpu_kernels.DISABLE_ENVIRONMENT_VARIABLE: "0"}):
+                    self.assertEqual(_select_live_device("auto", 1200, 5000, probe_kernels=False), cpu_candidate)
+
+            # Multi-GPU: skips cached-failed cuda:0 and selects unprobed cuda:1.
+            with mock.patch.object(hw, "get_available_devices", return_value=[cpu_candidate, gpu0, gpu1]), \
+                    mock.patch.dict(gpu_kernels._KERNELS, {(0, 2): None}, clear=True), \
+                    mock.patch.dict(os.environ, {gpu_kernels.DISABLE_ENVIRONMENT_VARIABLE: ""}):
+                self.assertEqual(_select_live_device("auto", 1200, 5000, probe_kernels=False), gpu1)
+
+            probe_mock.assert_not_called()
+
+        # probe_kernels=True (default): still calls layout_kernels(...) as before.
+        with mock.patch.object(ssn_engine, "HAS_TORCH", True), \
+                mock.patch.object(hw, "get_available_devices", return_value=[cpu_candidate, gpu0]):
+            with mock.patch.object(gpu_kernels, "layout_kernels", return_value=object()) as probe_ok:
+                self.assertEqual(_select_live_device("auto", 1200, 5000), gpu0)
+                probe_ok.assert_called_once_with(gpu0.device, 2)
+
+            with mock.patch.object(gpu_kernels, "layout_kernels", return_value=None) as probe_fail:
+                self.assertEqual(_select_live_device("auto", 1200, 5000, probe_kernels=True), cpu_candidate)
+                probe_fail.assert_called_once_with(gpu0.device, 2)
+
 
 class TestReloadNetworkEdges(unittest.TestCase):
     """Tests for MainViewer.reload_network_edges (non-undoable SSN edge reload)."""
@@ -1061,7 +1139,17 @@ class TestSessionCardController(unittest.TestCase):
         )
         custom_settings_path = root / "viewer_settings.json"
         custom_settings_path.write_text(
-            json.dumps({"NODE_SIZE": 12, "SPRING_K": 6.5, "NODE_FASTA_FILE": "keep.fasta"}),
+            json.dumps(
+                {
+                    "NODE_SIZE": 12,
+                    "SPRING_K": 6.5,
+                    "NODE_FASTA_FILE": "keep.fasta",
+                    "MAX_STEPS": 77777,
+                    "RMSD_THRESHOLD": 0.0025,
+                    "PERCENTAGE_DROP_THRESHOLD": 0.75,
+                    "ENABLE_PROGRESSIVE_SIMULATION": True,
+                }
+            ),
             encoding="utf-8",
         )
 
@@ -1080,6 +1168,47 @@ class TestSessionCardController(unittest.TestCase):
             self.assertEqual(loaded_phys["SPRING_K"], 14.0)
             self.assertEqual(loaded_phys["PACKING_GEOMETRY"], "Circle")
             self.assertEqual(cfg.SPRING_K, 14.0)
+
+            # Save live/repack physics to (custom) and verify initial-layout-only & unrelated keys stay intact.
+            ctrl.apply_physics_settings(
+                {
+                    "SPRING_K": 11.5,
+                    "COULOMB_K": 16.0,
+                    "COULOMB_CUTOFF": 42.0,
+                    "DAMPING": 0.72,
+                    "AUTO_DT": True,
+                    "DT": 0.003,
+                    "RMSD_WINDOW": 120,
+                    "PACKING_GEOMETRY": "Circle",
+                    "PACKING_GRID_SIZE": 35.0,
+                    "LAYOUT_DEVICE_SELECTION": "cpu",
+                }
+            )
+            ok_phys_save, phys_save_msg = ctrl.save_physics_settings_to_config()
+            self.assertTrue(ok_phys_save, phys_save_msg)
+            saved_disk = json.loads(custom_settings_path.read_text(encoding="utf-8"))
+            self.assertAlmostEqual(saved_disk["SPRING_K"], 11.5)
+            self.assertAlmostEqual(saved_disk["COULOMB_K"], 16.0)
+            self.assertAlmostEqual(saved_disk["COULOMB_CUTOFF"], 42.0)
+            self.assertAlmostEqual(saved_disk["DAMPING"], 0.72)
+            self.assertTrue(saved_disk["AUTO_DT"])
+            self.assertAlmostEqual(saved_disk["DT"], 0.003)
+            self.assertEqual(saved_disk["RMSD_WINDOW"], 120)
+            self.assertEqual(saved_disk["PACKING_GEOMETRY"], "Circle")
+            self.assertAlmostEqual(saved_disk["PACKING_GRID_SIZE"], 35.0)
+            self.assertEqual(saved_disk["LAYOUT_DEVICE_SELECTION"], "cpu")
+            # Unrelated & initial-layout-only keys already on disk must be preserved untouched.
+            self.assertEqual(saved_disk["NODE_FASTA_FILE"], "keep.fasta")
+            self.assertEqual(saved_disk["MAX_STEPS"], 77777)
+            self.assertAlmostEqual(saved_disk["RMSD_THRESHOLD"], 0.0025)
+            self.assertAlmostEqual(saved_disk["PERCENTAGE_DROP_THRESHOLD"], 0.75)
+            self.assertTrue(saved_disk["ENABLE_PROGRESSIVE_SIMULATION"])
+
+            ctrl.load_profile("physics", "(default)")
+            self.assertEqual(cfg.SPRING_K, PHYSICS_PROFILE_DEFAULTS["SPRING_K"])
+            reloaded_phys_custom = ctrl.load_profile("physics", "(custom)")
+            self.assertAlmostEqual(reloaded_phys_custom["SPRING_K"], 11.5)
+            self.assertEqual(reloaded_phys_custom["PACKING_GEOMETRY"], "Circle")
 
             loaded_vis = ctrl.load_profile("visual", "PaperFigure")
             self.assertEqual(loaded_vis["_active_profile"], "PaperFigure")

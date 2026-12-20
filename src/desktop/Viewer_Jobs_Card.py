@@ -281,7 +281,17 @@ class JobsSection(QWidget):
     # The set of rows changed (not just a clock): the card's size must be taken again.
     resized = Signal()
 
-    def __init__(self, source, *, confirm=None, now=time.monotonic, parent=None):
+    def __init__(
+        self,
+        source,
+        *,
+        confirm=None,
+        now=time.monotonic,
+        parent=None,
+        heading_separator=False,
+        heading_height=None,
+        spacing=8,
+    ):
         super().__init__(parent)
         self.setObjectName("jobsSection")
         self.source = source
@@ -292,10 +302,20 @@ class JobsSection(QWidget):
         self._signature = None
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(0, 0, 0, 0)
-        self.layout_.setSpacing(8)
+        self.layout_.setSpacing(spacing)
         self.heading = QLabel(translate("ViewerControls", "Background jobs"))
         self.heading.setObjectName("controlsHeading")
+        if heading_height is not None:
+            self.heading.setMinimumHeight(int(heading_height))
+            self.heading.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.layout_.addWidget(self.heading)
+        self.heading_separator = None
+        if heading_separator:
+            separator = QFrame(self)
+            separator.setObjectName("controlsSeparator")
+            separator.setFixedHeight(TOKENS["separator_thickness"])
+            self.heading_separator = separator
+            self.layout_.addWidget(separator)
         self.empty = QLabel(translate("ViewerControls", "No background jobs."))
         self.empty.setObjectName("jobEmpty")
         self.layout_.addWidget(self.empty)

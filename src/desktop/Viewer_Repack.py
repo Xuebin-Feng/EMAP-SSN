@@ -261,11 +261,10 @@ class RepackController(QtCore.QObject):
         if ok:
             geom = self._packing_params["PACKING_GEOMETRY"]
             grid = self._packing_params["PACKING_GRID_SIZE"]
-            pad = self._packing_params["PACKING_PADDING"]
             tooltip = QtCore.QCoreApplication.translate(
                 "ViewerRepack",
-                "Repack components onto boolean grid ({geometry}, grid {grid}, padding {padding})",
-            ).format(geometry=geom, grid=f"{grid:g}", padding=f"{pad:g}")
+                "Repack components onto boolean grid ({geometry}, grid {grid})",
+            ).format(geometry=geom, grid=f"{grid:g}")
         else:
             tooltip = reason
         buttons.show_repack_enabled(ok, tooltip=tooltip)

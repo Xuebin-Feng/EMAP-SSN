@@ -51,8 +51,10 @@ from desktop.Desktop_App import clipped_button_text  # noqa: E402
 from desktop.Studio_Theme import TOKENS, key_cap_qss, studio_icon  # noqa: E402
 from desktop.Viewer_Widgets import (  # noqa: E402
     FIXED_NOTE,
+    HIDDEN_COUNT_MIN_WIDTH,
     HIDDEN_ICON_GAP,
     HIDDEN_ICON_SIZE,
+    HIDDEN_LABEL_GAP,
     PERCENT_READOUT_SAMPLES,
     PICK_TOOLTIPS,
     SESSION_FILES,
@@ -81,6 +83,7 @@ from desktop.Viewer_Widgets import (  # noqa: E402
     score_readout_samples,
     score_scale_decimals,
     shown_zoom,
+    split_hidden_nodes_text,
     zoom_decimals,
 )
 from desktop.Viewer_State import alias_form  # noqa: E402
@@ -2090,29 +2093,55 @@ class HiddenNodesOverlayTests(unittest.TestCase):
         self.assertEqual(overlay.icon_label.icon_name, "eye-off")
         self.assertEqual(overlay.icon_label.size(), QSize(HIDDEN_ICON_SIZE, HIDDEN_ICON_SIZE))
         self.assertFalse(overlay.icon_label.isVisibleTo(overlay))
+        self.assertFalse(overlay.count_box.isVisibleTo(overlay))
+
+        # Count box is strictly read-only, non-focusable, and mouse-transparent.
+        self.assertIsInstance(overlay.count_box, QLabel)
+        self.assertEqual(overlay.count_box.objectName(), "hiddenCountBox")
+        self.assertEqual(overlay.count_box.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertTrue(overlay.count_box.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+        self.assertEqual(overlay.count_box.textInteractionFlags(), Qt.TextInteractionFlag.NoTextInteraction)
+        self.assertEqual(
+            overlay.count_box.alignment(),
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+        )
+        self.assertEqual(overlay.count_box.height(), SLIDER_BOX_HEIGHT)
+        self.assertGreaterEqual(overlay.count_box.minimumWidth(), HIDDEN_COUNT_MIN_WIDTH)
 
         overlay.text = "Hidden Nodes: 0"
         overlay.show()
         self.app.processEvents()
         self.assertTrue(overlay.icon_label.isVisibleTo(overlay))
+        self.assertTrue(overlay.text_label.isVisibleTo(overlay))
+        self.assertTrue(overlay.count_box.isVisibleTo(overlay))
         self.assertEqual(overlay.text, "Hidden Nodes: 0")
-        self.assertEqual(overlay.text_label.text(), "Hidden Nodes: 0")
+        self.assertEqual(overlay.text_label.text(), "Hidden Nodes:")
+        self.assertEqual(overlay.count_box.text(), "0")
         self.assertEqual(overlay.icon_label.icon_color, "#112233")
         # Right edge aligns to pos[0], vertically centered on pos[1].
         self.assertEqual(overlay.geometry().right() + 1, 490)
         self.assertAlmostEqual(
             overlay.geometry().y() + overlay.geometry().height() / 2.0, 220.0, delta=0.5,
         )
-        # Eye-off icon sits left of the text with HIDDEN_ICON_GAP spacing.
+        self.assertEqual(overlay.height(), SLIDER_BOX_HEIGHT)
+        # Eye-off icon sits left of the text with HIDDEN_ICON_GAP spacing; count box ends at overlay's right edge.
         self.assertEqual(
             overlay.text_label.geometry().left() - (overlay.icon_label.geometry().right() + 1),
             HIDDEN_ICON_GAP,
         )
+        self.assertEqual(overlay.text_label.contentsMargins().right(), HIDDEN_LABEL_GAP)
+        self.assertEqual(overlay.count_box.geometry().right(), overlay.width() - 1)
 
-        # Updating color updates both icon and label together; visible toggles cleanly.
+        # Updating color updates icon, label, and boxed count together; box keeps Studio field styling.
         overlay.color = "#5b5bd6"
+        sheet = " ".join(overlay.styleSheet().split())
         self.assertEqual(overlay.icon_label.icon_color, "#5b5bd6")
-        self.assertIn("color: #5b5bd6;", overlay.styleSheet())
+        self.assertIn("QLabel#hiddenNodesLabel {", sheet)
+        self.assertIn("QLabel#hiddenCountBox {", sheet)
+        self.assertEqual(sheet.count("color: #5b5bd6;"), 2)
+        self.assertIn(f"background: {TOKENS['field']};", sheet)
+        self.assertIn(f"border: 1px solid {TOKENS['field_border']};", sheet)
+        self.assertIn(f"border-radius: {TOKENS['radius']}px;", sheet)
         self.assertTrue(overlay.visible)
         overlay.visible = False
         self.assertFalse(overlay.visible)
@@ -2120,6 +2149,138 @@ class HiddenNodesOverlayTests(unittest.TestCase):
         self.assertTrue(overlay.visible)
         overlay.font_size = 14.0
         self.assertEqual(overlay.font_size, 14.0)
+
+    def test_english_and_chinese_split_into_label_and_boxed_count(self):
+        self.assertEqual(split_hidden_nodes_text("Hidden Nodes: 0"), ("Hidden Nodes:", "0"))
+        self.assertEqual(split_hidden_nodes_text("Hidden Nodes: 42"), ("Hidden Nodes:", "42"))
+        self.assertEqual(split_hidden_nodes_text("隐藏节点：42"), ("隐藏节点：", "42"))
+        self.assertEqual(split_hidden_nodes_text("隐藏节点：0"), ("隐藏节点：", "0"))
+        self.assertEqual(split_hidden_nodes_text(""), ("", ""))
+        self.assertEqual(split_hidden_nodes_text("Hidden"), ("Hidden", ""))
+
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        host.resize(500, 300)
+        overlay = HiddenNodesOverlay(host, color="#222222", pos=(490.0, 200.0))
+
+        for full_text, expected_label, expected_count in (
+            ("Hidden Nodes: 0", "Hidden Nodes:", "0"),
+            ("Hidden Nodes: 42", "Hidden Nodes:", "42"),
+            ("隐藏节点：42", "隐藏节点：", "42"),
+        ):
+            with self.subTest(full_text=full_text):
+                overlay.text = full_text
+                self.assertEqual(overlay.text, full_text)
+                self.assertEqual(overlay.text_label.text(), expected_label)
+                self.assertEqual(overlay.count_box.text(), expected_count)
+                self.assertTrue(overlay.count_box.isVisibleTo(overlay))
+
+        # No-colon fallback hides the box while preserving the text; empty clears all children.
+        overlay.text = "Hidden"
+        self.assertEqual(overlay.text, "Hidden")
+        self.assertEqual(overlay.text_label.text(), "Hidden")
+        self.assertFalse(overlay.count_box.isVisibleTo(overlay))
+
+        overlay.text = ""
+        self.assertEqual(overlay.text, "")
+        self.assertFalse(overlay.icon_label.isVisibleTo(overlay))
+        self.assertFalse(overlay.text_label.isVisibleTo(overlay))
+        self.assertFalse(overlay.count_box.isVisibleTo(overlay))
+
+    def test_aligns_left_icon_and_right_count_box_with_zoom_box_and_expands_left_on_overflow(self):
+        from desktop.Desktop_App import UI_QSS_FONT_STACK
+
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        host.resize(600, 300)
+        right_edge = 590
+
+        for zoom_template, hidden_text in (
+            ("Zoom: {zoom}%", "Hidden Nodes: 0"),
+            ("缩放：{zoom}%", "隐藏节点：42"),
+        ):
+            with self.subTest(zoom_template=zoom_template, hidden_text=hidden_text):
+                zoom_box = ZoomBox(zoom_template, host, icon="search", icon_color="#222222", accessible_name="Zoom")
+                self.addCleanup(zoom_box.deleteLater)
+                zoom_box.setStyleSheet(f"""
+                    QWidget#zoomBox {{ background: transparent; border: none; }}
+                    QWidget#zoomBox QLabel {{
+                        font-family: {UI_QSS_FONT_STACK}; font-size: 12pt; color: #222222;
+                        background: transparent; border: none;
+                    }}
+                    QWidget#zoomBox QDoubleSpinBox {{ font-family: {UI_QSS_FONT_STACK}; font-size: 12pt; }}
+                """)
+                zoom_box.ensurePolished()
+                z_size = zoom_box.sizeHint()
+                zoom_box.setGeometry(right_edge - z_size.width(), 220, z_size.width(), z_size.height())
+
+                overlay = HiddenNodesOverlay(
+                    host,
+                    text=hidden_text,
+                    color="#222222",
+                    pos=(float(right_edge), 220.0 + z_size.height() / 2.0 - 36.0),
+                    target_width=z_size.width(),
+                )
+                self.addCleanup(overlay.deleteLater)
+
+                host.show()
+                zoom_box.show()
+                overlay.show()
+                self.app.processEvents()
+                zoom_box.layout().activate()
+                overlay.layout().activate()
+
+                zoom_icon_left = zoom_box.icon_label.mapTo(host, QPoint(0, 0)).x()
+                hidden_icon_left = overlay.icon_label.mapTo(host, QPoint(0, 0)).x()
+                zoom_after_right = zoom_box.after.mapTo(host, QPoint(zoom_box.after.width() - 1, 0)).x()
+                count_box_right = overlay.count_box.mapTo(host, QPoint(overlay.count_box.width() - 1, 0)).x()
+
+                # Left icon aligns exactly with ZoomBox's icon; count box right edge aligns with '%'.
+                self.assertEqual(hidden_icon_left, zoom_icon_left)
+                self.assertEqual(count_box_right, zoom_box.geometry().right())
+                self.assertEqual(count_box_right, zoom_after_right)
+                self.assertEqual(overlay.width(), zoom_box.width())
+                self.assertEqual(overlay.height(), zoom_box.height())
+
+                # Very long label/count expands leftward without clipping while keeping right edge pinned.
+                overlay.text = "Very Long Translated Hidden Nodes Label: 1234567890"
+                self.app.processEvents()
+                overlay.layout().activate()
+                self.assertGreater(overlay.width(), zoom_box.width())
+                self.assertGreaterEqual(overlay.width(), overlay.natural_size().width())
+                self.assertLess(overlay.icon_label.mapTo(host, QPoint(0, 0)).x(), zoom_icon_left)
+                self.assertEqual(
+                    overlay.count_box.mapTo(host, QPoint(overlay.count_box.width() - 1, 0)).x(),
+                    zoom_after_right,
+                )
+
+    def test_theme_refresh_updates_count_box_tokens_in_dark_and_high_contrast(self):
+        from desktop.Studio_Theme import (
+            high_contrast,
+            is_dark,
+            set_theme_color,
+            theme_color,
+            theme_tokens,
+        )
+
+        orig_color, orig_hc, orig_dark = theme_color(), high_contrast(), is_dark()
+        self.addCleanup(set_theme_color, orig_color, high_contrast=orig_hc, dark=orig_dark)
+
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        overlay = HiddenNodesOverlay(host, text="Hidden Nodes: 42", color="#423bb4", pos=(400.0, 100.0))
+
+        for color_name, dark, hc in (("purple", True, False), ("teal", True, True), ("black", False, True)):
+            with self.subTest(color=color_name, dark=dark, high_contrast=hc):
+                set_theme_color(color_name, high_contrast=hc, dark=dark)
+                expected = theme_tokens(color_name, high_contrast=hc, dark=dark)
+                overlay.color = expected["accent_text"]
+                overlay.refresh_theme()
+                sheet = " ".join(overlay.styleSheet().split())
+                self.assertIn(f"background: {expected['field']};", sheet)
+                self.assertIn(f"border: 1px solid {expected['field_border']};", sheet)
+                self.assertIn(f"color: {expected['accent_text']};", sheet)
+                self.assertEqual(overlay.icon_label.icon_color, expected["accent_text"])
 
 
 

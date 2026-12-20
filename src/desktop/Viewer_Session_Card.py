@@ -86,6 +86,7 @@ from desktop.Viewer_State import (
     PROFILE_RANGES,
     VISUAL_PROFILE_DEFAULTS,
     alias_form,
+    capture_cutoff_snapshot,
 )
 from desktop.Viewer_Widgets import (
     ControlsCard,
@@ -112,6 +113,9 @@ from utilities.Help_Pages import command_list_path
 EDGE_FILTER_MODE_SCORE = "similarity_threshold"
 EDGE_FILTER_MODE_TOP_PERCENT = "top_edge_percent"
 TAB_JOBS = "jobs"
+# Shared top header row height across all tabs so the first solid separator
+# aligns at the exact same vertical rhythm as the Saved Config combo row (28 px).
+_TAB_HEADER_ROW_HEIGHT = 28
 
 _COLOR_SPECS = (
     ("BACKGROUND_COLOR", QT_TRANSLATE_NOOP("Config", "Background Color:")),
@@ -176,6 +180,128 @@ def _safe_int(value, default):
         return int(value)
     except (TypeError, ValueError):
         return int(default)
+
+
+def _viewer_live_counts_and_cached_spec(viewer):
+    """Inspect a viewer (if present) for active node count, effective edge count, and cached live device."""
+    active_count = 0
+    edge_count = 0
+    cached_spec = None
+    if viewer is None:
+        return active_count, edge_count, cached_spec
+
+    pos = getattr(viewer, "pos", None)
+    if pos is not None:
+        try:
+            active_count = int(len(pos))
+        except Exception:
+            active_count = 0
+    else:
+        overview_fn = getattr(viewer, "_session_overview", None)
+        if callable(overview_fn):
+            try:
+                info = overview_fn() or {}
+                active_count = _safe_int(info.get("visible_node_count") or info.get("node_count"), 0)
+            except Exception:
+                active_count = 0
+
+    eff_edges = getattr(viewer, "effective_edges", None)
+    if eff_edges is not None:
+        try:
+            edge_count = int(len(eff_edges))
+        except Exception:
+            edge_count = 0
+    elif getattr(viewer, "edges", None) is not None:
+        try:
+            snap = capture_cutoff_snapshot(viewer)
+            edge_count = int(snap.effective_edge_count if snap.active else snap.loaded_edge_count)
+        except Exception:
+            try:
+                edge_count = int(len(viewer.edges))
+            except Exception:
+                edge_count = 0
+    else:
+        overview_fn = getattr(viewer, "_session_overview", None)
+        if callable(overview_fn):
+            try:
+                info = overview_fn() or {}
+                edge_count = _safe_int(info.get("shown_edge_count") or info.get("edge_count"), 0)
+            except Exception:
+                edge_count = 0
+
+    live_sim = getattr(viewer, "live_sim", None)
+    if live_sim is not None:
+        worker = getattr(live_sim, "_worker", None)
+        for spec in (
+            getattr(worker, "used_device_spec", None) if worker is not None else None,
+            getattr(live_sim, "used_device_spec", None),
+            getattr(live_sim, "_cached_device_spec", None),
+        ):
+            if isinstance(spec, str) and spec.strip():
+                cached_spec = spec.strip()
+                break
+    return active_count, edge_count, cached_spec
+
+
+def _resolve_auto_device_label(controller, settings=None):
+    """Resolve the human-readable device name that live simulation 'auto' will select."""
+    if isinstance(settings, dict):
+        for key in ("resolved_auto_device", "_resolved_auto_device"):
+            val = settings.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+
+    if controller is not None:
+        resolver = getattr(controller, "resolved_auto_device_label", None)
+        if callable(resolver):
+            try:
+                val = resolver()
+                if isinstance(val, str) and val.strip():
+                    return val.strip()
+            except Exception:
+                pass
+
+    viewer = None
+    if controller is not None:
+        viewer = getattr(controller, "_viewer", None)
+        if viewer is None:
+            viewer = getattr(controller, "viewer", None)
+
+    active_count, edge_count, cached_spec = _viewer_live_counts_and_cached_spec(viewer)
+    try:
+        from desktop import Viewer_Live_Sim
+
+        def _noop_report(*_args, **_kwargs):
+            return None
+
+        select_fn = Viewer_Live_Sim._select_live_device
+        try:
+            candidate = select_fn(
+                "auto",
+                active_count,
+                edge_count,
+                cached_spec=cached_spec,
+                report=_noop_report,
+                probe_kernels=False,
+            )
+        except TypeError as exc:
+            if "probe_kernels" not in str(exc):
+                raise
+            candidate = select_fn(
+                "auto",
+                active_count,
+                edge_count,
+                cached_spec=cached_spec,
+                report=_noop_report,
+            )
+    except Exception:
+        return "CPU"
+
+    if candidate is None or getattr(candidate, "is_cpu", False):
+        return "CPU"
+    name = getattr(candidate, "display_name", None) or getattr(candidate, "label", None)
+    text = "" if name is None else str(name).strip()
+    return text or "CPU"
 
 
 def _normalize_loaded_pool(raw_pool, fallback_settings):
@@ -689,11 +815,11 @@ class _ColorFieldRow(QWidget):
         self.field.setObjectName("sessionColorField")
         self.field.return_focus_requested.connect(self.return_focus_requested)
 
-        self.pick_button = set_role(QPushButton(translate("Config", "Pick"), self), "compact")
-        self.pick_button.setObjectName("sessionColorPick")
+        self.pick_button = icon_button("palette", translate("Config", "Pick color"), self)
+        self.pick_button.setObjectName("colorPickButton")
+        self.pick_button.setFixedWidth(ControlsCard.PICK_WIDTH)
         self.pick_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.pick_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        fit_buttons_to_text(self.pick_button)
 
         layout.addWidget(self.swatch)
         layout.addWidget(self.field, 1)
@@ -732,6 +858,10 @@ class _ColorFieldRow(QWidget):
             auto_colors=self.auto_pair,
             size=20,
         )
+
+    def refresh_theme(self):
+        self.pick_button.setIcon(studio_icon("palette"))
+        self.refresh_swatch()
 
     def _on_text_changed(self, text):
         if self._syncing:
@@ -794,6 +924,8 @@ class _ColorFieldRow(QWidget):
 class SessionTab(QWidget):
     """Session overview, attachments, alignment parameters, and SSN/Manifold controls."""
 
+    LABEL_FIELD_GAP = 14
+
     return_focus_requested = Signal()
     _manifold_progress_sig = Signal(object)
     _manifold_finished_sig = Signal(bool, str)
@@ -841,58 +973,82 @@ class SessionTab(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
 
-        # 1. Counts + Method chip
-        root.addLayout(self._build_counts_row())
+        # 1. Counts + Method chip, solid separator, and Session Files Grid (shared columns)
+        self._files_grid = self._build_overview_and_files_grid()
+        root.addLayout(self._files_grid)
 
-        # 2. Session Files Grid
-        root.addLayout(self._build_files_grid())
-
-        # 3. Alignment Settings
+        # 2. Alignment Settings
         root.addWidget(card_separator())
-        root.addLayout(self._build_alignment_section())
+        self._alignment_grid = self._build_alignment_section()
+        root.addLayout(self._alignment_grid)
 
-        # 4. Network Edge Pool (SSN) or Manifold Recompute (UMAP / PaCMAP)
+        # 3. Network Edge Pool (SSN) or Manifold Recompute (UMAP / PaCMAP)
         root.addWidget(card_separator())
-        root.addLayout(self._build_scoring_and_action_section())
+        self._scoring_grid, self._action_row = self._build_scoring_and_action_section()
+        root.addLayout(self._scoring_grid)
         root.addStretch(1)
+        root.addLayout(self._action_row)
 
         self.sync_from_controller(force=True)
         self.refresh_overview()
+        self._sync_label_column_width()
 
-    def _build_counts_row(self):
-        counts = QHBoxLayout()
+    def _build_overview_and_files_grid(self):
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
+        grid.setVerticalSpacing(6)
+        grid.setColumnStretch(0, 0)
+        grid.setColumnStretch(1, 1)
+
+        # Row 0: layout method badge flush-left in col 0 + Nodes/Edges counts aligned to col 1
+        grid.setRowMinimumHeight(0, _TAB_HEADER_ROW_HEIGHT)
+
+        method_text = {"ssn": "SSN", "umap": "UMAP", "pacmap": "PaCMAP"}.get(
+            self.layout_mode, str(self.layout_mode).upper()
+        )
+        self.method_badge = QLabel(method_text, self)
+        self.method_badge.setObjectName("sessionMethodBadge")
+        grid.addWidget(self.method_badge, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+
+        counts_holder = QWidget(self)
+        counts_holder.setObjectName("sessionHeaderRow")
+        counts = QHBoxLayout(counts_holder)
         counts.setContentsMargins(0, 0, 0, 0)
         counts.setSpacing(6)
+        self.count_title_labels = {}
         for idx, (key, text) in enumerate((
             ("nodes", translate("ViewerControls", "Nodes:")),
             ("edges", translate("ViewerControls", "Edges:")),
         )):
             if idx:
                 counts.addSpacing(12)
-            label = QLabel(text)
+            label = QLabel(text, counts_holder)
             label.setObjectName("controlsLabel")
-            value = QLabel("0")
+            value = QLabel("0", counts_holder)
             value.setObjectName("controlsValue")
+            self.count_title_labels[key] = label
             self.count_labels[key] = value
-            counts.addWidget(label)
-            counts.addWidget(value)
+            counts.addWidget(label, 0, Qt.AlignmentFlag.AlignVCenter)
+            counts.addWidget(value, 0, Qt.AlignmentFlag.AlignVCenter)
         counts.addStretch(1)
+        self.nodes_label = self.count_title_labels["nodes"]
+        self.edges_label = self.count_title_labels["edges"]
+        self.counts_row = counts_holder
+        grid.addWidget(counts_holder, 0, 1)
 
-        method_text = {"ssn": "SSN", "umap": "UMAP", "pacmap": "PaCMAP"}.get(
-            self.layout_mode, str(self.layout_mode).upper()
-        )
-        self.method_badge = QLabel(method_text)
-        self.method_badge.setObjectName("sessionMethodBadge")
-        counts.addWidget(self.method_badge)
-        return counts
+        # Row 1: solid horizontal separator spanning full grid width with 10 px visual gap above/below
+        sep_holder = QWidget(self)
+        sep_holder.setObjectName("sessionHeaderRow")
+        sep_lay = QVBoxLayout(sep_holder)
+        sep_lay.setContentsMargins(0, 4, 0, 4)
+        sep_lay.setSpacing(0)
+        self.counts_separator = card_separator()
+        sep_lay.addWidget(self.counts_separator)
+        grid.addWidget(sep_holder, 1, 0, 1, 2)
 
-    def _build_files_grid(self):
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(6)
-        grid.setColumnStretch(1, 1)
-        row = 0
+        # Rows 2+: Session Files Grid (sharing column 0 and column 1 alignment)
+        row = 2
         for key, label_text in SESSION_FILES:
             changeable = key in PICK_TOOLTIPS and key in self.pickers
             if changeable and not self.pick_buttons:
@@ -918,22 +1074,26 @@ class SessionTab(QWidget):
                 if self._on_pick_file is not None:
                     button.clicked.connect(lambda _checked=False, k=key: self._on_pick_file(k))
                 self.pick_buttons[key] = button
-                grid.addWidget(field, row, 1)
-                grid.addWidget(button, row, 2)
+                field_row = QHBoxLayout()
+                field_row.setContentsMargins(0, 0, 0, 0)
+                field_row.setSpacing(8)
+                field_row.addWidget(field, 1)
+                field_row.addWidget(button)
+                grid.addLayout(field_row, row, 1)
             else:
-                grid.addWidget(field, row, 1, 1, 2)
+                grid.addWidget(field, row, 1)
             row += 1
         return grid
 
     def _build_alignment_section(self):
-        section = QVBoxLayout()
-        section.setContentsMargins(0, 0, 0, 0)
-        section.setSpacing(8)
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
+        grid.setVerticalSpacing(8)
+        grid.setColumnStretch(0, 0)
+        grid.setColumnStretch(1, 1)
 
-        ref_row = QHBoxLayout()
-        ref_row.setContentsMargins(0, 0, 0, 0)
-        ref_row.setSpacing(8)
-        self.reference_label = QLabel(translate("Config", "Alignment Reference ID:"))
+        self.reference_label = QLabel(translate("ViewerControls", "Alignment Ref ID:"))
         self.reference_label.setObjectName("controlsLabel")
         self.reference_edit = _CanvasLineEdit("", self)
         self.reference_edit.setObjectName("sessionReferenceEdit")
@@ -942,13 +1102,7 @@ class SessionTab(QWidget):
         self.reference_edit.textChanged.connect(self._on_reference_text_changed)
         self.reference_edit.committed.connect(self._apply_reference_and_offset)
         self.reference_edit.return_focus_requested.connect(self.return_focus_requested)
-        ref_row.addWidget(self.reference_label)
-        ref_row.addWidget(self.reference_edit, 1)
-        section.addLayout(ref_row)
 
-        num_row = QHBoxLayout()
-        num_row.setContentsMargins(0, 0, 0, 0)
-        num_row.setSpacing(8)
         self.offset_label = QLabel(translate("Config", "Alignment Offset:"))
         self.offset_label.setObjectName("controlsLabel")
         self.offset_spin = _CanvasIntSpinBox(self)
@@ -971,27 +1125,30 @@ class SessionTab(QWidget):
         self.min_occupancy_spin.committed.connect(self._apply_min_occupancy)
         self.min_occupancy_spin.return_focus_requested.connect(self.return_focus_requested)
 
-        num_row.addWidget(self.offset_label)
-        num_row.addWidget(self.offset_spin, 1)
-        num_row.addSpacing(4)
-        num_row.addWidget(self.min_occupancy_label)
-        num_row.addWidget(self.min_occupancy_spin, 1)
-        section.addLayout(num_row)
-        return section
+        num_controls = QHBoxLayout()
+        num_controls.setContentsMargins(0, 0, 0, 0)
+        num_controls.setSpacing(8)
+        num_controls.addWidget(self.offset_spin, 1)
+        num_controls.addSpacing(4)
+        num_controls.addWidget(self.min_occupancy_label)
+        num_controls.addWidget(self.min_occupancy_spin, 1)
+
+        grid.addWidget(self.reference_label, 0, 0)
+        grid.addWidget(self.reference_edit, 0, 1)
+        grid.addWidget(self.offset_label, 1, 0)
+        grid.addLayout(num_controls, 1, 1)
+        return grid
 
     def _build_scoring_and_action_section(self):
-        section = QVBoxLayout()
-        section.setContentsMargins(0, 0, 0, 0)
-        section.setSpacing(8)
-
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(8)
+        grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
         grid.setVerticalSpacing(8)
+        grid.setColumnStretch(0, 0)
         grid.setColumnStretch(1, 1)
 
         # Alignment Score Mode + Normalization Mode (shared across SSN & Manifold; disabled for BLAST)
-        self.score_mode_label = QLabel(translate("Config", "Alignment Score Mode:"))
+        self.score_mode_label = QLabel(translate("ViewerControls", "Score Mode:"))
         self.score_mode_label.setObjectName("controlsLabel")
         self.score_mode_combo = _CanvasComboBox(self)
         self.score_mode_combo.setObjectName("sessionScoreModeCombo")
@@ -1004,7 +1161,7 @@ class SessionTab(QWidget):
         self.score_mode_combo.currentIndexChanged.connect(self._on_score_mode_changed)
         self.score_mode_combo.return_focus_requested.connect(self.return_focus_requested)
 
-        self.norm_mode_label = QLabel(translate("Config", "Normalization Mode:"))
+        self.norm_mode_label = QLabel(translate("ViewerControls", "Norm Mode:"))
         self.norm_mode_label.setObjectName("controlsLabel")
         self.norm_mode_combo = _CanvasComboBox(self)
         self.norm_mode_combo.setObjectName("sessionNormModeCombo")
@@ -1031,7 +1188,7 @@ class SessionTab(QWidget):
         self.progress_label = None
 
         if self.layout_mode == "ssn":
-            self.edge_filter_label = QLabel(translate("Config", "Similarity Threshold:"))
+            self.edge_filter_label = QLabel(translate("ViewerControls", "Score Cutoff:"))
             self.edge_filter_label.setObjectName("controlsLabel")
 
             self.threshold_spin = _CanvasFloatSpinBox(self, trim_trailing_zeros=True)
@@ -1074,10 +1231,9 @@ class SessionTab(QWidget):
 
             grid.addWidget(self.edge_filter_label, 2, 0)
             grid.addLayout(cutoff_row, 2, 1)
-            section.addLayout(grid)
 
             action_row = QHBoxLayout()
-            action_row.setContentsMargins(0, 2, 0, 0)
+            action_row.setContentsMargins(0, 0, 0, 0)
             action_row.setSpacing(8)
             self.reload_edges_button = set_role(
                 QPushButton(translate("ViewerControls", "Reload Edges"), self), "primary"
@@ -1093,7 +1249,6 @@ class SessionTab(QWidget):
             self.status_label.setObjectName("sessionInlineStatus")
             self.status_label.setWordWrap(True)
             action_row.addWidget(self.status_label, 1)
-            section.addLayout(action_row)
         else:
             if self.layout_mode == "umap":
                 self.umap_neighbors_label = QLabel(translate("ViewerControls", "Neighbors:"))
@@ -1132,10 +1287,8 @@ class SessionTab(QWidget):
                 grid.addWidget(self.pacmap_neighbors_label, 2, 0)
                 grid.addWidget(self.pacmap_neighbors_spin, 2, 1)
 
-            section.addLayout(grid)
-
             action_row = QHBoxLayout()
-            action_row.setContentsMargins(0, 2, 0, 0)
+            action_row.setContentsMargins(0, 0, 0, 0)
             action_row.setSpacing(8)
             self.recompute_button = set_role(
                 QPushButton(translate("ViewerControls", "Recompute Layout"), self), "primary"
@@ -1151,9 +1304,76 @@ class SessionTab(QWidget):
             self.status_label.setWordWrap(True)
             self.progress_label = self.status_label
             action_row.addWidget(self.status_label, 1)
-            section.addLayout(action_row)
 
-        return section
+        return grid, action_row
+
+    def _measure_label_width(self, label, text=None):
+        """Return exact rendered pixel width required by ``label`` for ``text`` (or its current text)."""
+        label.ensurePolished()
+        if text is None or text == label.text():
+            return max(
+                label.sizeHint().width(),
+                math.ceil(label.fontMetrics().horizontalAdvance(label.text())),
+            )
+        previous = label.text()
+        label.setText(text)
+        try:
+            return max(
+                label.sizeHint().width(),
+                math.ceil(label.fontMetrics().horizontalAdvance(text)),
+            )
+        finally:
+            label.setText(previous)
+
+    def _sync_label_column_width(self):
+        """Compute and apply one shared left-column width across all 3 sections and Row 0."""
+        widths = []
+        self.method_badge.ensurePolished()
+        widths.append(self.method_badge.sizeHint().width())
+
+        for label in self.file_labels.values():
+            widths.append(self._measure_label_width(label))
+        for label in (
+            self.reference_label,
+            self.offset_label,
+            self.score_mode_label,
+            self.norm_mode_label,
+        ):
+            widths.append(self._measure_label_width(label))
+
+        if self.edge_filter_label is not None:
+            # Measure both translated filter-mode labels so toggling Use Score / Use Top % never shifts inputs.
+            widths.append(self._measure_label_width(self.edge_filter_label))
+            widths.append(
+                self._measure_label_width(
+                    self.edge_filter_label,
+                    translate("ViewerControls", "Score Cutoff:"),
+                )
+            )
+            widths.append(
+                self._measure_label_width(
+                    self.edge_filter_label,
+                    translate("Config", "Top Edge %:"),
+                )
+            )
+        else:
+            for attr in ("umap_neighbors_label", "pacmap_neighbors_label"):
+                lbl = getattr(self, attr, None)
+                if lbl is not None:
+                    widths.append(self._measure_label_width(lbl))
+
+        unified_width = max(widths) if widths else 0
+        self._unified_label_width = unified_width
+        for grid in (self._files_grid, self._alignment_grid, self._scoring_grid):
+            grid.setHorizontalSpacing(self.LABEL_FIELD_GAP)
+            grid.setColumnMinimumWidth(0, unified_width)
+        return unified_width
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            if hasattr(self, "_scoring_grid"):
+                self._sync_label_column_width()
 
     # ---- Normalization options & BLAST gating ----
 
@@ -1237,7 +1457,7 @@ class SessionTab(QWidget):
         is_top = self._edge_filter_mode == EDGE_FILTER_MODE_TOP_PERCENT
         self._edge_spin_stack.setCurrentIndex(1 if is_top else 0)
         self.edge_filter_label.setText(
-            translate("Config", "Top Edge %:") if is_top else translate("Config", "Similarity Threshold:")
+            translate("Config", "Top Edge %:") if is_top else translate("ViewerControls", "Score Cutoff:")
         )
         self.switch_edge_filter_button.setText(
             translate("Config", "Use Score") if is_top else translate("Config", "Use Top %")
@@ -1552,7 +1772,7 @@ class SessionTab(QWidget):
                     is_top = self._edge_filter_mode == EDGE_FILTER_MODE_TOP_PERCENT
                     self._edge_spin_stack.setCurrentIndex(1 if is_top else 0)
                     self.edge_filter_label.setText(
-                        translate("Config", "Top Edge %:") if is_top else translate("Config", "Similarity Threshold:")
+                        translate("Config", "Top Edge %:") if is_top else translate("ViewerControls", "Score Cutoff:")
                     )
                     self.switch_edge_filter_button.setText(
                         translate("Config", "Use Score") if is_top else translate("Config", "Use Top %")
@@ -1624,6 +1844,7 @@ class SessionTab(QWidget):
     def refresh_theme(self):
         for button in self.pick_buttons.values():
             button.setIcon(studio_icon("file-input"))
+        self._sync_label_column_width()
         self.update()
 
 
@@ -1632,7 +1853,7 @@ class SessionTab(QWidget):
 # =====================================================================
 
 class PhysicsTab(QWidget):
-    """Live SSN physics forces, compute device gating, integration & packing controls."""
+    """Live SSN physics forces, compute device gating, step size, RMSD window & packing controls."""
 
     return_focus_requested = Signal()
 
@@ -1646,13 +1867,23 @@ class PhysicsTab(QWidget):
         self.controller = controller
         self._syncing = False
         self._sim_running = False
+        self._saved_ok = False
         self.controls = {}
+
+        self._feedback_timer = QTimer(self)
+        self._feedback_timer.setSingleShot(True)
+        self._feedback_timer.setInterval(3000)
+        self._feedback_timer.timeout.connect(self._clear_save_feedback)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(10)
 
-        # 1. Profile Bar
+        # 1. Profile Bar + Save icon button + inline feedback
+        prof_col = QVBoxLayout()
+        prof_col.setContentsMargins(0, 0, 0, 0)
+        prof_col.setSpacing(4)
+
         prof_row = QHBoxLayout()
         prof_row.setContentsMargins(0, 0, 0, 0)
         prof_row.setSpacing(8)
@@ -1662,9 +1893,28 @@ class PhysicsTab(QWidget):
         self.profile_combo.setObjectName("physicsProfileCombo")
         self.profile_combo.currentIndexChanged.connect(self._on_profile_changed)
         self.profile_combo.return_focus_requested.connect(self.return_focus_requested)
+
+        self.save_button = icon_button(
+            "save",
+            translate("ViewerControls", "Save current physics settings to the (custom) Simulation Physics profile."),
+            self,
+        )
+        self.save_button.setObjectName("physicsSaveButton")
+        self.save_button.setFixedWidth(ControlsCard.PICK_WIDTH)
+        self.save_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.save_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.save_button.clicked.connect(self._on_save_clicked)
+
         prof_row.addWidget(self.profile_label)
         prof_row.addWidget(self.profile_combo, 1)
-        root.addLayout(prof_row)
+        prof_row.addWidget(self.save_button)
+        prof_col.addLayout(prof_row)
+
+        self.save_feedback_label = QLabel("")
+        self.save_feedback_label.setObjectName("sessionInlineStatus")
+        self.save_feedback_label.setVisible(False)
+        prof_col.addWidget(self.save_feedback_label)
+        root.addLayout(prof_col)
 
         root.addWidget(card_separator())
 
@@ -1709,7 +1959,7 @@ class PhysicsTab(QWidget):
         root.addLayout(force_grid)
         root.addWidget(card_separator())
 
-        # 3. Integration, Stopping & Packing
+        # 3. Step Size, RMSD Window & Packing
         integ_grid = QGridLayout()
         integ_grid.setContentsMargins(0, 0, 0, 0)
         integ_grid.setHorizontalSpacing(8)
@@ -1747,47 +1997,6 @@ class PhysicsTab(QWidget):
         integ_grid.addWidget(lbl_dt, 0, 0)
         integ_grid.addLayout(dt_row, 0, 1)
 
-        # Max Steps
-        lbl_steps = QLabel(translate("Config", "Max Steps:"))
-        lbl_steps.setObjectName("controlsLabel")
-        self.max_steps_spin = _CanvasIntSpinBox(self)
-        self.max_steps_spin.setObjectName("physicsMaxStepsSpin")
-        self.max_steps_spin.setRange(1, 10_000_000)
-        self.max_steps_spin.setSingleStep(1000)
-        self.max_steps_spin.committed.connect(lambda v: self._apply_update({"MAX_STEPS": int(v)}))
-        self.max_steps_spin.return_focus_requested.connect(self.return_focus_requested)
-        self.controls["MAX_STEPS"] = self.max_steps_spin
-        integ_grid.addWidget(lbl_steps, 1, 0)
-        integ_grid.addWidget(self.max_steps_spin, 1, 1)
-
-        # RMSD Threshold
-        lbl_rmsd = QLabel(translate("Config", "RMSD Threshold:"))
-        lbl_rmsd.setObjectName("controlsLabel")
-        self.rmsd_threshold_spin = _CanvasFloatSpinBox(self, trim_trailing_zeros=True)
-        self.rmsd_threshold_spin.setObjectName("physicsRmsdThresholdSpin")
-        self.rmsd_threshold_spin.setRange(0.0, 100.0)
-        self.rmsd_threshold_spin.setDecimals(6)
-        self.rmsd_threshold_spin.setSingleStep(0.0001)
-        self.rmsd_threshold_spin.committed.connect(lambda v: self._apply_update({"RMSD_THRESHOLD": float(v)}))
-        self.rmsd_threshold_spin.return_focus_requested.connect(self.return_focus_requested)
-        self.controls["RMSD_THRESHOLD"] = self.rmsd_threshold_spin
-        integ_grid.addWidget(lbl_rmsd, 2, 0)
-        integ_grid.addWidget(self.rmsd_threshold_spin, 2, 1)
-
-        # Percentage Drop Threshold
-        lbl_drop = QLabel(translate("ViewerControls", "Percentage Drop Threshold:"))
-        lbl_drop.setObjectName("controlsLabel")
-        self.pct_drop_spin = _CanvasFloatSpinBox(self, trim_trailing_zeros=True)
-        self.pct_drop_spin.setObjectName("physicsPctDropSpin")
-        self.pct_drop_spin.setRange(0.0, 100.0)
-        self.pct_drop_spin.setDecimals(4)
-        self.pct_drop_spin.setSingleStep(0.1)
-        self.pct_drop_spin.committed.connect(lambda v: self._apply_update({"PERCENTAGE_DROP_THRESHOLD": float(v)}))
-        self.pct_drop_spin.return_focus_requested.connect(self.return_focus_requested)
-        self.controls["PERCENTAGE_DROP_THRESHOLD"] = self.pct_drop_spin
-        integ_grid.addWidget(lbl_drop, 3, 0)
-        integ_grid.addWidget(self.pct_drop_spin, 3, 1)
-
         # RMSD Window (log slider + spinbox)
         lbl_win = QLabel(translate("Config", "RMSD Window:"))
         lbl_win.setObjectName("controlsLabel")
@@ -1803,26 +2012,8 @@ class PhysicsTab(QWidget):
         self.rmsd_window_row.value_changed.connect(lambda v: self._apply_update({"RMSD_WINDOW": int(v)}))
         self.rmsd_window_row.return_focus_requested.connect(self.return_focus_requested)
         self.controls["RMSD_WINDOW"] = self.rmsd_window_row
-        integ_grid.addWidget(lbl_win, 4, 0)
-        integ_grid.addWidget(self.rmsd_window_row, 4, 1)
-
-        # Progressive Simulation switch
-        lbl_prog = QLabel(translate("ViewerControls", "Progressive Simulation:"))
-        lbl_prog.setObjectName("controlsLabel")
-        self.progressive_switch = ToggleSwitch(parent=self)
-        self.progressive_switch.setObjectName("physicsProgressiveSwitch")
-        self.progressive_switch.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.progressive_switch.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.progressive_switch.toggled.connect(
-            lambda checked: self._apply_update({"ENABLE_PROGRESSIVE_SIMULATION": bool(checked)})
-        )
-        self.controls["ENABLE_PROGRESSIVE_SIMULATION"] = self.progressive_switch
-        prog_wrap = QHBoxLayout()
-        prog_wrap.setContentsMargins(0, 0, 0, 0)
-        prog_wrap.addWidget(self.progressive_switch)
-        prog_wrap.addStretch(1)
-        integ_grid.addWidget(lbl_prog, 5, 0)
-        integ_grid.addLayout(prog_wrap, 5, 1)
+        integ_grid.addWidget(lbl_win, 1, 0)
+        integ_grid.addWidget(self.rmsd_window_row, 1, 1)
 
         # Packing Geometry
         lbl_geom = QLabel(translate("Config", "Packing Geometry:"))
@@ -1840,8 +2031,8 @@ class PhysicsTab(QWidget):
         self.packing_geometry_combo.currentIndexChanged.connect(self._on_packing_geometry_changed)
         self.packing_geometry_combo.return_focus_requested.connect(self.return_focus_requested)
         self.controls["PACKING_GEOMETRY"] = self.packing_geometry_combo
-        integ_grid.addWidget(lbl_geom, 6, 0)
-        integ_grid.addWidget(self.packing_geometry_combo, 6, 1)
+        integ_grid.addWidget(lbl_geom, 2, 0)
+        integ_grid.addWidget(self.packing_geometry_combo, 2, 1)
 
         # Packing Grid Size (log slider + spinbox)
         lbl_pgs = QLabel(translate("Config", "Packing Grid Size:"))
@@ -1859,15 +2050,15 @@ class PhysicsTab(QWidget):
         self.packing_grid_row.value_changed.connect(lambda v: self._apply_update({"PACKING_GRID_SIZE": float(v)}))
         self.packing_grid_row.return_focus_requested.connect(self.return_focus_requested)
         self.controls["PACKING_GRID_SIZE"] = self.packing_grid_row
-        integ_grid.addWidget(lbl_pgs, 7, 0)
-        integ_grid.addWidget(self.packing_grid_row, 7, 1)
+        integ_grid.addWidget(lbl_pgs, 3, 0)
+        integ_grid.addWidget(self.packing_grid_row, 3, 1)
 
         root.addLayout(integ_grid)
         root.addStretch(1)
 
         self.sync_from_controller(force=True)
 
-    def set_sim_running(self, running):
+    def set_sim_running(self, running, *, _refresh_device=True):
         self._sim_running = bool(running)
         enabled = not self._sim_running
         self.device_combo.setEnabled(enabled)
@@ -1879,6 +2070,14 @@ class PhysicsTab(QWidget):
         )
         self.device_combo.setToolTip(tip)
         self.device_label.setToolTip(tip)
+        if _refresh_device:
+            settings = None
+            if self.controller is not None:
+                try:
+                    settings = self.controller.get_physics_settings() or None
+                except Exception:
+                    settings = None
+            self._refresh_auto_device_label(settings=settings)
 
     def _apply_update(self, updates):
         if self._syncing or self.controller is None:
@@ -1930,17 +2129,38 @@ class PhysicsTab(QWidget):
         finally:
             self.profile_combo.blockSignals(blocked)
 
-    def _populate_devices(self, devices, selected_spec):
-        items = list(devices) if devices else [(translate("Config", "Auto Benchmark"), "auto")]
+    def _auto_device_label(self, settings=None):
+        resolved = _resolve_auto_device_label(self.controller, settings=settings)
+        return translate("ViewerControls", "Auto ({device})").format(device=resolved)
+
+    def _refresh_auto_device_label(self, settings=None):
+        auto_idx = self.device_combo.findData("auto")
+        if auto_idx < 0:
+            return
+        label = self._auto_device_label(settings=settings)
+        if self.device_combo.itemText(auto_idx) != label:
+            blocked = self.device_combo.blockSignals(True)
+            try:
+                self.device_combo.setItemText(auto_idx, label)
+            finally:
+                self.device_combo.blockSignals(blocked)
+
+    def _populate_devices(self, devices, selected_spec, *, settings=None):
+        auto_label = self._auto_device_label(settings=settings)
+        raw_items = list(devices) if devices else [(auto_label, "auto")]
+        items = [
+            (auto_label if str(spec).strip().lower() == "auto" else str(label), str(spec))
+            for label, spec in raw_items
+        ]
         specs = [spec for _lbl, spec in items]
         selected = str(selected_spec or "auto")
         if selected not in specs:
-            items.append((selected, selected))
+            items.append((auto_label if selected.strip().lower() == "auto" else selected, selected))
         blocked = self.device_combo.blockSignals(True)
         try:
             self.device_combo.clear()
             for label, spec in items:
-                self.device_combo.addItem(str(label), str(spec))
+                self.device_combo.addItem(label, spec)
             select_combo_value(self.device_combo, selected)
         finally:
             self.device_combo.blockSignals(blocked)
@@ -1962,13 +2182,16 @@ class PhysicsTab(QWidget):
                 self._populate_devices(
                     settings.get("_available_devices"),
                     settings.get("LAYOUT_DEVICE_SELECTION", PHYSICS_PROFILE_DEFAULTS["LAYOUT_DEVICE_SELECTION"]),
+                    settings=settings,
                 )
-            elif "LAYOUT_DEVICE_SELECTION" in settings:
-                blocked = self.device_combo.blockSignals(True)
-                try:
-                    select_combo_value(self.device_combo, str(settings["LAYOUT_DEVICE_SELECTION"]))
-                finally:
-                    self.device_combo.blockSignals(blocked)
+            else:
+                self._refresh_auto_device_label(settings=settings)
+                if "LAYOUT_DEVICE_SELECTION" in settings:
+                    blocked = self.device_combo.blockSignals(True)
+                    try:
+                        select_combo_value(self.device_combo, str(settings["LAYOUT_DEVICE_SELECTION"]))
+                    finally:
+                        self.device_combo.blockSignals(blocked)
 
             for key, _lbl, _sc, _dec in _PHYSICS_FORCE_SPECS:
                 ctrl = self.controls[key]
@@ -1985,37 +2208,10 @@ class PhysicsTab(QWidget):
 
             if force or not self.dt_spin.hasFocus():
                 self.dt_spin.set_committed_value(_safe_float(settings.get("DT"), PHYSICS_PROFILE_DEFAULTS["DT"]))
-            if force or not self.max_steps_spin.hasFocus():
-                self.max_steps_spin.set_committed_value(
-                    _safe_int(settings.get("MAX_STEPS"), PHYSICS_PROFILE_DEFAULTS["MAX_STEPS"])
-                )
-            if force or not self.rmsd_threshold_spin.hasFocus():
-                self.rmsd_threshold_spin.set_committed_value(
-                    _safe_float(settings.get("RMSD_THRESHOLD"), PHYSICS_PROFILE_DEFAULTS["RMSD_THRESHOLD"])
-                )
-            if force or not self.pct_drop_spin.hasFocus():
-                self.pct_drop_spin.set_committed_value(
-                    _safe_float(
-                        settings.get("PERCENTAGE_DROP_THRESHOLD"),
-                        PHYSICS_PROFILE_DEFAULTS["PERCENTAGE_DROP_THRESHOLD"],
-                    )
-                )
             if force or not self.rmsd_window_row.spinbox.hasFocus():
                 self.rmsd_window_row.set_value(
                     settings.get("RMSD_WINDOW", PHYSICS_PROFILE_DEFAULTS["RMSD_WINDOW"])
                 )
-
-            prog = bool(
-                settings.get(
-                    "ENABLE_PROGRESSIVE_SIMULATION",
-                    PHYSICS_PROFILE_DEFAULTS["ENABLE_PROGRESSIVE_SIMULATION"],
-                )
-            )
-            blocked = self.progressive_switch.blockSignals(True)
-            try:
-                self.progressive_switch.setChecked(prog)
-            finally:
-                self.progressive_switch.blockSignals(blocked)
 
             geom = str(settings.get("PACKING_GEOMETRY", PHYSICS_PROFILE_DEFAULTS["PACKING_GEOMETRY"]))
             if geom not in ("Square", "Circle"):
@@ -2033,16 +2229,64 @@ class PhysicsTab(QWidget):
         finally:
             self._syncing = False
 
+    def _on_save_clicked(self):
+        if self.controller is None:
+            return
+        save_fn = getattr(self.controller, "save_physics_settings_to_config", None) or getattr(
+            self.controller, "save_physics_to_custom", None
+        )
+        if save_fn is None:
+            return
+        try:
+            ok, msg = save_fn()
+        except Exception as exc:
+            ok, msg = False, str(exc)
+        self._saved_ok = bool(ok)
+        text = msg or (
+            translate("ViewerControls", "Saved to (custom)")
+            if ok
+            else translate("ViewerControls", "Failed to save physics profile.")
+        )
+        self.save_feedback_label.setText(text)
+        self.save_feedback_label.setProperty("status", "success" if ok else "danger")
+        self.save_feedback_label.style().unpolish(self.save_feedback_label)
+        self.save_feedback_label.style().polish(self.save_feedback_label)
+        self.save_feedback_label.setVisible(True)
+        self._feedback_timer.start()
+        self._refresh_save_button_icon()
+        if ok:
+            settings = self.controller.get_physics_settings() or {}
+            self._populate_profiles(settings.get("_active_profile", "(custom)"))
+        self.return_focus_requested.emit()
+
+    def _clear_save_feedback(self):
+        self._saved_ok = False
+        if shiboken6.isValid(self) and shiboken6.isValid(self.save_feedback_label):
+            self.save_feedback_label.setText("")
+            self.save_feedback_label.setVisible(False)
+        if shiboken6.isValid(self) and shiboken6.isValid(self.save_button):
+            self._refresh_save_button_icon()
+
+    def _refresh_save_button_icon(self):
+        if self._saved_ok and self._feedback_timer.isActive():
+            self.save_button.setIcon(studio_icon("check", TOKENS["success"]))
+        else:
+            self.save_button.setIcon(studio_icon("save"))
+
     def sync_from_controller(self, *, force=False):
         if self.controller is None:
             return
         settings = self.controller.get_physics_settings() or {}
         self._apply_settings_dict(settings, force=force, refresh_profiles=force)
-        self.set_sim_running(bool(self.controller.is_sim_running()))
+        self.set_sim_running(bool(self.controller.is_sim_running()), _refresh_device=False)
+
+    def close_popups(self):
+        self._feedback_timer.stop()
+        self._saved_ok = False
 
     def refresh_theme(self):
-        for widget in (self.auto_dt_switch, self.progressive_switch):
-            widget.update()
+        self._refresh_save_button_icon()
+        self.auto_dt_switch.update()
         self.update()
 
 
@@ -2061,6 +2305,7 @@ class VisualTab(QWidget):
         self.controller = controller
         self.allow_auto_edge_alpha = bool(allow_auto_edge_alpha)
         self._syncing = False
+        self._saved_ok = False
         self.controls = {}
         self.color_rows = {}
 
@@ -2088,15 +2333,15 @@ class VisualTab(QWidget):
         self.profile_combo.currentIndexChanged.connect(self._on_profile_changed)
         self.profile_combo.return_focus_requested.connect(self.return_focus_requested)
 
-        self.save_button = set_role(QPushButton(translate("ViewerControls", "Save"), self), "compact")
+        self.save_button = icon_button(
+            "save",
+            translate("ViewerControls", "Save current visual settings to the (custom) Visual Effects profile."),
+            self,
+        )
         self.save_button.setObjectName("visualSaveButton")
-        self.save_button.setIcon(studio_icon("save", TOKENS["text_soft"]))
-        self.save_button.setIconSize(QSize(14, 14))
+        self.save_button.setFixedWidth(ControlsCard.PICK_WIDTH)
         self.save_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.save_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.save_button.setToolTip(
-            translate("ViewerControls", "Save current visual settings to the (custom) Visual Effects profile.")
-        )
         self.save_button.clicked.connect(self._on_save_clicked)
 
         prof_row.addWidget(self.profile_label)
@@ -2223,6 +2468,7 @@ class VisualTab(QWidget):
             ok, msg = self.controller.save_visual_to_custom()
         except Exception as exc:
             ok, msg = False, str(exc)
+        self._saved_ok = bool(ok)
         text = msg or (
             translate("ViewerControls", "Saved to (custom)")
             if ok
@@ -2234,15 +2480,25 @@ class VisualTab(QWidget):
         self.save_feedback_label.style().polish(self.save_feedback_label)
         self.save_feedback_label.setVisible(True)
         self._feedback_timer.start()
+        self._refresh_save_button_icon()
         if ok:
             settings = self.controller.get_visual_settings() or {}
             self._populate_profiles(settings.get("_active_profile", "(custom)"))
         self.return_focus_requested.emit()
 
     def _clear_save_feedback(self):
+        self._saved_ok = False
         if shiboken6.isValid(self) and shiboken6.isValid(self.save_feedback_label):
             self.save_feedback_label.setText("")
             self.save_feedback_label.setVisible(False)
+        if shiboken6.isValid(self) and shiboken6.isValid(self.save_button):
+            self._refresh_save_button_icon()
+
+    def _refresh_save_button_icon(self):
+        if self._saved_ok and self._feedback_timer.isActive():
+            self.save_button.setIcon(studio_icon("check", TOKENS["success"]))
+        else:
+            self.save_button.setIcon(studio_icon("save"))
 
     def _populate_profiles(self, active_name):
         profiles = list(self.controller.list_profiles("visual") or []) if self.controller is not None else []
@@ -2306,13 +2562,14 @@ class VisualTab(QWidget):
 
     def close_popups(self):
         self._feedback_timer.stop()
+        self._saved_ok = False
         for row in self.color_rows.values():
             row.close_picker()
 
     def refresh_theme(self):
-        self.save_button.setIcon(studio_icon("save", TOKENS["text_soft"]))
+        self._refresh_save_button_icon()
         for row in self.color_rows.values():
-            row.refresh_swatch()
+            row.refresh_theme()
         for key, _lbl in _VISUAL_SWITCH_SPECS:
             self.controls[key].update()
         if self.allow_auto_edge_alpha and "AUTO_EDGE_ALPHA" in self.controls:
@@ -2339,19 +2596,32 @@ class JobsTab(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setSpacing(10)
 
         if jobs is not None:
-            self.jobs_section = JobsSection(jobs, confirm=confirm_stop, parent=self)
+            self.jobs_section = JobsSection(
+                jobs,
+                confirm=confirm_stop,
+                parent=self,
+                heading_separator=True,
+                heading_height=_TAB_HEADER_ROW_HEIGHT,
+                spacing=10,
+            )
+            self.heading = self.jobs_section.heading
+            self.heading_separator = self.jobs_section.heading_separator
             if keyboard_back is not None:
                 self.jobs_section.keyboard_back = keyboard_back
             self.jobs_section.resized.connect(self._on_section_changed)
             self.jobs_section.acted.connect(self.badge_changed)
             layout.addWidget(self.jobs_section)
         else:
-            heading = QLabel(translate("ViewerControls", "Background jobs"))
-            heading.setObjectName("controlsHeading")
-            layout.addWidget(heading)
+            self.heading = QLabel(translate("ViewerControls", "Background jobs"))
+            self.heading.setObjectName("controlsHeading")
+            self.heading.setMinimumHeight(_TAB_HEADER_ROW_HEIGHT)
+            self.heading.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            layout.addWidget(self.heading)
+            self.heading_separator = card_separator()
+            layout.addWidget(self.heading_separator)
             self.empty_label = QLabel(translate("ViewerControls", "No background jobs."))
             self.empty_label.setObjectName("jobEmpty")
             layout.addWidget(self.empty_label)
@@ -2405,29 +2675,16 @@ class InfoTab(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
 
-        # Heading row with List of commands button inside Info tab (NOT in card top header).
-        header = QHBoxLayout()
-        header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(8)
         self.heading = QLabel(
             controls_title or translate("Viewer", "Mouse and keyboard controls")
         )
         self.heading.setObjectName("controlsHeading")
-        header.addWidget(self.heading)
-        header.addStretch(1)
+        self.heading.setMinimumHeight(_TAB_HEADER_ROW_HEIGHT)
+        self.heading.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        layout.addWidget(self.heading)
 
-        self.commands_button = QPushButton(translate("ViewerControls", "List of commands"), self)
-        self.commands_button.setObjectName("controlsLink")
-        self.commands_button.setIcon(studio_icon("file-text", TOKENS["accent_text"]))
-        self.commands_button.setIconSize(QSize(16, 16))
-        self.commands_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.commands_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.commands_button.clicked.connect(self.open_command_list)
-        self.show_command_list_availability()
-        header.addWidget(self.commands_button)
-        layout.addLayout(header)
-
-        layout.addWidget(card_separator())
+        self.heading_separator = card_separator()
+        layout.addWidget(self.heading_separator)
 
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
@@ -2437,18 +2694,37 @@ class InfoTab(QWidget):
 
         for row_idx, (keys, description) in enumerate(self.rows):
             holder = self._keys_widget(keys)
+            holder.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
             self.key_holders.append(holder)
             grid.addWidget(holder, row_idx, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             desc = QLabel(description)
             desc.setObjectName("controlsDescription")
+            desc.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             desc.setWordWrap(True)
+            desc.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             self.descriptions.append(desc)
-            grid.addWidget(desc, row_idx, 1, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            grid.addWidget(desc, row_idx, 1)
 
         grid.setColumnStretch(0, 0)
         grid.setColumnStretch(1, 1)
         layout.addLayout(grid)
         layout.addStretch(1)
+
+        # List of commands link anchored to the bottom-left corner of the Info tab.
+        footer = QHBoxLayout()
+        footer.setContentsMargins(0, 0, 0, 0)
+        footer.setSpacing(8)
+        self.commands_button = QPushButton(translate("ViewerControls", "List of commands"), self)
+        self.commands_button.setObjectName("controlsLink")
+        self.commands_button.setIcon(studio_icon("file-text", TOKENS["accent_text"]))
+        self.commands_button.setIconSize(QSize(16, 16))
+        self.commands_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.commands_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.commands_button.clicked.connect(self.open_command_list)
+        self.show_command_list_availability()
+        footer.addWidget(self.commands_button)
+        footer.addStretch(1)
+        layout.addLayout(footer)
 
     def _keys_widget(self, keys):
         holder = QWidget(self)
@@ -2506,8 +2782,8 @@ class ViewerSessionCardBase(QWidget):
     CLOSE_SIZE = ControlsCard.CLOSE_SIZE
     ANCHOR_GAP = ControlsCard.ANCHOR_GAP
     MIN_HEIGHT = 180
-    MAX_HEIGHT = 560
-    CARD_WIDTH = 512
+    MAX_HEIGHT = 550
+    CARD_WIDTH = 612
     EDGE = ControlsCard.EDGE
     SHADOW = ControlsCard.SHADOW
 
@@ -2609,8 +2885,6 @@ class ViewerSessionCardBase(QWidget):
         self.close_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.header_layout.addWidget(self.close_button)
         outer.addLayout(self.header_layout)
-
-        outer.addWidget(card_separator())
 
         # Stacked scrolling panes
         self.stack = QStackedWidget(self)
@@ -2874,18 +3148,22 @@ class ViewerSessionCardBase(QWidget):
             QScrollArea#sessionTabScroll,
             QScrollArea#sessionTabScroll > QWidget#qt_scrollarea_viewport,
             QWidget#sessionTabBody,
+            QWidget#sessionHeaderRow,
             QWidget#physicsTabBody,
             QWidget#visualTabBody,
             QWidget#jobsTabBody,
+            QWidget#jobsSection,
             QWidget#infoTabBody,
-            QStackedWidget#sessionTabStack {{
+            QStackedWidget {{
                 background: transparent;
                 border: none;
             }}
+            QLabel#controlsHeading {{ background: transparent; color: {t['text']}; font-weight: 400; padding: 0px; }}
             QLabel#controlsLabel {{ background: transparent; color: {t['text_soft']}; }}
             QLabel#controlsValue {{ background: transparent; color: {t['text']}; }}
             QLabel#controlsDescription {{ background: transparent; color: {t['text_soft']}; }}
             QLabel#controlsPlus {{ background: transparent; color: {t['text_subtle']}; }}
+            QLabel#jobLane, QLabel#jobLead, QLabel#jobState, QLabel#jobEmpty {{ background: transparent; }}
             QLabel#controlsKey {{ {key_cap_qss(t)} }}
             QLabel#sessionMethodBadge {{
                 background: {t['accent_soft']};
@@ -3010,29 +3288,46 @@ class ViewerSessionCardBase(QWidget):
         margin = self.SHADOW
         return QRectF(margin, margin - 2, self.width() - 2 * margin, self.height() - 2 * margin)
 
+    def _consistent_pane_height(self):
+        """Return a single pane height shared by every tab in this card.
+
+        Measures all static/content tabs (excluding the dynamically sized Jobs
+        tab whenever other tabs exist) so switching between tabs or adding /
+        removing background jobs never changes the card's height.
+        """
+        keys = [key for key in self.TAB_ORDER if key != TAB_JOBS]
+        if not keys:
+            keys = list(self.TAB_ORDER)
+        pane_h = 0
+        for key in keys:
+            scroll = self._tab_scrolls.get(key)
+            if scroll is None or scroll.widget() is None:
+                continue
+            pane = self._tab_panes.get(key)
+            if pane is not None and pane.layout() is not None:
+                pane.layout().activate()
+            pane_widget = scroll.widget()
+            if pane_widget.layout() is not None:
+                pane_widget.layout().activate()
+            pane_h = max(pane_h, pane_widget.sizeHint().height())
+        return pane_h
+
     def natural_size(self):
-        """Stable card width across tabs; height fits the active tab up to MAX_HEIGHT."""
+        """Stable card width and consistent height across all tabs, capped at MAX_HEIGHT."""
         for widget in (self, *self.findChildren(QWidget)):
             widget.ensurePolished()
         margins = self.layout().contentsMargins()
         header_w = self.header_layout.sizeHint().width() + margins.left() + margins.right()
         width = max(self.CARD_WIDTH + 2 * self.SHADOW, header_w)
 
-        active_scroll = self._tab_scrolls.get(self._active_tab)
-        pane_h = 0
-        if active_scroll is not None and active_scroll.widget() is not None:
-            pane_widget = active_scroll.widget()
-            if pane_widget.layout() is not None:
-                pane_widget.layout().activate()
-            pane_h = pane_widget.sizeHint().height()
+        pane_h = self._consistent_pane_height()
 
         header_h = max(self.header_layout.sizeHint().height(), self.tab_track.sizeHint().height(), self.CLOSE_SIZE)
         chrome_h = (
             margins.top()
             + margins.bottom()
             + header_h
-            + TOKENS["separator_thickness"]
-            + 2 * self.layout().spacing()
+            + self.layout().spacing()
         )
         height = max(self.MIN_HEIGHT + 2 * self.SHADOW, min(chrome_h + pane_h + 6, self.MAX_HEIGHT + 2 * self.SHADOW))
         return QSize(width, height)
@@ -3082,6 +3377,8 @@ class ViewerSessionCardBase(QWidget):
             except Exception:
                 pass
             self._sim_state_callback = None
+        if self.physics_tab is not None:
+            self.physics_tab.close_popups()
         if self.visual_tab is not None:
             self.visual_tab.close_popups()
         super().closeEvent(event)

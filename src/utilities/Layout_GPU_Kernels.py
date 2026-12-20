@@ -1844,6 +1844,29 @@ class KernelStepper:
         return pos_in, self.rmsd_batch[:count].cpu().tolist()
 
 
+def known_kernel_availability(device, dims):
+    """Cached kernel availability for `(device, dims)` without initializing CUDA or compiling.
+
+    Returns ``True`` if validated kernels are already cached, ``False`` if kernels are
+    disabled, the device is not CUDA, or a prior probe failed, and ``None`` if this
+    device/dimensionality has not been probed yet.
+    """
+    device = torch.device(device)
+    if device.type != "cuda":
+        return False
+    if kernels_disabled():
+        return False
+    if device.index is None and not (
+        hasattr(torch.cuda, "is_initialized") and torch.cuda.is_initialized()
+    ):
+        return None
+    key = (_device_index(device), int(dims))
+    with _LOCK:
+        if key not in _KERNELS:
+            return None
+        return _KERNELS[key] is not None
+
+
 def layout_kernels(device, dims):
     """Validated kernels for a CUDA or ROCm torch device, or None.
 
@@ -1923,6 +1946,7 @@ __all__ = [
     "fallback_reason",
     "kernel_cache_folder",
     "kernels_disabled",
+    "known_kernel_availability",
     "layout_kernels",
     "rtc_library_candidates",
     "torch_repulsion",

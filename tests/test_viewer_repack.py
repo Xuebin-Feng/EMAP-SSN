@@ -375,6 +375,28 @@ class RepackControllerAndUiTests(unittest.TestCase):
         self.assertIn("no saved packing settings", viewer.history_buttons.repack.toolTip())
         self.assertFalse(repack.trigger())
 
+    def test_enabled_repack_tooltip_shows_geometry_and_grid_without_padding(self):
+        for geom, grid, expected_grid in (("Square", 10.0, "10"), ("Circle", 12.5, "12.5")):
+            with self.subTest(geometry=geom, grid=grid):
+                viewer = self._build_viewer(
+                    provenance=_provenance_for(_sample_packing_params(
+                        PACKING_GEOMETRY=geom, PACKING_GRID_SIZE=grid, PACKING_PADDING=8.0,
+                    )),
+                )
+                viewer._build_repack()
+                self.addCleanup(viewer.repack_controller.shutdown)
+                button = viewer.history_buttons.repack
+                tooltip = button.toolTip()
+                self.assertTrue(button.isEnabled())
+                self.assertEqual(
+                    tooltip,
+                    f"Repack components onto boolean grid ({geom}, grid {expected_grid})",
+                )
+                self.assertIn(geom, tooltip)
+                self.assertIn(f"grid {expected_grid}", tooltip)
+                self.assertNotIn("padding", tooltip.lower())
+                self.assertEqual(button.accessibleName(), tooltip)
+
     def test_animated_repack_glides_smoothly_fits_camera_and_records_single_undo(self):
         viewer = self._build_viewer(slider_cutoff_active=True, slider_threshold=0.5)
         clock = _FakeClock(100.0)

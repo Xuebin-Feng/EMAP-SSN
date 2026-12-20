@@ -18,13 +18,14 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from PySide6.QtCore import QPoint, QPointF, Qt  # noqa: E402
-from PySide6.QtGui import QGuiApplication, QWheelEvent  # noqa: E402
+from PySide6.QtCore import QPoint, QPointF, QRect, Qt  # noqa: E402
+from PySide6.QtGui import QFont, QGuiApplication, QWheelEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication,
     QComboBox,
     QDoubleSpinBox,
+    QFrame,
     QLineEdit,
     QPushButton,
     QSlider,
@@ -32,7 +33,7 @@ from PySide6.QtWidgets import (  # noqa: E402
     QWidget,
 )
 
-from desktop.Desktop_App import ToggleSwitch  # noqa: E402
+from desktop.Desktop_App import ToggleSwitch, install_translations  # noqa: E402
 from desktop.Studio_Theme import TOKENS, apply_studio_theme  # noqa: E402
 from desktop.Viewer_Colors import AUTO_COLOR, FIXED_DEFAULT_NODE_BOUNDARY_COLOR  # noqa: E402
 from desktop.Viewer_Jobs import JobLane, JobRow  # noqa: E402
@@ -104,6 +105,7 @@ class FakeSessionController:
         self.reload_result = (True, "Reloaded 1,234 edges.")
         self.recompute_result = (True, "Computing...")
         self.save_visual_result = (True, "Saved to (custom)")
+        self.save_physics_result = (True, "Saved to (custom)")
         self.reference_result = (True, "Reference updated.")
         self.min_occ_result = (True, "Min occupancy updated.")
 
@@ -304,6 +306,18 @@ class FakeSessionController:
             self.visual_settings["_active_profile"] = "(custom)"
         return ok, msg
 
+    def save_physics_settings_to_config(self):
+        self.calls.append(("save_physics_settings_to_config",))
+        ok, msg = self.save_physics_result
+        if ok:
+            self.physics_profiles["(custom)"] = {
+                k: v for k, v in self.physics_settings.items() if not k.startswith("_")
+            }
+            self.physics_settings["_active_profile"] = "(custom)"
+        return ok, msg
+
+    save_physics_to_custom = save_physics_settings_to_config
+
 
 def _send_wheel(widget, delta=-120, position=None):
     point = QPointF(widget.rect().center() if position is None else position)
@@ -455,10 +469,46 @@ class CardVariantsAndTabsTests(ViewerSessionCardTestCase):
         self.assertTrue(card.info_tab.isAncestorOf(card.commands_button))
         self.assertEqual(card.commands_button.text(), "List of commands")
 
-        # Verify opening command list and missing-doc disabled state inside Info tab.
+        # No redundant top separator directly beneath the card tab bar; Info tab has its own heading separator.
+        outer_widgets = [
+            card.layout().itemAt(i).widget()
+            for i in range(card.layout().count())
+            if card.layout().itemAt(i).widget() is not None
+        ]
+        self.assertNotIn("controlsSeparator", [w.objectName() for w in outer_widgets])
+        info_seps = [w for w in card.info_tab.findChildren(QFrame) if w.objectName() == "controlsSeparator"]
+        self.assertEqual(len(info_seps), 1)
+
+        # Verify opening command list, bottom-left placement, unclipped descriptions, and disabled state in Info tab.
         card.set_active_tab("info")
         flush(self.app)
         self.assertEqual(len(card.descriptions), 14)
+
+        heading_bottom = card.info_tab.heading.mapTo(card.info_tab, QPoint(0, card.info_tab.heading.height())).y()
+        sep_top = info_seps[0].mapTo(card.info_tab, QPoint(0, 0)).y()
+        sep_bottom = sep_top + info_seps[0].height()
+        first_desc_top = card.descriptions[0].mapTo(card.info_tab, QPoint(0, 0)).y()
+        self.assertGreaterEqual(sep_top, heading_bottom)
+        self.assertLessEqual(sep_bottom, first_desc_top)
+
+        # List of commands sits in the bottom-left corner below the controls grid.
+        cmd_pos = card.commands_button.mapTo(card.info_tab, QPoint(0, 0))
+        last_desc = card.descriptions[-1]
+        last_desc_bottom = last_desc.mapTo(card.info_tab, QPoint(0, last_desc.height())).y()
+        self.assertLessEqual(cmd_pos.x(), 4)
+        self.assertGreaterEqual(cmd_pos.y(), last_desc_bottom)
+
+        # Every description stretches across the right column and never clips vertically.
+        desc_widths = set()
+        for desc in card.descriptions:
+            desc_widths.add(desc.width())
+            self.assertGreaterEqual(
+                desc.height(),
+                desc.heightForWidth(desc.width()),
+                f"Info description clipped vertically: {desc.text()!r}",
+            )
+            self.assertGreaterEqual(desc.height(), desc.fontMetrics().height())
+        self.assertEqual(len(desc_widths), 1, f"Info descriptions did not share full right column width: {desc_widths}")
 
         docs = self.root / "docs"
         docs.mkdir()
@@ -493,6 +543,282 @@ class CardVariantsAndTabsTests(ViewerSessionCardTestCase):
             flush(self.app)
             widths.append(card.width())
         self.assertEqual(len(set(widths)), 1, f"Card width jumped across tabs: {widths}")
+
+    def test_unified_top_header_row_separators_and_heading_typography(self):
+        ctrl = FakeSessionController(mode="ssn")
+        btn = self.make_button(ctrl, jobs=FakeJobsSource([]))
+        card = btn.toggle_card()
+        flush(self.app)
+
+        first_sep_ys = {}
+        for tab_key in card.tab_keys():
+            card.set_active_tab(tab_key)
+            flush(self.app)
+            pane = card._tab_panes[tab_key]
+            seps = sorted(
+                w.mapTo(pane, QPoint(0, 0)).y()
+                for w in pane.findChildren(QFrame)
+                if w.objectName() == "controlsSeparator"
+            )
+            self.assertGreaterEqual(len(seps), 1, f"Tab {tab_key!r} is missing its top-row separator")
+            first_sep_ys[tab_key] = seps[0]
+            if tab_key in ("session", "physics", "jobs"):
+                self.assertEqual(
+                    card._tab_scrolls[tab_key].verticalScrollBar().maximum(),
+                    0,
+                    f"Tab {tab_key!r} should fit without a vertical scrollbar",
+                )
+            elif tab_key == "info":
+                # Under bundled UI fonts all 14 control descriptions stay single-line and Info fits without scrolling;
+                # under Qt's wide fallback offscreen bitmap font, wrapped descriptions scroll cleanly instead of clipping.
+                if all(d.height() <= d.fontMetrics().height() * 1.5 for d in card.descriptions):
+                    self.assertEqual(
+                        card._tab_scrolls[tab_key].verticalScrollBar().maximum(),
+                        0,
+                        "Single-line Info tab should fit without a vertical scrollbar",
+                    )
+
+        # Every tab's first solid separator aligns at the exact same vertical rhythm.
+        self.assertEqual(
+            len(set(first_sep_ys.values())),
+            1,
+            f"First horizontal separator y differed across tabs: {first_sep_ys}",
+        )
+
+        # Jobs and Info headings match Session tab's normal text font (family, size, regular weight).
+        session_font = card.session_tab.nodes_label.fontInfo()
+        for label in (card.jobs_tab.heading, card.info_tab.heading):
+            heading_font = label.fontInfo()
+            self.assertEqual(heading_font.family(), session_font.family())
+            self.assertEqual(heading_font.pointSize(), session_font.pointSize())
+            self.assertEqual(heading_font.weight(), QFont.Weight.Normal)
+            self.assertEqual(label.font().weight(), QFont.Weight.Normal)
+
+        # Jobs separator sits cleanly between "Background jobs" and "No background jobs.".
+        card.set_active_tab("jobs")
+        flush(self.app)
+        jobs_heading_bottom = card.jobs_tab.heading.mapTo(
+            card.jobs_tab, QPoint(0, card.jobs_tab.heading.height())
+        ).y()
+        jobs_sep_top = card.jobs_tab.heading_separator.mapTo(card.jobs_tab, QPoint(0, 0)).y()
+        jobs_sep_bottom = jobs_sep_top + card.jobs_tab.heading_separator.height()
+        jobs_empty_top = card.jobs_tab.jobs_section.empty.mapTo(card.jobs_tab, QPoint(0, 0)).y()
+        self.assertGreaterEqual(jobs_sep_top, jobs_heading_bottom)
+        self.assertLessEqual(jobs_sep_bottom, jobs_empty_top)
+
+        # JobsTab without a jobs source also renders the matching heading + separator.
+        no_jobs_card = create_session_card(
+            "Session and controls",
+            shipped_actions(),
+            parent=self.host,
+            session=lambda: self.info,
+            jobs=None,
+            session_controller=ctrl,
+        )
+        self.addCleanup(no_jobs_card.close)
+        no_jobs_card.set_active_tab("jobs")
+        no_jobs_card.open()
+        flush(self.app)
+        self.assertEqual(no_jobs_card.jobs_tab.heading.text(), "Background jobs")
+        self.assertEqual(no_jobs_card.jobs_tab.heading.font().weight(), QFont.Weight.Normal)
+        self.assertIsNotNone(no_jobs_card.jobs_tab.heading_separator)
+        self.assertEqual(no_jobs_card.jobs_tab.heading_separator.objectName(), "controlsSeparator")
+
+    def test_consistent_height_across_all_tabs_ssn_empty_and_populated_jobs(self):
+        ctrl = FakeSessionController(mode="ssn")
+        jobs = FakeJobsSource([])
+        btn = self.make_button(ctrl, jobs=jobs)
+
+        # Opening directly to empty Jobs must already use the consistent height across all 5 tabs.
+        card = btn.open_to_tab("jobs")
+        flush(self.app)
+        empty_heights = {}
+        for tab_key in card.tab_keys():
+            card.set_active_tab(tab_key)
+            flush(self.app)
+            empty_heights[tab_key] = card.height()
+        self.assertEqual(
+            len(set(empty_heights.values())),
+            1,
+            f"SSN card height differed across tabs with empty Jobs: {empty_heights}",
+        )
+        baseline_height = empty_heights["session"]
+
+        # Empty Jobs content stays top-aligned without vertical stretching.
+        card.set_active_tab("jobs")
+        flush(self.app)
+        self.assertEqual(card.jobs_tab.jobs_section.y(), 0)
+        self.assertLess(
+            card.jobs_tab.jobs_section.height(),
+            card._tab_scrolls["jobs"].viewport().height() // 2,
+        )
+
+        # Populating Jobs (few and many rows) keeps the exact same card height across all 5 tabs.
+        for count in (2, 15):
+            jobs.current = [
+                JobLane(
+                    "files",
+                    "Files",
+                    tuple(JobRow(i, "queued", f"print -> map_{i}.png", f"/out/{i}", i) for i in range(1, count + 1)),
+                )
+            ]
+            btn.refresh_card_jobs()
+            flush(self.app)
+            pop_heights = {}
+            pop_widths = set()
+            for tab_key in card.tab_keys():
+                card.set_active_tab(tab_key)
+                flush(self.app)
+                pop_heights[tab_key] = card.height()
+                pop_widths.add(card.width())
+            self.assertEqual(
+                set(pop_heights.values()),
+                {baseline_height},
+                f"SSN card height changed with {count} jobs: {pop_heights} vs baseline {baseline_height}",
+            )
+            self.assertEqual(len(pop_widths), 1, f"Card width jumped across tabs with {count} jobs: {pop_widths}")
+
+        # Many jobs scroll smoothly inside the Jobs tab scroll area without growing the card.
+        card.set_active_tab("jobs")
+        flush(self.app)
+        self.assertGreater(card._tab_scrolls["jobs"].verticalScrollBar().maximum(), 0)
+
+        # Clearing Jobs back to empty keeps the same height.
+        jobs.current = []
+        btn.refresh_card_jobs()
+        flush(self.app)
+        for tab_key in card.tab_keys():
+            card.set_active_tab(tab_key)
+            flush(self.app)
+            self.assertEqual(card.height(), baseline_height)
+
+    def test_consistent_height_across_all_tabs_manifold_modes(self):
+        for mode in ("umap", "pacmap"):
+            with self.subTest(mode=mode):
+                ctrl = FakeSessionController(mode=mode)
+                jobs = FakeJobsSource([])
+                btn = self.make_button(ctrl, manifold=True, jobs=jobs)
+                card = btn.toggle_card()
+                flush(self.app)
+                self.assertEqual(len(card.tab_keys()), 4)
+                heights = {}
+                widths = set()
+                for tab_key in card.tab_keys():
+                    card.set_active_tab(tab_key)
+                    flush(self.app)
+                    heights[tab_key] = card.height()
+                    widths.add(card.width())
+                self.assertEqual(
+                    len(set(heights.values())),
+                    1,
+                    f"{mode} card height differed across tabs (empty Jobs): {heights}",
+                )
+                self.assertEqual(len(widths), 1, f"{mode} card width differed across tabs: {widths}")
+
+                # Also verify with populated Jobs.
+                jobs.current = [
+                    JobLane("files", "Files", (JobRow(1, "running", "print -> m.png", "/out/1", 1, 100.0),))
+                ]
+                btn.refresh_card_jobs()
+                flush(self.app)
+                for tab_key in card.tab_keys():
+                    card.set_active_tab(tab_key)
+                    flush(self.app)
+                    self.assertEqual(card.height(), heights["session"])
+                card.close()
+                flush(self.app)
+
+    def test_consistent_height_clamps_cleanly_on_short_canvas(self):
+        for mode in ("ssn", "umap"):
+            with self.subTest(mode=mode):
+                self.host.setGeometry(10, 0, 1020, 380)
+                flush(self.app)
+                ctrl = FakeSessionController(mode=mode)
+                btn = self.make_button(ctrl, manifold=(mode != "ssn"), jobs=FakeJobsSource([]))
+                btn.move(20, 330)
+                flush(self.app)
+
+                card = btn.toggle_card()
+                flush(self.app)
+                full_natural_h = card.natural_size().height()
+                self.assertLess(card.height(), full_natural_h)
+                self.assertGreaterEqual(card.height(), card.MIN_HEIGHT + 2 * card.SHADOW)
+
+                short_heights = {}
+                for tab_key in card.tab_keys():
+                    card.set_active_tab(tab_key)
+                    flush(self.app)
+                    short_heights[tab_key] = card.height()
+                self.assertEqual(
+                    len(set(short_heights.values())),
+                    1,
+                    f"Short-canvas {mode} card height differed across tabs: {short_heights}",
+                )
+                # Clamped content tabs scroll smoothly inside their tab scroll area.
+                card.set_active_tab("session")
+                flush(self.app)
+                self.assertGreater(card._tab_scrolls["session"].verticalScrollBar().maximum(), 0)
+                card.set_active_tab("visual")
+                flush(self.app)
+                self.assertGreater(card._tab_scrolls["visual"].verticalScrollBar().maximum(), 0)
+
+                # Resizing back to a tall canvas restores full consistent height across all tabs.
+                self.host.setGeometry(10, 0, 1020, 820)
+                btn.move(20, 770)
+                btn.place_card()
+                flush(self.app)
+                tall_heights = set()
+                for tab_key in card.tab_keys():
+                    card.set_active_tab(tab_key)
+                    flush(self.app)
+                    tall_heights.add(card.height())
+                self.assertEqual(tall_heights, {full_natural_h})
+                card.close()
+                flush(self.app)
+
+    def test_session_card_comfortable_width_and_narrowing_beside_legend(self):
+        for mode in ("ssn", "umap"):
+            with self.subTest(mode=mode):
+                ctrl = FakeSessionController(mode=mode)
+                current_area = [QRect(8, 96, 1100, 720)]
+                card = create_session_card(
+                    "Session and controls",
+                    shipped_actions(manifold=(mode != "ssn")),
+                    parent=self.host,
+                    session=lambda: self.info,
+                    area=lambda: current_area[0],
+                    jobs=FakeJobsSource([]),
+                    session_controller=ctrl,
+                )
+                self.addCleanup(card.close)
+                card.open()
+                flush(self.app)
+
+                # On a roomy canvas, the card adopts its comfortable natural width (>= 480 px).
+                full_visible_w = round(card.card_rect().width())
+                self.assertGreaterEqual(full_visible_w, 480)
+                self.assertGreaterEqual(full_visible_w, ViewerSessionCardBase.CARD_WIDTH)
+
+                # When constrained beside an open Legend (e.g. 480 px) or on a narrow canvas (440 px),
+                # the card narrows cleanly without exceeding the allocated area or jumping across tabs.
+                for tight_w in (480, 440):
+                    current_area[0] = QRect(8, 96, tight_w, 720)
+                    card.place()
+                    flush(self.app)
+                    narrow_widths = set()
+                    for tab_key in card.tab_keys():
+                        card.set_active_tab(tab_key)
+                        flush(self.app)
+                        narrow_widths.add(round(card.card_rect().width()))
+                    self.assertEqual(narrow_widths, {tight_w})
+
+                # Returning to a roomy area restores the comfortable natural width.
+                current_area[0] = QRect(8, 96, 1100, 720)
+                card.place()
+                flush(self.app)
+                self.assertEqual(round(card.card_rect().width()), full_visible_w)
+                card.close()
+                flush(self.app)
 
 
 class SSNSessionTabTests(ViewerSessionCardTestCase):
@@ -611,6 +937,264 @@ class SSNSessionTabTests(ViewerSessionCardTestCase):
         self.assertFalse(tab.offset_spin.isEnabled())
         self.assertFalse(tab.min_occupancy_spin.isEnabled())
 
+    def test_alignment_ref_id_label_and_left_column_alignment(self):
+        for mode in ("ssn", "umap"):
+            with self.subTest(mode=mode):
+                ctrl = FakeSessionController(mode=mode, has_alignment=True)
+                btn = self.make_button(ctrl, manifold=(mode != "ssn"))
+                card = btn.toggle_card()
+                flush(self.app)
+                tab = card.session_tab
+
+                self.assertEqual(tab.reference_label.text(), "Alignment Ref ID:")
+                self.assertEqual(tab.reference_label.width(), tab.offset_label.width())
+                ref_left = tab.reference_edit.mapTo(tab, QPoint(0, 0)).x()
+                offset_left = tab.offset_spin.mapTo(tab, QPoint(0, 0)).x()
+                self.assertEqual(
+                    ref_left,
+                    offset_left,
+                    f"reference_edit x={ref_left} did not match offset_spin x={offset_left}",
+                )
+                self.assertGreaterEqual(
+                    tab.min_occupancy_label.width(),
+                    tab.min_occupancy_label.sizeHint().width(),
+                )
+                self.assertGreaterEqual(
+                    tab.min_occupancy_spin.width(),
+                    tab.min_occupancy_spin.minimumWidth(),
+                )
+                card.close()
+                flush(self.app)
+
+    def test_session_top_row_badge_flush_left_and_nodes_aligned_to_path_fields(self):
+        for mode, expected_badge in (("ssn", "SSN"), ("umap", "UMAP"), ("pacmap", "PaCMAP")):
+            with self.subTest(mode=mode):
+                ctrl = FakeSessionController(mode=mode)
+                btn = self.make_button(ctrl, manifold=(mode != "ssn"))
+                card = btn.toggle_card()
+                flush(self.app)
+                tab = card.session_tab
+
+                self.assertEqual(tab.method_badge.text(), expected_badge)
+                badge_pos = tab.method_badge.mapTo(tab, QPoint(0, 0))
+                seq_label_pos = tab.file_labels["node_fasta"].mapTo(tab, QPoint(0, 0))
+                nodes_pos = tab.nodes_label.mapTo(tab, QPoint(0, 0))
+                seq_field_pos = tab.path_fields["node_fasta"].mapTo(tab, QPoint(0, 0))
+
+                self.assertEqual(
+                    badge_pos.x(),
+                    seq_label_pos.x(),
+                    f"Method badge x={badge_pos.x()} did not align flush-left with Sequence Set label x={seq_label_pos.x()}",
+                )
+                self.assertEqual(
+                    nodes_pos.x(),
+                    seq_field_pos.x(),
+                    f"Nodes: label x={nodes_pos.x()} did not align with Sequence Set PathField x={seq_field_pos.x()}",
+                )
+
+                # Solid separator sits cleanly between top counts row and Sequence Set row.
+                sep_top = tab.counts_separator.mapTo(tab, QPoint(0, 0)).y()
+                sep_bottom = sep_top + tab.counts_separator.height()
+                self.assertGreaterEqual(sep_top, badge_pos.y() + tab.method_badge.height())
+                self.assertGreaterEqual(sep_top, nodes_pos.y() + tab.nodes_label.height())
+                self.assertLessEqual(sep_bottom, seq_field_pos.y())
+
+                # Edges value fits cleanly within the tab width without clipping.
+                edges_val = tab.count_labels["edges"]
+                edges_right = edges_val.mapTo(tab, QPoint(edges_val.width(), 0)).x()
+                self.assertLessEqual(edges_right, tab.width())
+                self.assertEqual(card._tab_scrolls["session"].verticalScrollBar().maximum(), 0)
+
+                card.close()
+                flush(self.app)
+
+    def test_session_action_footer_pinned_to_bottom_and_clear_when_clamped(self):
+        for mode in ("ssn", "umap", "pacmap"):
+            with self.subTest(mode=mode):
+                self.host.setGeometry(10, 0, 1020, 820)
+                flush(self.app)
+                ctrl = FakeSessionController(mode=mode)
+                btn = self.make_button(ctrl, manifold=(mode != "ssn"))
+                card = btn.toggle_card()
+                flush(self.app)
+                tab = card.session_tab
+                action_btn = tab.reload_edges_button if mode == "ssn" else tab.recompute_button
+                last_input = (
+                    tab._edge_spin_stack
+                    if mode == "ssn"
+                    else (tab.umap_neighbors_spin if mode == "umap" else tab.pacmap_neighbors_spin)
+                )
+
+                # Roomy canvas: SessionTab has extra vertical space, zero scroll, and pins action_btn flush bottom-left.
+                self.assertEqual(card._tab_scrolls["session"].verticalScrollBar().maximum(), 0)
+                self.assertGreater(tab.height(), tab.sizeHint().height())
+
+                btn_pos = action_btn.mapTo(tab, QPoint(0, 0))
+                btn_bottom = btn_pos.y() + action_btn.height()
+                last_bottom = last_input.mapTo(tab, QPoint(0, last_input.height())).y()
+                status_pos = tab.status_label.mapTo(tab, QPoint(0, 0))
+
+                self.assertEqual(btn_pos.x(), 0)
+                self.assertEqual(btn_bottom, tab.height())
+                self.assertGreater(btn_pos.y() - last_bottom, tab.layout().spacing())
+                self.assertGreater(status_pos.x(), btn_pos.x() + action_btn.width())
+
+                # Matches InfoTab's bottom-pinned footer rhythm (commands_button flush at bottom of InfoTab).
+                card.set_active_tab("info")
+                flush(self.app)
+                info_btn_bottom = card.info_tab.commands_button.mapTo(
+                    card.info_tab, QPoint(0, card.info_tab.commands_button.height())
+                ).y()
+                self.assertEqual(
+                    tab.height() - btn_bottom,
+                    card.info_tab.height() - info_btn_bottom,
+                )
+
+                # Short/clamped canvas: scroll area activates, zero overlap between last input and action button.
+                card.set_active_tab("session")
+                self.host.setGeometry(10, 0, 1020, 380)
+                btn.move(20, 330)
+                btn.place_card()
+                flush(self.app)
+
+                self.assertGreater(card._tab_scrolls["session"].verticalScrollBar().maximum(), 0)
+                clamped_btn_top = action_btn.mapTo(tab, QPoint(0, 0)).y()
+                clamped_btn_bottom = clamped_btn_top + action_btn.height()
+                clamped_last_bottom = last_input.mapTo(tab, QPoint(0, last_input.height())).y()
+                self.assertGreaterEqual(clamped_btn_top - clamped_last_bottom, tab.layout().spacing())
+                self.assertEqual(clamped_btn_bottom, tab.height())
+
+                # Restore tall canvas for subsequent subtests.
+                self.host.setGeometry(10, 0, 1020, 820)
+                card.close()
+                flush(self.app)
+
+    def test_session_unified_left_column_alignment_spacing_and_short_labels(self):
+        for mode in ("ssn", "umap", "pacmap"):
+            with self.subTest(mode=mode):
+                ctrl = FakeSessionController(mode=mode, has_alignment=True, similarity_threshold=0.5)
+                btn = self.make_button(ctrl, manifold=(mode != "ssn"))
+                card = btn.toggle_card()
+                flush(self.app)
+                tab = card.session_tab
+
+                # Shortened Section 3 labels.
+                self.assertEqual(tab.score_mode_label.text(), "Score Mode:")
+                self.assertEqual(tab.norm_mode_label.text(), "Norm Mode:")
+                if mode == "ssn":
+                    self.assertEqual(tab.edge_filter_label.text(), "Score Cutoff:")
+
+                # All 3 grids share generous 14 px horizontal spacing.
+                self.assertEqual(tab.LABEL_FIELD_GAP, 14)
+                for grid in (tab._files_grid, tab._alignment_grid, tab._scoring_grid):
+                    self.assertEqual(grid.horizontalSpacing(), 14)
+
+                def _all_input_xs():
+                    xs = {
+                        "nodes": tab.nodes_label.mapTo(tab, QPoint(0, 0)).x(),
+                        "reference_edit": tab.reference_edit.mapTo(tab, QPoint(0, 0)).x(),
+                        "offset_spin": tab.offset_spin.mapTo(tab, QPoint(0, 0)).x(),
+                        "score_mode": tab.score_mode_combo.mapTo(tab, QPoint(0, 0)).x(),
+                        "norm_mode": tab.norm_mode_combo.mapTo(tab, QPoint(0, 0)).x(),
+                    }
+                    for key, field in tab.path_fields.items():
+                        xs[f"path_{key}"] = field.mapTo(tab, QPoint(0, 0)).x()
+                    if mode == "ssn":
+                        xs["edge_cutoff"] = tab._edge_spin_stack.mapTo(tab, QPoint(0, 0)).x()
+                    elif mode == "umap":
+                        xs["umap_neighbors"] = tab.umap_neighbors_spin.mapTo(tab, QPoint(0, 0)).x()
+                    else:
+                        xs["pacmap_neighbors"] = tab.pacmap_neighbors_spin.mapTo(tab, QPoint(0, 0)).x()
+                    return xs
+
+                xs_initial = _all_input_xs()
+                self.assertEqual(
+                    len(set(xs_initial.values())),
+                    1,
+                    f"Input start x differed across {mode} SessionTab sections: {xs_initial}",
+                )
+                shared_x = next(iter(xs_initial.values()))
+                self.assertEqual(shared_x - tab._unified_label_width, 14)
+
+                # Toggling Use Top % <-> Use Score in SSN mode never shifts the shared input x by even 1 px.
+                if mode == "ssn":
+                    QTest.mouseClick(tab.switch_edge_filter_button, Qt.MouseButton.LeftButton)
+                    flush(self.app)
+                    self.assertEqual(tab.edge_filter_label.text(), "Top Edge %:")
+                    xs_top = _all_input_xs()
+                    self.assertEqual(set(xs_top.values()), {shared_x})
+
+                    QTest.mouseClick(tab.switch_edge_filter_button, Qt.MouseButton.LeftButton)
+                    flush(self.app)
+                    self.assertEqual(tab.edge_filter_label.text(), "Score Cutoff:")
+                    xs_back = _all_input_xs()
+                    self.assertEqual(set(xs_back.values()), {shared_x})
+
+                card.close()
+                flush(self.app)
+
+    def test_session_unified_alignment_across_languages_and_long_labels(self):
+        self.addCleanup(install_translations, self.app, None)
+
+        # 1. Real Chinese (zh_CN) translation: all 3 sections + Row 0 Nodes: share exact input x with zero clipping.
+        install_translations(self.app, "zh_CN")
+        ctrl_zh = FakeSessionController(mode="ssn", has_alignment=True, top_edge_percent=1.0, similarity_threshold=None)
+        btn_zh = self.make_button(ctrl_zh)
+        card_zh = btn_zh.toggle_card()
+        flush(self.app)
+        tab_zh = card_zh.session_tab
+
+        zh_xs = {
+            "nodes": tab_zh.nodes_label.mapTo(tab_zh, QPoint(0, 0)).x(),
+            "node_fasta": tab_zh.path_fields["node_fasta"].mapTo(tab_zh, QPoint(0, 0)).x(),
+            "msa": tab_zh.path_fields["msa"].mapTo(tab_zh, QPoint(0, 0)).x(),
+            "ref": tab_zh.reference_edit.mapTo(tab_zh, QPoint(0, 0)).x(),
+            "offset": tab_zh.offset_spin.mapTo(tab_zh, QPoint(0, 0)).x(),
+            "score_mode": tab_zh.score_mode_combo.mapTo(tab_zh, QPoint(0, 0)).x(),
+            "norm_mode": tab_zh.norm_mode_combo.mapTo(tab_zh, QPoint(0, 0)).x(),
+            "edge_cutoff": tab_zh._edge_spin_stack.mapTo(tab_zh, QPoint(0, 0)).x(),
+        }
+        self.assertEqual(len(set(zh_xs.values())), 1, f"zh_CN SessionTab input x mismatch: {zh_xs}")
+        zh_x = next(iter(zh_xs.values()))
+        self.assertEqual(zh_x - tab_zh._unified_label_width, 14)
+
+        for lbl in (
+            *tab_zh.file_labels.values(),
+            tab_zh.reference_label,
+            tab_zh.offset_label,
+            tab_zh.score_mode_label,
+            tab_zh.norm_mode_label,
+            tab_zh.edge_filter_label,
+            tab_zh.min_occupancy_label,
+        ):
+            self.assertGreaterEqual(lbl.width(), lbl.sizeHint().width(), f"Clipped zh_CN label: {lbl.text()!r}")
+        self.assertGreaterEqual(tab_zh.min_occupancy_spin.width(), tab_zh.min_occupancy_spin.minimumWidth())
+        switch_right = tab_zh.switch_edge_filter_button.mapTo(
+            tab_zh, QPoint(tab_zh.switch_edge_filter_button.width(), 0)
+        ).x()
+        self.assertLessEqual(switch_right, tab_zh.width())
+
+        # 2. Synthetic longer Section 3 translation: unified column widens dynamically across ALL 3 sections.
+        tab_zh.score_mode_label.setText("比对打分归一化计算模式：")
+        tab_zh._sync_label_column_width()
+        flush(self.app)
+        long_xs = {
+            "nodes": tab_zh.nodes_label.mapTo(tab_zh, QPoint(0, 0)).x(),
+            "node_fasta": tab_zh.path_fields["node_fasta"].mapTo(tab_zh, QPoint(0, 0)).x(),
+            "ref": tab_zh.reference_edit.mapTo(tab_zh, QPoint(0, 0)).x(),
+            "offset": tab_zh.offset_spin.mapTo(tab_zh, QPoint(0, 0)).x(),
+            "score_mode": tab_zh.score_mode_combo.mapTo(tab_zh, QPoint(0, 0)).x(),
+            "norm_mode": tab_zh.norm_mode_combo.mapTo(tab_zh, QPoint(0, 0)).x(),
+            "edge_cutoff": tab_zh._edge_spin_stack.mapTo(tab_zh, QPoint(0, 0)).x(),
+        }
+        self.assertEqual(len(set(long_xs.values())), 1, f"Long-label SessionTab input x mismatch: {long_xs}")
+        self.assertGreater(next(iter(long_xs.values())), zh_x)
+        self.assertGreaterEqual(tab_zh.score_mode_label.width(), tab_zh.score_mode_label.sizeHint().width())
+
+        card_zh.close()
+        install_translations(self.app, None)
+        flush(self.app)
+
 
 class ManifoldSessionTabTests(ViewerSessionCardTestCase):
     def test_umap_recompute_progress_and_cancel_flow(self):
@@ -718,17 +1302,9 @@ class PhysicsTabTests(ViewerSessionCardTestCase):
         self.assertFalse(ptab.dt_spin.isEnabled())
         self.assertIn(("apply_physics_settings", {"AUTO_DT": True}), ctrl.calls)
 
-        # Integration, stopping & packing controls report changes.
-        ptab.max_steps_spin.setValue(25000)
-        self.assertIn(("apply_physics_settings", {"MAX_STEPS": 25000}), ctrl.calls)
-        ptab.rmsd_threshold_spin.setValue(0.0005)
-        self.assertIn(("apply_physics_settings", {"RMSD_THRESHOLD": 0.0005}), ctrl.calls)
-        ptab.pct_drop_spin.setValue(0.25)
-        self.assertIn(("apply_physics_settings", {"PERCENTAGE_DROP_THRESHOLD": 0.25}), ctrl.calls)
+        # RMSD window & packing controls report changes.
         ptab.rmsd_window_row.spinbox.setValue(200)
         self.assertIn(("apply_physics_settings", {"RMSD_WINDOW": 200}), ctrl.calls)
-        ptab.progressive_switch.setChecked(True)
-        self.assertIn(("apply_physics_settings", {"ENABLE_PROGRESSIVE_SIMULATION": True}), ctrl.calls)
         circle_idx = ptab.packing_geometry_combo.findData("Circle")
         ptab.packing_geometry_combo.setCurrentIndex(circle_idx)
         self.assertIn(("apply_physics_settings", {"PACKING_GEOMETRY": "Circle"}), ctrl.calls)
@@ -744,6 +1320,253 @@ class PhysicsTabTests(ViewerSessionCardTestCase):
         self.assertAlmostEqual(ptab.controls["COULOMB_K"].value(), 18.0)
         self.assertTrue(ptab.auto_dt_switch.isChecked())
         self.assertEqual(ptab.packing_geometry_combo.currentData(), "Circle")
+
+    def test_initial_layout_only_controls_removed_and_live_repack_controls_kept(self):
+        ctrl = FakeSessionController(mode="ssn")
+        btn = self.make_button(ctrl)
+        card = btn.toggle_card()
+        card.set_active_tab("physics")
+        flush(self.app)
+        ptab = card.physics_tab
+
+        # Initial-layout-only controls must NOT be present in the live Physics tab.
+        for omitted_key in (
+            "MAX_STEPS",
+            "RMSD_THRESHOLD",
+            "PERCENTAGE_DROP_THRESHOLD",
+            "ENABLE_PROGRESSIVE_SIMULATION",
+        ):
+            self.assertNotIn(omitted_key, ptab.controls)
+        for omitted_attr in (
+            "max_steps_spin",
+            "rmsd_threshold_spin",
+            "pct_drop_spin",
+            "progressive_switch",
+        ):
+            self.assertFalse(hasattr(ptab, omitted_attr), f"Unexpected attribute {omitted_attr} on PhysicsTab")
+
+        # All live simulation & repack controls remain present.
+        self.assertIsNotNone(ptab.profile_combo)
+        expected_keys = {
+            "LAYOUT_DEVICE_SELECTION",
+            "SPRING_K",
+            "COULOMB_K",
+            "COULOMB_CUTOFF",
+            "DAMPING",
+            "AUTO_DT",
+            "DT",
+            "RMSD_WINDOW",
+            "PACKING_GEOMETRY",
+            "PACKING_GRID_SIZE",
+        }
+        self.assertEqual(set(ptab.controls.keys()), expected_keys)
+        # Trimmed Physics tab fits comfortably without scrolling at default window height.
+        self.assertEqual(card._tab_scrolls["physics"].verticalScrollBar().maximum(), 0)
+
+        # Icon-only Save button beside Saved Config persists to Config's (custom) profile.
+        self.assertEqual(ptab.save_button.text(), "")
+        self.assertFalse(ptab.save_button.icon().isNull())
+        self.assertEqual(ptab.save_button.width(), ControlsCard.PICK_WIDTH)
+        self.assertIn("(custom)", ptab.save_button.toolTip())
+        self.assertEqual(ptab.save_button.focusPolicy(), Qt.FocusPolicy.NoFocus)
+
+        QTest.mouseClick(ptab.save_button, Qt.MouseButton.LeftButton)
+        self.assertIn(("save_physics_settings_to_config",), ctrl.calls)
+        self.assertTrue(ptab.save_feedback_label.isVisible())
+        self.assertEqual(ptab.save_feedback_label.text(), "Saved to (custom)")
+        self.assertEqual(ptab.save_feedback_label.property("status"), "success")
+        self.assertEqual(ptab.profile_combo.currentText(), "(custom)")
+
+    def test_physics_auto_compute_device_displays_resolved_device_for_cpu_and_gpu(self):
+        from types import SimpleNamespace
+        from utilities.Hardware_Acceleration import DeviceCandidate
+
+        cpu_candidate = DeviceCandidate(spec="cpu", label="CPU", device="cpu", backend="cpu")
+        gpu_candidate = DeviceCandidate(
+            spec="cuda:0",
+            label="NVIDIA GeForce RTX 4090",
+            device="cuda:0",
+            backend="cuda",
+            index=0,
+        )
+
+        # 1. CPU-resolved case via Viewer_Live_Sim._select_live_device: never displays "Auto Benchmark".
+        with mock.patch("desktop.Viewer_Live_Sim._select_live_device", return_value=cpu_candidate) as select_mock:
+            ctrl = FakeSessionController(mode="ssn")
+            btn = self.make_button(ctrl)
+            card = btn.toggle_card()
+            card.set_active_tab("physics")
+            flush(self.app)
+            ptab = card.physics_tab
+
+            self.assertEqual(ptab.device_combo.currentData(), "auto")
+            self.assertEqual(ptab.device_combo.currentText(), "Auto (CPU)")
+            self.assertNotIn("Benchmark", ptab.device_combo.currentText())
+            self.assertGreaterEqual(select_mock.call_count, 1)
+            card.close()
+            flush(self.app)
+
+        # 2. GPU-resolved case via controller._viewer + live_sim cached spec & node/edge counts.
+        fake_viewer = SimpleNamespace(
+            pos=[[0.0, 0.0]] * 1200,
+            effective_edges=[(0, 1)] * 5000,
+            live_sim=SimpleNamespace(_cached_device_spec="cuda:0", _worker=None),
+        )
+        with mock.patch("desktop.Viewer_Live_Sim._select_live_device", return_value=gpu_candidate) as select_mock:
+            ctrl = FakeSessionController(mode="ssn")
+            ctrl._viewer = fake_viewer
+            btn = self.make_button(ctrl)
+            card = btn.toggle_card()
+            card.set_active_tab("physics")
+            flush(self.app)
+            ptab = card.physics_tab
+
+            self.assertEqual(ptab.device_combo.currentData(), "auto")
+            self.assertEqual(ptab.device_combo.currentText(), "Auto (NVIDIA GeForce RTX 4090 [cuda:0])")
+            self.assertNotIn("Benchmark", ptab.device_combo.currentText())
+            last_call = select_mock.call_args
+            self.assertEqual(last_call.args[:3], ("auto", 1200, 5000))
+            self.assertEqual(last_call.kwargs.get("cached_spec"), "cuda:0")
+
+            # Live refresh updates the "auto" item label when cached/resolved device changes.
+            select_mock.return_value = cpu_candidate
+            fake_viewer.live_sim._cached_device_spec = "cpu"
+            ptab.sync_from_controller(force=False)
+            self.assertEqual(ptab.device_combo.currentData(), "auto")
+            self.assertEqual(ptab.device_combo.currentText(), "Auto (CPU)")
+
+            # Controller resolved_auto_device_label() and settings["resolved_auto_device"] take precedence.
+            ctrl.resolved_auto_device_label = lambda: "NVIDIA RTX 5000 Ada"
+            ptab.sync_from_controller(force=False)
+            self.assertEqual(ptab.device_combo.currentText(), "Auto (NVIDIA RTX 5000 Ada)")
+            self.assertEqual(ptab.device_combo.currentData(), "auto")
+
+            ctrl.physics_settings["resolved_auto_device"] = "NVIDIA GeForce RTX 4090"
+            ptab.set_sim_running(False)
+            self.assertEqual(ptab.device_combo.currentText(), "Auto (NVIDIA GeForce RTX 4090)")
+            self.assertEqual(ptab.device_combo.currentData(), "auto")
+            card.close()
+            flush(self.app)
+
+    def test_resolve_auto_device_label_cold_start_does_not_probe_gpu_kernels(self):
+        from types import SimpleNamespace
+        import Layout_Engine_SSN as ssn_engine
+        from desktop.Viewer_Session_Card import _resolve_auto_device_label
+        from utilities import Hardware_Acceleration as hw
+        from utilities import Layout_GPU_Kernels as gpu_kernels
+
+        cpu_candidate = hw.DeviceCandidate(spec="cpu", label="CPU", device="cpu", backend="cpu")
+        gpu_candidate = hw.DeviceCandidate(
+            spec="cuda:0",
+            label="NVIDIA GeForce RTX 4090 (CUDA)",
+            device="cuda:0",
+            backend="cuda",
+            index=0,
+        )
+        cold_large_viewer = SimpleNamespace(
+            pos=[[0.0, 0.0]] * 1200,
+            effective_edges=[(0, 1)] * 5000,
+            live_sim=None,
+        )
+        ctrl = FakeSessionController(mode="ssn")
+        ctrl._viewer = cold_large_viewer
+
+        with mock.patch.object(ssn_engine, "HAS_TORCH", True), \
+                mock.patch.object(hw, "get_available_devices", return_value=[cpu_candidate, gpu_candidate]), \
+                mock.patch.dict(gpu_kernels._KERNELS, {}, clear=True), \
+                mock.patch.object(gpu_kernels, "kernels_disabled", return_value=False), \
+                mock.patch.object(
+                    gpu_kernels,
+                    "layout_kernels",
+                    side_effect=AssertionError("layout_kernels must not run on the Qt UI thread"),
+                ) as probe_mock:
+            # Direct label resolution on cold large network picks CUDA without probing kernels.
+            self.assertEqual(
+                _resolve_auto_device_label(ctrl),
+                "NVIDIA GeForce RTX 4090 (CUDA) [cuda:0]",
+            )
+
+            # Opening Physics tab on a cold session renders Auto (<GPU>) without calling layout_kernels.
+            btn = self.make_button(ctrl)
+            card = btn.toggle_card()
+            card.set_active_tab("physics")
+            flush(self.app)
+            self.assertEqual(card.physics_tab.device_combo.currentData(), "auto")
+            self.assertEqual(
+                card.physics_tab.device_combo.currentText(),
+                "Auto (NVIDIA GeForce RTX 4090 (CUDA) [cuda:0])",
+            )
+            card.close()
+            flush(self.app)
+
+            # Small network resolves to CPU without calling layout_kernels.
+            ctrl._viewer = SimpleNamespace(
+                pos=[[0.0, 0.0]] * 10,
+                effective_edges=[(0, 1)] * 20,
+                live_sim=None,
+            )
+            self.assertEqual(_resolve_auto_device_label(ctrl), "CPU")
+            probe_mock.assert_not_called()
+
+        # Graceful fallback when a test monkeypatches _select_live_device without probe_kernels kwarg.
+        def legacy_select(selection, active_count, edge_count, cached_spec=None, report=print):
+            return gpu_candidate
+
+        ctrl._viewer = cold_large_viewer
+        with mock.patch("desktop.Viewer_Live_Sim._select_live_device", new=legacy_select):
+            self.assertEqual(
+                _resolve_auto_device_label(ctrl),
+                "NVIDIA GeForce RTX 4090 (CUDA) [cuda:0]",
+            )
+
+    def test_resolve_auto_device_label_respects_disabled_or_cached_failed_kernels(self):
+        from types import SimpleNamespace
+        import Layout_Engine_SSN as ssn_engine
+        from desktop.Viewer_Session_Card import _resolve_auto_device_label
+        from utilities import Hardware_Acceleration as hw
+        from utilities import Layout_GPU_Kernels as gpu_kernels
+
+        cpu_candidate = hw.DeviceCandidate(spec="cpu", label="CPU", device="cpu", backend="cpu")
+        gpu_candidate = hw.DeviceCandidate(
+            spec="cuda:0",
+            label="NVIDIA GeForce RTX 4090 (CUDA)",
+            device="cuda:0",
+            backend="cuda",
+            index=0,
+        )
+        ctrl = FakeSessionController(mode="ssn")
+        ctrl._viewer = SimpleNamespace(
+            pos=[[0.0, 0.0]] * 1200,
+            effective_edges=[(0, 1)] * 5000,
+            live_sim=None,
+        )
+
+        with mock.patch.object(ssn_engine, "HAS_TORCH", True), \
+                mock.patch.object(hw, "get_available_devices", return_value=[cpu_candidate, gpu_candidate]), \
+                mock.patch.object(
+                    gpu_kernels,
+                    "layout_kernels",
+                    side_effect=AssertionError("layout_kernels must not run on the Qt UI thread"),
+                ) as probe_mock:
+            # 1. kernels_disabled() True -> falls back to CPU without probing.
+            with mock.patch.dict(gpu_kernels._KERNELS, {}, clear=True), \
+                    mock.patch.object(gpu_kernels, "kernels_disabled", return_value=True):
+                self.assertEqual(_resolve_auto_device_label(ctrl), "CPU")
+
+            # 2. Prior probe failed ((0, 2) cached as None) -> falls back to CPU without probing.
+            with mock.patch.dict(gpu_kernels._KERNELS, {(0, 2): None}, clear=True), \
+                    mock.patch.object(gpu_kernels, "kernels_disabled", return_value=False):
+                self.assertEqual(_resolve_auto_device_label(ctrl), "CPU")
+
+            # 3. Prior probe succeeded -> selects CUDA device without re-probing.
+            with mock.patch.dict(gpu_kernels._KERNELS, {(0, 2): object()}, clear=True), \
+                    mock.patch.object(gpu_kernels, "kernels_disabled", return_value=False):
+                self.assertEqual(
+                    _resolve_auto_device_label(ctrl),
+                    "NVIDIA GeForce RTX 4090 (CUDA) [cuda:0]",
+                )
+
+            probe_mock.assert_not_called()
 
 
 class VisualTabTests(ViewerSessionCardTestCase):
@@ -767,7 +1590,15 @@ class VisualTabTests(ViewerSessionCardTestCase):
         self.assertIn(("apply_visual_settings", {"AUTO_EDGE_ALPHA": True}), ctrl.calls)
 
         # All 7 color rows present; first 6 support auto, NODE_BOUNDARY_COLOR does not.
+        # Every color row uses an icon-only Lucide palette pick button (no "Pick" word).
         self.assertEqual(len(vtab.color_rows), 7)
+        for key, row in vtab.color_rows.items():
+            self.assertEqual(row.pick_button.objectName(), "colorPickButton", key)
+            self.assertEqual(row.pick_button.text(), "", key)
+            self.assertFalse(row.pick_button.icon().isNull(), key)
+            self.assertEqual(row.pick_button.toolTip(), "Pick color", key)
+            self.assertEqual(row.pick_button.width(), ControlsCard.PICK_WIDTH, key)
+            self.assertEqual(row.pick_button.focusPolicy(), Qt.FocusPolicy.NoFocus, key)
         for key in (
             "BACKGROUND_COLOR",
             "TEXT_COLOR",
@@ -813,12 +1644,17 @@ class VisualTabTests(ViewerSessionCardTestCase):
             vtab.controls[key].setChecked(True)
             self.assertIn(("apply_visual_settings", {key: True}), ctrl.calls)
 
-        # Save button persists to (custom) and displays inline feedback.
+        # Icon-only Save button persists to (custom) and displays inline feedback without shifting width.
+        self.assertEqual(vtab.save_button.text(), "")
+        self.assertFalse(vtab.save_button.icon().isNull())
+        self.assertEqual(vtab.save_button.width(), ControlsCard.PICK_WIDTH)
+        self.assertIn("(custom)", vtab.save_button.toolTip())
         QTest.mouseClick(vtab.save_button, Qt.MouseButton.LeftButton)
         self.assertIn(("save_visual_to_custom",), ctrl.calls)
         self.assertTrue(vtab.save_feedback_label.isVisible())
         self.assertEqual(vtab.save_feedback_label.text(), "Saved to (custom)")
         self.assertEqual(vtab.save_feedback_label.property("status"), "success")
+        self.assertEqual(vtab.save_button.width(), ControlsCard.PICK_WIDTH)
 
         # Profile dropdown switches profiles cleanly without double-applying.
         ctrl.calls.clear()
