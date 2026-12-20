@@ -527,6 +527,112 @@
 <context>
     <name>Config</name>
     <message>
+        <source>Alignment Length</source>
+        <comment>normalization</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Shorter Sequence</source>
+        <comment>normalization</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Longer Sequence</source>
+        <comment>normalization</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Average Sequence</source>
+        <comment>normalization</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Align</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Short</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Long</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Avg</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>-Log10 E</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Global</source>
+        <comment>alignment score</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Local</source>
+        <comment>alignment score</comment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top {pct:g}%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>(unset)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>EFI Alignment Score</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>-Log10 E-Value</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UMAP k={k}, min_dist={md:g}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PaCMAP k={k}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Score {score:g}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No saved session configuration.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>(none)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>missing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>MSA:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Embed:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ref: {ref}{offset}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generate a new layout cache in this workspace.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>EMAP-SSN Configuration</source>
         <translation type="unfinished"></translation>
     </message>
@@ -589,26 +695,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Alignment Length</source>
-        <comment>normalization</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Shorter Sequence</source>
-        <comment>normalization</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Longer Sequence</source>
-        <comment>normalization</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Average Sequence</source>
-        <comment>normalization</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Auto ON</source>
         <translation type="unfinished"></translation>
     </message>
@@ -617,11 +703,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Pick</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Alignment Reference ID:</source>
+        <source>Pick color</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -661,14 +743,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Max Steps:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>RMSD Threshold:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>RMSD Window:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -688,10 +762,6 @@
     </message>
     <message>
         <source>Packing Grid Size:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Auto Benchmark</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -811,16 +881,6 @@
     </message>
     <message>
         <source>Metric: Log10(E-Value)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Global</source>
-        <comment>alignment score</comment>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Local</source>
-        <comment>alignment score</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1218,15 +1278,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Lights up in the active theme color when the workspace folder exists on disk; click to open it, or generate a new layout to create it.</source>
+        <source>Lights up in the active theme color and opens the matched workspace folder when it exists on disk; otherwise opens the parent Saved Layouts folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Workspace Cache Folder</source>
+        <source>Layout Cache</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Selects `{entry}` to generate a fresh cache, or chooses an existing 2D layout cache (`.h5`) from this workspace folder.</source>
+        <source>Selects `{entry}` to generate a fresh cache, or chooses an existing 2D layout cache (`.h5`) card from this workspace folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1234,19 +1294,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Selecting an existing cache previews its saved inputs and physics and auto-fills the fields below; editing any field shows an amber override indicator.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Shows the saved MSA, embedding, scoring, edge filter, physics parameters, and node/edge counts stored inside the selected layout cache.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Reads only HDF5 root metadata without loading coordinate or edge arrays.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Cache Preview</source>
+        <source>Each card previews the saved network layout alongside its scoring, filter, MSA, and embedding; choosing a card auto-fills the fields below and Simulation &amp; Physics, and editing any field shows an amber override indicator.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1254,7 +1302,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Only editable when Selected Cache File is set to `{entry}`.</source>
+        <source>Only editable when Layout Cache is set to `{entry}`.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1738,10 +1786,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>(none)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>ON</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1750,11 +1794,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Top {pct:g}%</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Score {score:g}</source>
+        <source>Auto Benchmark</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1766,122 +1806,30 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>New layout — configure inputs and parameters below to generate a cache in this workspace.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>{n:,} nodes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>{n:,} edges</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Clusters</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Groups</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No saved session configuration.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>missing</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Ref: {ref}{offset}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>MSA:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Embed:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>EFI Alignment Score</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>-Log10 E-Value</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Scoring:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Min Occupancy {occ:g}%</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>UMAP k={k}, min_dist={md:g} · {occ} · {dims}D</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Layout:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>PaCMAP k={k} · {occ} · {dims}D</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>(unset)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Filter:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>random</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Spring {spring:g} · Coulomb {coulomb:g} · Damping {damping:g} · Seed {seed}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Physics:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Saved:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Open workspace cache folder: {folder}
 Path: {path}
 Cached layouts: {count}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Workspace folder &apos;{folder}&apos; does not exist yet.
-A new workspace folder will be created when generating a layout.</source>
+        <source>Open Saved Layouts folder.
+Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Select a Sequence Set and Network Edges Input to resolve the workspace cache folder.</source>
+        <source>Open Saved Layouts folder</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>New layout — configure inputs and parameters below to generate a new cache in {folder}.</source>
+        <source>Target Cache: </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>New workspace {folder} — configure inputs and parameters below to generate a new layout cache.</source>
+        <source>Checking input files…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>New layout — configure inputs and parameters below to generate a layout cache.</source>
+        <source>Select a Sequence Set and Network Edges Input to view or create layout caches.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1907,6 +1855,10 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>No matching layout cache</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Cache hashing failed: {error}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1920,10 +1872,6 @@ A new workspace folder will be created when generating a layout.</source>
     </message>
     <message>
         <source>Cache input error: {error}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Checking input files…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1943,19 +1891,7 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Open Workspace Cache Folder</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Cache:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open Saved Layouts Folder</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Selected Cache File:</source>
+        <source>Layout Cache:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1964,6 +1900,10 @@ A new workspace folder will be created when generating a layout.</source>
     </message>
     <message>
         <source>Embedding Input (.h5):</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment Reference ID:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2032,6 +1972,14 @@ A new workspace folder will be created when generating a layout.</source>
     </message>
     <message>
         <source>Step Size:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Max Steps:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>RMSD Threshold:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13662,6 +13610,10 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Alignment Ref ID:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>None</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13746,6 +13698,10 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Save current physics settings to the (custom) Simulation Physics profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Compute Device:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13754,27 +13710,23 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Percentage Drop Threshold:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Progressive Simulation:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Compute device used for live physics simulation and repack.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Save</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Save current visual settings to the (custom) Visual Effects profile.</source>
+        <source>Auto ({device})</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Saved to (custom)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to save physics profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Save current visual settings to the (custom) Visual Effects profile.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -13989,7 +13941,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Repack components onto boolean grid ({geometry}, grid {grid}, padding {padding})</source>
+        <source>Repack components onto boolean grid ({geometry}, grid {grid})</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
