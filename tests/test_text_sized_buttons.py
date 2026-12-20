@@ -4,11 +4,11 @@
 
 """Buttons sized by their text (desktop.Desktop_App, "Buttons Sized by Their Text").
 
-Toggle switches and the Config's Pick buttons take
-their width from their text (and icon) plus BUTTON_TEXT_PADDING at each end, so a
-longer text, such as a translation, widens a button instead of being cut off. A
-toggle covers both of its texts, so toggling never resizes it; it is drawn as a
-switch after the words its texts share.
+Toggle switches and compact text buttons (such as the Config's edge-filter
+switch) take their width from their text (and icon) plus BUTTON_TEXT_PADDING at
+each end, so a longer text, such as a translation, widens a button instead of
+being cut off. A toggle covers both of its texts, so toggling never resizes it;
+it is drawn as a switch after the words its texts share.
 """
 import os
 from pathlib import Path
@@ -250,29 +250,29 @@ class ConfigWindowTests(TextSizedTestCase):
     def test_switches_fit_both_texts(self):
         self.assert_switches_fit_both_texts(self.window)
 
-    def test_pick_buttons_fit_their_text(self):
-        """Pick fits its text, and so does the longer text a translation may give it."""
+    def test_color_pick_buttons_use_palette_icon_and_edge_switch_fits_its_text(self):
+        """Color pickers use 30 px palette icon buttons; compact text buttons fit longer translations."""
+        picks = [
+            button for button in self.window.findChildren(QPushButton)
+            if button.objectName() == "colorPickButton"
+        ]
+        self.assertEqual(len(picks), 7)
+        for button in picks:
+            self.assertEqual(button.text(), "")
+            self.assertFalse(button.icon().isNull())
+            self.assertEqual(button.property("role"), "icon")
+            self.assertEqual(button.width(), 30)
+            self.assertEqual(button.toolTip(), "Pick color")
+            self.assertEqual(button.accessibleName(), "Pick color")
 
-        class LongerPick(self.namespace["QPushButton"]):
-            def __init__(self, text="", *args, **kwargs):
-                super().__init__("Pick a colour" if text == "Pick" else text, *args, **kwargs)
-
-        with patch.dict(self.namespace, {"QPushButton": LongerPick}):
-            longer = self.open_config_window(
-                self.namespace["ConfigGUI"], self.temp_directory.name
-            )
-        self.addCleanup(longer.deleteLater)
-        self.addCleanup(longer.close)
-        for window, text in ((self.window, "Pick"), (longer, "Pick a colour")):
-            picks = [button for button in window.findChildren(QPushButton)
-                     if button.text() == text]
-            self.assertEqual(len(picks), 7)
-            for button in picks:
-                self.assertEqual(
-                    button.width(),
-                    button.fontMetrics().horizontalAdvance(text) + 2 * BUTTON_TEXT_PADDING,
-                )
-                self.assert_text_shows_whole(button)
+        # Verify Config's compact text button (edge filter switch) fits both its texts without clipping.
+        switch_btn = self.window.btn_switch_edge_filter
+        self.assert_text_shows_whole(switch_btn)
+        switch_btn.click()
+        flush(self.app)
+        self.assert_text_shows_whole(switch_btn)
+        switch_btn.click()
+        flush(self.app)
 
 
 class ToolsWindowTests(TextSizedTestCase):

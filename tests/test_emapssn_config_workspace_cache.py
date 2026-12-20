@@ -6,11 +6,13 @@
 aligned top header, Cache Preview panel, auto-fill, amber override badges, and
 launching with overrides."""
 
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -136,8 +138,9 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             Desktop_App, "apply_studio_theme", side_effect=self._fast_apply_studio_theme
         ):
             replacement = fn(*args)
-        self._close_window(window)
-        self.addCleanup(self._close_window, replacement)
+        if replacement is not window:
+            self._close_window(window)
+            self.addCleanup(self._close_window, replacement)
         self._wait_discovery(replacement)
         return replacement
 
@@ -359,58 +362,105 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self._flush()
 
             page = window.tabs.widget(0).widget()
+            self.assertFalse(hasattr(window, "cache_section_top_separator"))
             self.assertEqual(window.labels["LAYOUT_METHOD"].text(), "Method:")
-            self.assertEqual(window.labels["TARGET_CACHE"].text(), "Cache:")
+            self.assertEqual(window.labels["TARGET_CACHE"].text(), "Layout Cache:")
+            self.assertIs(window.labels["TARGET_CACHE"], window.labels["TARGET_CACHE_FILE"])
+            self.assertIs(window.btn_open_cache, window.btn_open_target_folder)
             self.assertEqual(
                 window.cb_fasta.mapTo(page, QPoint()).x(),
                 window.cb_hdf5.mapTo(page, QPoint()).x(),
             )
+            # Row 1 (Sequence Set) and Row 2 (Network Edges Input) span identical full field widths, matching MSA Input below.
             self.assertEqual(window.cb_fasta.width(), window.cb_hdf5.width())
+            self.assertEqual(window.cb_hdf5.width(), window.cb_msa.width())
+            fasta_btn_right = window.btn_open_fasta.mapTo(
+                page, QPoint(window.btn_open_fasta.width(), 0)
+            ).x()
+            hdf5_btn_right = window.btn_open_hdf5.mapTo(
+                page, QPoint(window.btn_open_hdf5.width(), 0)
+            ).x()
+            msa_btn_right = window.btn_open_msa.mapTo(
+                page, QPoint(window.btn_open_msa.width(), 0)
+            ).x()
+            method_right = window.cb_layout_method.mapTo(
+                page, QPoint(window.cb_layout_method.width(), 0)
+            ).x()
+            self.assertEqual(fasta_btn_right, hdf5_btn_right)
+            self.assertEqual(fasta_btn_right, msa_btn_right)
+            # Row 3 right-aligns cb_layout_method flush with Row 1 / Row 2 with btn_open_cache immediately left of Method:.
+            self.assertEqual(method_right, hdf5_btn_right)
+            self.assertIs(window.cb_layout_method.parentWidget(), window.cache_header)
+            self.assertIs(window.labels["LAYOUT_METHOD"].parentWidget(), window.cache_header)
+            self.assertIs(window.btn_open_cache.parentWidget(), window.cache_header)
+            cache_btn_right = window.btn_open_cache.mapTo(
+                page, QPoint(window.btn_open_cache.width(), 0)
+            ).x()
+            method_lbl_x = window.labels["LAYOUT_METHOD"].mapTo(page, QPoint()).x()
+            method_lbl_right = window.labels["LAYOUT_METHOD"].mapTo(
+                page, QPoint(window.labels["LAYOUT_METHOD"].width(), 0)
+            ).x()
+            method_x = window.cb_layout_method.mapTo(page, QPoint()).x()
+            self.assertLess(cache_btn_right, method_lbl_x)
+            self.assertLess(method_lbl_right, method_x)
+
+            # Before selecting inputs: dual-function folder button is enabled, unstyled, and opens Saved_Layouts.
+            btn = window.btn_open_cache
+            self.assertTrue(btn.isEnabled())
+            self.assertEqual(btn.styleSheet(), "")
+            with mock.patch.object(
+                self.namespace["Desktop_Open"], "open_path", return_value=True
+            ) as open_path:
+                btn.click()
             self.assertEqual(
-                window.labels["LAYOUT_METHOD"].mapTo(page, QPoint()).x(),
-                window.labels["TARGET_CACHE"].mapTo(page, QPoint()).x(),
-            )
-            self.assertEqual(
-                window.cb_layout_method.mapTo(page, QPoint()).x(),
-                window.btn_open_target_folder.mapTo(page, QPoint()).x(),
+                Path(open_path.call_args.args[0]).resolve(),
+                (root / "cache" / "Saved_Layouts").resolve(),
             )
 
-            # Before selecting inputs: Cache: button is disabled & unstyled.
-            self.assertFalse(window.btn_open_target_folder.isEnabled())
-            self.assertEqual(window.btn_open_target_folder.styleSheet(), "")
-
-            # Select FASTA + alignment HDF5 in SSN mode -> v2 workspace exists -> accent button lit up.
+            # Select FASTA + alignment HDF5 in SSN mode -> v2 workspace exists -> green folder name + accent button.
             window.cb_fasta.refresh_callback()
             window.cb_hdf5.refresh_callback()
             window.cb_fasta.setCurrentText(fx["fasta"].name)
             window.cb_hdf5.setCurrentText(fx["net"].name)
             self._wait_discovery(window)
 
-            btn = window.btn_open_target_folder
             self.assertTrue(btn.isEnabled())
             self.assertIn(Studio_Theme.TOKENS["primary"], btn.styleSheet())
             self.assertIn(fx["ws_folder"].name, btn.toolTip())
             self.assertIn("2", btn.toolTip())
+            self.assertEqual(window.lbl_cache_section_meta.text(), fx["ws_folder"].name)
+            self.assertIn(Studio_Theme.status_color("success"), window.lbl_cache_section_meta.styleSheet())
 
-            # Clicking the Cache: button opens the workspace folder.
+            # Clicking the accented folder button opens the matched workspace subfolder.
             with mock.patch.object(
                 self.namespace["Desktop_Open"], "open_path", return_value=True
             ) as open_path:
                 btn.click()
             self.assertEqual(Path(open_path.call_args.args[0]).resolve(), fx["ws_folder"].resolve())
 
-            # Hovering/clicking the Cache: button shows workspace folder & count in Tip Panel.
+            # Hovering/clicking the folder button shows workspace folder & count in Tip Panel.
             window.eventFilter(btn, left_press())
             tip_html = window.tip_panel.text()
             self.assertIn(fx["ws_folder"].name, tip_html)
             self.assertIn("Cached layouts", tip_html)
 
-            # Switch to UMAP (no UMAP workspace folder exists yet) -> button greys out & tooltip explains.
+            # Switch to UMAP (no UMAP workspace folder exists yet) -> red "No matching layout cache",
+            # normal outline button stays enabled & opens parent Saved_Layouts folder.
             choose_layout(window, "umap")
             self._wait_discovery(window)
-            self.assertFalse(btn.isEnabled())
+            self.assertTrue(btn.isEnabled())
             self.assertEqual(btn.styleSheet(), "")
+            self.assertEqual(window.lbl_cache_section_meta.text(), "No matching layout cache")
+            self.assertIn(Studio_Theme.status_color("danger"), window.lbl_cache_section_meta.styleSheet())
             self.assertIn("does not exist yet", btn.toolTip())
+            with mock.patch.object(
+                self.namespace["Desktop_Open"], "open_path", return_value=True
+            ) as open_path:
+                btn.click()
+            self.assertEqual(
+                Path(open_path.call_args.args[0]).resolve(),
+                (root / "cache" / "Saved_Layouts").resolve(),
+            )
             window.eventFilter(window.labels["TARGET_CACHE"], left_press())
             self.assertIn("does not exist yet", window.tip_panel.text())
 
@@ -453,20 +503,87 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertIn("Score 0.45", combo.itemText(2))
             self.assertTrue(str(combo.itemData(2)).replace("\\", "/").endswith("/version_01.h5"))
 
-            # Default selects newest cache (index 1: version_02.h5) and renders full Cache Preview.
+            # Default selects newest cache (index 1: version_02.h5) and renders concise 3-row card layout.
             self.assertEqual(combo.currentIndex(), 1)
-            preview = window.lbl_cache_preview.text()
+            cards = window.cache_card_list.cardWidgets()
+            self.assertEqual(len(cards), 3)
+            self.assertTrue(cards[1].is_selected())
+            self.assertFalse(cards[0].is_selected())
+            self.assertEqual(cards[1].title_label.text(), "version_02.h5")
+            # No visual timestamp label or redundant top-right selection checkmark on any card face.
+            for card in cards:
+                self.assertFalse(hasattr(card, "timestamp_label"))
+                self.assertFalse(hasattr(card, "check_badge"))
+                self.assertIn(card.title_label.font().pixelSize(), (15, 16))
+            expected_local_ts = (
+                datetime(2026, 12, 19, 14, 10, tzinfo=timezone.utc)
+                .astimezone()
+                .strftime("%Y-%m-%d %H:%M")
+            )
+            # Plain-text summary tooltip holds full filename + local saved timestamp (no UTC).
+            self.assertIn("version_02.h5", cards[1].toolTip())
+            self.assertIn(expected_local_ts, cards[1].toolTip())
+            self.assertNotIn("UTC", cards[1].toolTip())
+            # Badges sit right-justified on Row 0 on the same vertical band as the title.
+            self.assertGreater(cards[1].badge_row.x(), cards[1].title_label.x())
+            self.assertLessEqual(
+                abs(
+                    (cards[1].badge_row.y() + cards[1].badge_row.height() / 2.0)
+                    - (cards[1].title_label.y() + cards[1].title_label.height() / 2.0)
+                ),
+                2.0,
+            )
+            self.assertEqual(
+                [(b["text"], b["role"]) for b in cards[1].badge_specs()],
+                [("Local", "neutral"), ("Short", "neutral"), ("Top 10%", "accent")],
+            )
+            self.assertEqual(
+                [(b["text"], b["role"]) for b in cards[2].badge_specs()],
+                [("Global", "neutral"), ("Align", "neutral"), ("\u2265 0.45", "accent")],
+            )
+            self.assertEqual(cards[0].thumbnail_box.size(), cards[1].thumbnail_box.size())
+            self.assertEqual(cards[0].height(), cards[1].height())
+            self.assertEqual(cards[1].height(), cards[2].height())
+            self.assertGreaterEqual(cards[0].height(), 90)
+            self.assertLessEqual(cards[0].height(), 98)
+            preview = window.cache_card_list.cardDetailsHtml(1)
             self.assertIn("expansins_alignment_sparse.h5", preview)
-            self.assertIn("XP_007399765.1", preview)
-            self.assertIn("+9", preview)
+            # MSA reference ID and offset are intentionally omitted from cache cards
+            # (while still auto-filling Alignment Reference & Offset on Tab 1 below).
+            self.assertNotIn("Ref:", preview)
+            self.assertNotIn("XP_007399765.1", preview)
+            self.assertNotIn("+9", preview)
+            self.assertNotIn("Ref:", cards[1].msa_line.rendered_text())
+            self.assertNotIn("XP_007399765.1", cards[1].msa_line.rendered_text())
+            self.assertEqual(cards[1].msa_line.icon_name, "check")
+            self.assertEqual(cards[1].msa_line.icon_color, Studio_Theme.TOKENS["success"])
+            self.assertIsNone(cards[1].embed_line.icon_name)
+            self.assertEqual(cards[2].msa_line.icon_name, "triangle-alert")
+            self.assertEqual(cards[2].msa_line.icon_color, Studio_Theme.TOKENS["warning"])
+            self.assertEqual(cards[2].embed_line.icon_name, "check")
+            self.assertEqual(cards[2].embed_line.icon_color, Studio_Theme.TOKENS["success"])
             self.assertIn("(none)", preview)
-            self.assertIn("local (Smith-Waterman)", preview)
+            self.assertIn("Local (Shorter Sequence)", preview)
             self.assertIn("Top 10%", preview)
-            self.assertIn("Seed 42", preview)
-            self.assertIn("3,817 nodes", preview)
-            self.assertIn("728,140 edges", preview)
-            self.assertIn("Clusters", preview)
-            self.assertIn("2026-12-19 14:10 UTC", preview)
+            # Physics and node/edge counts are intentionally omitted from the card details.
+            self.assertNotIn("Seed 42", preview)
+            self.assertNotIn("3,817 nodes", preview)
+            self.assertNotIn("728,140 edges", preview)
+            self.assertNotIn("Spring", preview)
+
+            # Wait briefly for asynchronous network thumbnails to populate the layout cards.
+            deadline = time.monotonic() + 5.0
+            while not (cards[1].thumbnail_box.has_pixmap() and cards[2].thumbnail_box.has_pixmap()):
+                self._flush()
+                if time.monotonic() > deadline:
+                    break
+                time.sleep(0.02)
+            self.assertTrue(cards[1].thumbnail_box.has_pixmap())
+            self.assertTrue(cards[2].thumbnail_box.has_pixmap())
+
+            # Tab 2 (Simulation & Physics) does NOT contain any cache selection panel.
+            physics_page = window.tabs.widget(1).widget()
+            self.assertIsNone(physics_page.findChild(self.namespace["QWidget"], "cacheSelectionSection"))
 
             # Tab 1 (below divider) & Tab 2 auto-filled from version_02.h5!
             self.assertEqual(window.cb_msa.currentText(), "expansins_alignment_sparse.h5")
@@ -503,24 +620,28 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             for badge in window._override_badge_keys:
                 self.assertFalse(badge.isVisible())
 
-            # Select version_01.h5 -> preview flags missing MSA & shows present embedding + Groups.
-            combo.setCurrentIndex(2)
+            # Click version_01.h5 card -> card details flag missing MSA & show present embedding, and auto-fill Tab 1 & Tab 2.
+            cards[2].clicked.emit(2)
             self._flush()
-            preview_v1 = window.lbl_cache_preview.text()
+            self.assertEqual(combo.currentIndex(), 2)
+            self.assertTrue(cards[2].is_selected())
+            preview_v1 = window.cache_card_list.cardDetailsHtml(2)
             self.assertIn("missing_old_msa.h5", preview_v1)
             self.assertIn("missing", preview_v1)
             self.assertIn("expansins_ankh.h5", preview_v1)
-            self.assertIn("Groups", preview_v1)
+            self.assertIn("Global (Alignment Length)", preview_v1)
+            self.assertIn("Score 0.45", preview_v1)
             self.assertEqual(window.edge_filter_mode(), "similarity_threshold")
             self.assertAlmostEqual(window.spin_thresh.optionalValue(), 0.45)
             self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 3.5)
 
-            # Select New Layout -> preview collapses cleanly to a compact 1-line hint.
-            full_height = window.cache_preview_card.sizeHint().height()
-            combo.setCurrentIndex(0)
+            # Select New Layout card -> reveals inline new cache name input inside the card.
+            cards[0].clicked.emit(0)
             self._flush()
-            self.assertIn("New layout", window.lbl_cache_preview.text())
-            self.assertLess(window.cache_preview_card.sizeHint().height(), full_height)
+            self.assertEqual(combo.currentIndex(), 0)
+            self.assertTrue(cards[0].is_selected())
+            self.assertFalse(window.line_new_cache.isHidden())
+            self.assertTrue(window.line_new_cache.isEnabled())
 
     def test_amber_override_badges_and_launch_with_overrides(self):
         with tempfile.TemporaryDirectory() as td:
@@ -745,14 +866,14 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertFalse(window.cb_score_mode.isEnabled())
             self.assertFalse(window.cb_norm_mode.isEnabled())
             self.assertEqual(window.cb_score_mode.currentIndex(), -1)
-            self.assertIn("EFI Alignment Score", window.lbl_cache_preview.text())
+            self.assertIn("EFI Alignment Score", window.cache_card_list.cardDetailsHtml(1))
             self.assertEqual(window._active_cache_overrides, {})
 
-            # 2. UMAP workspace: preview shows UMAP k=25, min_dist=0.25 and editing triggers UMAP badges.
+            # 2. UMAP workspace: card shows UMAP k=25, min_dist=0.25 and editing triggers UMAP badges.
             window.cb_hdf5.setCurrentText(fx["net"].name)
             choose_layout(window, "umap")
             self._wait_discovery(window)
-            self.assertIn("UMAP k=25, min_dist=0.25", window.lbl_cache_preview.text())
+            self.assertIn("UMAP k=25, min_dist=0.25", window.cache_card_list.cardDetailsHtml(1))
             self.assertEqual(window.spin_umap_k.value(), 25)
             self.assertAlmostEqual(window.spin_umap_md.value(), 0.25)
             window.spin_umap_k.setValue(30)
@@ -762,10 +883,10 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self._flush()
             self.assertFalse(window.override_badges["UMAP_NEIGHBORS"].isVisible())
 
-            # 3. PaCMAP workspace: preview shows PaCMAP k=14 and editing triggers PaCMAP badge.
+            # 3. PaCMAP workspace: card shows PaCMAP k=14 and editing triggers PaCMAP badge.
             choose_layout(window, "pacmap")
             self._wait_discovery(window)
-            self.assertIn("PaCMAP k=14", window.lbl_cache_preview.text())
+            self.assertIn("PaCMAP k=14", window.cache_card_list.cardDetailsHtml(1))
             self.assertEqual(window.spin_pacmap_k.value(), 14)
             window.spin_pacmap_k.setValue(20)
             self._flush()
@@ -795,8 +916,960 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             hc_win = self._switch_window(colored, root, colored.switch_high_contrast, True)
             self.assertTrue(Studio_Theme.high_contrast())
             self.assertIn(Studio_Theme.TOKENS["primary"], hc_win.btn_open_target_folder.styleSheet())
-            self.assertIn(Studio_Theme.TOKENS["field_border"], hc_win.cache_preview_card.styleSheet())
+            self.assertIn("background: transparent", hc_win.cache_card_list.styleSheet())
+            self.assertIn(
+                Studio_Theme.TOKENS["field_border"],
+                hc_win.cache_card_list.cardWidgets()[0].styleSheet(),
+            )
             self._close_window(hc_win)
+
+    def test_network_thumbnail_rendering_small_large_colored_and_orientation(self):
+        import h5py
+        import numpy as np
+        from PySide6.QtGui import QColor
+        from desktop.Cache_Cards import render_cache_thumbnail_image
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+
+            # 1. Small colored network with top-right red node & bottom-left blue node + hidden green node.
+            small_path = root / "small.h5"
+            with h5py.File(small_path, "w") as hf:
+                pos = np.array([[0.0, 0.0], [10.0, 10.0], [5.0, 5.0]], dtype=np.float32)
+                colors = np.array([
+                    [0.0, 0.0, 1.0, 1.0],
+                    [1.0, 0.0, 0.0, 1.0],
+                    [0.0, 1.0, 0.0, 1.0],
+                ], dtype=np.float32)
+                visible = np.array([True, True, False], dtype=bool)
+                hf.create_dataset("positions", data=pos)
+                hf.create_dataset("colors", data=colors)
+                hf.create_dataset("visible_mask", data=visible)
+
+            img = render_cache_thumbnail_image(
+                str(small_path), width=92, height=72, dpr=2, bg_hex="#ffffff"
+            )
+            self.assertIsNotNone(img)
+            self.assertFalse(img.isNull())
+            # Verify Y-up orientation: red (y=10) is in the TOP half, blue (y=0) in the BOTTOM half,
+            # and hidden green node at center is not drawn.
+            red_ys, blue_ys, green_count = [], [], 0
+            for y in range(img.height()):
+                for x in range(img.width()):
+                    c = QColor(img.pixel(x, y))
+                    if c.red() > 200 and c.blue() < 80 and c.green() < 80:
+                        red_ys.append(y)
+                    elif c.blue() > 200 and c.red() < 80 and c.green() < 80:
+                        blue_ys.append(y)
+                    elif c.green() > 200 and c.red() < 80 and c.blue() < 80:
+                        green_count += 1
+            self.assertTrue(red_ys and blue_ys)
+            self.assertLess(sum(red_ys) / len(red_ys), sum(blue_ys) / len(blue_ys))
+            self.assertEqual(green_count, 0)
+
+            # 2. Large network (6,000 nodes, NumPy rasterizer path) renders quickly in dark mode.
+            large_path = root / "large.h5"
+            rng = np.random.default_rng(7)
+            with h5py.File(large_path, "w") as hf:
+                pos = rng.normal(0.0, 10.0, size=(6000, 2)).astype(np.float32)
+                hf.create_dataset("positions", data=pos)
+            t0 = time.perf_counter()
+            dark_img = render_cache_thumbnail_image(
+                str(large_path),
+                width=92,
+                height=72,
+                dpr=2,
+                bg_hex="#111113",
+                default_node_hex="#60a5fa",
+            )
+            elapsed = time.perf_counter() - t0
+            self.assertIsNotNone(dark_img)
+            self.assertFalse(dark_img.isNull())
+            self.assertLess(elapsed, 2.0)
+            # Corner pixel should be dark background; center should contain node color pixels.
+            corner = QColor(dark_img.pixel(1, 1))
+            self.assertLess(corner.red(), 35)
+            self.assertLess(corner.blue(), 35)
+
+    def _resize_left_tab_panel(self, window, target_tab_width):
+        right_min = max(326, window.right_panel.minimumSizeHint().width())
+        window.resize(target_tab_width + right_min + 44, 860)
+        window.main_split.setSizes([target_tab_width + 4, right_min])
+        self._flush()
+        delta = target_tab_width - window.tabs.currentWidget().width()
+        if delta != 0:
+            left, right = window.main_split.sizes()
+            window.main_split.setSizes([max(1, left + delta), max(right_min, right - delta)])
+            self._flush()
+
+    def test_new_layout_inline_input_neutral_box_and_dynamic_width(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fx = self._create_workspace_fixture(root)
+            window = self._open_fixture_window(root)
+            window.cb_fasta.refresh_callback()
+            window.cb_hdf5.refresh_callback()
+            window.cb_fasta.setCurrentText(fx["fasta"].name)
+            window.cb_hdf5.setCurrentText(fx["net"].name)
+            self._wait_discovery(window)
+
+            # Select New Layout card (index 0) and focus the inline filename input.
+            self._resize_left_tab_panel(window, 1100)
+            self._flush()
+            card_list = window.cache_card_list
+            new_card = card_list.cardWidgets()[0]
+            h_unselected = new_card.height()
+            list_h_unselected = card_list.height()
+            new_card.clicked.emit(0)
+            self._flush()
+            self.assertEqual(new_card.height(), h_unselected)
+            self.assertEqual(card_list.height(), list_h_unselected)
+            line_edit = window.line_new_cache
+            self.assertEqual(line_edit.objectName(), "newCacheInlineInput")
+            self.assertFalse(line_edit.isHidden())
+            self.assertTrue(line_edit.isEnabled())
+            line_edit.setFocus()
+            self._flush()
+
+            # Neutral 1px field box with NO accent/colored focus ring and NO 2px border.
+            qss = line_edit.styleSheet()
+            self.assertIn(f"border: 1px solid {Studio_Theme.TOKENS['field_border']}", qss)
+            self.assertIn(f"border: 1px solid {Studio_Theme.TOKENS['field_border_hover']}", qss)
+            self.assertIn("padding: 2px 8px", qss)
+            self.assertIn("QLineEdit#newCacheInlineInput:focus", qss)
+            self.assertNotIn(Studio_Theme.TOKENS["accent"], qss)
+            self.assertNotIn("border: 2px", qss)
+
+            # Initial width is compact — noticeably narrower than the card body width.
+            w_initial = line_edit.width()
+            card_body_w = new_card.width() - 124
+            self.assertGreaterEqual(w_initial, 110)
+            self.assertLess(w_initial, card_body_w * 0.5)
+
+            # Typing longer text grows the box smoothly; deleting shrinks it back.
+            line_edit.setText("my_custom_high_threshold_layout.h5")
+            self._flush()
+            w_typed = line_edit.width()
+            self.assertGreater(w_typed, w_initial + 60)
+            self.assertLess(w_typed, card_body_w)
+
+            line_edit.clear()
+            self._flush()
+            self.assertEqual(line_edit.width(), w_initial)
+
+            # Very long text clamps strictly inside the card body without overflowing or widening.
+            win_w_before = window.width()
+            line_edit.setText("very_long_custom_layout_cache_filename_" * 6 + ".h5")
+            self._flush()
+            w_clamped_wide = line_edit.width()
+            self.assertGreater(w_clamped_wide, w_typed)
+            self.assertEqual(new_card.height(), h_unselected)
+            self.assertLessEqual(line_edit.geometry().right(), new_card.contentsRect().right())
+            self.assertLessEqual(new_card.width(), card_list.scroll_area.viewport().width())
+            self.assertEqual(window.width(), win_w_before)
+            self.assertEqual(window.tabs.currentWidget().horizontalScrollBar().maximum(), 0)
+
+            # Narrowing within 2-column mode shrinks the clamped inline input to stay inside the card;
+            # collapsing to 1 column below the 908 px inner breakpoint and widening back stay cleanly contained.
+            self._resize_left_tab_panel(window, 970)
+            self._flush()
+            self.assertEqual(card_list.card_columns(), 2)
+            w_clamped_narrow = line_edit.width()
+            self.assertLess(w_clamped_narrow, w_clamped_wide)
+            self.assertLessEqual(line_edit.geometry().right(), new_card.contentsRect().right())
+            self.assertEqual(window.tabs.currentWidget().horizontalScrollBar().maximum(), 0)
+
+            self._resize_left_tab_panel(window, 840)
+            self._flush()
+            self.assertEqual(card_list.card_columns(), 1)
+            self.assertLessEqual(line_edit.geometry().right(), new_card.contentsRect().right())
+            self.assertEqual(window.tabs.currentWidget().horizontalScrollBar().maximum(), 0)
+
+            self._resize_left_tab_panel(window, 600)
+            self._flush()
+            self.assertEqual(card_list.card_columns(), 1)
+            self.assertLessEqual(line_edit.geometry().right(), new_card.contentsRect().right())
+            self.assertEqual(window.tabs.currentWidget().horizontalScrollBar().maximum(), 0)
+
+            self._resize_left_tab_panel(window, 1100)
+            self._flush()
+            self.assertEqual(card_list.card_columns(), 2)
+            self.assertGreater(line_edit.width(), w_clamped_narrow)
+            self.assertLessEqual(line_edit.geometry().right(), new_card.contentsRect().right())
+
+            # Repeated card rebuilds cleanly detach/reattach without duplicating handlers.
+            for _ in range(3):
+                card_list.clear()
+                card_list.addItem("New Layout", None)
+                card_list.setCurrentIndex(0)
+            self._flush()
+            rebuilt_card = card_list.cardWidgets()[0]
+            line_edit.setText("short.h5")
+            self._flush()
+            w_short = line_edit.width()
+            line_edit.setText("a_moderately_longer_rebuilt_layout_name.h5")
+            self._flush()
+            self.assertGreater(line_edit.width(), w_short)
+            self.assertLessEqual(line_edit.geometry().right(), rebuilt_card.contentsRect().right())
+
+            # Dark mode also keeps a neutral 1px border and NO accent focus ring.
+            self.addCleanup(self._restore_default_theme)
+            dark_win = self._switch_window(window, root, window.switch_appearance_mode, "dark")
+            dark_win.cache_card_list.cardWidgets()[0].clicked.emit(0)
+            self._flush()
+            dark_qss = dark_win.line_new_cache.styleSheet()
+            self.assertIn(f"border: 1px solid {Studio_Theme.TOKENS['field_border']}", dark_qss)
+            self.assertIn(f"border: 1px solid {Studio_Theme.TOKENS['field_border_hover']}", dark_qss)
+            self.assertNotIn(Studio_Theme.TOKENS["accent"], dark_qss)
+            self.assertNotIn("border: 2px", dark_qss)
+            self._close_window(dark_win)
+
+    def test_cache_cards_adaptive_two_to_one_column_packing_and_keyboard_nav(self):
+        from PySide6.QtGui import QKeyEvent
+        from desktop.Cache_Cards import (
+            CARD_COLUMN_SPACING,
+            CARD_ROW_SPACING,
+            MIN_TWO_COL_CARD_WIDTH,
+        )
+
+        self.assertEqual(MIN_TWO_COL_CARD_WIDTH, 450)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fx = self._create_workspace_fixture(root)
+            # Add a 3rd existing cache so we have New Layout + 3 existing caches (rows: [0], [1,2], [3]).
+            sc_v3 = dict(fx["sc_v2"], top_edge_percent=5.0, saved_at_utc="2026-12-20T09:00:00Z")
+            sc_v3["alignment_reference_id"] = ""
+            sc_v3["alignment_offset"] = 0
+            _write_cache_file(
+                fx["ws_folder"] / "version_03.h5",
+                fx["manifest"]["manifest_id"],
+                sc_v3,
+                nodes=200,
+                edges=1000,
+                mtime=1_700_000_300,
+            )
+
+            window = self._open_fixture_window(root)
+            window.cb_fasta.refresh_callback()
+            window.cb_hdf5.refresh_callback()
+            window.cb_fasta.setCurrentText(fx["fasta"].name)
+            window.cb_hdf5.setCurrentText(fx["net"].name)
+            self._wait_discovery(window)
+
+            card_list = window.cache_card_list
+            self.assertEqual(card_list.two_column_min_width(), 908)
+            cards = card_list.cardWidgets()
+            self.assertEqual(len(cards), 4)
+
+            def assert_no_overlap_and_contained():
+                host = card_list._cards_host
+                self.assertEqual(window.tabs.currentWidget().horizontalScrollBar().maximum(), 0)
+                for idx, card in enumerate(cards):
+                    self.assertTrue(host.rect().contains(card.geometry()), (idx, host.rect(), card.geometry()))
+                    for other in cards[idx + 1:]:
+                        self.assertFalse(card.geometry().intersects(other.geometry()))
+
+            # 1. Wide tab width (>= 960 px): ALL cards (including New Layout) pack uniformly 2-per-row:
+            #    Row 0 = [New Layout (0) | version_03 (1)], Row 1 = [version_02 (2) | version_01 (3)].
+            self._resize_left_tab_panel(window, 980)
+            self._flush()
+            self.assertEqual(card_list.card_columns(), 2)
+            self.assertEqual(card_list.existing_card_columns(), 2)
+            self.assertEqual(card_list.property("cardColumns"), 2)
+            self.assertEqual(card_list.property("existingCardColumns"), 2)
+            # Identical widths and identical heights across ALL 4 cards.
+            self.assertEqual(len({c.width() for c in cards}), 1)
+            self.assertEqual(len({c.height() for c in cards}), 1)
+            # Row 0: [cards[0] | cards[1]]
+            self.assertEqual(cards[0].y(), 0)
+            self.assertEqual(cards[1].y(), 0)
+            self.assertEqual(cards[1].x(), cards[0].geometry().right() + 1 + CARD_COLUMN_SPACING)
+            # Row 1: [cards[2] | cards[3]]
+            expected_row1_y = cards[0].geometry().bottom() + 1 + CARD_ROW_SPACING
+            self.assertEqual(cards[2].y(), expected_row1_y)
+            self.assertEqual(cards[3].y(), expected_row1_y)
+            self.assertEqual(cards[2].x(), cards[0].x())
+            self.assertEqual(cards[3].x(), cards[1].x())
+            assert_no_overlap_and_contained()
+
+            # Uniform 2D grid keyboard navigation: Up/Down +-cols, Left/Right +-1.
+            def send_key(key):
+                ev = QKeyEvent(QKeyEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier)
+                card_list.keyPressEvent(ev)
+                self._flush()
+
+            card_list.setCurrentIndex(0)
+            send_key(Qt.Key.Key_Right)
+            self.assertEqual(card_list.currentIndex(), 1)
+            send_key(Qt.Key.Key_Down)
+            self.assertEqual(card_list.currentIndex(), 3)
+            send_key(Qt.Key.Key_Left)
+            self.assertEqual(card_list.currentIndex(), 2)
+            send_key(Qt.Key.Key_Up)
+            self.assertEqual(card_list.currentIndex(), 0)
+            send_key(Qt.Key.Key_Down)
+            self.assertEqual(card_list.currentIndex(), 2)
+            send_key(Qt.Key.Key_Right)
+            self.assertEqual(card_list.currentIndex(), 3)
+            send_key(Qt.Key.Key_Up)
+            self.assertEqual(card_list.currentIndex(), 1)
+            send_key(Qt.Key.Key_Left)
+            self.assertEqual(card_list.currentIndex(), 0)
+
+            # 2. Below the 908 px inner breakpoint (e.g. 900 px and 600 px tab widths) -> 1 column.
+            self._resize_left_tab_panel(window, 900)
+            self._flush()
+            self.assertEqual(card_list.card_columns(), 1)
+            self._resize_left_tab_panel(window, 600)
+            self._flush()
+            self.assertEqual(card_list.card_columns(), 1)
+            self.assertEqual(card_list.existing_card_columns(), 1)
+            self.assertEqual(card_list.property("cardColumns"), 1)
+            self.assertEqual(card_list.property("existingCardColumns"), 1)
+            self.assertEqual({c.x() for c in cards}, {cards[0].x()})
+            self.assertEqual(len({c.width() for c in cards}), 1)
+            self.assertEqual(len({c.height() for c in cards}), 1)
+            self.assertEqual([c.y() for c in cards], sorted(c.y() for c in cards))
+            self.assertEqual(len({c.y() for c in cards}), 4)
+            assert_no_overlap_and_contained()
+
+            # 3. Widen back -> restores 2-column uniform packing cleanly.
+            self._resize_left_tab_panel(window, 980)
+            self._flush()
+            self.assertEqual(card_list.card_columns(), 2)
+            self.assertEqual(card_list.existing_card_columns(), 2)
+            self.assertEqual(card_list.property("existingCardColumns"), 2)
+            self.assertEqual(cards[0].y(), cards[1].y())
+            self.assertEqual(cards[2].y(), cards[3].y())
+            self.assertEqual(len({c.width() for c in cards}), 1)
+            self.assertEqual(len({c.height() for c in cards}), 1)
+            assert_no_overlap_and_contained()
+
+            # 4. 3 cards in wide mode -> Row 0: [New Layout | v2], Row 1: [v1 | empty], equal widths/heights.
+            card_list.blockSignals(True)
+            card_list.clear()
+            card_list.addItem("New Layout", None)
+            card_list.addItem("v2.h5", "ws/v2.h5", info={"filename": "v2.h5", "session_config": fx["sc_v2"]})
+            card_list.addItem("v1.h5", "ws/v1.h5", info={"filename": "v1.h5", "session_config": fx["sc_v1"]})
+            card_list.setCurrentIndex(0)
+            card_list.blockSignals(False)
+            self._flush()
+            three_cards = card_list.cardWidgets()
+            self.assertEqual(card_list.card_columns(), 2)
+            self.assertEqual(three_cards[0].y(), three_cards[1].y())
+            self.assertEqual(three_cards[2].x(), three_cards[0].x())
+            self.assertEqual(three_cards[2].y(), three_cards[0].geometry().bottom() + 1 + CARD_ROW_SPACING)
+            self.assertEqual(len({c.width() for c in three_cards}), 1)
+            self.assertEqual(len({c.height() for c in three_cards}), 1)
+            # Keyboard nav from col 1 on row 0 down to single card on row 1.
+            card_list.setCurrentIndex(1)
+            send_key(Qt.Key.Key_Down)
+            self.assertEqual(card_list.currentIndex(), 2)
+            send_key(Qt.Key.Key_Up)
+            self.assertEqual(card_list.currentIndex(), 0)
+
+            # 5. A lone New Layout card in wide mode still occupies exact half column width consistently.
+            card_list.blockSignals(True)
+            card_list.clear()
+            card_list.addItem("New Layout", None)
+            card_list.setCurrentIndex(0)
+            card_list.blockSignals(False)
+            self._flush()
+            lone_cards = card_list.cardWidgets()
+            self.assertEqual(card_list.card_columns(), 2)
+            self.assertEqual(card_list.property("existingCardColumns"), 2)
+            expected_half_w = (card_list._cards_host.width() - CARD_COLUMN_SPACING) // 2
+            self.assertEqual(lone_cards[0].width(), expected_half_w)
+
+    def test_format_cache_timestamp_converts_utc_to_local_timezone(self):
+        from desktop.Cache_Cards import _format_cache_timestamp
+
+        expected = (
+            datetime(2026, 12, 20, 3, 20, tzinfo=timezone.utc)
+            .astimezone()
+            .strftime("%Y-%m-%d %H:%M")
+        )
+        for sample in (
+            "2026-12-20T03:20:00Z",
+            "2026-12-20T03:20:00+00:00",
+            "2026-12-20T05:20:00+02:00",
+            "2026-12-20T03:20:00",
+            "2026-12-20 03:20:00",
+        ):
+            formatted = _format_cache_timestamp(sample)
+            self.assertEqual(formatted, expected, sample)
+            self.assertNotIn("UTC", formatted)
+
+        self.assertEqual(_format_cache_timestamp("2026-12-20"), "2026-12-20")
+        self.assertEqual(_format_cache_timestamp("not-a-date"), "not-a-date")
+        self.assertEqual(_format_cache_timestamp(""), "")
+        self.assertEqual(_format_cache_timestamp(None), "")
+
+    def test_uniform_heights_single_line_elision_badges_and_transparent_thumbnails(self):
+        from PySide6.QtGui import QColor
+        from desktop.Cache_Cards import (
+            THUMBNAIL_HEIGHT,
+            THUMBNAIL_WIDTH,
+            build_cache_card_badges,
+            render_cache_thumbnail_image,
+        )
+
+        # 1. Verify pill badge specs for SSN, BLAST, UMAP, and PaCMAP.
+        self.assertEqual(
+            build_cache_card_badges(
+                {
+                    "layout_method": "ssn",
+                    "network_type": "alignment",
+                    "alignment_score": "global",
+                    "normalization": "alignment_length",
+                    "top_edge_percent": 5.0,
+                }
+            ),
+            [("Global", "neutral"), ("Align", "neutral"), ("Top 5%", "accent")],
+        )
+        self.assertEqual(
+            build_cache_card_badges(
+                {
+                    "layout_method": "ssn",
+                    "network_type": "alignment",
+                    "alignment_score": "local",
+                    "normalization": "longer_sequence",
+                    "similarity_threshold": 0.45,
+                }
+            ),
+            [("Local", "neutral"), ("Long", "neutral"), ("\u2265 0.45", "accent")],
+        )
+        self.assertEqual(
+            build_cache_card_badges(
+                {
+                    "layout_method": "ssn",
+                    "network_type": "alignment",
+                    "alignment_score": "local",
+                    "normalization": "average_sequence",
+                    "similarity_threshold": 0.3,
+                }
+            ),
+            [("Local", "neutral"), ("Avg", "neutral"), ("\u2265 0.3", "accent")],
+        )
+        self.assertEqual(
+            build_cache_card_badges(
+                {
+                    "layout_method": "ssn",
+                    "network_type": "blast",
+                    "score_kind": cache_manifest.SCORE_KIND_EVALUE,
+                    "top_edge_percent": 2.5,
+                }
+            ),
+            [("BLAST", "neutral"), ("-Log10 E", "neutral"), ("Top 2.5%", "accent")],
+        )
+        self.assertEqual(
+            build_cache_card_badges(
+                {"layout_method": "umap", "umap_neighbors": 25, "umap_min_dist": 0.25}
+            ),
+            [("UMAP", "neutral"), ("k=25", "neutral"), ("md=0.25", "neutral")],
+        )
+        self.assertEqual(
+            build_cache_card_badges({"layout_method": "pacmap", "pacmap_neighbors": 14}),
+            [("PaCMAP", "neutral"), ("k=14", "neutral")],
+        )
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fx = self._create_workspace_fixture(root)
+
+            # 2. Verify default transparent RGBA thumbnails for both small and large networks.
+            small_h5 = root / "small_transparent.h5"
+            with h5py.File(small_h5, "w") as hf:
+                hf.create_dataset(
+                    "positions",
+                    data=np.array([[0.0, 0.0], [10.0, 10.0]], dtype=np.float32),
+                )
+            small_img = render_cache_thumbnail_image(str(small_h5))
+            self.assertIsNotNone(small_img)
+            self.assertEqual(QColor.fromRgba(small_img.pixel(0, 0)).alpha(), 0)
+
+            large_h5 = root / "large_transparent.h5"
+            rng = np.random.default_rng(11)
+            with h5py.File(large_h5, "w") as hf:
+                hf.create_dataset(
+                    "positions",
+                    data=rng.normal(0.0, 5.0, size=(3200, 2)).astype(np.float32),
+                )
+            large_img = render_cache_thumbnail_image(str(large_h5))
+            self.assertIsNotNone(large_img)
+            self.assertEqual(QColor.fromRgba(large_img.pixel(0, 0)).alpha(), 0)
+
+            # 3. Plant a cache with 90+ character title, MSA, and Embedding filenames.
+            long_msa_name = (
+                "extremely_long_multi_kingdom_fungal_expansins_curated_alignment_"
+                "trimmed_v2026_release_sparse.h5"
+            )
+            long_embed_name = (
+                "extremely_long_ankh_large_per_residue_protein_language_model_"
+                "embeddings_fp16_final_release.h5"
+            )
+            long_cache_name = (
+                "extremely_long_layout_cache_iteration_experiment_name_for_elision_"
+                "verification_version_99.h5"
+            )
+            (root / "inputs" / "Multiple_Alignments" / long_msa_name).write_bytes(b"msa")
+            (root / "Embeddings" / long_embed_name).write_bytes(b"embed")
+            sc_long = dict(
+                fx["sc_v2"],
+                msa_file=str(root / "inputs" / "Multiple_Alignments" / long_msa_name),
+                embedding_file=str(root / "Embeddings" / long_embed_name),
+                saved_at_utc="2026-12-20T03:20:00Z",
+            )
+            _write_cache_file(
+                fx["ws_folder"] / long_cache_name,
+                fx["manifest"]["manifest_id"],
+                sc_long,
+                nodes=120,
+                edges=600,
+                mtime=1_700_000_500,
+            )
+
+            window = self._open_fixture_window(root)
+            self._resize_left_tab_panel(window, 980)
+            win_w_before = window.width()
+            window.cb_fasta.refresh_callback()
+            window.cb_hdf5.refresh_callback()
+            window.cb_fasta.setCurrentText(fx["fasta"].name)
+            window.cb_hdf5.setCurrentText(fx["net"].name)
+            self._wait_discovery(window)
+
+            card_list = window.cache_card_list
+            self.assertEqual(card_list.two_column_min_width(), 908)
+            cards = card_list.cardWidgets()
+            self.assertEqual(len(cards), 4)
+            self.assertEqual(card_list.card_columns(), 2)
+            # Window did not widen and there is zero horizontal overflow.
+            self.assertEqual(window.width(), win_w_before)
+            self.assertEqual(window.tabs.currentWidget().horizontalScrollBar().maximum(), 0)
+
+            # Identical fixed height and thumbnail dimensions across ALL cards (including New Layout).
+            heights_before = [c.height() for c in cards]
+            self.assertEqual(len(set(heights_before)), 1, heights_before)
+            for card in cards:
+                self.assertEqual(card.thumbnail_box.width(), THUMBNAIL_WIDTH)
+                self.assertEqual(card.thumbnail_box.height(), THUMBNAIL_HEIGHT)
+
+            # Toggling New Layout selected/unselected changes height by 0 px.
+            list_h_before = card_list.height()
+            cards[0].clicked.emit(0)
+            self._flush()
+            self.assertEqual([c.height() for c in cards], heights_before)
+            self.assertEqual(card_list.height(), list_h_before)
+            cards[1].clicked.emit(1)
+            self._flush()
+            self.assertEqual([c.height() for c in cards], heights_before)
+            self.assertEqual(card_list.height(), list_h_before)
+
+            # Long title, MSA, and Embedding lines elide single-line with "..." without overflow.
+            long_card = cards[1]
+            self.assertEqual(long_card.title_label.text(), long_cache_name)
+            self.assertTrue(long_card.title_label.is_elided())
+            self.assertTrue(long_card.title_label.elided_text().endswith("..."))
+            self.assertGreater(
+                long_card.badge_row.x(), long_card.title_label.geometry().right()
+            )
+            self.assertLessEqual(
+                long_card.badge_row.geometry().right(),
+                long_card.contentsRect().right(),
+            )
+            self.assertIn(long_cache_name, long_card.toolTip())
+            self.assertNotIn("UTC", long_card.toolTip())
+            self.assertTrue(long_card.msa_line.is_elided())
+            self.assertIn("...", long_card.msa_line.rendered_text())
+            self.assertTrue(long_card.embed_line.is_elided())
+            self.assertIn("...", long_card.embed_line.rendered_text())
+            # Full HTML metadata summary remains intact for inspection & tests.
+            plain_details_html = card_list.cardDetailsHtml(1).replace("\u200b", "")
+            self.assertIn(long_msa_name, plain_details_html)
+            self.assertIn(long_embed_name, plain_details_html)
+            # Selected card pill styling adapts cleanly in Light & Dark modes.
+            light_badges = long_card.badge_specs()
+            self.assertEqual(light_badges[0]["bg"], Studio_Theme.TOKENS["surface"])
+            self.assertEqual(light_badges[2]["bg"], Studio_Theme.TOKENS["accent_soft"])
+
+            self.addCleanup(self._restore_default_theme)
+            dark_win = self._switch_window(window, root, window.switch_appearance_mode, "dark")
+            dark_cards = dark_win.cache_card_list.cardWidgets()
+            self.assertEqual(len({c.height() for c in dark_cards}), 1)
+            dark_badges = dark_cards[1].badge_specs()
+            self.assertEqual(dark_badges[0]["bg"], Studio_Theme.TOKENS["surface_muted"])
+            self.assertEqual(dark_badges[2]["fg"], Studio_Theme.TOKENS["accent"])
+            self._close_window(dark_win)
+
+    def test_metadata_rows_leading_icons_alignment_spacing_and_theme_refresh(self):
+        from PySide6.QtGui import QFont
+        from desktop.Cache_Cards import (
+            BADGE_GAP,
+            BADGE_HEIGHT,
+            BADGE_MIN_WIDTH,
+            BADGE_PAD_X,
+            BADGE_PIXEL_SIZE,
+            CARD_DETAIL_ROW_GAP,
+            CARD_HEADER_GAP,
+            CARD_HEADER_TO_DETAIL_GAP,
+            CARD_TITLE_PIXEL_SIZE,
+            META_STATUS_SLOT_WIDTH,
+            MIN_TWO_COL_CARD_WIDTH,
+            compute_uniform_card_height,
+        )
+
+        self.assertIn(CARD_TITLE_PIXEL_SIZE, (15, 16))
+        self.assertEqual(MIN_TWO_COL_CARD_WIDTH, 450)
+        self.assertEqual(BADGE_MIN_WIDTH, 0)
+        self.assertEqual(BADGE_PAD_X, 6)
+        self.assertEqual(BADGE_HEIGHT, 20)
+        self.assertEqual(BADGE_GAP, 4)
+        self.assertEqual(BADGE_PIXEL_SIZE, 11)
+        self.assertEqual(CARD_HEADER_GAP, 8)
+        self.assertGreaterEqual(CARD_HEADER_TO_DETAIL_GAP, 6)
+        self.assertGreaterEqual(CARD_DETAIL_ROW_GAP, 6)
+        self.assertGreaterEqual(META_STATUS_SLOT_WIDTH, 14)
+        self.assertLessEqual(META_STATUS_SLOT_WIDTH, 16)
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fx = self._create_workspace_fixture(root)
+            # Add a cache whose missing MSA filename does NOT contain the word "missing"
+            # and carries an MSA reference ID/offset so we can assert both are omitted visually.
+            sc_absent = dict(
+                fx["sc_v1"],
+                msa_file=str(root / "inputs" / "Multiple_Alignments" / "absent_alignment_v1.h5"),
+                embedding_file=str(fx["embed_present"]),
+                alignment_reference_id="XP_007399765.1",
+                alignment_offset=9,
+                saved_at_utc="2026-12-20T08:00:00Z",
+            )
+            _write_cache_file(
+                fx["ws_folder"] / "version_03.h5",
+                fx["manifest"]["manifest_id"],
+                sc_absent,
+                nodes=150,
+                edges=800,
+                mtime=1_700_000_300,
+            )
+
+            window = self._open_fixture_window(root)
+            self._resize_left_tab_panel(window, 980)
+            window.cb_fasta.refresh_callback()
+            window.cb_hdf5.refresh_callback()
+            window.cb_fasta.setCurrentText(fx["fasta"].name)
+            window.cb_hdf5.setCurrentText(fx["net"].name)
+            self._wait_discovery(window)
+
+            card_list = window.cache_card_list
+            cards = card_list.cardWidgets()
+            # cards[0]=New Layout, cards[1]=version_03 (missing MSA + present Embed),
+            # cards[2]=version_02 (present MSA + (none) Embed), cards[3]=version_01.
+            self.assertEqual(len(cards), 4)
+            self.assertEqual(card_list.card_columns(), 2)
+
+            # Uniform compact fixed height across New Layout (unselected & selected) and all saved cards.
+            heights = [c.height() for c in cards]
+            self.assertEqual(len(set(heights)), 1, heights)
+            self.assertEqual(heights[0], compute_uniform_card_height(cards[0].font()))
+            self.assertGreaterEqual(heights[0], 90)
+            self.assertLessEqual(heights[0], 98)
+            cards[0].clicked.emit(0)
+            self._flush()
+            self.assertEqual([c.height() for c in cards], heights)
+            cards[1].clicked.emit(1)
+            self._flush()
+            self.assertEqual([c.height() for c in cards], heights)
+            # New Layout and saved cards share the larger bold title size with no timestamp/checkmark.
+            for card in cards:
+                self.assertFalse(hasattr(card, "timestamp_label"))
+                self.assertFalse(hasattr(card, "check_badge"))
+                self.assertEqual(card.title_label.font().pixelSize(), CARD_TITLE_PIXEL_SIZE)
+                self.assertGreaterEqual(card.title_label.font().weight(), QFont.Weight.DemiBold)
+
+            absent_card = cards[1]
+            present_none_card = cards[2]
+
+            # 1. No "Ref:" / reference ID shown on cache cards, while Tab 1 still auto-fills it.
+            for card in cards[1:]:
+                self.assertNotIn("Ref:", card.msa_line.rendered_text())
+                self.assertNotIn("XP_007399765.1", card.msa_line.rendered_text())
+                self.assertNotIn("Ref:", card.msa_line.toolTip())
+                self.assertNotIn("Ref:", card.details_html())
+                self.assertNotIn("XP_007399765.1", card.details_html())
+            self.assertEqual(window.line_ref.text(), "XP_007399765.1")
+            self.assertEqual(window.spin_alignment_offset.value(), 9)
+
+            # 2. Missing row shows leading amber triangle-alert icon and clean filename only;
+            #    "missing" stays in tooltip & details_html for accessibility/inspection.
+            self.assertEqual(absent_card.msa_line.icon_name, "triangle-alert")
+            self.assertEqual(absent_card.msa_line.icon_color, Studio_Theme.TOKENS["warning"])
+            self.assertEqual(absent_card.msa_line.rendered_text(), "MSA: absent_alignment_v1.h5")
+            self.assertNotIn("missing", absent_card.msa_line.rendered_text().lower())
+            self.assertIn("missing", absent_card.msa_line.toolTip().lower())
+            self.assertIn("missing", absent_card.details_html().lower())
+            self.assertEqual(absent_card.embed_line.icon_name, "check")
+            self.assertEqual(absent_card.embed_line.icon_color, Studio_Theme.TOKENS["success"])
+
+            # 3. Present + (none) card keeps empty fixed-width spacer on the (none) row so
+            #    MSA: / Embed: labels and filenames align on the exact same vertical lines.
+            self.assertEqual(present_none_card.msa_line.icon_name, "check")
+            self.assertEqual(
+                present_none_card.msa_line.icon_color, Studio_Theme.TOKENS["success"]
+            )
+            self.assertIsNone(present_none_card.embed_line.icon_name)
+            self.assertIsNone(present_none_card.embed_line.icon_color)
+            self.assertEqual(present_none_card.embed_line.status, "none")
+
+            for card in cards[1:]:
+                msa = card.msa_line
+                emb = card.embed_line
+                # Row 0: larger bold title on the left + snug right-justified badges on the same band.
+                self.assertTrue(card.contentsRect().contains(card.title_label.geometry()))
+                self.assertTrue(card.contentsRect().contains(card.badge_row.geometry()))
+                self.assertGreater(card.badge_row.x(), card.title_label.x())
+                self.assertGreaterEqual(
+                    card.badge_row.x(),
+                    card.title_label.geometry().right() + 1,
+                )
+                title_cy = card.title_label.y() + card.title_label.height() / 2.0
+                badge_cy = card.badge_row.y() + card.badge_row.height() / 2.0
+                self.assertLessEqual(abs(title_cy - badge_cy), 2.0)
+                # Left-to-right column order: leading icon slot -> label prefix -> filename.
+                for row in (msa, emb):
+                    self.assertEqual(row.icon_slot_rect().width(), META_STATUS_SLOT_WIDTH)
+                    self.assertLess(row.icon_slot_rect().right(), row.label_rect().left())
+                    self.assertLess(row.label_rect().right(), row.value_rect().left())
+                # Exact vertical alignment between MSA: and Embed: rows.
+                self.assertEqual(msa.icon_slot_rect().left(), emb.icon_slot_rect().left())
+                self.assertEqual(msa.label_rect().left(), emb.label_rect().left())
+                self.assertEqual(msa.label_rect().width(), emb.label_rect().width())
+                self.assertEqual(msa.value_rect().left(), emb.value_rect().left())
+                # Generous vertical spacing (>= 6 px) with zero clipping and centered thumbnail.
+                row0_bottom = max(
+                    card.title_label.y() + card.title_label.height(),
+                    card.badge_row.y() + card.badge_row.height(),
+                )
+                gap_header_msa = msa.y() - row0_bottom
+                gap_msa_embed = emb.y() - (msa.y() + msa.height())
+                self.assertGreaterEqual(gap_header_msa, 6)
+                self.assertGreaterEqual(gap_msa_embed, 6)
+                self.assertTrue(card.contentsRect().contains(msa.geometry()))
+                self.assertTrue(card.contentsRect().contains(emb.geometry()))
+                thumb_center_y = card.thumbnail_box.y() + card.thumbnail_box.height() / 2.0
+                self.assertLessEqual(abs(thumb_center_y - (card.height() / 2.0)), 1.0)
+
+            # 4. Live refresh_theme() updates leading icons & label colors across Light,
+            #    Dark, Theme Colors, and High Contrast without breaking uniform heights.
+            self.addCleanup(self._restore_default_theme)
+            light_success = Studio_Theme.TOKENS["success"]
+            light_warning = Studio_Theme.TOKENS["warning"]
+            light_label = Studio_Theme.TOKENS["text_muted"]
+            self.assertEqual(absent_card.embed_line.icon_color, light_success)
+            self.assertEqual(absent_card.msa_line.icon_color, light_warning)
+            self.assertEqual(absent_card.msa_line.label_color, light_label)
+
+            Studio_Theme.set_theme_color("teal", high_contrast=False, dark=True)
+            card_list.refresh_theme()
+            self._flush()
+            self.assertNotEqual(Studio_Theme.TOKENS["success"], light_success)
+            self.assertNotEqual(Studio_Theme.TOKENS["warning"], light_warning)
+            self.assertEqual(absent_card.embed_line.icon_color, Studio_Theme.TOKENS["success"])
+            self.assertEqual(absent_card.msa_line.icon_color, Studio_Theme.TOKENS["warning"])
+            self.assertEqual(absent_card.msa_line.label_color, Studio_Theme.TOKENS["text_muted"])
+            self.assertEqual(len({c.height() for c in cards}), 1)
+
+            Studio_Theme.set_theme_color("teal", high_contrast=True, dark=True)
+            card_list.refresh_theme()
+            self._flush()
+            self.assertEqual(absent_card.msa_line.label_color, Studio_Theme.TOKENS["text_soft"])
+            self.assertEqual(
+                present_none_card.embed_line.value_color, Studio_Theme.TOKENS["text_muted"]
+            )
+            self.assertEqual(len({c.height() for c in cards}), 1)
+
+    def test_build_cache_card_tip_html_complete_details_and_theme_adaptation(self):
+        from desktop.Cache_Cards import build_cache_card_tip_html
+        from desktop.Tip_Panel import SpacedTipLabel
+
+        self.addCleanup(self._restore_default_theme)
+        Studio_Theme.set_theme_color(
+            Studio_Theme.DEFAULT_THEME_COLOR, high_contrast=False, dark=False
+        )
+
+        long_cache_name = (
+            "extremely_long_layout_cache_iteration_experiment_name_for_tip_panel_"
+            "verification_version_42.h5"
+        )
+        long_msa_name = (
+            "extremely_long_multi_kingdom_fungal_expansins_curated_alignment_"
+            "trimmed_v2026_release_sparse.h5"
+        )
+        long_embed_name = (
+            "extremely_long_ankh_large_per_residue_protein_language_model_"
+            "embeddings_fp16_final_release.h5"
+        )
+        expected_ts = (
+            datetime(2026, 12, 19, 14, 10, tzinfo=timezone.utc)
+            .astimezone()
+            .strftime("%Y-%m-%d %H:%M")
+        )
+
+        # 1. Full SSN Global cache with present MSA + Ref ID + Offset, missing Embedding, and network size.
+        info_global = {
+            "filename": long_cache_name,
+            "msa_exists": True,
+            "embedding_exists": False,
+            "session_config": {
+                "layout_method": "ssn",
+                "network_type": "alignment",
+                "alignment_score": "global",
+                "normalization": "alignment_length",
+                "top_edge_percent": 10.0,
+                "similarity_threshold": None,
+                "msa_file": f"/data/msa/{long_msa_name}",
+                "embedding_file": f"/data/embed/{long_embed_name}",
+                "alignment_reference_id": "XP_007399765.1",
+                "alignment_offset": 9,
+                "saved_at_utc": "2026-12-19T14:10:00Z",
+            },
+        }
+        entry_meta = {"node_count": 3817, "edge_count": 728140}
+
+        light_html = build_cache_card_tip_html(info_global, cache_entry_meta=entry_meta)
+        light_plain = light_html.replace("\u200b", "")
+        self.assertIn(long_cache_name, light_plain)
+        self.assertIn(f"Saved {expected_ts}", light_plain)
+        self.assertNotIn("UTC", light_plain)
+        self.assertIn("Global (Needleman-Wunsch)", light_plain)
+        self.assertIn("Alignment Length", light_plain)
+        self.assertIn("Top 10%", light_plain)
+        self.assertIn(long_msa_name, light_plain)
+        self.assertIn("found", light_plain)
+        self.assertIn("Ref: XP_007399765.1 (+9)", light_plain)
+        self.assertIn(long_embed_name, light_plain)
+        self.assertIn("missing", light_plain)
+        self.assertIn("3,817 nodes", light_plain)
+        self.assertIn("728,140 edges", light_plain)
+
+        light_text_hex = Studio_Theme.TOKENS["text"]
+        light_muted_hex = Studio_Theme.TOKENS["text_muted"]
+        light_success_hex = Studio_Theme.status_color("success")
+        light_warning_hex = Studio_Theme.status_color("warning")
+        self.assertIn(light_text_hex, light_html)
+        self.assertIn(light_muted_hex, light_html)
+        self.assertIn(light_success_hex, light_html)
+        self.assertIn(light_warning_hex, light_html)
+
+        # Renders cleanly inside SpacedTipLabel.setReport(..., "info") with zero horizontal overflow.
+        tip_panel = SpacedTipLabel("Hint")
+        self.addCleanup(tip_panel.deleteLater)
+        Studio_Theme.add_hint_icon(tip_panel)
+        tip_panel.resize(420, tip_panel.preferred_height())
+        tip_panel.setReport(light_html, "info")
+        self._flush()
+        self.assertEqual(tip_panel.horizontalScrollBar().maximum(), 0)
+        rendered_plain = tip_panel.toPlainText().replace("\u200b", "")
+        self.assertIn(long_cache_name, rendered_plain)
+        self.assertIn(long_msa_name, rendered_plain)
+        self.assertIn(long_embed_name, rendered_plain)
+        self.assertIn("Ref: XP_007399765.1 (+9)", rendered_plain)
+
+        # 2. Dark mode re-renders cleanly with live Dark TOKENS.
+        Studio_Theme.set_theme_color("teal", high_contrast=False, dark=True)
+        dark_html = build_cache_card_tip_html(info_global, cache_entry_meta=entry_meta)
+        self.assertNotEqual(Studio_Theme.TOKENS["text"], light_text_hex)
+        self.assertIn(Studio_Theme.TOKENS["text"], dark_html)
+        self.assertIn(Studio_Theme.TOKENS["text_muted"], dark_html)
+        self.assertIn(Studio_Theme.status_color("success"), dark_html)
+        self.assertIn(Studio_Theme.status_color("warning"), dark_html)
+        self.assertNotIn(light_text_hex, dark_html)
+
+        # 3. Local + Score threshold, UMAP, PaCMAP, BLAST-EFI, BLAST E-Value, and missing session_config.
+        local_html = build_cache_card_tip_html(
+            {
+                "filename": "local_v1.h5",
+                "msa_exists": False,
+                "session_config": {
+                    "layout_method": "ssn",
+                    "network_type": "alignment",
+                    "alignment_score": "local",
+                    "normalization": "shorter_sequence",
+                    "similarity_threshold": 0.45,
+                    "msa_file": "missing_msa.fasta",
+                    "embedding_file": None,
+                    "alignment_reference_id": "REF_NEG",
+                    "alignment_offset": -4,
+                },
+            }
+        )
+        self.assertIn("Local (Smith-Waterman)", local_html)
+        self.assertIn("Shorter Sequence", local_html)
+        self.assertIn("0.45", local_html)
+        self.assertIn("Ref: REF_NEG (-4)", local_html)
+        self.assertIn("(none)", local_html)
+        self.assertIn("missing", local_html)
+
+        umap_html = build_cache_card_tip_html(
+            {
+                "filename": "umap_v1.h5",
+                "session_config": {
+                    "layout_method": "umap",
+                    "network_type": "alignment",
+                    "alignment_score": "global",
+                    "normalization": "average_sequence",
+                    "umap_neighbors": 15,
+                    "umap_min_dist": 0.25,
+                },
+            }
+        )
+        self.assertIn("UMAP (k=15, min_dist=0.25)", umap_html)
+        self.assertIn("Global (Needleman-Wunsch)", umap_html)
+        self.assertIn("Average Sequence", umap_html)
+
+        pacmap_html = build_cache_card_tip_html(
+            {
+                "filename": "pacmap_v1.h5",
+                "session_config": {
+                    "layout_method": "pacmap",
+                    "network_type": "blast",
+                    "network_label": "BLAST-EFI",
+                    "score_kind": cache_manifest.SCORE_KIND_EFI,
+                    "pacmap_neighbors": 14,
+                },
+            }
+        )
+        self.assertIn("PaCMAP (k=14)", pacmap_html)
+        self.assertIn("BLAST (EFI Alignment Score)", pacmap_html)
+
+        blast_eval_html = build_cache_card_tip_html(
+            {
+                "filename": "blast_evalue.h5",
+                "session_config": {
+                    "layout_method": "ssn",
+                    "network_type": "blast",
+                    "network_label": "BLAST",
+                    "score_kind": cache_manifest.SCORE_KIND_EVALUE,
+                    "top_edge_percent": 2.5,
+                },
+            }
+        )
+        self.assertIn("BLAST (-Log10 E-Value)", blast_eval_html)
+        self.assertIn("Top 2.5%", blast_eval_html)
+
+        legacy_html = build_cache_card_tip_html(
+            {
+                "filename": "legacy.h5",
+                "modified_utc": "2026-12-19T14:10:00Z",
+                "session_config": None,
+                "node_count": 120,
+            }
+        )
+        self.assertIn("legacy.h5", legacy_html)
+        self.assertIn(f"Saved {expected_ts}", legacy_html)
+        self.assertIn("No saved session configuration.", legacy_html)
+        self.assertIn("120 nodes", legacy_html)
 
 
 if __name__ == "__main__":

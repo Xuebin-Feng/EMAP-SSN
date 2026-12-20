@@ -227,16 +227,17 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             self.app.processEvents()
 
             tab = self.window.tabs.widget(0).widget()
-            preview_card = self.window.cache_preview_card
+            self.assertFalse(hasattr(self.window, "cache_section_top_separator"))
+            card_list = self.window.cache_card_list
+            hdf5_label = self.window.labels["INPUT_HDF5"]
             msa_label = self.window.labels["MSA_FILE"]
             separator = self.window.cache_file_separator
             cache_label = self.window.labels["TARGET_CACHE"]
-            target_label = self.window.labels["TARGET_CACHE_FILE"]
-            preview_position = preview_card.mapTo(tab, QPoint(0, 0))
+            hdf5_position = hdf5_label.mapTo(tab, QPoint(0, 0))
+            card_list_position = card_list.mapTo(tab, QPoint(0, 0))
             msa_position = msa_label.mapTo(tab, QPoint(0, 0))
             separator_position = separator.mapTo(tab, QPoint(0, 0))
             cache_position = cache_label.mapTo(tab, QPoint(0, 0))
-            target_position = target_label.mapTo(tab, QPoint(0, 0))
             expected_margin = self.namespace["CONFIG_TAB_CONTENT_MARGIN"]
             expected_spacing = self.namespace["CONFIG_SEPARATOR_PADDING"]
 
@@ -249,27 +250,28 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             )
             self.assertEqual(
                 separator_position.y()
-                - preview_position.y()
-                - preview_card.height(),
+                - card_list_position.y()
+                - card_list.height(),
                 expected_spacing,
             )
             self.assertEqual(
                 msa_position.y() - separator_position.y() - separator.height(),
                 expected_spacing,
             )
-            self.assertEqual(cache_label.text(), "Cache:")
-            self.assertGreater(target_position.y(), cache_position.y())
-            self.assertGreater(preview_position.y(), target_position.y())
-            self.assertGreater(separator_position.y(), preview_position.y())
+            self.assertEqual(cache_label.text(), "Layout Cache:")
+            self.assertGreater(cache_position.y(), hdf5_position.y())
+            self.assertGreater(card_list_position.y(), cache_position.y())
+            self.assertGreater(separator_position.y(), card_list_position.y())
             self.assertGreater(msa_position.y(), separator_position.y())
+            # Two cards fit completely without triggering a spurious vertical scrollbar.
+            self.assertEqual(card_list.scroll_area.verticalScrollBar().maximum(), 0)
 
             self.assertTrue(self.window.line_new_cache.isHidden())
             combo.setCurrentIndex(0)
             self.app.processEvents()
             self.assertFalse(self.window.line_new_cache.isHidden())
             self.assertTrue(self.window.line_new_cache.isEnabled())
-            target_layout = self.window.line_new_cache.parentWidget().layout()
-            self.assertEqual(target_layout.stretch(0), target_layout.stretch(1))
+            self.assertIs(self.window.line_new_cache.parentWidget(), card_list.cardWidgets()[0])
 
             self.window.line_new_cache.setText("temporary-name")
             combo.setCurrentIndex(1)
@@ -726,9 +728,11 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         self._select("a.fasta")
         self._finish(self.workers[-1])
         self.assertIn("[BLAST-EFI]", pathlib.Path(self.window.current_cache_folder).name)
-        self.assertFalse(self.window.btn_open_target_folder.isEnabled())
+        self.assertTrue(self.window.btn_open_target_folder.isEnabled())
+        self.assertEqual(self.window.btn_open_target_folder.styleSheet(), "")
+        self.assertEqual(self.window.lbl_cache_section_meta.text(), "No matching layout cache")
 
-        # Once a v2 workspace folder exists for the EFI network, discovery resolves and enables it.
+        # Once a v2 workspace folder exists for the EFI network, discovery resolves and accents the button.
         compatibility = self.cache_manifest.build_workspace_compatibility(
             sequence["sha256"], network["sha256"], layout_mode="physics",
         )
@@ -743,6 +747,8 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         self.assertEqual(self._tracker(), "Workspace Folder: as_efi")
         self.assertEqual(pathlib.Path(self.window.current_cache_folder), layouts / "as_efi")
         self.assertTrue(self.window.btn_open_target_folder.isEnabled())
+        self.assertNotEqual(self.window.btn_open_target_folder.styleSheet(), "")
+        self.assertEqual(self.window.lbl_cache_section_meta.text(), "as_efi")
 
     def test_giving_up_on_the_selected_inputs_stops_their_hashing(self):
         """However discovery gives up on the selected inputs, it stops the

@@ -7,18 +7,18 @@
 Under a padded line like the saved-config row's (the tab's sections have no
 titles), a switch per category (Fewer Edges Drawn While Moving, No Zoom
 Animation, Update Colors After Mouse Release, Update Web Pages After Mouse
-Release) and Show Frame Rate (FPS), all off by default. The section has
-its own two columns under the colour grid above it: two switches to a row in
-that order, the first column's labels at Text Color's x and the second's at
-Initial Node Color's at every width where the two are side by side, each
-column's labels as wide as its longest and its switches lined up with each
-other, a gap after the labels (twice the field spacing), not with the colour
-fields. These tests check the section's place and spacing, its columns in
-English and Chinese, that its labels leave the shared label column and the
-colour grid's second column as they were, that it stacks together with the
-colour rows, one switch a line in order, saving and loading the switches, the
-old single switch in a settings file or saved profile, the tips, and that no
-switch is greyed while Layout Method is UMAP or PaCMAP.
+Release) and Show Frame Rate (FPS), all off by default. The section uses an
+adaptive 3 -> 2 -> 1 column layout (AdaptiveSwitchGridLayout): three columns
+in two rows (3 + 2) when wide, two columns in three rows (2 + 2 + 1) at medium
+widths (aligning column 1 with the colour grid above when both are two-column
+and both switch columns fit), and one column in five rows when narrow. Within
+every active column, labels take that column's longest label's width and its
+switches align vertically a LOW_RESOURCE_SWITCH_GAP after them, independent of
+the window's shared label column and the colour fields above. These tests check
+the section's place, spacing, adaptive 3 -> 2 -> 1 transitions in English and
+Chinese, zero clipping/overlap/horizontal scroll across repeated resizes,
+independence from the shared label column, saving and loading, legacy single
+switch migration, tips, and UMAP/PaCMAP enabled state.
 The settings themselves are in test_low_resource_mode.
 """
 import json
@@ -56,29 +56,36 @@ LABELS = {"FEWER_EDGES_WHILE_MOVING": "Fewer Edges Drawn While Moving:",
 
 
 class SectionGeometry:
-    """The section's geometry, checked in a window the class opens (cls.window, cls.namespace).
+    """The section's adaptive 3 -> 2 -> 1 geometry, checked in cls.window / cls.namespace.
 
     A mixin: the English and the Chinese test classes run these on windows
     built under each language.
     """
 
-    # The switches' rows in the section, 2-2-1 in the user's order.
-    ROWS = (("FEWER_EDGES_WHILE_MOVING", "LOW_RESOURCE_ANIMATIONS"),
-            ("LOW_RESOURCE_DRAWING", "LOW_RESOURCE_WEBSERVER"), ("SHOW_FPS",))
-    LEFT = ("FEWER_EDGES_WHILE_MOVING", "LOW_RESOURCE_DRAWING", "SHOW_FPS")
-    RIGHT = ("LOW_RESOURCE_ANIMATIONS", "LOW_RESOURCE_WEBSERVER")
+    ROWS_BY_COLS = {
+        3: (
+            ("FEWER_EDGES_WHILE_MOVING", "LOW_RESOURCE_ANIMATIONS", "LOW_RESOURCE_DRAWING"),
+            ("LOW_RESOURCE_WEBSERVER", "SHOW_FPS"),
+        ),
+        2: (
+            ("FEWER_EDGES_WHILE_MOVING", "LOW_RESOURCE_ANIMATIONS"),
+            ("LOW_RESOURCE_DRAWING", "LOW_RESOURCE_WEBSERVER"),
+            ("SHOW_FPS",),
+        ),
+        1: tuple((key,) for key in SWITCHES),
+    }
     COLOUR_SECOND_LABELS = ("TEXT_COLOR", "HOVER_COLOR", "EDGE_COLOR")
     # Whether the section's widest label is wider than the shared label column
     # (it is in English; Chinese labels are shorter than the column's 190 px).
     WIDER_THAN_LABEL_COLUMN = True
 
-    def x(self, widget):
+    def x(self, widget, window=None):
         from PySide6.QtCore import QPoint
-        return widget.mapTo(self.window, QPoint(0, 0)).x()
+        return widget.mapTo(window or self.window, QPoint(0, 0)).x()
 
-    def y(self, widget):
+    def y(self, widget, window=None):
         from PySide6.QtCore import QPoint
-        return widget.mapTo(self.window, QPoint(0, 0)).y()
+        return widget.mapTo(window or self.window, QPoint(0, 0)).y()
 
     def natural(self, label):
         """A label's own width: a fresh copy, as a fixed-width one hints its fixed width."""
@@ -98,8 +105,13 @@ class SectionGeometry:
         parent = widget.parentWidget()
         return parent if parent.objectName() == "wrapper" else widget
 
+    def section(self, window=None):
+        """The Low Resource Mode section widget on Tab 3."""
+        win = window or self.window
+        return win.tabs.widget(2).widget().findChild(QWidget, "lowResourceSection")
+
     def row_group(self, key, window=None):
-        """The row layout's widget a switch's label is in."""
+        """The row layout's widget a setting's label is in."""
         return (window or self.window).labels[key].parentWidget()
 
     def assert_label_texts(self):
@@ -139,135 +151,264 @@ class SectionGeometry:
             self.app.processEvents()
         return window
 
-    def resize_window(self, width, window=None):
+    def resize_section(self, target_width, window=None):
+        """Resize window and splitter so lowResourceSection gets target_width when reachable."""
         window = window or self.window
-        window.resize(width, 900)
-        for _ in range(2):
+        section = self.section(window)
+        scroll = window.tabs.widget(2)
+        chrome = scroll.width() - section.width()
+        tab_width = max(scroll.minimumWidth(), target_width + chrome)
+        right_min = max(326, window.right_panel.minimumSizeHint().width())
+        window.resize(max(window.minimumSizeHint().width(), tab_width + right_min + 40), 900)
+        window.main_split.setSizes([tab_width + 4, right_min])
+        for _ in range(4):
             self.app.processEvents()
+        delta = target_width - section.width()
+        if delta != 0:
+            left, right = window.main_split.sizes()
+            if right - delta < right_min:
+                window.resize(window.width() + (right_min - (right - delta)), 900)
+                for _ in range(2):
+                    self.app.processEvents()
+                left, right = window.main_split.sizes()
+            window.main_split.setSizes([max(1, left + delta), max(right_min, right - delta)])
+            for _ in range(4):
+                self.app.processEvents()
+        return section.width()
 
-    def sweep_widths(self, stop, *anchors, window=None, dense_offsets=None,
-                     between_points=7, wide_points=10):
-        """Targeted widths: endpoints, a dense band around each anchor row's
-        wrap/stack transition, and representative widths across every span."""
+    def assert_section_invariants(self, expected_cols, window=None, *, check_no_horizontal_scroll=True):
+        """Check exact row/column grouping, label widths, switch alignment, containment, and zero scroll."""
         window = window or self.window
-        floor = window.minimumSizeHint().width()
-        offsets = (
-            (-30, -20, -15, -10, -5, -2, -1, 0, 1, 2, 5, 10, 15, 20, 30)
-            if dense_offsets is None
-            else dense_offsets
-        )
-        thresholds = sorted({
-            max(floor, min(stop - 1, row.layout()._wide_width() + (window.width() - row.width())))
-            for row in anchors
-        })
-        widths = {floor, stop - 1}
-        for threshold in thresholds:
-            for offset in offsets:
-                widths.add(threshold + offset)
-        boundaries = [floor, *thresholds, stop - 1]
-        for index, (low, high) in enumerate(zip(boundaries, boundaries[1:])):
-            if high - low <= 1:
-                continue
-            count = wide_points if index == len(boundaries) - 2 else between_points
-            for step in range(1, count + 1):
-                widths.add(low + (high - low) * step // (count + 1))
-        return sorted(width for width in widths if floor <= width < stop)
+        section = self.section(window)
+        layout = section.layout()
+        scroll = window.tabs.widget(2)
+        page = scroll.widget()
+        gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
+        row_gap = self.namespace["CONFIG_TAB_ROW_SPACING"]
+        margin = self.x(window.labels["NODE_SIZE"], window)
+        expected_rows = self.ROWS_BY_COLS[expected_cols]
 
-    def test_two_switches_a_row_in_the_sections_own_columns(self):
+        self.assertEqual(section.property("columnCount"), expected_cols)
+        self.assertEqual(section.property("stacked"), expected_cols == 1)
+        self.assertEqual(section.height(), layout.heightForWidth(section.width()))
+        if check_no_horizontal_scroll:
+            self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
+
+        # Row ordering and grouping.
+        tops = [self.y(window.labels[keys[0]], window) for keys in expected_rows]
+        self.assertEqual(tops, sorted(set(tops)))
+        rows_seen = [[key for key in SWITCHES if self.y(window.labels[key], window) == top]
+                     for top in tops]
+        self.assertEqual(rows_seen, [list(keys) for keys in expected_rows])
+
+        # Exact vertical spacing between consecutive rows.
+        for prev_keys, next_keys in zip(expected_rows, expected_rows[1:]):
+            prev_bottom = max(self.y(window.labels[k], window) + window.labels[k].height()
+                              for k in prev_keys)
+            next_top = min(self.y(window.labels[k], window) for k in next_keys)
+            self.assertEqual(next_top - prev_bottom, row_gap)
+
+        # Per-column label widths, x alignment, switch alignment, and non-clipping.
+        col_xs = []
+        col_right_edges = []
+        for col in range(expected_cols):
+            col_keys = [row[col] for row in expected_rows if len(row) > col]
+            expected_label_w = max(self.natural(window.labels[k]) for k in col_keys)
+            xs = {self.x(window.labels[k], window) for k in col_keys}
+            self.assertEqual(len(xs), 1, (expected_cols, col, xs))
+            col_x = next(iter(xs))
+            col_xs.append(col_x)
+            if col == 0:
+                self.assertEqual(col_x, margin)
+                self.assertEqual(col_x, self.x(window.labels["BACKGROUND_COLOR"], window))
+            field_xs = set()
+            max_field_right = 0
+            for key in col_keys:
+                label = window.labels[key]
+                field = self.field(key, window)
+                switch = window.inputs[key]
+                with self.subTest(cols=expected_cols, col=col, key=key):
+                    self.assertEqual(label.width(), expected_label_w)
+                    self.assertGreaterEqual(label.width(), self.natural(label))
+                    self.assertEqual(self.x(field, window), col_x + expected_label_w + gap)
+                    self.assertEqual(self.x(switch, window), self.x(field, window))
+                    self.assertGreaterEqual(field.width(), switch.width())
+                    self.assertGreaterEqual(switch.width(), switch.sizeHint().width())
+                field_xs.add(self.x(field, window))
+                max_field_right = max(max_field_right, self.x(field, window) + field.width())
+            self.assertEqual(len(field_xs), 1, (expected_cols, col, field_xs))
+            col_right_edges.append(max_field_right)
+
+        # Inter-column spacing is at least layout.column_spacing.
+        for col in range(expected_cols - 1):
+            self.assertGreaterEqual(col_xs[col + 1] - col_right_edges[col], layout.column_spacing)
+
+        # All direct child widgets fit strictly inside section.rect() with zero overlap.
+        children = [layout.itemAt(i).widget() for i in range(layout.count())]
+        for index, child in enumerate(children):
+            self.assertTrue(section.rect().contains(child.geometry()), child)
+            for other in children[index + 1:]:
+                self.assertFalse(child.geometry().intersects(other.geometry()), (child, other))
+
+        # Section stays within tab content bounds.
+        content_right = self.x(page, window) + page.width() - (margin - self.x(page, window))
+        for key in SWITCHES:
+            field = self.field(key, window)
+            self.assertLessEqual(self.x(field, window) + field.width(), content_right, key)
+
+    def test_wide_width_lays_out_three_columns_in_two_rows(self):
         window = self.window
         gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
-        # Twice the field spacing: the switches stand apart from their labels.
         self.assertEqual(gap, 2 * self.namespace["CONFIG_FIELD_HORIZONTAL_SPACING"])
         self.assert_label_texts()
-        margin = self.x(window.labels["NODE_SIZE"])
-        tops = [self.y(window.labels[keys[0]]) for keys in self.ROWS]
-        self.assertEqual(tops, sorted(set(tops)))                 # the user's order, top to bottom
-        for keys, top in zip(self.ROWS, tops):
-            for key in keys:
-                self.assertEqual(self.y(window.labels[key]), top, key)
-        # 2-2-1: two switches in each of the first rows, Show Frame Rate alone in the last.
-        rows_seen = [[key for key in SWITCHES if self.y(window.labels[key]) == top] for top in tops]
-        self.assertEqual(rows_seen, [list(keys) for keys in self.ROWS])
-
-        # The left column: labels at the tab's left margin, with the colour grid's first column
-        # (Background Color), each as wide as the widest of the column, and the switches in one line
-        # a gap after them: wider than the field spacing, and not in line with the colour fields.
-        left_width = max(self.natural(window.labels[key]) for key in self.LEFT)
-        right_width = max(self.natural(window.labels[key]) for key in self.RIGHT)
-        second_column = self.x(window.labels["TEXT_COLOR"])
-        for key in self.LEFT:
-            with self.subTest(key=key):
-                self.assertEqual(self.x(window.labels[key]), margin)
-                self.assertEqual(self.x(window.labels[key]), self.x(window.labels["BACKGROUND_COLOR"]))
-                self.assertEqual(window.labels[key].width(), left_width)
-                self.assertEqual(self.x(self.field(key)), margin + left_width + gap)
-        # The second column's labels start where the colour grid's second column does, and its
-        # switches a gap after the column's longest label, whatever the colour fields do.
-        for key in self.RIGHT:
-            with self.subTest(key=key):
-                self.assertEqual(self.x(window.labels[key]), second_column)
-                self.assertEqual(window.labels[key].width(), right_width)
-                self.assertEqual(self.x(self.field(key)), second_column + right_width + gap)
-        # Each first-column field fills its column, up to the colour grid's column gap before the second.
-        column_gap = self.row_group("TEXT_COLOR").layout().column_spacing
-        for key in self.LEFT:
-            with self.subTest(key=key):
-                self.assertEqual(self.x(self.field(key)) + self.field(key).width(), second_column - column_gap)
-        # The rows are as far apart as the tab's other rows (the saved-config row's and the grid's).
-        row_gap = self.namespace["CONFIG_TAB_ROW_SPACING"]
-        first, second = (self.row_group(keys[0]) for keys in self.ROWS[:2])
-        self.assertEqual(second.y() - (first.y() + first.height()), row_gap)
-        self.assertEqual({self.x(self.field(key)) for key in self.LEFT}, {margin + left_width + gap})
-        self.assertEqual(len({self.x(self.field(key)) for key in self.RIGHT}), 1)
-        # The switches do not line up with the colour fields of the rows above.
-        for colour_key in ("BACKGROUND_COLOR", "TEXT_COLOR"):
-            for key in SWITCHES:
-                self.assertNotEqual(self.x(window.inputs[key]), self.x(window.inputs[colour_key]), (colour_key, key))
-        # Each switch sits at the start of its field, which takes what is left of its column.
-        for key in SWITCHES:
-            with self.subTest(key=key):
-                switch = window.inputs[key]
-                self.assertEqual(self.x(switch), self.x(self.field(key)))
-                self.assertGreaterEqual(self.field(key).width(), switch.width())
-        # Both columns stay in the tab's width, which no tab's content leaves.
-        page = window.tabs.widget(2).widget()
-        content_right = self.x(page) + page.width() - (margin - self.x(page))
-        for key in SWITCHES:
-            self.assertLessEqual(self.x(self.field(key)) + self.field(key).width(), content_right, key)
-
-    def test_the_second_column_follows_the_colour_grids_at_every_width_where_both_are_wide(self):
-        window = self.window
-        gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
-        margin = self.x(window.labels["NODE_SIZE"])
-        colour = self.row_group("TEXT_COLOR")
-        left_width = max(self.natural(window.labels[key]) for key in self.LEFT)
-        right_width = max(self.natural(window.labels[key]) for key in self.RIGHT)
+        layout = self.section().layout()
         size = window.size()
-        wide = 0
+        split = window.main_split.sizes()
         try:
-            for width in self.sweep_widths(2400, colour, between_points=3, wide_points=18):
-                self.resize_window(width)
-                if colour.property("stacked"):
-                    continue
-                wide += 1
-                second_column = self.x(window.labels["TEXT_COLOR"])
-                with self.subTest(width=width):
-                    for key in self.LEFT:
-                        self.assertEqual(self.x(window.labels[key]), self.x(window.labels["BACKGROUND_COLOR"]))
-                        self.assertEqual(self.x(self.field(key)), margin + left_width + gap)
-                    for key in self.RIGHT:
-                        self.assertEqual(self.x(window.labels[key]), second_column, key)
-                        self.assertEqual(self.x(self.field(key)), second_column + right_width + gap, key)
-                        # Room for the label, the gap and the switch in what the grid leaves.
-                        self.assertLessEqual(self.x(self.field(key)) + self.field(key).width(),
-                                             self.x(window.tabs.widget(2).widget()) + window.tabs.widget(2).widget().width())
-                        self.assertGreaterEqual(window.labels[key].width(), self.natural(window.labels[key]))
+            self.resize_section(layout.width_for_columns(3) + 120)
+            self.assert_section_invariants(3)
+            # Visual gaps between columns 0->1 and 1->2 stay balanced (within 1 px).
+            sw0_right = self.x(window.inputs["FEWER_EDGES_WHILE_MOVING"]) + window.inputs["FEWER_EDGES_WHILE_MOVING"].width()
+            lbl1_x = self.x(window.labels["LOW_RESOURCE_ANIMATIONS"])
+            sw1_right = self.x(window.inputs["LOW_RESOURCE_ANIMATIONS"]) + window.inputs["LOW_RESOURCE_ANIMATIONS"].width()
+            lbl2_x = self.x(window.labels["LOW_RESOURCE_DRAWING"])
+            self.assertLessEqual(abs((lbl1_x - sw0_right) - (lbl2_x - sw1_right)), 1)
         finally:
             window.resize(size)
-            self.app.processEvents()
-        self.assertGreater(wide, 20)
+            window.main_split.setSizes(split)
+            for _ in range(4):
+                self.app.processEvents()
+
+    def test_medium_width_lays_out_two_columns_in_three_rows(self):
+        window = self.window
+        layout = self.section().layout()
+        colour = self.row_group("TEXT_COLOR")
+        w2 = layout.width_for_columns(2)
+        w3 = layout.width_for_columns(3)
+        self.assertLess(w2, w3)
+        size = window.size()
+        split = window.main_split.sizes()
+        try:
+            # Test a medium width cleanly between 2-col and 3-col breakpoints.
+            target = (w2 + w3) // 2
+            actual = self.resize_section(target)
+            self.assertGreaterEqual(actual, w2)
+            self.assertLess(actual, w3)
+            self.assert_section_invariants(2)
+
+            # When the colour grid is also two-column in this 2-col band (e.g. English),
+            # column 1 aligns with Text Color's x whenever both switch columns fit.
+            colour_wide = colour.layout()._wide_width()
+            if colour_wide < w3:
+                aligned_target = max(colour_wide, w2) + min(20, (w3 - max(colour_wide, w2)) // 2)
+                if aligned_target < w3:
+                    self.resize_section(aligned_target)
+                    self.assert_section_invariants(2)
+                    self.assertFalse(colour.property("stacked"))
+                    second_col_x = self.x(window.labels["TEXT_COLOR"])
+                    for key in ("LOW_RESOURCE_ANIMATIONS", "LOW_RESOURCE_WEBSERVER"):
+                        self.assertEqual(self.x(window.labels[key]), second_col_x, key)
+        finally:
+            window.resize(size)
+            window.main_split.setSizes(split)
+            for _ in range(4):
+                self.app.processEvents()
+
+    def test_narrow_width_collapses_to_one_column_in_five_rows(self):
+        # A window with longer labels always collapses to 1 column at minimum width in any language.
+        window = self.long_label_window()
+        self.assert_section_invariants(1, window, check_no_horizontal_scroll=False)
+        # In languages where 2 columns exceed the narrowest standard tab width (English),
+        # the normal window itself collapses to 1 column when narrowed, with zero horizontal scroll.
+        layout = self.section().layout()
+        size = self.window.size()
+        split = self.window.main_split.sizes()
+        try:
+            actual = self.resize_section(layout.width_for_columns(2) - 20)
+            if self.WIDER_THAN_LABEL_COLUMN:
+                self.assertLess(actual, layout.width_for_columns(2))
+            if actual < layout.width_for_columns(2):
+                self.assert_section_invariants(1)
+        finally:
+            self.window.resize(size)
+            self.window.main_split.setSizes(split)
+            for _ in range(4):
+                self.app.processEvents()
+
+    def test_repeated_resize_transitions_keep_valid_geometry_and_zero_horizontal_scroll(self):
+        window = self.window
+        layout = self.section().layout()
+        w2 = layout.width_for_columns(2)
+        w3 = layout.width_for_columns(3)
+        size = window.size()
+        split = window.main_split.sizes()
+        seen_cols = set()
+        # Wide -> medium -> narrow -> medium -> wide -> exact breakpoints -> narrow -> wide.
+        targets = [
+            w3 + 220,
+            (w2 + w3) // 2,
+            w2 - 30,
+            w2,
+            w3 - 1,
+            w3,
+            w3 + 400,
+            w2 - 50,
+            (w2 + w3) // 2,
+            w3 + 150,
+        ]
+        try:
+            for target in targets:
+                actual = self.resize_section(target)
+                expected_cols = layout.column_count_for_width(actual)
+                seen_cols.add(expected_cols)
+                with self.subTest(target=target, actual=actual, expected_cols=expected_cols):
+                    self.assert_section_invariants(expected_cols)
+        finally:
+            window.resize(size)
+            window.main_split.setSizes(split)
+            for _ in range(4):
+                self.app.processEvents()
+        self.assertIn(3, seen_cols)
+        self.assertIn(2, seen_cols)
+        if self.WIDER_THAN_LABEL_COLUMN:
+            self.assertIn(1, seen_cols)
+
+    def test_long_switch_labels_adapt_cleanly_across_all_three_modes_without_clipping(self):
+        """Long switch labels transition 1 -> 2 (balanced fallback when colour grid's
+        second column is too tight, then aligned when it fits) -> 3 without clipping."""
+        QLabel = self.namespace["QLabel"]
+        texts = {self.window.labels[key].text() for key in SWITCHES}
+
+        class LongSwitchLabel(QLabel):
+            def __init__(self, text="", *args, **kwargs):
+                if text in texts:
+                    text = f"{text} {'~' * 50}"
+                super().__init__(text, *args, **kwargs)
+
+        window = self.window_with_labels(LongSwitchLabel)
+        layout = self.section(window).layout()
+        w2 = layout.width_for_columns(2)
+        w3 = layout.width_for_columns(3)
+        colour = self.row_group("TEXT_COLOR", window)
+        self.assertGreater(w2, colour.layout()._wide_width())
+
+        # Narrow -> 1 column
+        self.resize_section(w2 - 40, window)
+        self.assert_section_invariants(1, window)
+        # Just wide enough for 2 columns -> 2 columns without clipping (even if colour grid col 1 is tighter)
+        self.resize_section(w2 + 4, window)
+        self.assert_section_invariants(2, window)
+        # Wide enough for 3 columns -> 3 columns in 2 rows
+        self.resize_section(w3 + 60, window)
+        self.assert_section_invariants(3, window)
+        # Compress back down: 3 -> 2 -> 1
+        self.resize_section((w2 + w3) // 2, window)
+        self.assert_section_invariants(2, window)
+        self.resize_section(w2 - 40, window)
+        self.assert_section_invariants(1, window)
 
     def test_the_section_leaves_the_shared_columns_as_they_were(self):
+        from desktop.Adaptive_Switch_Grid import AdaptiveSwitchGridLayout
         window = self.window
         section = {window.labels[key] for key in SWITCHES}
         column = list(dict.fromkeys(window._label_column))
@@ -287,132 +428,13 @@ class SectionGeometry:
             self.assertGreater(section_widest, window.label_column_width)
         else:
             self.assertLess(section_widest, window.label_column_width)
-        # The section is its own rows, below the colour rows' grid, not cells of it.
+        # The section is its own adaptive grid below the colour rows, not cells of it.
+        sec_widget = self.section()
+        self.assertIsInstance(sec_widget.layout(), AdaptiveSwitchGridLayout)
         for key in SWITCHES:
-            self.assertTrue(self.row_group(key).objectName().startswith("lowResourceRow"), key)
-            self.assertEqual(self.row_group(key).parentWidget().objectName(), "lowResourceSection")
-        self.assertFalse(self.row_group("TEXT_COLOR").objectName().startswith("lowResource"))
-
-    def test_the_section_stacks_together_with_the_colour_rows(self):
-        window = self.window
-        size = window.size()
-        colour = self.row_group("TEXT_COLOR")
-        rows = {key: self.row_group(key) for key in ("FEWER_EDGES_WHILE_MOVING", "LOW_RESOURCE_DRAWING")}
-        # Side by side from the colour rows' width (more, only if its columns need more room).
-        for row in rows.values():
-            self.assertGreaterEqual(row.layout()._wide_width(), colour.layout()._wide_width())
-        stacked_seen = wide_seen = 0
-        try:
-            for width in self.sweep_widths(1700, colour, *rows.values(), between_points=6, wide_points=6):
-                self.resize_window(width)
-                for key, row in rows.items():
-                    with self.subTest(width=width, key=key):
-                        self.assertEqual(bool(row.property("stacked")),
-                                         row.width() < row.layout()._wide_width())
-                        if colour.property("stacked"):
-                            self.assertTrue(row.property("stacked"))
-                        self.assertEqual(bool(row.property("stacked")), bool(colour.property("stacked")))
-                with self.subTest(width=width):
-                    self.assertEqual(bool(colour.property("stacked")),
-                                     colour.width() < colour.layout()._wide_width())
-                if colour.property("stacked"):
-                    stacked_seen += 1
-                else:
-                    wide_seen += 1
-        finally:
-            window.resize(size)
-            self.app.processEvents()
-        self.assertGreater(stacked_seen, 5)
-        self.assertGreater(wide_seen, 5)
-
-    def test_switch_labels_needing_more_than_the_colour_grid_gives_wait_for_room(self):
-        """Switch labels so long that the second column needs more than the colour grid's
-        second column gives at the grid's own width: the section stacks until it has the
-        room, the grid side by side meanwhile, and is never clipped once it is side by side."""
-        QLabel = self.namespace["QLabel"]
-        texts = {self.window.labels[key].text() for key in SWITCHES}
-
-        class LongSwitchLabel(QLabel):
-            def __init__(self, text="", *args, **kwargs):
-                if text in texts:
-                    text = f"{text} {'~' * 60}"
-                super().__init__(text, *args, **kwargs)
-
-        window = self.window_with_labels(LongSwitchLabel)
-        colour = self.row_group("TEXT_COLOR", window)
-        rows = [self.row_group(keys[0], window) for keys in self.ROWS[:2]]
-        gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
-        page = window.tabs.widget(2).widget()
-        self.assertGreater(rows[0].layout()._wide_width(), colour.layout()._wide_width())
-        waited = side_by_side = 0
-        for width in self.sweep_widths(4200, colour, rows[0], window=window, between_points=6, wide_points=5):
-            self.resize_window(width, window)
-            with self.subTest(width=width):
-                if not colour.property("stacked") and rows[0].property("stacked"):
-                    waited += 1
-                if rows[0].property("stacked"):
-                    continue
-                side_by_side += 1
-                self.assertFalse(colour.property("stacked"))
-                second_column = self.x(window.labels["TEXT_COLOR"])
-                for key in self.RIGHT:
-                    switch, label = window.inputs[key], window.labels[key]
-                    self.assertEqual(self.x(label), second_column, key)
-                    self.assertGreaterEqual(label.width(), self.natural(label))
-                    self.assertGreaterEqual(self.field(key, window).width(), switch.width(), key)
-                    self.assertLessEqual(self.x(self.field(key, window)) + self.field(key, window).width(),
-                                         self.x(page) + page.width())
-        self.assertGreater(waited, 5)
-        self.assertGreater(side_by_side, 0)
-
-    def test_long_labels_keep_the_second_column_with_the_colour_grid_or_stack(self):
-        """Labels much longer, as a translation may make them, need more room than the colour
-        grid's second column gives; the section stacks until it has it, and is never clipped."""
-        window = self.long_label_window()
-        colour = self.row_group("TEXT_COLOR", window)
-        rows = [self.row_group(keys[0], window) for keys in self.ROWS[:2]]
-        gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
-        right_width = max(self.natural(window.labels[key]) for key in self.RIGHT)
-        page = window.tabs.widget(2).widget()
-        side_by_side = 0
-        for width in self.sweep_widths(
-            4200, colour, *rows, window=window,
-            dense_offsets=(-20, -2, -1, 0, 1, 2, 20), between_points=3, wide_points=4,
-        ):
-            self.resize_window(width, window)
-            with self.subTest(width=width):
-                for row in rows:
-                    self.assertGreaterEqual(row.layout()._wide_width(), colour.layout()._wide_width())
-                    if row.property("stacked"):
-                        continue
-                    side_by_side += 1
-                    second_column = self.x(window.labels["TEXT_COLOR"])
-                    for key in self.RIGHT:
-                        self.assertEqual(self.x(window.labels[key]), second_column, key)
-                        self.assertGreaterEqual(window.labels[key].width(), self.natural(window.labels[key]))
-                        self.assertEqual(self.x(self.field(key, window)), second_column + right_width + gap)
-                        self.assertLessEqual(self.x(self.field(key, window)) + self.field(key, window).width(),
-                                             self.x(page) + page.width())
-        self.assertGreater(side_by_side, 0)
-
-    def test_a_narrow_window_stacks_the_switches_one_a_line_in_order(self):
-        window = self.long_label_window()
-        margin = self.x(window.labels["NODE_SIZE"])
-        gap = self.namespace["LOW_RESOURCE_SWITCH_GAP"]
-        for key in ("FEWER_EDGES_WHILE_MOVING", "LOW_RESOURCE_DRAWING"):
-            self.assertTrue(self.row_group(key, window).property("stacked"), key)
-        tops = [self.y(window.labels[key]) for key in SWITCHES]
-        self.assertEqual(tops, sorted(set(tops)))                    # one a line, in order 1 to 5
-        longest = max(self.natural(window.labels[key]) for key in SWITCHES)
-        for key in SWITCHES:
-            switch, label = window.inputs[key], window.labels[key]
-            with self.subTest(key=key):
-                self.assertEqual(self.x(label), margin)
-                self.assertGreaterEqual(label.width(), self.natural(label))
-                self.assertGreaterEqual(switch.width(), switch.sizeHint().width())
-                # Every label takes the longest one's room, so the switches line up.
-                self.assertEqual(self.x(self.field(key, window)), margin + longest + gap)
-                self.assertEqual(self.x(switch), self.x(self.field(key, window)))
+            self.assertIs(window.labels[key].parentWidget(), sec_widget, key)
+            self.assertIs(self.field(key).parentWidget(), sec_widget, key)
+        self.assertNotEqual(self.row_group("TEXT_COLOR").objectName(), "lowResourceSection")
 
     def test_no_tab_needs_more_than_the_minimum_width_it_keeps(self):
         window = self.window
@@ -422,7 +444,7 @@ class SectionGeometry:
             with self.subTest(tab=index):
                 self.assertLessEqual(scroll.widget().minimumSizeHint().width(), scroll.minimumWidth())
         # The section does not set the window's minimum: without it the window needs the same width.
-        section = window.tabs.widget(2).widget().findChild(QWidget, "lowResourceSection")
+        section = self.section()
         try:
             section.setVisible(False)
             self.app.processEvents()
@@ -736,6 +758,140 @@ class ChineseConfigSectionTests(SectionGeometry, unittest.TestCase):
             self.assertNotEqual(shown, text, key)              # translated
             self.assertTrue(any("一" <= character <= "鿿" for character in shown), key)
             self.assertTrue(shown.endswith(("：", ":")), key)
+
+
+class AdaptiveSwitchGridLayoutTests(unittest.TestCase):
+    """Standalone unit tests for desktop.Adaptive_Switch_Grid.AdaptiveSwitchGridLayout."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _build_host(self, widths, *, control_width=50, control_height=28,
+                    spacing=24, column_spacing=24, row_spacing=12):
+        from PySide6.QtWidgets import QLabel
+        from desktop.Adaptive_Switch_Grid import AdaptiveSwitchGridLayout
+
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        pairs = []
+        for idx, width in enumerate(widths):
+            label = QLabel(f"Option {idx}:")
+            label.setMinimumWidth(width)
+            control = QWidget()
+            control.setMinimumSize(control_width, control_height)
+            pairs.append((label, control))
+        layout = AdaptiveSwitchGridLayout(
+            host,
+            pairs,
+            spacing=spacing,
+            column_spacing=column_spacing,
+            row_spacing=row_spacing,
+        )
+        return host, layout, pairs
+
+    def test_exact_3_to_2_to_1_breakpoints_and_heights(self):
+        from PySide6.QtCore import QRect
+
+        # Five items with known widths matching English proportions.
+        host, layout, pairs = self._build_host([194, 117, 202, 229, 132], control_width=51)
+        w3 = layout.width_for_columns(3)
+        w2 = layout.width_for_columns(2)
+        w1 = layout.width_for_columns(1)
+
+        self.assertEqual(w3, (229 + 24 + 51) + 24 + (132 + 24 + 51) + 24 + (202 + 24 + 51))
+        self.assertEqual(w2, (202 + 24 + 51) + 24 + (229 + 24 + 51))
+        self.assertEqual(w1, 229 + 24 + 51)
+        self.assertEqual(layout.minimumSize().width(), w1)
+        self.assertEqual(layout.sizeHint().width(), w3)
+        self.assertTrue(layout.hasHeightForWidth())
+
+        # Verify exact transitions at every boundary and back up.
+        for width, expected_cols, expected_rows in (
+            (w3 + 120, 3, 2),
+            (w3, 3, 2),
+            (w3 - 1, 2, 3),
+            (w2, 2, 3),
+            (w2 - 1, 1, 5),
+            (w1, 1, 5),
+            (w2, 2, 3),
+            (w3, 3, 2),
+        ):
+            height = layout.heightForWidth(width)
+            layout.setGeometry(QRect(0, 0, width, height))
+            self.assertEqual(host.property("columnCount"), expected_cols, width)
+            self.assertEqual(host.property("stacked"), expected_cols == 1, width)
+            row_tops = sorted({label.y() for label, _ in pairs})
+            self.assertEqual(len(row_tops), expected_rows, width)
+            # Zero overlap and strict containment inside host rect.
+            rect = QRect(0, 0, width, height)
+            widgets = [w for pair in pairs for w in pair]
+            for i, widget in enumerate(widgets):
+                self.assertTrue(rect.contains(widget.geometry()), (width, i))
+                for other in widgets[i + 1:]:
+                    self.assertFalse(widget.geometry().intersects(other.geometry()), (width, i))
+
+    def test_empty_and_small_item_counts(self):
+        from PySide6.QtCore import QRect
+
+        host, layout, _ = self._build_host([])
+        self.assertEqual(layout.column_count_for_width(500), 1)
+        self.assertEqual(layout.heightForWidth(500), 0)
+        layout.setGeometry(QRect(0, 0, 500, 0))
+        self.assertEqual(host.property("columnCount"), 1)
+
+        host2, layout2, pairs2 = self._build_host([100, 120])
+        self.assertEqual(layout2.column_count_for_width(1000), 2)
+        h = layout2.heightForWidth(1000)
+        layout2.setGeometry(QRect(0, 0, 1000, h))
+        self.assertEqual(host2.property("columnCount"), 2)
+        self.assertEqual(pairs2[0][0].y(), pairs2[1][0].y())
+
+    def test_contents_margins_and_two_column_reference_alignment(self):
+        from PySide6.QtCore import QRect
+
+        host, layout, pairs = self._build_host([194, 117, 202, 229, 132], control_width=51)
+        bare_w3 = layout.width_for_columns(3)
+        bare_w2 = layout.width_for_columns(2)
+        layout.setContentsMargins(10, 6, 14, 8)
+        self.assertEqual(layout.width_for_columns(3), bare_w3 + 24)
+        self.assertEqual(layout.width_for_columns(2), bare_w2 + 24)
+        h3 = layout.heightForWidth(bare_w3 + 24)
+        layout.setGeometry(QRect(0, 0, bare_w3 + 24, h3))
+        self.assertEqual(pairs[0][0].x(), 10)
+        self.assertEqual(pairs[0][0].y(), 6)
+
+        # Reset margins and verify two_column_reference alignment and safe fallback.
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        class StubReference:
+            column_spacing = 24
+
+            def __init__(self, wide_at, split):
+                self._wide = wide_at
+                self._split = split
+
+            def _wide_width(self):
+                return self._wide
+
+            def column_widths(self, width):
+                first = self._split(width)
+                return [first, width - self.column_spacing - first]
+
+        # When reference is wide and both switch columns fit ([420, 336] >= [277, 304]), align to reference.
+        layout.two_column_reference = StubReference(739, lambda w: 420)
+        self.assertEqual(layout.column_widths(780, cols=2), [420, 336])
+        # When reference's second column is too narrow for col 1 (304 px), fall back evenly without clipping.
+        layout.two_column_reference = StubReference(739, lambda w: 500)
+        fallback = layout.column_widths(780, cols=2)
+        self.assertGreaterEqual(fallback[0], 277)
+        self.assertGreaterEqual(fallback[1], 304)
+        self.assertEqual(sum(fallback) + 24, 780)
+        # When width is below reference._wide_width(), fall back evenly.
+        layout.two_column_reference = StubReference(800, lambda w: 420)
+        stacked_ref = layout.column_widths(700, cols=2)
+        self.assertNotEqual(stacked_ref[0], 420)
+        self.assertEqual(sum(stacked_ref) + 24, 700)
 
 
 if __name__ == "__main__":

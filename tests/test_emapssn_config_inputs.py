@@ -1009,9 +1009,12 @@ class ConfigInputsTests(SharedConfigWindowCase):
         cases.extend(
             (
                 (self.window.labels["TARGET_CACHE"], "Workspace cache folder"),
-                (self.window.btn_open_target_folder, "Workspace cache folder"),
-                (self.window.btn_open_cache, "Selects"),
-                (self.window.cache_preview_card, "Shows the saved MSA, embedding, scoring"),
+                (self.window.lbl_cache_section_meta, "Workspace cache folder"),
+                (self.window.btn_open_cache, "Workspace cache folder"),
+                (self.window.cache_header, "Workspace cache folder"),
+                (self.window.labels["LAYOUT_METHOD"], "How the 2D coordinates are computed"),
+                (self.window.cb_layout_method, "How the 2D coordinates are computed"),
+                (self.window.cache_card_list, "Selects"),
             )
         )
         try:

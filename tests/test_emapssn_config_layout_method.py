@@ -102,7 +102,7 @@ class LayoutMethodTests(unittest.TestCase):
         self.assertNotIn("UMAP_MODE", window.labels)
         self.assertNotIn("UMAP_MODE", window.inputs)
         self.assertIs(window.inputs["LAYOUT_METHOD"], combo)
-        self.assertIs(combo.parentWidget(), window.findChild(self.namespace["QWidget"], "workspaceRow0"))
+        self.assertIs(combo.parentWidget(), window.findChild(self.namespace["QWidget"], "cacheHeaderRow"))
         self.assertIs(window.labels["LAYOUT_METHOD"].parentWidget(), combo.parentWidget())
 
     def test_the_default_profile_is_ssn_and_keeps_umap_as_the_method_for_later(self):

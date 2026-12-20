@@ -48,7 +48,10 @@ from desktop.Desktop_App import (  # noqa: E402
     HighContrastButton,
     ThemeColorButton,
     ThemeColorPalette,
+    apply_appearance_mode_in_place,
+    apply_high_contrast_in_place,
     apply_saved_theme,
+    apply_theme_color_in_place,
     apply_window_titlebar_theme,
     choose_appearance_mode,
     choose_high_contrast,
@@ -367,6 +370,13 @@ class ThemeColorSwitchTests(unittest.TestCase):
         self.assertEqual(button.toolTip(), "Theme color: Orange")
         self.assertEqual(button.accessibleName(), "Theme color: Orange")
         self.assertEqual(button.text(), "")
+        chosen = []
+        button.color_chosen.connect(chosen.append)
+        button.set_color("teal")
+        self.assertEqual(button.color(), "teal")
+        self.assertEqual(button.toolTip(), "Theme color: Teal")
+        self.assertEqual(button.accessibleName(), "Theme color: Teal")
+        self.assertEqual(chosen, [])
 
     def test_a_click_opens_the_palette_above_the_circle(self):
         button = self.button("blue")
@@ -481,33 +491,46 @@ class WindowThemeColorTests(unittest.TestCase):
 
     def test_choosing_a_colour_saves_it_for_config_and_redraws_keeping_the_fields(self):
         window = self.open_config()
+        redrawn_before = list(Desktop_App._redrawn_windows)
         # The lines between sections take a light shade of the colour, not the cards' grey hairline.
         purple = theme_tokens(DEFAULT_THEME_COLOR)["separator"]
         self.assertNotEqual(purple, theme_tokens(DEFAULT_THEME_COLOR)["border"])
         self.assertEqual(self.section_line_colours(window), {purple})
         window.inputs["ALIGNMENT_REFERENCE"].setText("REF_7")
         window.tabs.setCurrentIndex(1)
-        with mock.patch.object(self.namespace["ConfigGUI"], "_read_custom_settings", return_value={}):
-            window.theme_switch.color_chosen.emit("teal")
+        window.theme_switch.color_chosen.emit("teal")
+        flush(self.app)
         self.assertEqual(read_app_settings(), {"CONFIG_THEME_COLOR": "teal"})
-        self.assertFalse(window.isVisible())
-        replacement = self.track(Desktop_App._redrawn_windows[-1])
-        self.assertIsNot(replacement, window)
+        # Live in-place switch: exact same window stays open, zero close/rebuild!
+        self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+        self.assertTrue(window.isVisible())
         self.assertEqual(theme_color(), "teal")
-        self.assertEqual(replacement.theme_switch.color(), "teal")
-        self.assertEqual(replacement.inputs["ALIGNMENT_REFERENCE"].text(), "REF_7")
-        self.assertEqual(replacement.tabs.currentIndex(), 1)
+        self.assertEqual(window.theme_switch.color(), "teal")
+        self.assertEqual(window.theme_switch.toolTip(), "Theme color: Teal")
+        self.assertEqual(window.inputs["ALIGNMENT_REFERENCE"].text(), "REF_7")
+        self.assertEqual(window.tabs.currentIndex(), 1)
         self.assertIn(theme_tokens("teal")["primary"], self.app.styleSheet())
-        self.assertEqual(self.section_line_colours(replacement), {theme_tokens("teal")["separator"]})
+        self.assertEqual(self.section_line_colours(window), {theme_tokens("teal")["separator"]})
 
     def test_tools_keeps_its_own_colour(self):
         window = self.open_tools()
+        redrawn_before = list(Desktop_App._redrawn_windows)
+        window.tabs.setCurrentIndex(1)
+        window.dir_inputs["FASTA_DIR"].setText("custom_fasta_dir")
         window.theme_switch.color_chosen.emit("green")
+        flush(self.app)
         self.assertEqual(read_app_settings(), {"TOOLS_THEME_COLOR": "green"})
-        replacement = self.track(Desktop_App._redrawn_windows[-1])
-        self.assertEqual(replacement.theme_switch.color(), "green")
-        self.assertEqual(replacement.theme_switch.theme_setting, TOOLS_THEME_SETTING)
-        self.assertEqual(self.section_line_colours(replacement), {theme_tokens("green")["separator"]})
+        # Live in-place switch: same window stays open, no close/rebuild!
+        self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+        self.assertTrue(window.isVisible())
+        self.assertEqual(theme_color(), "green")
+        self.assertEqual(window.theme_switch.color(), "green")
+        self.assertEqual(window.theme_switch.toolTip(), "Theme color: Green")
+        self.assertEqual(window.theme_switch.theme_setting, TOOLS_THEME_SETTING)
+        self.assertEqual(window.tabs.currentIndex(), 1)
+        self.assertEqual(window.dir_inputs["FASTA_DIR"].text(), "custom_fasta_dir")
+        self.assertIn(theme_tokens("green")["primary"], self.app.styleSheet())
+        self.assertEqual(self.section_line_colours(window), {theme_tokens("green")["separator"]})
 
     def section_line_colours(self, window):
         """The colours of the lines between the window's shown sections (the "separator" role)."""
@@ -792,44 +815,63 @@ class WindowHighContrastTests(unittest.TestCase):
     def test_turning_it_on_saves_it_for_every_window_and_redraws_keeping_the_fields(self):
         self.settings.write_text('{"TOOLS_THEME_COLOR": "green"}', encoding="utf-8")
         window = self.open_config()
+        redrawn_before = list(Desktop_App._redrawn_windows)
         window.inputs["ALIGNMENT_REFERENCE"].setText("REF_7")
         window.tabs.setCurrentIndex(1)
         self.click(window, window.contrast_switch)
         self.assertEqual(read_app_settings(), {"TOOLS_THEME_COLOR": "green", HIGH_CONTRAST_SETTING: True})
-        self.assertFalse(window.isVisible())
-        replacement = self.track(Desktop_App._redrawn_windows[-1])
-        self.assertIsNot(replacement, window)
+        # Live in-place switch: exact same window stays visible, zero rebuild!
+        self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+        self.assertTrue(window.isVisible())
         self.assertEqual((theme_color(), high_contrast()), (DEFAULT_THEME_COLOR, True))
-        self.assertTrue(replacement.contrast_switch.isChecked())
-        self.assertEqual(replacement.inputs["ALIGNMENT_REFERENCE"].text(), "REF_7")
-        self.assertEqual(replacement.tabs.currentIndex(), 1)
+        self.assertTrue(window.contrast_switch.isChecked())
+        self.assertEqual(window.inputs["ALIGNMENT_REFERENCE"].text(), "REF_7")
+        self.assertEqual(window.tabs.currentIndex(), 1)
         self.assertIn(HIGH_CONTRAST_SHADES["light"]["field_border"], self.app.styleSheet())
-        # And off again.
-        self.click(replacement, replacement.contrast_switch)
+        # And off again in place.
+        self.click(window, window.contrast_switch)
         self.assertIs(read_app_settings()[HIGH_CONTRAST_SETTING], False)
-        again = self.track(Desktop_App._redrawn_windows[-1])
+        self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+        self.assertTrue(window.isVisible())
         self.assertFalse(high_contrast())
-        self.assertFalse(again.contrast_switch.isChecked())
+        self.assertFalse(window.contrast_switch.isChecked())
         self.assertNotIn(HIGH_CONTRAST_SHADES["light"]["field_border"], self.app.styleSheet())
 
     def test_tools_saves_the_same_setting(self):
         window = self.open_tools()
+        redrawn_before = list(Desktop_App._redrawn_windows)
         QTest.mouseClick(window.contrast_switch, Qt.MouseButton.LeftButton)
         flush(self.app)
         self.assertEqual(read_app_settings(), {HIGH_CONTRAST_SETTING: True})
-        replacement = self.track(Desktop_App._redrawn_windows[-1])
-        self.assertTrue(replacement.contrast_switch.isChecked())
-        self.assertEqual(replacement.theme_switch.theme_setting, TOOLS_THEME_SETTING)
+        # Live in-place switch: exact same window stays visible, zero rebuild!
+        self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+        self.assertTrue(window.isVisible())
+        self.assertTrue(high_contrast())
+        self.assertTrue(window.contrast_switch.isChecked())
+        self.assertEqual(window.theme_switch.theme_setting, TOOLS_THEME_SETTING)
+        self.assertIn(HIGH_CONTRAST_SHADES["light"]["field_border"], self.app.styleSheet())
+        # And off again in place.
+        QTest.mouseClick(window.contrast_switch, Qt.MouseButton.LeftButton)
+        flush(self.app)
+        self.assertIs(read_app_settings()[HIGH_CONTRAST_SETTING], False)
+        self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+        self.assertTrue(window.isVisible())
+        self.assertFalse(high_contrast())
+        self.assertFalse(window.contrast_switch.isChecked())
+        self.assertNotIn(HIGH_CONTRAST_SHADES["light"]["field_border"], self.app.styleSheet())
 
     def test_a_new_colour_keeps_high_contrast_mode(self):
         apply_studio_theme(self.app, DEFAULT_THEME_COLOR, high_contrast=True)
         window = self.open_config()
+        redrawn_before = list(Desktop_App._redrawn_windows)
         self.assertTrue(window.contrast_switch.isChecked())
-        with mock.patch.object(self.namespace["ConfigGUI"], "_read_custom_settings", return_value={}):
-            window.theme_switch.color_chosen.emit("teal")
-        replacement = self.track(Desktop_App._redrawn_windows[-1])
+        window.theme_switch.color_chosen.emit("teal")
+        flush(self.app)
+        self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+        self.assertTrue(window.isVisible())
         self.assertEqual((theme_color(), high_contrast()), ("teal", True))
-        self.assertTrue(replacement.contrast_switch.isChecked())
+        self.assertEqual(window.theme_switch.color(), "teal")
+        self.assertTrue(window.contrast_switch.isChecked())
 
     def test_the_same_mode_needs_no_redraw(self):
         window = self.open_config()
@@ -983,9 +1025,17 @@ class AppearanceModeTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(apply_studio_theme, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        self.addCleanup(self._reset_color_scheme_tracking)
+        self._reset_color_scheme_tracking()
         self.host = QWidget()
         self.addCleanup(self.host.deleteLater)
         self.host.setGeometry(300, 300, 400, 200)
+
+    def _reset_color_scheme_tracking(self):
+        sync_app_color_scheme(self.app, "system")
+        Desktop_App._applied_color_scheme_override = None
+        Desktop_App._applied_color_scheme_app = None
+        Desktop_App._cached_os_prefers_dark = None
 
     def test_configured_appearance_mode_reads_and_validates(self):
         self.assertEqual(APPEARANCE_MODES, ("system", "light", "dark"))
@@ -1093,8 +1143,10 @@ class AppearanceModeTests(unittest.TestCase):
 
         # In "system" mode, flipping to dark then light invokes on_change once per transition.
         fake_app._hints.colorSchemeChanged.emit(Qt.ColorScheme.Dark)
+        self.assertIs(Desktop_App._cached_os_prefers_dark, True)
         fake_app._hints.colorSchemeChanged.emit(Qt.ColorScheme.Dark)  # duplicate ignored
         fake_app._hints.colorSchemeChanged.emit(Qt.ColorScheme.Light)
+        self.assertIs(Desktop_App._cached_os_prefers_dark, False)
         self.assertEqual(events, [True, False])
 
         # Programmatic sync_app_color_scheme does not re-trigger watcher.
@@ -1248,6 +1300,728 @@ class AppearanceModeTests(unittest.TestCase):
         critical.assert_called_once()
         self.assertTrue(is_dark())
         self.assertEqual(replacement.appearance_switch.mode(), "dark")
+
+    def test_in_place_theme_helpers_sync_controls_titlebar_and_roll_back_on_error(self):
+        class LiveMiniWindow(QWidget):
+            def __init__(self):
+                super().__init__()
+                self.appearance_switch = AppearanceButton(self, mode="system", dark=False)
+                self.contrast_switch = HighContrastButton(self, on=False)
+                self.theme_switch = ThemeColorButton(CONFIG_THEME_SETTING, self, color=DEFAULT_THEME_COLOR)
+                self.refresh_calls = 0
+
+            def refresh(self):
+                self.refresh_calls += 1
+
+        window = LiveMiniWindow()
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        watcher = install_appearance_watcher(window, lambda _dark: None)
+        self.addCleanup(watcher.disconnect_watcher)
+        window.show()
+        flush(self.app)
+        redrawn_before = list(Desktop_App._redrawn_windows)
+
+        with mock.patch.object(Desktop_App, "apply_window_titlebar_theme") as titlebar:
+            # 1. Theme colour in place.
+            switched = apply_theme_color_in_place(window, "teal", on_refresh=window.refresh)
+            self.assertIs(switched, window)
+            self.assertTrue(window.isVisible())
+            self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+            self.assertEqual(theme_color(), "teal")
+            self.assertEqual(window.theme_switch.color(), "teal")
+            self.assertEqual(window.theme_switch.toolTip(), "Theme color: Teal")
+            self.assertIn(theme_tokens("teal")["primary"], self.app.styleSheet())
+            self.assertEqual(window.refresh_calls, 1)
+            titlebar.assert_called_with(window, False)
+
+            # 2. High contrast in place.
+            switched = apply_high_contrast_in_place(window, True, on_refresh=window.refresh)
+            self.assertIs(switched, window)
+            self.assertTrue(high_contrast())
+            self.assertTrue(window.contrast_switch.isChecked())
+            self.assertIn(HIGH_CONTRAST_SHADES["light"]["field_border"], self.app.styleSheet())
+            self.assertEqual(window.refresh_calls, 2)
+
+            # 3. Appearance mode -> dark in place.
+            switched = apply_appearance_mode_in_place(window, "dark", on_refresh=window.refresh)
+            self.assertIs(switched, window)
+            self.assertTrue(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "dark")
+            self.assertEqual(window.appearance_switch.icon_name(), "moon")
+            self.assertTrue(watcher._last_dark)
+            self.assertIn(NEUTRAL_SHADES["dark"]["window"], self.app.styleSheet())
+            self.assertIn(HIGH_CONTRAST_SHADES["dark"]["field_border"], self.app.styleSheet())
+            self.assertEqual(window.refresh_calls, 3)
+            titlebar.assert_called_with(window, True)
+
+            # 4. Rollback on exception in on_refresh restores tokens, stylesheet, and switcher controls.
+            def broken():
+                raise RuntimeError("refresh boom")
+
+            with self.assertRaisesRegex(RuntimeError, "refresh boom"):
+                apply_theme_color_in_place(window, "orange", on_refresh=broken)
+            self.assertEqual(theme_color(), "teal")
+            self.assertEqual(window.theme_switch.color(), "teal")
+            self.assertTrue(window.isVisible())
+
+            with self.assertRaisesRegex(RuntimeError, "refresh boom"):
+                apply_high_contrast_in_place(window, False, on_refresh=broken)
+            self.assertTrue(high_contrast())
+            self.assertTrue(window.contrast_switch.isChecked())
+
+            with self.assertRaisesRegex(RuntimeError, "refresh boom"):
+                apply_appearance_mode_in_place(window, "light", on_refresh=broken)
+            self.assertTrue(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "dark")
+            self.assertEqual(window.appearance_switch.icon_name(), "moon")
+            self.assertIn(NEUTRAL_SHADES["dark"]["window"], self.app.styleSheet())
+
+            # 5. Live OS flip under "system" mode updates dark without changing mode off "system".
+            switched = apply_appearance_mode_in_place(window, "system", on_refresh=window.refresh, dark=False)
+            self.assertIs(switched, window)
+            self.assertFalse(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "system")
+            self.assertEqual(window.appearance_switch.icon_name(), "sun")
+            self.assertFalse(watcher._last_dark)
+
+    def test_manual_dark_and_light_overrides_preserve_true_system_label_and_icon(self):
+        class Qt68Hints:
+            """Simulates Qt 6.8+ QStyleHints where setColorScheme overrides colorScheme()."""
+
+            def __init__(self, os_scheme):
+                self._os_scheme = os_scheme
+                self._override = None
+                self.unset_calls = 0
+
+            def colorScheme(self):
+                return self._override if self._override is not None else self._os_scheme
+
+            def setColorScheme(self, scheme):
+                self._override = None if scheme == Qt.ColorScheme.Unknown else scheme
+
+            def unsetColorScheme(self):
+                self.unset_calls += 1
+                self._override = None
+
+        class HostWindow(QWidget):
+            def __init__(self):
+                super().__init__()
+                self.appearance_switch = AppearanceButton(self, mode="system")
+
+        # 1. OS = Light -> switch to manual Dark -> popup still shows "System (Light)" + sun.
+        light_hints = Qt68Hints(Qt.ColorScheme.Light)
+        with mock.patch.object(self.app, "styleHints", return_value=light_hints):
+            sync_app_color_scheme(self.app, "system")
+            window = HostWindow()
+            self.addCleanup(window.deleteLater)
+            self.addCleanup(window.close)
+            window.setGeometry(300, 300, 320, 180)
+            window.show()
+            flush(self.app)
+            self.assertFalse(system_prefers_dark())
+            self.assertEqual(window.appearance_switch.icon_name(), "sun")
+
+            apply_appearance_mode_in_place(window, "dark")
+            flush(self.app)
+            self.assertEqual(light_hints.colorScheme(), Qt.ColorScheme.Dark)  # Qt itself is overridden
+            self.assertTrue(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "dark")
+            self.assertEqual(window.appearance_switch.icon_name(), "moon")
+            self.assertFalse(system_prefers_dark())
+            self.assertFalse(system_prefers_dark(self.app))
+
+            popup = window.appearance_switch.open_menu()
+            flush(self.app)
+            self.assertEqual(popup._labels[0], "System (Light)")
+            self.assertEqual(popup._row_icon_name("system"), "sun")
+            popup.close()
+
+            # Switching back to "system" unsets Qt's override and restores Light cleanly.
+            apply_appearance_mode_in_place(window, "system")
+            flush(self.app)
+            self.assertGreaterEqual(light_hints.unset_calls, 1)
+            self.assertEqual(light_hints.colorScheme(), Qt.ColorScheme.Light)
+            self.assertFalse(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "system")
+            self.assertEqual(window.appearance_switch.icon_name(), "sun")
+            self.assertEqual(window.appearance_switch.toolTip(), "Appearance: System (Light)")
+
+            # On a real desktop platform while manually overridden, live native OS flips reflect immediately.
+            apply_appearance_mode_in_place(window, "dark")
+            with mock.patch.object(Desktop_App.QGuiApplication, "platformName", return_value="windows"), \
+                 mock.patch.object(Desktop_App, "_native_os_prefers_dark", side_effect=[True, False]):
+                self.assertTrue(system_prefers_dark())
+                self.assertFalse(system_prefers_dark())
+
+        # 2. OS = Dark -> switch to manual Light -> popup still shows "System (Dark)" + moon.
+        dark_hints = Qt68Hints(Qt.ColorScheme.Dark)
+        with mock.patch.object(self.app, "styleHints", return_value=dark_hints):
+            sync_app_color_scheme(self.app, "system")
+            apply_appearance_mode_in_place(window, "system")
+            flush(self.app)
+            self.assertTrue(is_dark())
+            self.assertEqual(window.appearance_switch.icon_name(), "moon")
+
+            apply_appearance_mode_in_place(window, "light")
+            flush(self.app)
+            self.assertEqual(dark_hints.colorScheme(), Qt.ColorScheme.Light)  # Qt itself is overridden
+            self.assertFalse(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "light")
+            self.assertEqual(window.appearance_switch.icon_name(), "sun")
+            self.assertTrue(system_prefers_dark())
+
+            popup = window.appearance_switch.open_menu()
+            flush(self.app)
+            self.assertEqual(popup._labels[0], "System (Dark)")
+            self.assertEqual(popup._row_icon_name("system"), "moon")
+            popup.close()
+
+            # Restoring "system" returns cleanly to Dark.
+            apply_appearance_mode_in_place(window, "system")
+            flush(self.app)
+            self.assertTrue(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "system")
+            self.assertEqual(window.appearance_switch.icon_name(), "moon")
+
+    def test_native_os_prefers_dark_windows_winreg_and_macos_plist(self):
+        import plistlib
+
+        # Windows: AppsUseLightTheme == 1 -> False (Light), 0 -> True (Dark), unreadable -> None.
+        class FakeKey:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+        fake_winreg = mock.MagicMock()
+        fake_winreg.HKEY_CURRENT_USER = 0x80000001
+        fake_winreg.OpenKey.return_value = FakeKey()
+
+        with mock.patch.object(sys, "platform", "win32"), \
+             mock.patch.dict(sys.modules, {"winreg": fake_winreg}):
+            fake_winreg.QueryValueEx.return_value = (1, 4)
+            self.assertIs(Desktop_App._native_os_prefers_dark(), False)
+            fake_winreg.QueryValueEx.return_value = (0, 4)
+            self.assertIs(Desktop_App._native_os_prefers_dark(), True)
+            fake_winreg.OpenKey.side_effect = FileNotFoundError("missing key")
+            self.assertIsNone(Desktop_App._native_os_prefers_dark())
+
+        # macOS: GlobalPreferences plist AppleInterfaceStyle == "Dark" -> True, missing -> False.
+        with tempfile.TemporaryDirectory() as fake_home:
+            prefs_dir = Path(fake_home) / "Library" / "Preferences"
+            plist_path = prefs_dir / ".GlobalPreferences.plist"
+            with mock.patch.object(sys, "platform", "darwin"), \
+                 mock.patch.object(Desktop_App.Path, "home", return_value=Path(fake_home)):
+                self.assertIsNone(Desktop_App._native_os_prefers_dark())
+                prefs_dir.mkdir(parents=True)
+                with plist_path.open("wb") as handle:
+                    plistlib.dump({"AppleInterfaceStyle": "Dark"}, handle)
+                self.assertIs(Desktop_App._native_os_prefers_dark(), True)
+                with plist_path.open("wb") as handle:
+                    plistlib.dump({}, handle)
+                self.assertIs(Desktop_App._native_os_prefers_dark(), False)
+
+        # Other platforms return None.
+        with mock.patch.object(sys, "platform", "linux"):
+            self.assertIsNone(Desktop_App._native_os_prefers_dark())
+
+    def test_theme_transition_overlay_lifecycle_resize_rapid_switches_and_offscreen_skip(self):
+        from PySide6.QtWidgets import QLineEdit
+
+        window = QWidget()
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        layout = QVBoxLayout(window)
+        edit = QLineEdit("keep focus")
+        layout.addWidget(edit)
+        window.resize(320, 200)
+
+        # Hidden window and default offscreen platform skip creating an overlay cleanly.
+        self.assertIsNone(Desktop_App._begin_theme_transition(None, force=True))
+        self.assertIsNone(Desktop_App._begin_theme_transition(window, force=True))
+
+        window.show()
+        window.activateWindow()
+        edit.setFocus()
+        edit.setSelection(0, 4)
+        flush(self.app)
+        self.assertIsNone(Desktop_App._begin_theme_transition(window))
+        self.assertIsNone(getattr(window, "_theme_transition_overlay", None))
+        self.assertIsNone(Desktop_App._begin_theme_transition(window, duration_ms=0, force=True))
+
+        # 1. Forced overlay captures snapshot, stays mouse-transparent & focus-preserving, animates 1->0, cleans up.
+        overlay = Desktop_App._begin_theme_transition(window, duration_ms=60, force=True)
+        self.assertIsInstance(overlay, Desktop_App._ThemeTransitionOverlay)
+        self.assertIsNotNone(overlay._pixmap)
+        self.assertFalse(overlay._pixmap.isNull())
+        self.assertTrue(overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents))
+        self.assertTrue(overlay.testAttribute(Qt.WidgetAttribute.WA_NoSystemBackground))
+        self.assertTrue(overlay.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
+        self.assertEqual(overlay.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertEqual(overlay.geometry(), window.rect())
+        self.assertIs(window._theme_transition_overlay, overlay)
+        self.assertEqual(overlay.opacity, 1.0)
+        self.assertIs(self.app.focusWidget(), edit)
+        self.assertEqual(edit.selectedText(), "keep")
+
+        seen_opacities = [overlay.opacity]
+        orig_on_value = overlay._on_value_changed
+
+        def record_value(value):
+            orig_on_value(value)
+            seen_opacities.append(overlay.opacity)
+
+        overlay._on_value_changed = record_value
+        overlay.start()
+        # Exercise paintEvent explicitly mid-fade via grab() to verify 2D pixmap blit is error-free.
+        self.assertFalse(overlay.grab().isNull())
+        for _ in range(40):
+            if overlay.finished:
+                break
+            QTest.qWait(15)
+            self.app.processEvents()
+        flush(self.app)
+        self.assertTrue(overlay.finished)
+        self.assertEqual(overlay.opacity, 0.0)
+        self.assertGreater(len(seen_opacities), 1)
+        self.assertEqual(seen_opacities[0], 1.0)
+        self.assertEqual(seen_opacities[-1], 0.0)
+        self.assertIsNone(overlay._pixmap)
+        self.assertIsNone(window._theme_transition_overlay)
+        self.assertEqual(window.findChildren(Desktop_App._ThemeTransitionOverlay), [])
+
+        # 2. Cancels cleanly on window resize and window hide (no stretched or lingering snapshot).
+        resize_ov = Desktop_App._begin_theme_transition(window, duration_ms=300, force=True)
+        resize_ov.start()
+        self.assertFalse(resize_ov.finished)
+        window.resize(360, 240)
+        flush(self.app)
+        self.assertTrue(resize_ov.finished)
+        self.assertIsNone(resize_ov._pixmap)
+        self.assertIsNone(window._theme_transition_overlay)
+        self.assertEqual(window.findChildren(Desktop_App._ThemeTransitionOverlay), [])
+
+        hide_ov = Desktop_App._begin_theme_transition(window, duration_ms=300, force=True)
+        hide_ov.start()
+        self.assertFalse(hide_ov.finished)
+        window.hide()
+        flush(self.app)
+        self.assertTrue(hide_ov.finished)
+        self.assertIsNone(window._theme_transition_overlay)
+        window.show()
+        flush(self.app)
+
+        # 3. Rapid consecutive switches cancel the previous overlay without leaking overlays.
+        ov1 = Desktop_App._begin_theme_transition(window, duration_ms=300, force=True)
+        ov1.start()
+        QTest.qWait(20)
+        self.app.processEvents()
+        ov2 = Desktop_App._begin_theme_transition(window, duration_ms=300, force=True)
+        ov2.start()
+        self.assertTrue(ov1.finished)
+        self.assertIsNone(ov1._pixmap)
+        self.assertFalse(ov2.finished)
+        self.assertIs(window._theme_transition_overlay, ov2)
+        self.assertEqual(window.findChildren(Desktop_App._ThemeTransitionOverlay), [ov2])
+
+        ov3 = Desktop_App._begin_theme_transition(window, duration_ms=50, force=True)
+        ov3.start()
+        self.assertTrue(ov2.finished)
+        self.assertIs(window._theme_transition_overlay, ov3)
+        self.assertEqual(window.findChildren(Desktop_App._ThemeTransitionOverlay), [ov3])
+        for _ in range(40):
+            if ov3.finished:
+                break
+            QTest.qWait(15)
+            self.app.processEvents()
+        flush(self.app)
+        self.assertTrue(ov3.finished)
+        self.assertIsNone(window._theme_transition_overlay)
+        self.assertEqual(window.findChildren(Desktop_App._ThemeTransitionOverlay), [])
+
+        # 4. In-place theme helper starts overlay on non-offscreen platforms and cancels on error rollback.
+        with mock.patch.object(Desktop_App.QGuiApplication, "platformName", return_value="windows"), \
+             mock.patch.object(Desktop_App, "apply_window_titlebar_theme", return_value=False), \
+             mock.patch.object(Desktop_App, "THEME_TRANSITION_MS", 50):
+            apply_theme_color_in_place(window, "teal")
+            live_ov = window._theme_transition_overlay
+            self.assertIsInstance(live_ov, Desktop_App._ThemeTransitionOverlay)
+            apply_high_contrast_in_place(window, True)
+            hc_ov = window._theme_transition_overlay
+            self.assertIsInstance(hc_ov, Desktop_App._ThemeTransitionOverlay)
+            self.assertTrue(live_ov.finished)
+            self.assertIsNot(hc_ov, live_ov)
+            for _ in range(40):
+                if hc_ov.finished:
+                    break
+                QTest.qWait(15)
+                self.app.processEvents()
+            flush(self.app)
+            self.assertTrue(hc_ov.finished)
+            self.assertIsNone(window._theme_transition_overlay)
+
+            def broken():
+                raise RuntimeError("transition rollback")
+
+            with self.assertRaisesRegex(RuntimeError, "transition rollback"):
+                apply_appearance_mode_in_place(window, "dark", on_refresh=broken)
+            flush(self.app)
+            self.assertIsNone(window._theme_transition_overlay)
+            self.assertEqual(window.findChildren(Desktop_App._ThemeTransitionOverlay), [])
+
+
+class ConfigLiveInPlaceThemeTests(unittest.TestCase):
+    """Desktop Config live in-place Light/Dark, Theme Color, and High Contrast switching."""
+
+    @classmethod
+    def setUpClass(cls):
+        from utilities import Hardware_Acceleration  # noqa: F401 - torch before PySide6
+        from tests.config_gui_loader import load_config_namespace
+
+        cls.app = QApplication.instance() or QApplication([])
+        cls.namespace = load_config_namespace()
+        apply_theme_for_class(cls, cls.app)
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.settings = Path(folder.name) / "app_settings.json"
+        patcher = mock.patch.dict(os.environ, {"SSN_APP_SETTINGS_PATH": str(self.settings)})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(
+            apply_studio_theme, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False
+        )
+
+    def _open_workspace_config(self):
+        import json
+        import time
+        import h5py
+        import numpy as np
+        import Cache_Manifest as cache_manifest
+        from tests.config_gui_loader import open_config_window
+
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        root = Path(temp_dir.name)
+
+        fasta_dir = root / "inputs" / "Sequence_Sets"
+        hdf5_dir = root / "inputs" / "Networks_EValues"
+        layouts_dir = root / "cache" / "Saved_Layouts"
+        for folder in (fasta_dir, hdf5_dir, layouts_dir):
+            folder.mkdir(parents=True, exist_ok=True)
+
+        fasta = fasta_dir / "Sample.fasta"
+        fasta.write_text(">seqA\nAAAA\n>seqB\nAAAT\n>seqC\nAATT\n", encoding="utf-8")
+        net = hdf5_dir / "Sample_[ankh_large].h5"
+        with h5py.File(net, "w") as hf:
+            hf.attrs["model_name"] = "ankh_large"
+            hf.create_dataset("headers", data=[b"seqA", b"seqB", b"seqC"])
+            hf.create_dataset("i", data=np.asarray([0, 0, 1], dtype=np.uint16))
+            hf.create_dataset("j", data=np.asarray([1, 2, 2], dtype=np.uint16))
+            hf.create_dataset("g_score", data=np.asarray([50.0, 40.0, 30.0], dtype=np.float32))
+            hf.create_dataset("l_score", data=np.asarray([45.0, 35.0, 25.0], dtype=np.float32))
+            hf.create_dataset("g_len", data=np.asarray([100, 100, 100], dtype=np.int32))
+            hf.create_dataset("l_len", data=np.asarray([90, 90, 90], dtype=np.int32))
+            hf.create_dataset("seq_lens", data=np.asarray([100, 100, 100], dtype=np.int32))
+
+        seq_fp = cache_manifest.fingerprint_file(fasta)
+        net_fp = cache_manifest.fingerprint_file(net)
+        compat = cache_manifest.build_workspace_compatibility(
+            seq_fp["sha256"], net_fp["sha256"], layout_mode="physics"
+        )
+        manifest = cache_manifest.build_workspace_manifest(
+            seq_fp, net_fp, compat, network_type="alignment"
+        )
+        ws_folder = layouts_dir / cache_manifest.build_workspace_folder_name(
+            fasta, net, layout_mode="physics"
+        )
+        cache_manifest.write_manifest_atomic(ws_folder, manifest)
+        session_cfg = {
+            "schema_version": 2,
+            "layout_method": "ssn",
+            "layout_dimensions": 2,
+            "network_type": "alignment",
+            "alignment_score": "global",
+            "normalization": "alignment_length",
+            "top_edge_percent": 10.0,
+            "similarity_threshold": None,
+            "min_occupancy_percent": 10.0,
+            "msa_file": None,
+            "embedding_file": None,
+            "alignment_reference_id": "",
+            "alignment_offset": 0,
+            "physics": {"SPRING_K": 2.5},
+            "node_count": 3,
+            "edge_count": 2,
+            "saved_at_utc": "2026-12-19T14:10:00Z",
+        }
+        with h5py.File(ws_folder / "version_01.h5", "w") as hf:
+            hf.attrs["cache_manifest_id"] = manifest["manifest_id"]
+            hf.attrs["layout_dimensions"] = 2
+            hf.attrs[cache_manifest.SESSION_CONFIG_ATTR] = json.dumps(session_cfg)
+            hf.create_dataset(
+                "positions",
+                data=np.asarray([[0.0, 0.0], [5.0, 5.0], [10.0, 0.0]], dtype=np.float32),
+            )
+            hf.create_dataset("connectivity", data=np.asarray([[0, 1], [1, 2]], dtype=np.int32))
+            hf.create_dataset("edge_scores", data=np.asarray([1.0, 0.8], dtype=np.float32))
+
+        window = open_config_window(self.namespace["ConfigGUI"], root)
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        window.resize(1200, 800)
+        window.show()
+        window.activateWindow()
+        flush(self.app)
+
+        window.cb_fasta.refresh_callback()
+        window.cb_hdf5.refresh_callback()
+        window.cb_fasta.setCurrentText(fasta.name)
+        window.cb_hdf5.setCurrentText(net.name)
+        deadline = time.monotonic() + 5.0
+        while (
+            window._cache_hash_pending_keys is not None or window._cache_hash_workers
+        ) and time.monotonic() < deadline:
+            self.app.processEvents()
+            time.sleep(0.01)
+        flush(self.app)
+        return window, ws_folder
+
+    def _wait_thumbnail_palette(self, window, expected_bg, timeout_s=5.0):
+        import time
+
+        card = window.cache_card_list.cardWidgets()[1]
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            flush(self.app)
+            if (
+                window.cache_card_list._thumb_palette[0] == expected_bg
+                and not window.cache_card_list._thumb_workers
+                and card.thumbnail_box.has_pixmap()
+            ):
+                break
+            time.sleep(0.02)
+        flush(self.app)
+        return card
+
+    def test_config_switches_theme_contrast_and_appearance_live_in_place_preserving_state(self):
+        from desktop.Studio_Theme import status_color
+        from tests.tip_panel_fixtures import images, left_press, svg_of
+
+        window, ws_folder = self._open_workspace_config()
+        redrawn_before = list(Desktop_App._redrawn_windows)
+
+        # Populate statistics report, an override badge, custom solid color, unsaved text, and focus.
+        report = {
+            "model": "ankh_large",
+            "fasta": "Sample.fasta",
+            "nodes": 3,
+            "blast": False,
+            "score_mode": "global",
+            "normalization": "alignment_length",
+            "stored_edges": 3,
+            "possible_edges": 3,
+            "maximum": 0.9,
+            "minimum": 0.2,
+            "mean": 0.5,
+            "rows": [("0.20", "3", "100.0%"), ("0.50", "2", "66.7%")],
+        }
+        window.show_statistics(report)
+        window.inputs["BACKGROUND_COLOR"].setText("auto")
+        window.inputs["TEXT_COLOR"].setText("#334455")
+        window.spin_top.setOptionalValue(5.0)
+        window.inputs["ALIGNMENT_REFERENCE"].setText("SEQ_UNSAVED_LIVE")
+        window.inputs["ALIGNMENT_REFERENCE"].setFocus()
+        window.inputs["ALIGNMENT_REFERENCE"].setSelection(4, 7)
+        flush(self.app)
+        self.assertEqual(window.inputs["ALIGNMENT_REFERENCE"].cursorPosition(), 11)
+        self.assertEqual(window.inputs["ALIGNMENT_REFERENCE"].selectedText(), "UNSAVED")
+
+        # Wait for Light-mode transparent thumbnail (auto node color #4488ff on card tint).
+        card = self._wait_thumbnail_palette(window, "#ffffff")
+        light_thumb_img = card.thumbnail_box._pixmap.toImage()
+        self.assertEqual(light_thumb_img.pixelColor(1, 1).alpha(), 0)
+        self.assertIn("#4488ff", self._opaque_colors(light_thumb_img))
+        light_card_img = card.grab().toImage()
+        thumb_rect = card.thumbnail_box.geometry()
+        light_dpr = light_card_img.devicePixelRatio()
+        light_card_corner = light_card_img.pixelColor(
+            int(round((thumb_rect.x() + 1) * light_dpr)),
+            int(round((thumb_rect.y() + 1) * light_dpr)),
+        )
+        self.assertEqual(light_card_corner.name(), TOKENS["tint"])
+        self.assertGreater(light_card_corner.lightness(), 200)
+
+        # Show an active FieldTip with a live "auto" swatch (EDGE_COLOR light = #000000).
+        self.app.sendEvent(window.labels["EDGE_COLOR"], left_press())
+        flush(self.app)
+        self.assertTrue(
+            any('fill="#000000"' in svg_of(img) for img in images(window.tip_panel.text()))
+        )
+
+        # Verify Light-mode starting values.
+        self.assertIn(TOKENS["text"], window.labels["TARGET_CACHE_FILE"].styleSheet())
+        self.assertEqual(window.lbl_cache_section_meta.text(), ws_folder.name)
+        self.assertIn(status_color("success"), window.lbl_cache_section_meta.styleSheet())
+        self.assertIn(TOKENS["primary"], window.btn_open_cache.styleSheet())
+        self.assertIn(TOKENS["border"], window.stat_display.toHtml())
+        self.assertIn(TOKENS["field_border"], window.color_swatches["TEXT_COLOR"].styleSheet())
+        top_badge = window.override_badges["TOP_EDGE_PERCENT"]
+        self.assertTrue(top_badge.isVisibleTo(window))
+        light_warning = TOKENS["warning"]
+        self.assertIn(light_warning, self._opaque_colors(top_badge.grab().toImage()))
+
+        with mock.patch.object(Desktop_App, "apply_window_titlebar_theme") as titlebar, \
+             mock.patch.object(window._card_shadows, "refresh", wraps=window._card_shadows.refresh) as shadow_refresh:
+            # 1. Switch Theme Color -> Teal in place.
+            switched = window.switch_theme_color("teal")
+            flush(self.app)
+            self.assertIs(switched, window)
+            self.assertTrue(window.isVisible())
+            self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+            self.assertEqual(theme_color(), "teal")
+            self.assertEqual(window.theme_switch.color(), "teal")
+            self.assertIn(theme_tokens("teal")["primary"], window.btn_open_cache.styleSheet())
+            self.assertIn(theme_tokens("teal")["tint"], card.styleSheet())
+            self.assertGreaterEqual(shadow_refresh.call_count, 1)
+
+            # 2. Switch High Contrast -> True in place.
+            switched = window.switch_high_contrast(True)
+            flush(self.app)
+            self.assertIs(switched, window)
+            self.assertTrue(window.isVisible())
+            self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+            self.assertTrue(high_contrast())
+            self.assertTrue(window.contrast_switch.isChecked())
+            self.assertIn(TOKENS["field_border"], window.color_swatches["TEXT_COLOR"].styleSheet())
+            self.assertIn(TOKENS["accent"], card.styleSheet())
+
+            # 3. Switch Appearance Mode -> Dark in place.
+            switched = window.switch_appearance_mode("dark")
+            flush(self.app)
+            self.assertIs(switched, window)
+            self.assertTrue(window.isVisible())
+            self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+            self.assertTrue(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "dark")
+            self.assertEqual(window.appearance_switch.icon_name(), "moon")
+            titlebar.assert_called_with(window, True)
+
+            # Verify every inline / custom-painted / rich-text piece updated to Dark Teal HC!
+            self.assertIn(TOKENS["text"], window.labels["TARGET_CACHE_FILE"].styleSheet())
+            self.assertIn(status_color("success"), window.lbl_cache_section_meta.styleSheet())
+            self.assertIn(TOKENS["primary"], window.btn_open_cache.styleSheet())
+            self.assertIn(TOKENS["border"], window.stat_display.toHtml())
+            self.assertIn(TOKENS["text_muted"], window.stat_display.toHtml())
+            self.assertIn(TOKENS["field_border"], window.color_swatches["TEXT_COLOR"].styleSheet())
+            self.assertFalse(window.color_swatches["BACKGROUND_COLOR"].pixmap().isNull())
+            # Override badge repainted in dark warning amber!
+            self.assertNotEqual(TOKENS["warning"], light_warning)
+            self.assertIn(TOKENS["warning"], self._opaque_colors(top_badge.grab().toImage()))
+            # Tip panel auto swatch updated to Dark Mode EDGE_COLOR (#d4d4d8)!
+            self.assertTrue(
+                any('fill="#d4d4d8"' in svg_of(img) for img in images(window.tip_panel.text()))
+            )
+            # Network thumbnail stays transparent at corners, blends onto Dark card tint,
+            # and re-renders auto-colored nodes with the Dark Mode palette (#60a5fa)!
+            card = self._wait_thumbnail_palette(window, "#111113")
+            dark_thumb_img = card.thumbnail_box._pixmap.toImage()
+            self.assertEqual(dark_thumb_img.pixelColor(1, 1).alpha(), 0)
+            dark_thumb_colors = self._opaque_colors(dark_thumb_img)
+            self.assertIn("#60a5fa", dark_thumb_colors)
+            self.assertNotIn("#4488ff", dark_thumb_colors)
+            dark_card_img = card.grab().toImage()
+            thumb_rect = card.thumbnail_box.geometry()
+            dark_dpr = dark_card_img.devicePixelRatio()
+            dark_card_corner = dark_card_img.pixelColor(
+                int(round((thumb_rect.x() + 1) * dark_dpr)),
+                int(round((thumb_rect.y() + 1) * dark_dpr)),
+            )
+            self.assertEqual(dark_card_corner.name(), TOKENS["tint"])
+            self.assertLess(dark_card_corner.lightness(), 60)
+            self.assertNotEqual(dark_card_corner.name(), light_card_corner.name())
+
+            # Focus, cursor, selection, unsaved edits, and override badge survived intact!
+            self.assertIs(self.app.focusWidget(), window.inputs["ALIGNMENT_REFERENCE"])
+            self.assertEqual(window.inputs["ALIGNMENT_REFERENCE"].text(), "SEQ_UNSAVED_LIVE")
+            self.assertEqual(window.inputs["ALIGNMENT_REFERENCE"].cursorPosition(), 11)
+            self.assertEqual(window.inputs["ALIGNMENT_REFERENCE"].selectedText(), "UNSAVED")
+            self.assertAlmostEqual(window.spin_top.optionalValue(), 5.0)
+            self.assertTrue(top_badge.isVisibleTo(window))
+
+            # 4. Run Consistency Check and switch Dark -> System(Light) -> OS flip Dark in place:
+            #    consistency report HTML updates live with each theme transition!
+            window.run_consistency_check()
+            flush(self.app)
+            self.assertIsNotNone(window._last_consistency_checks)
+            dark_consistency_html = window.tip_panel.text()
+            self.assertIn(TOKENS["text"], dark_consistency_html)
+
+            switched = window.switch_appearance_mode("system")
+            flush(self.app)
+            self.assertIs(switched, window)
+            self.assertFalse(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "system")
+            self.assertEqual(window.appearance_switch.icon_name(), "sun")
+            light_consistency_html = window.tip_panel.text()
+            self.assertNotEqual(light_consistency_html, dark_consistency_html)
+            self.assertIn(TOKENS["text"], light_consistency_html)
+
+            # Live OS dark flip via _on_system_appearance_changed updates the same window in place!
+            live_dark = window._on_system_appearance_changed(True)
+            flush(self.app)
+            self.assertIs(live_dark, window)
+            self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
+            self.assertTrue(window.isVisible())
+            self.assertTrue(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "system")
+            self.assertEqual(window.appearance_switch.icon_name(), "moon")
+            self.assertIn(TOKENS["text"], window.tip_panel.text())
+            self.assertNotEqual(window.tip_panel.text(), light_consistency_html)
+
+            # 5. Simulated running statistics state survives live switch untouched!
+            window._statistics_request = ("f", "h", "global", "alignment_length", (None, None))
+            window._update_statistics_button()
+            window._statistics_percent = -1
+            window._statistics_status_html = None
+            window._show_statistics_progress(0.42)
+            self.assertFalse(window.btn_stats.isEnabled())
+            switched = window.switch_appearance_mode("light")
+            flush(self.app)
+            self.assertIs(switched, window)
+            self.assertFalse(window.btn_stats.isEnabled())
+            self.assertIsNotNone(window._statistics_request)
+            self.assertIn("42 %", window.tip_panel.text())
+            self.assertEqual(window._statistics_status_html, window.tip_panel.text())
+            # Navigating away from consistency report to status did NOT let consistency report overwrite it!
+            self.assertNotIn("FASTA vs HDF5", window.tip_panel.text())
+            window._statistics_request = None
+            window._update_statistics_button()
+
+            # 6. Cache header status color ("danger" when no matching cache exists) updates live too!
+            from tests.config_gui_loader import choose_layout
+            choose_layout(window, "umap")
+            flush(self.app)
+            self.assertEqual(window.lbl_cache_section_meta.text(), "No matching layout cache")
+            self.assertIn(status_color("danger"), window.lbl_cache_section_meta.styleSheet())
+            light_danger = status_color("danger")
+            self.assertIs(window.switch_appearance_mode("dark"), window)
+            flush(self.app)
+            self.assertNotEqual(status_color("danger"), light_danger)
+            self.assertIn(status_color("danger"), window.lbl_cache_section_meta.styleSheet())
+            self.assertEqual(window.btn_open_cache.styleSheet(), "")
+
+    @staticmethod
+    def _opaque_colors(image):
+        return {
+            image.pixelColor(x, y).name()
+            for x in range(image.width())
+            for y in range(image.height())
+            if image.pixelColor(x, y).alpha() == 255
+        }
 
 
 if __name__ == "__main__":

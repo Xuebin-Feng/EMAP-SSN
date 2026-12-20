@@ -85,10 +85,13 @@ class ResponsiveConfigTests(unittest.TestCase):
             window.tabs.setCurrentIndex(index)
             self.flush()
             page = window.tabs.currentWidget().widget()
-            section = page.findChild(QWidget, "lowResourceSection")
+            excluded = [
+                sec for name in ("lowResourceSection", "cacheSelectionSection")
+                if (sec := page.findChild(QWidget, name)) is not None
+            ]
             visible = [widget for widget in page.findChildren(QWidget)
                        if widget.isVisibleTo(page)
-                       and not (section is not None and section.isAncestorOf(widget))]
+                       and not any(sec.isAncestorOf(widget) for sec in excluded)]
             corner = {widget: widget.mapTo(page, QPoint()) for widget in visible}
             for label in visible:
                 if not isinstance(label, QLabel) or not label.text():
@@ -302,16 +305,30 @@ class ResponsiveConfigTests(unittest.TestCase):
             "NODE_FASTA_FILE", "INPUT_HDF5", "TARGET_CACHE_FILE", "MSA_FILE",
             "EMBED_FILE", "ALIGNMENT_SCORE", "ALIGNMENT_REFERENCE", "SIMILARITY_THRESHOLD")]
         self.assertEqual(order, sorted(set(order)))
-        # Top Workspace Header: Row 1 shares Sequence Set + Method:, Row 2 shares Network Edges + Cache:.
-        self.assertEqual(pos("NODE_FASTA_FILE").y(), pos("LAYOUT_METHOD").y())
-        self.assertLess(pos("NODE_FASTA_FILE").x(), pos("LAYOUT_METHOD").x())
-        self.assertEqual(pos("INPUT_HDF5").y(), pos("TARGET_CACHE").y())
-        self.assertLess(pos("INPUT_HDF5").x(), pos("TARGET_CACHE").x())
-        # Cache Preview card and horizontal divider sit between Selected Cache File and MSA Input.
-        preview_y = self.window.cache_preview_card.mapTo(page, QPoint()).y()
+        # Top Workspace Header: Row 1 (Sequence Set) and Row 2 (Network Edges Input) are full-width;
+        # Row 3 (Layout Cache: header) places [btn_open_cache] Method: [cb_layout_method] flush right.
+        self.assertEqual(self.window.cb_fasta.width(), self.window.cb_hdf5.width())
+        self.assertEqual(
+            self.window.btn_open_fasta.mapTo(page, QPoint(self.window.btn_open_fasta.width(), 0)).x(),
+            self.window.btn_open_hdf5.mapTo(page, QPoint(self.window.btn_open_hdf5.width(), 0)).x(),
+        )
+        self.assertEqual(pos("TARGET_CACHE_FILE").y(), pos("LAYOUT_METHOD").y())
+        self.assertLess(pos("TARGET_CACHE_FILE").x(), pos("LAYOUT_METHOD").x())
+        cache_btn_right = self.window.btn_open_cache.mapTo(
+            page, QPoint(self.window.btn_open_cache.width(), 0)
+        ).x()
+        self.assertLess(cache_btn_right, pos("LAYOUT_METHOD").x())
+        self.assertLess(
+            pos("LAYOUT_METHOD").x() + self.window.labels["LAYOUT_METHOD"].width(),
+            self.window.cb_layout_method.mapTo(page, QPoint()).x(),
+        )
+        self.assertFalse(hasattr(self.window, "cache_section_top_separator"))
+        # Layout Cache: header + borderless cards sit directly below Row 2, above the bottom solid divider.
+        card_list_y = self.window.cache_card_list.mapTo(page, QPoint()).y()
         sep_y = self.window.cache_file_separator.mapTo(page, QPoint()).y()
-        self.assertGreater(preview_y, pos("TARGET_CACHE_FILE").y())
-        self.assertGreater(sep_y, preview_y)
+        self.assertGreater(pos("TARGET_CACHE_FILE").y(), pos("INPUT_HDF5").y())
+        self.assertGreater(card_list_y, pos("TARGET_CACHE_FILE").y())
+        self.assertGreater(sep_y, card_list_y)
         self.assertGreater(pos("MSA_FILE").y(), sep_y)
         # Below divider: 3 aligned two-column rows.
         self.assertEqual(pos("ALIGNMENT_SCORE").y(), pos("NORM_MODE").y())
@@ -324,7 +341,7 @@ class ResponsiveConfigTests(unittest.TestCase):
         thresh_right = self.window.spin_thresh.mapTo(page, QPoint(self.window.spin_thresh.width(), 0)).x()
         self.assertGreaterEqual(switch_pos.x(), thresh_right)
         self.assertLess(switch_pos.x() + self.window.btn_switch_edge_filter.width(), pos("FILTER_MIN_OCCUPANCY").x())
-        # Right-column controls flush with row right edge; Method: flush with workspaceRow0 right edge.
+        # Right-column controls flush with row right edge; Method: flush with cacheHeaderRow right edge.
         row = self.window.findChild(self.namespace["QWidget"], "alignmentReferenceRow")
         offset = self.window.spin_alignment_offset
         self.assertEqual(offset.mapTo(row, QPoint(offset.width(), 0)).x(), row.width())
@@ -414,19 +431,38 @@ class ResponsiveConfigTests(unittest.TestCase):
                         for widgets in (self.window.labels, self.window.inputs):
                             starts = [widgets[key].mapTo(page, QPoint()).x() for key in keys]
                             self.assertEqual(len(set(starts)), 1, (width, layout_choice, keys, starts))
-                    # Workspace Row 1 & Row 2 stay vertically aligned.
+                    # Full-width Row 1, full-width Row 2, and Layout Cache + Method: header align cleanly.
                     self.assertEqual(
                         self.window.cb_fasta.mapTo(page, QPoint()).x(),
                         self.window.cb_hdf5.mapTo(page, QPoint()).x(),
                     )
                     self.assertEqual(self.window.cb_fasta.width(), self.window.cb_hdf5.width())
+                    self.assertEqual(self.window.cb_hdf5.width(), self.window.cb_msa.width())
+                    self.assertTrue(self.window.cb_layout_method.isVisibleTo(page))
+                    self.assertTrue(self.window.labels["LAYOUT_METHOD"].isVisibleTo(page))
+                    method_right = self.window.cb_layout_method.mapTo(
+                        page, QPoint(self.window.cb_layout_method.width(), 0)
+                    ).x()
                     self.assertEqual(
-                        self.window.labels["LAYOUT_METHOD"].mapTo(page, QPoint()).x(),
-                        self.window.labels["TARGET_CACHE"].mapTo(page, QPoint()).x(),
+                        method_right,
+                        self.window.btn_open_fasta.mapTo(
+                            page, QPoint(self.window.btn_open_fasta.width(), 0)
+                        ).x(),
                     )
                     self.assertEqual(
+                        method_right,
+                        self.window.btn_open_hdf5.mapTo(
+                            page, QPoint(self.window.btn_open_hdf5.width(), 0)
+                        ).x(),
+                    )
+                    cache_btn_right = self.window.btn_open_cache.mapTo(
+                        page, QPoint(self.window.btn_open_cache.width(), 0)
+                    ).x()
+                    method_lbl_x = self.window.labels["LAYOUT_METHOD"].mapTo(page, QPoint()).x()
+                    self.assertLess(cache_btn_right, method_lbl_x)
+                    self.assertLess(
+                        method_lbl_x + self.window.labels["LAYOUT_METHOD"].width(),
                         self.window.cb_layout_method.mapTo(page, QPoint()).x(),
-                        self.window.btn_open_target_folder.mapTo(page, QPoint()).x(),
                     )
                     if layout_choice == "umap":
                         k_right = self.window.spin_umap_k.mapTo(
@@ -490,17 +526,17 @@ class ResponsiveConfigTests(unittest.TestCase):
                     self.assertGreaterEqual(offset.width(), offset.minimumSizeHint().width())
 
     def test_the_last_column_holds_alignment_offset_and_layout_method_in_step(self):
-        """Workspace Row 1 (Method:) and Row 2 (Cache:) share the exact narrow right column,
-        keeping Sequence Set and Network Edges Input dropdowns equal in width and aligned."""
+        """Row 1 (Sequence Set) and Row 2 (Network Edges Input) match full width, while Row 3
+        (Layout Cache: header) keeps [btn_open_cache] immediately left of Method: [cb_layout_method]
+        flush right at every width, eliding long folder names cleanly without clipping."""
         from PySide6.QtCore import QPoint
         window = self.window
         window.tabs.setCurrentIndex(0)
         page = window.tabs.currentWidget().widget()
         combo, combo_label = window.cb_layout_method, window.labels["LAYOUT_METHOD"]
-        cache_btn, cache_label = window.btn_open_target_folder, window.labels["TARGET_CACHE"]
-        ws_rows = [window.findChild(self.namespace["QWidget"], name) for name in
-                   ("workspaceRow0", "workspaceRow1")]
-        gap = self.namespace["CONFIG_FIELD_HORIZONTAL_SPACING"]
+        cache_btn, fasta_btn, hdf5_btn = window.btn_open_cache, window.btn_open_fasta, window.btn_open_hdf5
+        cache_header = window.findChild(self.namespace["QWidget"], "cacheHeaderRow")
+        self.assertIs(cache_header, window.cache_header)
 
         def x(widget):
             return widget.mapTo(page, QPoint(0, 0)).x()
@@ -508,29 +544,57 @@ class ResponsiveConfigTests(unittest.TestCase):
         def right(widget):
             return widget.mapTo(page, QPoint(widget.width(), 0)).x()
 
-        control_minimum = combo.minimumSizeHint().width()
-        label_width = max(cache_label.sizeHint().width(), combo_label.sizeHint().width())
+        # Populate a very long workspace folder name to confirm ElidedLabel never pushes Method: off-edge.
+        long_folder = "Very_Long_Workspace_Cache_Folder_Name_For_Elision_Check_[ankh_large]_2026_v99"
+        window._update_cache_section_meta(long_folder, "success", bold=True)
+        self.flush()
+
+        method_cluster_width = combo_label.sizeHint().width() + 8 + combo.minimumSizeHint().width()
         for width in (1400, 1200, 1000, 800, 600, 1400):
             self.resize_panel(width)
             with self.subTest(width=width):
-                self.assertGreaterEqual(cache_label.width(), cache_label.sizeHint().width())
+                self.assertEqual(window.tabs.currentWidget().horizontalScrollBar().maximum(), 0)
                 self.assertGreaterEqual(combo_label.width(), combo_label.sizeHint().width())
-                if ws_rows[0].property("stacked"):
-                    self.assertEqual(x(combo), x(cache_btn))
-                    continue
-                self.assertEqual(x(cache_label), x(combo_label))
-                self.assertEqual(cache_label.width(), combo_label.width())
-                self.assertEqual(x(cache_btn), x(combo))
+                header_right = right(cache_header)
+                self.assertEqual(right(fasta_btn), header_right)
+                self.assertEqual(right(hdf5_btn), header_right)
+                self.assertEqual(right(combo), header_right)
                 self.assertEqual(x(window.cb_fasta), x(window.cb_hdf5))
                 self.assertEqual(window.cb_fasta.width(), window.cb_hdf5.width())
-                self.assertEqual(right(combo), ws_rows[0].mapTo(page, QPoint(ws_rows[0].width(), 0)).x())
-                # Only as wide as it needs to be: its label, a gap, and the dropdown's minimum.
-                self.assertEqual(combo_label.width(), label_width)
-                self.assertEqual(combo.width(), control_minimum)
-                self.assertEqual(right(combo) - x(combo_label), label_width + gap + control_minimum)
-        left_min = max(row.layout()._column_minima()[0] for row in ws_rows)
-        self.assertEqual({row.layout()._wide_width() for row in ws_rows},
-                         {left_min + gap + label_width + gap + control_minimum})
+                self.assertEqual(combo_label.width(), combo_label.sizeHint().width())
+                self.assertEqual(right(combo) - x(combo_label), method_cluster_width)
+                self.assertEqual(x(combo_label) - right(cache_btn), 12)
+                self.assertLess(right(window.lbl_cache_section_meta), x(cache_btn))
+                if width == 600:
+                    self.assertTrue(window.lbl_cache_section_meta.is_elided())
+                self.assert_geometry(cache_header)
+
+        # Even when the meta status text is hidden/empty, the right cluster stays flush right.
+        window._update_cache_section_meta("", "subtle")
+        self.flush()
+        self.assertEqual(right(combo), right(cache_header))
+        self.assertEqual(x(combo_label) - right(cache_btn), 12)
+
+        # Keyboard Tab order follows visual reading order across Rows 1 -> 2 -> 3 -> cards -> MSA.
+        expected_chain = [
+            window.cb_fasta,
+            window.btn_open_fasta,
+            window.cb_hdf5,
+            window.btn_open_hdf5,
+            window.btn_open_cache,
+            window.cb_layout_method,
+            window.cache_card_list,
+            window.cb_msa,
+        ]
+        observed = []
+        cur = window.cb_fasta
+        seen = set()
+        while cur is not None and cur not in seen:
+            seen.add(cur)
+            if cur in expected_chain:
+                observed.append(cur)
+            cur = cur.nextInFocusChain()
+        self.assertEqual(observed, expected_chain)
 
     def test_the_layout_method_dropdown_shows_pacmap_in_full_at_every_width(self):
         """Its minimum is at least what a dropdown holding only PaCMAP is sized to, the label's width
@@ -927,10 +991,18 @@ class ResponsiveConfigTests(unittest.TestCase):
                         reference_h = widget.height()
                     self.assertEqual(top_y, reference_y)
                     self.assertEqual(widget.height(), reference_h)
-        # Row 1 (Sequence Set + Method:) controls also align vertically.
+        # Row 1 (Sequence Set) and Row 3 (Layout Cache folder button + Method:) controls align vertically.
         self.assertEqual(
             window.cb_fasta.mapTo(window, QPoint(0, 0)).y(),
+            window.btn_open_fasta.mapTo(window, QPoint(0, 0)).y(),
+        )
+        self.assertEqual(
+            window.btn_open_cache.mapTo(window, QPoint(0, 0)).y(),
             window.cb_layout_method.mapTo(window, QPoint(0, 0)).y(),
+        )
+        self.assertEqual(
+            window.btn_open_cache.height(),
+            window.cb_layout_method.height(),
         )
 
     def test_action_row_fills_width_and_stays_at_panel_bottom(self):
