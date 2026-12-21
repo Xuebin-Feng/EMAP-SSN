@@ -15337,15 +15337,11 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The colours of the network</source>
+        <source>Legend</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Show or hide the list of colours</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Colours</source>
+        <source>Show or hide the legend</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

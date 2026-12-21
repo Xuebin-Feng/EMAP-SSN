@@ -921,6 +921,44 @@ class LegendTests(ColorCase):
                     minimap: document.getElementById('minimap').getBoundingClientRect().right <= box.left}; })()""")
         self.assertEqual(info, {"inside": True, "minimap": True})
 
+    def test_the_legend_header_and_section_titles_match_the_viewer_legend_hierarchy(self):
+        self.open_colored(key=cluster_key())
+        self.choose("rectangular")
+        # Pause the 0.15s color transition on .btn so theme switches read their settled color immediately.
+        self.js("document.getElementById('phylogram-btn').style.transition = 'none'")
+        for theme, primary in (("light", "rgb(9, 9, 11)"), ("dark", "rgb(250, 250, 250)")):
+            with self.subTest(theme=theme):
+                self.js(f"document.documentElement.setAttribute('data-theme', '{theme}')")
+                info = self.state("""(() => {
+                    const aside = document.getElementById('legend');
+                    const head = document.getElementById('legend-toggle');
+                    const phylo = document.getElementById('phylogram-btn');
+                    const title = document.querySelector('#legend-list .legend-title');
+                    const hs = getComputedStyle(head), ps = getComputedStyle(phylo), ts = getComputedStyle(title);
+                    return {
+                        aria: aside.getAttribute('aria-label'),
+                        headText: head.textContent.trim(),
+                        headTitle: head.getAttribute('title'),
+                        headSize: hs.fontSize,
+                        phyloSize: ps.fontSize,
+                        headWeight: hs.fontWeight,
+                        headColor: hs.color,
+                        phyloColor: ps.color,
+                        titleWeight: ts.fontWeight,
+                        titleColor: ts.color,
+                    };
+                })()""")
+                self.assertEqual(info["aria"], "Legend")
+                self.assertEqual(info["headText"], "Legend")
+                self.assertEqual(info["headTitle"], "Show or hide the legend")
+                self.assertEqual(info["headSize"], info["phyloSize"])
+                self.assertEqual(info["headSize"], "13px")
+                self.assertEqual(info["headWeight"], "600")
+                self.assertEqual(info["headColor"], primary)
+                self.assertEqual(info["headColor"], info["phyloColor"])
+                self.assertEqual(info["titleWeight"], "600")
+                self.assertEqual(info["titleColor"], primary)
+
 
 class ColorHoverTests(ColorCase):
     def hover_text(self, node):

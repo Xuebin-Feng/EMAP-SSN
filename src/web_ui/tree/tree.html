@@ -379,27 +379,34 @@
             font-size: 12px;
         }
         .legend.shown { display: flex; }
+        /* The list scrolls under the heading: every row of every layer is in it */
         .legend-head {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 8px;
+            flex: none;
             width: 100%;
-            padding: 6px 10px;
+            padding: 8px 10px 6px 12px;
             border: 0;
             background: none;
-            color: var(--text-secondary);
-            font: inherit;
+            color: var(--text-primary);
+            font-family: var(--font-family);
+            font-size: 13px;
             font-weight: 600;
+            line-height: 1.35;
             cursor: pointer;
         }
-        /* The list scrolls under the heading: every row of every layer is in it */
-        .legend-head { flex: none; }
-        .legend-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 4px 6px; }
+        .legend-head[aria-expanded="false"] { padding-bottom: 8px; }
+        .legend-head .icon { width: 15px; height: 15px; color: var(--text-secondary); transition: color 0.15s; }
+        .legend-head:hover .icon { color: var(--text-primary); }
+        .legend-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: calc(var(--radius-card) - 1px); }
+        .legend-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 8px; }
         .legend-list[hidden] { display: none; }
         .legend-rows { list-style: none; margin: 0; padding: 0; }
-        .legend-group + .legend-group { margin-top: 6px; border-top: 1px solid var(--border-color); padding-top: 4px; }
-        .legend-title { margin: 0; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
-        .legend-scheme { padding: 0 6px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-soft); }
+        .legend-group + .legend-group { margin-top: 8px; border-top: 1px solid var(--border-color); padding-top: 8px; }
+        .legend-title { margin: 0; padding: 2px 6px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-size: 12px; font-weight: 600; }
+        .legend-scheme { padding: 0 6px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
         .legend-scale { padding: 2px 6px 4px; }
         .legend-bar {
             position: relative;
@@ -413,20 +420,21 @@
         .legend-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         .legend-band { position: absolute; top: -3px; bottom: -3px; min-width: 2px; border: 2px solid var(--accent); border-radius: 3px; background-color: var(--accent-soft); pointer-events: none; box-sizing: border-box; }
         .legend-band[hidden] { display: none; }
-        .legend-ends { display: flex; justify-content: space-between; margin-top: 2px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+        .legend-ends { display: flex; justify-content: space-between; margin-top: 3px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
         .legend-range-line { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 0; }
         .legend-range { color: var(--text-primary); font-variant-numeric: tabular-nums; }
         .legend-range[hidden], .legend-clear[hidden] { display: none; }
-        .legend-clear { border: 0; background: none; padding: 0 2px; color: var(--accent); font: inherit; cursor: pointer; }
-        .legend-clear:hover { text-decoration: underline; }
+        .legend-clear { border: 0; background: none; padding: 1px 4px; border-radius: 5px; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+        .legend-clear:hover { background-color: var(--bg-muted); }
         .legend-row {
             display: flex;
             align-items: center;
             gap: 8px;
             width: 100%;
+            min-height: 24px;
             padding: 3px 6px;
             border: 0;
-            border-radius: 4px;
+            border-radius: 5px;
             background: none;
             color: var(--text-primary);
             font: inherit;
@@ -442,7 +450,7 @@
         .legend-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         /* A label cut short is shown whole while the row is under the pointer or has the keyboard (its title says it too). */
         .legend-row:hover .name, .legend-row:focus-visible .name { white-space: normal; overflow-wrap: anywhere; }
-        .legend-row .count { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+        .legend-row .count { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 
         /* The legend of the split stability dots, at the foot of the drawing. Its button stays at the foot and the legend
            opens above it, so that the button does not move from under the pointer that opens and closes it. */
@@ -505,8 +513,9 @@
         .support-legend .ramp span { flex: 1; }
         .support-legend .ends { display: flex; justify-content: space-between; margin: 2px 0 6px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
         .support-legend .note { color: var(--text-soft); }
-        .legend-custom-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px 6px; border-bottom: 1px solid var(--border-color); margin-bottom: 4px; font-size: 11px; color: var(--text-soft); }
-        .legend-custom-actions { display: flex; gap: 6px; padding: 4px 6px 2px; border-top: 1px solid var(--border-color); margin-top: 4px; }
+        .legend-custom-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 6px 8px; border-bottom: 1px solid var(--border-color); margin-bottom: 6px; font-size: 11px; color: var(--text-secondary); }
+        .legend-custom-bar .btn-sm { min-height: 24px; padding: 0 8px; font-size: 11px; }
+        .legend-custom-actions { display: flex; gap: 6px; padding: 6px 6px 2px; border-top: 1px solid var(--border-color); margin-top: 6px; }
         .legend-custom-actions .btn { flex: 1; min-height: 24px; padding: 0 8px; font-size: 11px; }
 
         /* Active indicator dot on toolbar icon buttons (e.g. Branch data when labels, colouring or rules are on) */
@@ -1216,8 +1225,8 @@
                 <span class="zoom-unit" aria-hidden="true">%</span>
             </label>
         </div>
-        <aside class="legend" id="legend" aria-label="The colours of the network">
-            <button class="legend-head" id="legend-toggle" aria-expanded="true" title="Show or hide the list of colours"><span data-i18n>Colours</span><svg class="icon" id="legend-icon" aria-hidden="true"><use href="#i-chevron-up"/></svg></button>
+        <aside class="legend" id="legend" aria-label="Legend">
+            <button class="legend-head" id="legend-toggle" aria-expanded="true" title="Show or hide the legend"><span data-i18n>Legend</span><svg class="icon" id="legend-icon" aria-hidden="true"><use href="#i-chevron-up"/></svg></button>
             <div class="legend-list" id="legend-list"></div>
         </aside>
         <aside class="support-legend" id="support-legend" hidden aria-label="The stability of the splits">

@@ -778,10 +778,8 @@ window.TreeView = window.TreeView || {};
             ctx.lineCap = "butt";
             ctx.stroke(stub);
 
-            if (!scene.moving) {
-                ctx.font = "600 10px " + palette.font;
-                drawPillBadge(ctx, palette, placer, width, height, rx, ry, t("Root"), accent, 10);
-            }
+            ctx.font = "600 10px " + palette.font;
+            drawPillBadge(ctx, palette, placer, width, height, rx, ry, t("Root"), accent, 10);
 
             const marker = TV.newPath(ctx);
             TV.drawEvoMarkerPath(marker, "diamond", rx, ry, 4.4);
@@ -832,10 +830,8 @@ window.TreeView = window.TreeView || {};
             ctx.stroke(ring);
             ctx.globalAlpha = 1;
 
-            if (!scene.moving) {
-                ctx.font = "600 10px " + palette.font;
-                drawPillBadge(ctx, palette, placer, width, height, rx, ry, t("Root"), accent, 12);
-            }
+            ctx.font = "600 10px " + palette.font;
+            drawPillBadge(ctx, palette, placer, width, height, rx, ry, t("Root"), accent, 12);
 
             const marker = TV.newPath(ctx);
             TV.drawEvoMarkerPath(marker, "circle", rx, ry, 4.6);
@@ -878,8 +874,8 @@ window.TreeView = window.TreeView || {};
                 drawn += drawMarkerBatch(ctx, palette, scene, width, height, jOnly, "diamond", COLOR_SITE_J, 4.6, false);
                 drawn += drawMarkerBatch(ctx, palette, scene, width, height, both, "star", accent, 6.4, true);
             }
-            // Optional concise transition pills on co-evolving both/stem branches when idle.
-            if (!scene.moving && detail && Array.isArray(detail.transitions) && detail.transitions.length) {
+            // Optional concise transition pills on co-evolving both/stem branches.
+            if (detail && Array.isArray(detail.transitions) && detail.transitions.length) {
                 ctx.save();
                 ctx.font = "600 10px " + palette.font;
                 let filteredTr;
@@ -912,22 +908,20 @@ window.TreeView = window.TreeView || {};
             const pal = evo.siteData.state_palette || {};
             const dotNodes = trs.map((tr) => tr.node);
             drawn += drawMarkerBatch(ctx, palette, scene, width, height, dotNodes, "diamond", accent, 4.3, false);
-            if (!scene.moving) {
-                ctx.save();
-                ctx.font = "600 10px " + palette.font;
-                const sorted = trs.slice().sort((a, b) => (b.leaf_count || 0) - (a.leaf_count || 0));
-                let placed = 0;
-                const limit = fullTree ? 60 : 24;
-                for (let k = 0; k < sorted.length && placed < limit; k++) {
-                    const tr = sorted[k];
-                    const c = nodeBranchCoords(scene, tr.node);
-                    if (!c) continue;
-                    const text = tr.notation || ((tr.from_aa || "?") + "→" + (tr.to_aa || "?"));
-                    const border = pal[tr.to_aa] || accent;
-                    if (drawPillBadge(ctx, palette, placer, width, height, c.mx, c.my, text, border, 8)) placed++;
-                }
-                ctx.restore();
+            ctx.save();
+            ctx.font = "600 10px " + palette.font;
+            const sorted = trs.slice().sort((a, b) => (b.leaf_count || 0) - (a.leaf_count || 0));
+            let placed = 0;
+            const limit = fullTree ? 60 : 24;
+            for (let k = 0; k < sorted.length && placed < limit; k++) {
+                const tr = sorted[k];
+                const c = nodeBranchCoords(scene, tr.node);
+                if (!c) continue;
+                const text = tr.notation || ((tr.from_aa || "?") + "→" + (tr.to_aa || "?"));
+                const border = pal[tr.to_aa] || accent;
+                if (drawPillBadge(ctx, palette, placer, width, height, c.mx, c.my, text, border, 8)) placed++;
             }
+            ctx.restore();
             return drawn;
         }
 
@@ -936,27 +930,25 @@ window.TreeView = window.TreeView || {};
             const trs = evo.traitData.transitions;
             const dotNodes = trs.map((tr) => tr.node);
             drawn += drawMarkerBatch(ctx, palette, scene, width, height, dotNodes, "diamond", accent, 4.8, true);
-            if (!scene.moving) {
-                ctx.save();
-                ctx.font = "600 10px " + palette.font;
-                const sorted = trs.slice().sort((a, b) => (b.leaf_count || 0) - (a.leaf_count || 0));
-                let placed = 0;
-                const limit = fullTree ? 40 : 20;
-                for (let k = 0; k < sorted.length && placed < limit; k++) {
-                    const tr = sorted[k];
-                    const c = nodeBranchCoords(scene, tr.node);
-                    if (!c) continue;
-                    const fromTxt = truncateText(tr.from_label || "?", 10);
-                    const toTxt = truncateText(tr.to_label || "?", 10);
-                    if (drawPillBadge(ctx, palette, placer, width, height, c.mx, c.my, fromTxt + "→" + toTxt, accent, 8)) placed++;
-                }
-                ctx.restore();
+            ctx.save();
+            ctx.font = "600 10px " + palette.font;
+            const sorted = trs.slice().sort((a, b) => (b.leaf_count || 0) - (a.leaf_count || 0));
+            let placed = 0;
+            const limit = fullTree ? 40 : 20;
+            for (let k = 0; k < sorted.length && placed < limit; k++) {
+                const tr = sorted[k];
+                const c = nodeBranchCoords(scene, tr.node);
+                if (!c) continue;
+                const fromTxt = truncateText(tr.from_label || "?", 10);
+                const toTxt = truncateText(tr.to_label || "?", 10);
+                if (drawPillBadge(ctx, palette, placer, width, height, c.mx, c.my, fromTxt + "→" + toTxt, accent, 8)) placed++;
             }
+            ctx.restore();
             return drawn;
         }
 
         // 4. Branches tab top-8 divergent branch callouts + pinned branch callout (zero clutter)
-        if (evo.summary && evo.showCallouts && !scene.moving) {
+        if (evo.summary && evo.showCallouts) {
             const candidates = [];
             const seenNodes = new Set();
             // Pinned branch gets top priority if it has loaded mutations

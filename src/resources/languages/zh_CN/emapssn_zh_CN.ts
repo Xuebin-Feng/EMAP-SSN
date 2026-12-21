@@ -19543,7 +19543,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree/tree.html" line="+1144"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+1153"/>
         <location line="+2"/>
         <source>Open a tree file</source>
         <translation type="unfinished">打开树文件</translation>
@@ -20536,13 +20536,13 @@ Fedora / RHEL：
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+188"/>
-        <location line="+54"/>
+        <location line="+187"/>
+        <location line="+52"/>
         <source>Root</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+254"/>
+        <location line="+249"/>
         <source>Could not re-root the tree ({reason}).</source>
         <translation type="unfinished"></translation>
     </message>
@@ -21761,8 +21761,8 @@ Fedora / RHEL：
         <translation type="unfinished">复制路径</translation>
     </message>
     <message>
-        <location line="-1266"/>
-        <location line="+1111"/>
+        <location line="-1275"/>
+        <location line="+1120"/>
         <source>EMAP-SSN Tree View</source>
         <translation type="unfinished">EMAP-SSN 树视图</translation>
     </message>
@@ -21983,7 +21983,18 @@ Fedora / RHEL：
         <translation type="unfinished">垂直缩放</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+4"/>
+        <location line="+1"/>
+        <source>Legend</source>
+        <translation type="unfinished">图例</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Show or hide the legend</source>
+        <translation type="unfinished">显示或隐藏图例</translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Show how stable each split is under distance noise, as dots on the clades, where the tree is zoomed in</source>
         <translation type="unfinished">在树放大时，用进化枝上的圆点显示每个分裂在距离噪声下的稳定程度</translation>
     </message>
@@ -22333,22 +22344,19 @@ Fedora / RHEL：
         <translation type="unfinished">整棵树的概览</translation>
     </message>
     <message>
-        <location line="+14"/>
         <source>The colours of the network</source>
-        <translation type="unfinished">网络的颜色</translation>
+        <translation type="obsolete">网络的颜色</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>Show or hide the list of colours</source>
-        <translation type="unfinished">显示或隐藏颜色列表</translation>
+        <translation type="obsolete">显示或隐藏颜色列表</translation>
     </message>
     <message>
-        <location line="+0"/>
         <source>Colours</source>
-        <translation type="unfinished">颜色</translation>
+        <translation type="obsolete">颜色</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+18"/>
         <source>The stability of the splits</source>
         <translation type="unfinished">分裂的稳定性</translation>
     </message>
