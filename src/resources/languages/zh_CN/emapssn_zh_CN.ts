@@ -1651,8 +1651,24 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">选择颜色</translation>
     </message>
     <message>
-        <location line="+298"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-709"/>
+        <location line="-662"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1997"/>
+        <location line="+1230"/>
+        <source>Global (Needleman-Wunsch)</source>
+        <comment>alignment score mode</comment>
+        <translation type="unfinished">全局（Needleman-Wunsch）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1229"/>
+        <location line="+1230"/>
+        <source>Local (Smith-Waterman)</source>
+        <comment>alignment score mode</comment>
+        <translation type="unfinished">局部（Smith-Waterman）</translation>
+    </message>
+    <message>
+        <location line="+959"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+57"/>
         <source>Min Occupancy %:</source>
         <translation type="unfinished">最低占有率 %：</translation>
     </message>
@@ -1932,27 +1948,21 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">Embedding 输入（.h5）：</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Session_Card.py" line="-10"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-1222"/>
-        <location line="+1230"/>
         <source>global (Needleman-Wunsch)</source>
         <comment>alignment score mode</comment>
-        <translation type="unfinished">全局（Needleman-Wunsch）</translation>
+        <translation type="obsolete">全局（Needleman-Wunsch）</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-1229"/>
-        <location line="+1230"/>
         <source>local (Smith-Waterman)</source>
         <comment>alignment score mode</comment>
-        <translation type="unfinished">局部（Smith-Waterman）</translation>
+        <translation type="obsolete">局部（Smith-Waterman）</translation>
     </message>
     <message>
         <source>Unset Top Edge % to use Similarity Threshold when Layout Method is SSN.</source>
         <translation type="obsolete">布局方法为 SSN 时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="+593"/>
+        <location line="+602"/>
         <source>Network statistics computed successfully.</source>
         <translation type="unfinished">网络统计计算完成。</translation>
     </message>
@@ -1978,7 +1988,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">生成直方图时出错：{error}</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Session_Card.py" line="-17"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-26"/>
         <location filename="../../../EMAPSSN_Config.py" line="+70"/>
         <source>Node Size:</source>
         <translation type="unfinished">节点大小：</translation>
@@ -14562,7 +14572,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">查看器</translation>
     </message>
     <message>
-        <location line="+849"/>
+        <location line="+917"/>
         <location line="+258"/>
         <source>Copy</source>
         <translation type="unfinished">复制</translation>
@@ -14583,7 +14593,17 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">最小化</translation>
     </message>
     <message>
-        <location line="+102"/>
+        <location line="-506"/>
+        <source>© 2026 Xuebin Feng, University of Toronto.</source>
+        <translation type="unfinished">© 2026 Xuebin Feng，多伦多大学。</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Apache License 2.0.</source>
+        <translation type="unfinished">Apache License 2.0。</translation>
+    </message>
+    <message>
+        <location line="+607"/>
         <source>Hide details</source>
         <translation type="unfinished">隐藏详情</translation>
     </message>
@@ -14623,12 +14643,11 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">蛋白质序列相似性网络</translation>
     </message>
     <message>
-        <location line="+11"/>
         <source>© 2026 Xuebin Feng, University of Toronto. Apache License 2.0.</source>
-        <translation type="unfinished">© 2026 Xuebin Feng，多伦多大学。Apache License 2.0。</translation>
+        <translation type="obsolete">© 2026 Xuebin Feng，多伦多大学。Apache License 2.0。</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-858"/>
         <source>Version {version}</source>
         <translation type="unfinished">版本 {version}</translation>
     </message>
@@ -15699,7 +15718,19 @@ Outputs the query sequence followed by ranked matching sequences.</source>
         <translation type="unfinished">覆盖原文件：</translation>
     </message>
     <message>
-        <location line="-2163"/>
+        <location line="-2179"/>
+        <source>Global (Needleman-Wunsch)</source>
+        <comment>alignment mode</comment>
+        <translation type="unfinished">全局（Needleman-Wunsch）</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Local (Smith-Waterman)</source>
+        <comment>alignment mode</comment>
+        <translation type="unfinished">局部（Smith-Waterman）</translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>Alignment Length</source>
         <comment>normalization mode</comment>
         <translation type="unfinished">比对长度</translation>
@@ -18654,19 +18685,17 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="unfinished">Embedding 裁剪</translation>
     </message>
     <message>
-        <location line="+53"/>
         <source>global (Needleman-Wunsch)</source>
         <comment>alignment mode</comment>
-        <translation type="unfinished">全局（Needleman-Wunsch）</translation>
+        <translation type="obsolete">全局（Needleman-Wunsch）</translation>
     </message>
     <message>
-        <location line="+1"/>
         <source>local (Smith-Waterman)</source>
         <comment>alignment mode</comment>
-        <translation type="unfinished">局部（Smith-Waterman）</translation>
+        <translation type="obsolete">局部（Smith-Waterman）</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+61"/>
         <source>E-value (−log10)</source>
         <comment>score metric</comment>
         <translation type="unfinished">期望值（−log10）</translation>
@@ -20064,7 +20093,7 @@ Fedora / RHEL：
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+117"/>
         <source>Trait</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20105,7 +20134,13 @@ Fedora / RHEL：
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+388"/>
+        <location line="+188"/>
+        <location line="+54"/>
+        <source>Root</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+254"/>
         <source>Could not re-root the tree ({reason}).</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20529,7 +20564,7 @@ Fedora / RHEL：
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+170"/>
+        <location line="+171"/>
         <source>Reconstructing site {done} of {total}...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -20756,7 +20791,7 @@ Fedora / RHEL：
         <location line="+74"/>
         <location line="+0"/>
         <location line="+108"/>
-        <location filename="../../../web_ui/tree/tree_evo.js" line="-803"/>
+        <location filename="../../../web_ui/tree/tree_evo.js" line="-804"/>
         <location filename="../../../web_ui/tree/tree_session.js" line="+156"/>
         <location line="+403"/>
         <source>Support</source>
@@ -21249,7 +21284,7 @@ Fedora / RHEL：
         <translation type="unfinished">没有共享保留边的各组挂在最低得分之下的同一个根上；断开的分支表示它们的长度不对应任何得分。</translation>
     </message>
     <message>
-        <location line="+116"/>
+        <location line="+127"/>
         <source>No match</source>
         <translation type="unfinished">无匹配</translation>
     </message>
@@ -21406,7 +21441,7 @@ Fedora / RHEL：
         <translation type="unfinished">显示哪一棵树</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_session.js" line="-1499"/>
+        <location filename="../../../web_ui/tree/tree_session.js" line="-1510"/>
         <source>Network threshold tree</source>
         <translation type="unfinished">网络阈值树</translation>
     </message>

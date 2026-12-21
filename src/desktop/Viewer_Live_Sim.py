@@ -346,7 +346,7 @@ class LiveSimOverlay(QFrame):
     state, so Qt never triggers an extra redraw of the OpenGL canvas beneath it,
     and ``canvas.render()`` never captures it into exported images. When
     ``AUTO_DT`` is active and a finite timestep is available, a compact
-    right-aligned secondary ``dt`` line appears cleanly beneath the RMSD line.
+    left-aligned secondary ``dt`` line appears cleanly beneath the RMSD line.
     """
 
     def __init__(self, canvas, *, target_width=None):
@@ -367,7 +367,7 @@ class LiveSimOverlay(QFrame):
         self._dt_label = QLabel(self)
         self._dt_label.setObjectName("liveSimDtValue")
         self._dt_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self._dt_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._dt_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self._dt_label.setFont(dt_font)
         self._dt_label.hide()
 

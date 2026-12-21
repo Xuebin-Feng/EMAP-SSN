@@ -864,6 +864,14 @@ class SSNSessionTabTests(ViewerSessionCardTestCase):
         self.assertEqual(ctrl.calls, [])
 
         # Changing Alignment Score Mode to local drops alignment_length normalization.
+        self.assertEqual(
+            [tab.score_mode_combo.itemText(i) for i in range(tab.score_mode_combo.count())],
+            ["Global (Needleman-Wunsch)", "Local (Smith-Waterman)"],
+        )
+        self.assertEqual(
+            [tab.score_mode_combo.itemData(i) for i in range(tab.score_mode_combo.count())],
+            ["global", "local"],
+        )
         local_idx = tab.score_mode_combo.findData("local")
         tab.score_mode_combo.setCurrentIndex(local_idx)
         self.assertEqual(tab.norm_mode_combo.findData("alignment_length"), -1)

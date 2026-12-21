@@ -2655,7 +2655,7 @@ class LiveSimOverlayWidgetTests(unittest.TestCase):
         self.assertEqual(overlay.text(), "RMSD: 0.01234")
         self.assertEqual(overlay.dt_text(), "dt: 0.0052")
         self.assertGreaterEqual(overlay.height(), RMSD_AUTO_DT_HEIGHT)
-        self.assertEqual(overlay.dt_alignment(), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.assertEqual(overlay.dt_alignment(), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.assertEqual(overlay.geometry().right(), 489)
         self.assertEqual(overlay.geometry().top(), 48)
 

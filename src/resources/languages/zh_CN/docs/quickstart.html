@@ -366,7 +366,7 @@
             </div>
 
             <!-- SECTION 4: CONFIGURATION GUI -->
-            <div id="gui-config" class="section-divider" data-source-sha256="817a39fde19561053f888f535d39d087c718905f349177bb41b1a0c7956dd3b0">
+            <div id="gui-config" class="section-divider" data-source-sha256="0d814fad936bf20858b7cef93f6b481c065641a4fdf00d1273daf2abed116f16">
                 <span>4. EMAP-SSN 配置 GUI（EMAPSSN_Config.py）</span>
             </div>
 
@@ -401,7 +401,7 @@
                     <li><strong>所选缓存文件、缓存预览与实时覆盖徽标：</strong>第 3 行列出 <code>New Layout</code> 以及当前工作区文件夹中的全部 <code>.h5</code> 缓存（按最近修改时间倒序排列，并附带已保存的得分与过滤摘要）。选择 <code>New Layout</code> 会收起预览，供您配置参数并生成新的快照（自动分配 <code>version_NN.h5</code> 或自定义文件名）。选择已有的 <code>.h5</code> 缓存时，程序会以常数时间读取其中嵌入的 <code>session_config_json</code>，立即展示<strong>缓存预览</strong>面板（MSA/embedding 路径与文件状态、得分模式、边过滤、物理参数摘要、节点/边数量、簇/分组标记及保存时间），并自动回填选项卡 1 下半部分与选项卡 2（<strong>模拟与物理</strong>）的各项参数，同时完全保留选项卡 3（<strong>视觉效果</strong>）与选项卡 4（<strong>目录</strong>）不变。所有绑定缓存的字段均可继续编辑：只要修改后的值与缓存中保存的设置不同，字段旁即会显示琥珀色 <code>!</code> 覆盖徽标（悬停提示显示已保存的原值，改回原值后自动消失）。携带覆盖项启动查看器时，会沿用该缓存已保存的节点位置、样式、可见性、渲染顺序、簇与分组，同时应用修改后的边、得分、阈值、MSA、embedding 或物理参数——便于直接在查看器中运行实时<strong>播放</strong>、<strong>重新排布</strong>与 <code>save</code>。</li>
                     <li><strong>MSA 输入（.fasta / _sparse.h5）：</strong>绑定用于残基保守性映射和序列标识图（sequence logo）的多序列比对。</li>
                     <li><strong>Embedding 输入（.h5）：</strong>可选，绑定由 <code>Generate_Embeddings.py</code>（或提取、注入和裁剪工具）写入的逐残基蛋白质语言模型 embedding 数据库，供分析每条序列 embedding 的查看器命令使用。下拉列表列出 <code>.h5</code> 文件，它们位于 <strong>Embedding 目录</strong>中（默认为项目的 <code>Embeddings/</code> 文件夹，与工具中相同）；留空表示不使用。当文件中含有该节点的序列标题，且清理后的序列相同时，该节点就有 embedding；逐残基数据保留在磁盘上，仅在命令需要时才读取。</li>
-                    <li><strong>得分模式与归一化模式：</strong>指定得分的解读方式（<code>global (Needleman-Wunsch)</code> 即“全局（Needleman-Wunsch）”，<code>local (Smith-Waterman)</code> 即“局部（Smith-Waterman）”）以及得分的归一化方式（<code>Alignment Length</code> 即“比对长度”、<code>Shorter Sequence</code> 即“较短序列长度”、<code>Longer Sequence</code> 即“较长序列长度”、<code>Average Sequence</code> 即“平均序列长度”；<code>Alignment Length</code> 仅适用于全局得分）。选择 BLAST 网络时会自动禁用。</li>
+                    <li><strong>得分模式与归一化模式：</strong>指定得分的解读方式（<code>Global (Needleman-Wunsch)</code> 即“全局（Needleman-Wunsch）”，<code>Local (Smith-Waterman)</code> 即“局部（Smith-Waterman）”）以及得分的归一化方式（<code>Alignment Length</code> 即“比对长度”、<code>Shorter Sequence</code> 即“较短序列长度”、<code>Longer Sequence</code> 即“较长序列长度”、<code>Average Sequence</code> 即“平均序列长度”；<code>Alignment Length</code> 仅适用于全局得分）。选择 BLAST 网络时会自动禁用。</li>
                     <li><strong>比对参考 ID 与偏移量：</strong>指定一个蛋白质，用其原生残基坐标锚定比对。该值会与网络中的序列标题匹配，优先精确匹配整个标题，其次匹配开头的标识符，再次是子串或通配符匹配；当 MSA 中含有解析出的标题时，比对即锚定在该标题上。随后，所有残基命令（例如 <code>style K188 red</code>）的编号都与这个参考蛋白质的原生残基坐标一一对应（1:1）。若没有任何匹配，或 MSA 中没有解析出的标题，查看器会在启动时发出警告，改用占有率（occupancy）编号，并忽略偏移量。</li>
                     <li><strong>相似性阈值 / 保留高分边 %：</strong>共用同一个 SSN 边过滤栏，通过右侧的切换按钮（<strong>改用高分边 %</strong> / <strong>改用阈值</strong>）在两种模式间切换：修剪低于给定相似性得分的边，或在整个网络中只保留得分最高的前 <i>X</i>% 的边以消除拓扑噪声。保存或运行时仅应用当前激活的模式；同一次会话中来回切换会保留各自输入的数值。在 BLAST 网络上，阈值使用网络自身的得分，即期望值的 -log10 或 EFI 比对得分；EFI 比对得分没有通用的阈值，请从较低的值开始，逐步提高，直到功能已知的序列彼此分开。</li>
                     <li><strong>最低占有率 %：</strong>比对列要在序列标识图、保守性等残基分析中被保留，所需的最低非空位（gap）字符百分比。默认为 10。</li>
@@ -725,7 +725,7 @@
             </div>
 
             <!-- SECTION 6: STEP-BY-STEP TUTORIAL -->
-            <div id="hands-on-tutorial" class="section-divider" data-source-sha256="089d7c2a4f69bee7306ea943df233a694e95cab41eacd2110f7c642ad25ece16">
+            <div id="hands-on-tutorial" class="section-divider" data-source-sha256="959d4e07d45f90c717bd4ff31e2ac9834448b4fd7ab3eb5301f1d1d60115cb80">
                 <span>6. 动手实践分步教程</span>
             </div>
 
@@ -774,7 +774,7 @@
                             切换到<em>序列相似性计算</em>选项卡。运行<strong>动态规划 embedding 比对</strong>（<code>Align_Similarity_Matrix.py</code>），或运行<strong>替换矩阵比对</strong>（<code>Align_Substitution_Matrix.py</code>）以进行传统 BLAST。点击<strong>保存并运行</strong>以计算全对全相似性矩阵。
                         </p>
                         <p>
-                            接下来，切换到 <em>Embedding MSA</em> 选项卡，运行 <strong>Embedding 多序列比对</strong>（<code>Embedding_MSA.py</code>），将得分模式设置为 <code>global (Needleman-Wunsch)</code>（“全局（Needleman-Wunsch）”），归一化模式设置为 <code>Alignment Length</code>（“比对长度”）。这会根据网络的得分构建引导树，并利用序列的 embedding 逐步比对成全局 MSA。该工具还会把引导树保存在比对旁边的 <code>Guide_Trees</code> 文件夹中，树视图（<code>tree</code> 命令）会绘制它。
+                            接下来，切换到 <em>Embedding MSA</em> 选项卡，运行 <strong>Embedding 多序列比对</strong>（<code>Embedding_MSA.py</code>），将得分模式设置为 <code>Global (Needleman-Wunsch)</code>（“全局（Needleman-Wunsch）”），归一化模式设置为 <code>Alignment Length</code>（“比对长度”）。这会根据网络的得分构建引导树，并利用序列的 embedding 逐步比对成全局 MSA。该工具还会把引导树保存在比对旁边的 <code>Guide_Trees</code> 文件夹中，树视图（<code>tree</code> 命令）会绘制它。
                         </p>
                         <div class="callout callout-tip" style="margin-bottom: 0;">
                             <strong>结果：</strong><code>Input_Files/Networks_EValues/</code> 中的成对网络 HDF5 文件，以及 <code>Input_Files/Multiple_Alignments/</code> 中整合的 MSA 文件。

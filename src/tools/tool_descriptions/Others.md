@@ -20,7 +20,7 @@ This script aligns two sequences using their residue-level language model embedd
 | Manual Target String **`TAR_SEQUENCE`** | Used only while `MANUAL_TAR_SEQ` is ON and canonically sanitized before embedding generation; otherwise the target is loaded by header. |
 | Highlight Mapping Positions **`HIGHLIGHT_POSITIONS`** | A comma-separated list of 1-indexed residue positions and/or inclusive hyphenated ranges (e.g., `1, 4-6`) in the reference sequence to map and highlight in the target sequence alignment. |
 | Embedding Model **`EMBEDDING_MODEL`** | Model used when both sequences are manual. Available choices are discovered from `src/resources/pLM_models`; if either sequence comes from the embedding set, that set's model is used. |
-| Alignment Metric **`ALIGNMENT_MODE`** | The alignment mode to run (either 'global (Needleman-Wunsch)' or 'local (Smith-Waterman)'). |
+| Alignment Metric **`ALIGNMENT_MODE`** | The alignment mode to run (either 'Global (Needleman-Wunsch)' or 'Local (Smith-Waterman)'). |
 | Local Gap Penalty **`LOCAL_GAP_P`** | The gap penalty score for local alignments. |
 | Global Gap Penalty **`GLOBAL_GAP_P`** | The gap penalty score for global alignments. |
 | Similarity Matrix **`SIMILARITY_MATRIX`** | The substitution matrix (`BLOSUM45`, `BLOSUM50`, `BLOSUM62`, `BLOSUM80`, `BLOSUM90`, `PAM30`, `PAM70`, or `PAM250`; default `BLOSUM62`) used only to count similar residue pairs. The alignment itself comes from the embeddings, not from this matrix. An unknown name is refused before any work. |
@@ -46,8 +46,8 @@ This script aligns two sequences using their residue-level language model embedd
      $$\text{Score}(a, b) = \frac{Z_{\text{row}}(a, b) + Z_{\text{col}}(a, b)}{2}$$
 
 3. **Traceback Alignment**:
-     * **global (Needleman-Wunsch)**: Computes the recurrence matrix with `GLOBAL_GAP_P`.
-     * **local (Smith-Waterman)**: Subtracts 2.0 from the scores and computes the recurrence matrix with `LOCAL_GAP_P`:
+     * **Global (Needleman-Wunsch)**: Computes the recurrence matrix with `GLOBAL_GAP_P`.
+     * **Local (Smith-Waterman)**: Subtracts 2.0 from the scores and computes the recurrence matrix with `LOCAL_GAP_P`:
        $$\text{Score}_{\text{local}}(a, b) = \text{Score}(a, b) - 2.0$$
      
      Traceback follows the move recorded for each cell, so the displayed path is the optimal one. Ties resolve as match, then deletion, then insertion, the same order the `Embedding_SSEARCH.py` kernels use.
@@ -90,7 +90,7 @@ This script queries a single sequence against an entire database using residue-l
 | Output Spreadsheet Prefix **`OUTPUT_NAME`** | The prefix for the exported search results spreadsheet and optional FASTA files. Leave blank to default to the first 20 sanitized characters of the query name (non-alphanumeric characters replaced with `_`). |
 | Max Database Hits **`TOP_K`** | The maximum number of top-scoring entries to include in the output report. When querying by a stored database header (`MANUAL_QUERY_SEQ` OFF), the query itself is excluded from database hits and occupies one output slot, returning up to `TOP_K - 1` database hits; manual queries retain up to `TOP_K` database hits. |
 | Normalized Score Cutoff **`NORM_THRESHOLD`** | A filter to exclude hits scoring below a normalized similarity cutoff. Leave blank (or JSON `null`) to disable. |
-| Alignment Mode **`ALIGNMENT_MODE`** | The search alignment mode (either 'global (Needleman-Wunsch)' or 'local (Smith-Waterman)'). |
+| Alignment Mode **`ALIGNMENT_MODE`** | The search alignment mode (either 'Global (Needleman-Wunsch)' or 'Local (Smith-Waterman)'). |
 | Local Gap Penalty **`LOCAL_GAP_P`** | The gap penalty score for local alignments. |
 | Global Gap Penalty **`GLOBAL_GAP_P`** | The gap penalty score for global alignments. |
 | Similarity Matrix **`SIMILARITY_MATRIX`** | The substitution matrix (`BLOSUM45`, `BLOSUM50`, `BLOSUM62`, `BLOSUM80`, `BLOSUM90`, `PAM30`, `PAM70`, or `PAM250`; default `BLOSUM62`) used only to count similar residue pairs. The search and its alignments come from the embeddings, not from this matrix. An unknown name is refused before any work. |
@@ -127,8 +127,8 @@ This script queries a single sequence against an entire database using residue-l
      - Computes the residue-level normalized similarity matrix:
        $$\text{Score}_j(a, b) = \frac{Z_{\text{row}}(a, b) + Z_{\text{col}}(a, b)}{2}$$
      - Solves alignment scores:
-       * **global (Needleman-Wunsch)**: $$S_{\text{raw}} = \text{NW}(\text{Score}_j, \text{gap}_g)$$
-       * **local (Smith-Waterman)**: $$S_{\text{raw}} = \text{SW}(\text{Score}_j - 2.0, \text{gap}_l)$$
+       * **Global (Needleman-Wunsch)**: $$S_{\text{raw}} = \text{NW}(\text{Score}_j, \text{gap}_g)$$
+       * **Local (Smith-Waterman)**: $$S_{\text{raw}} = \text{SW}(\text{Score}_j - 2.0, \text{gap}_l)$$
 
 4. **Score Normalization**:
      Applies the length normalization factor based on `NORM_MODE`:

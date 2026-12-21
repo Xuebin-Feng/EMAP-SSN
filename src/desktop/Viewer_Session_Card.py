@@ -176,8 +176,8 @@ _PHYSICS_FORCE_SPECS = (
 
 def _score_mode_labels():
     return [
-        ("global", translate("Config", "global (Needleman-Wunsch)", "alignment score mode")),
-        ("local", translate("Config", "local (Smith-Waterman)", "alignment score mode")),
+        ("global", translate("Config", "Global (Needleman-Wunsch)", "alignment score mode")),
+        ("local", translate("Config", "Local (Smith-Waterman)", "alignment score mode")),
     ]
 
 

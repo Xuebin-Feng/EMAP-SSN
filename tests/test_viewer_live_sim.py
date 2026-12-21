@@ -1072,6 +1072,10 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
             overlay.alignment(),
             QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignVCenter,
         )
+        self.assertEqual(
+            overlay.dt_alignment(),
+            QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignVCenter,
+        )
         self.assertEqual(overlay.text(), "RMSD: ...")
         overlay.show_rmsd(7.030e-07)
         self.assertEqual(overlay.width(), buttons.width())
@@ -1158,8 +1162,10 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
         self.assertGreater(overlay.height(), RMSD_HEIGHT)
         self.assertEqual(
             overlay.dt_alignment(),
-            QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter,
+            QtCore.Qt.AlignmentFlag.AlignLeft | QtCore.Qt.AlignmentFlag.AlignVCenter,
         )
+        self.app.processEvents()
+        self.assertEqual(overlay.dt_label.geometry().left(), overlay.rmsd_label.geometry().left())
 
         # Top-right stacking with JobsBadge and _legend_top adjusts smoothly for the taller 2-line overlay.
         sim_rect = overlay.geometry()

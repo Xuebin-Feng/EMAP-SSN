@@ -74,7 +74,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor, QCursor, QDesktopServices, QFont, QFontDatabase, QFontMetricsF, QGuiApplication, QIcon, QImage, QPainter,
-    QPainterPath, QPen, QPixmap, QRadialGradient, QTextCharFormat, QTextCursor,
+    QPainterPath, QPen, QPixmap, QRadialGradient, QTextCharFormat, QTextCursor, QTextLayout, QTextOption,
 )
 from PySide6.QtWidgets import QApplication, QPlainTextEdit, QPushButton, QToolButton, QWidget
 
@@ -219,6 +219,7 @@ RADIUS = 14.0
 OPEN_ON_TOP_MS = 2500 if sys.platform.startswith("linux") else 0
 # The bar: the text column's width, 3 px high.
 TEXT_X, TEXT_WIDTH = 40.0, 300.0
+COPYRIGHT_Y = 204.0
 # The status line (elided in the middle) and the error view's reason (wrapped) are this wide, so that they end short of
 # the art, whatever the wrap or the font makes of them.
 STATUS_WIDTH = 290.0
@@ -506,6 +507,73 @@ def _fitted_font(text, width, pixels, smallest, bold=True):
         pixels -= 1
         font = _font(pixels, bold)
     return font
+
+
+def _copyright_hang_index(text):
+    """Character index right after a leading circled-C prefix ('© ' / '©'), or 0 if none."""
+    if not text.startswith("©"):
+        return 0
+    index = 1
+    while index < len(text) and text[index].isspace():
+        index += 1
+    return index
+
+
+def _copyright_lines():
+    """The two lines of the splash's copyright/license block, translated for the active catalog."""
+    return (
+        QCoreApplication.translate("Splash", "© 2026 Xuebin Feng, University of Toronto."),
+        QCoreApplication.translate("Splash", "Apache License 2.0.") + "  "
+        + QCoreApplication.translate("Splash", "Version {version}").format(version=VERSION),
+    )
+
+
+def _layout_copyright_block(first_text, second_text, font, width, device=None):
+    """Lay out ``first_text`` at x=0 and ``second_text`` below it, aligned under the first character after ``© ``.
+
+    Returns ``(first_layout, second_layout, indent, second_y)`` where ``first_layout`` draws at ``(x, y)`` and
+    ``second_layout`` draws at ``(x + indent, y + second_y)``.
+    """
+    option = QTextOption(Qt.AlignmentFlag.AlignLeft)
+    option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+
+    first = QTextLayout(first_text, font, device) if device is not None else QTextLayout(first_text, font)
+    first.setTextOption(option)
+    first.beginLayout()
+    hang = _copyright_hang_index(first_text)
+    indent = 0.0
+    offset_y = 0.0
+    is_first = True
+    while True:
+        line = first.createLine()
+        if not line.isValid():
+            break
+        if is_first:
+            line.setLineWidth(width)
+            line.setPosition(QPointF(0.0, 0.0))
+            if hang and hang <= line.textLength():
+                indent = float(line.cursorToX(hang)[0])
+            is_first = False
+        else:
+            line.setLineWidth(max(1.0, width - indent))
+            line.setPosition(QPointF(indent, offset_y))
+        offset_y += line.height() + line.leading()
+    first.endLayout()
+
+    second = QTextLayout(second_text, font, device) if device is not None else QTextLayout(second_text, font)
+    second.setTextOption(option)
+    second.beginLayout()
+    second_offset_y = 0.0
+    second_width = max(1.0, width - indent)
+    while True:
+        line = second.createLine()
+        if not line.isValid():
+            break
+        line.setLineWidth(second_width)
+        line.setPosition(QPointF(0.0, second_offset_y))
+        second_offset_y += line.height() + line.leading()
+    second.endLayout()
+    return first, second, indent, offset_y
 
 
 def art_rect():
@@ -1322,12 +1390,14 @@ class SplashWindow(QWidget):
         painter.setFont(_fitted_font(subtitle, width, 30, 20))
         painter.drawText(QRectF(x, 112, width, 40), left | vcenter, subtitle)
         painter.setPen(c["muted"])
-        painter.setFont(_font(11))
-        painter.drawText(
-            QRectF(x, 204, width, 44), left | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap,
-            QCoreApplication.translate("Splash", "© 2026 Xuebin Feng, University of Toronto. Apache License 2.0.") + "  "
-            + QCoreApplication.translate("Splash", "Version {version}").format(version=VERSION),
+        copyright_font = _font(11)
+        painter.setFont(copyright_font)
+        first_line, second_line = _copyright_lines()
+        first_layout, second_layout, indent, second_y = _layout_copyright_block(
+            first_line, second_line, copyright_font, width, painter.device(),
         )
+        first_layout.draw(painter, QPointF(x, COPYRIGHT_Y))
+        second_layout.draw(painter, QPointF(x + indent, COPYRIGHT_Y + second_y))
         if self.error:
             # Why it stopped, in the place of the status line and the bar.
             painter.setPen(c["danger"])

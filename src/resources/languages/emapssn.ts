@@ -803,12 +803,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>global (Needleman-Wunsch)</source>
+        <source>Global (Needleman-Wunsch)</source>
         <comment>alignment score mode</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>local (Smith-Waterman)</source>
+        <source>Local (Smith-Waterman)</source>
         <comment>alignment score mode</comment>
         <translation type="unfinished"></translation>
     </message>
@@ -10111,6 +10111,18 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>© 2026 Xuebin Feng, University of Toronto.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Apache License 2.0.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Version {version}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Copy</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10156,14 +10168,6 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <source>Protein Sequence Similarity Networks</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>© 2026 Xuebin Feng, University of Toronto. Apache License 2.0.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Version {version}</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10497,12 +10501,12 @@ The BLASTP Directory field now names that folder. It is saved with the tool&apos
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>global (Needleman-Wunsch)</source>
+        <source>Global (Needleman-Wunsch)</source>
         <comment>alignment mode</comment>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>local (Smith-Waterman)</source>
+        <source>Local (Smith-Waterman)</source>
         <comment>alignment mode</comment>
         <translation type="unfinished"></translation>
     </message>
@@ -13078,6 +13082,10 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>Site {site} only</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Root</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

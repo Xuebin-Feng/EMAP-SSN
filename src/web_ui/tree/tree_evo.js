@@ -481,8 +481,19 @@ window.TreeView = window.TreeView || {};
 
     // ---- Visual state synchronisation (branch ink + overlays + toolbar badge + legend) -----------------------------
 
-    function hasActiveOverlayVisual() {
-        if (!state.model || state.model.source !== "uploaded") return false;
+    // Show the root indicator on uploaded trees whenever the user explicitly rooted the tree (stays visible
+    // even when the drawer closes and in PNG/SVG exports), or while the Evolution drawer is open on a rooted tree.
+    function shouldShowRootIndicator(model) {
+        const m = model || state.model;
+        if (!m || m.source !== "uploaded") return false;
+        if (Boolean(m.userRoot || evo.userRoot)) return true;
+        return Boolean(evo.open && (evo.isRooted || m.isRooted || m.rooted === true));
+    }
+
+    function hasActiveOverlayVisual(model) {
+        const m = model || state.model;
+        if (!m || m.source !== "uploaded") return false;
+        if (shouldShowRootIndicator(m)) return true;
         if (state.evoColors) return true;
         if (evo.selectedPair) return true;
         if (evo.siteData || evo.traitData) return true;
@@ -736,14 +747,121 @@ window.TreeView = window.TreeView || {};
         return clean.slice(0, 2).join(", ") + " +" + (clean.length - 2);
     }
 
+    // Crisp SvgContext-compatible root marker & "Root" badge across rectangular, circular, and unrooted layouts.
+    function drawRootIndicator(ctx, scene, width, height, placer) {
+        const { model, layout, view, palette } = scene;
+        if (!layout || !view || !shouldShowRootIndicator(model)) return 0;
+        const r = model.root;
+        if (!(r >= 0 && r < model.nodeCount)) return 0;
+        if (layout.live && !layout.live[r]) return 0;
+
+        let rx = view.ox + layout.x[r] * view.sx;
+        let ry = view.oy + layout.y[r] * view.sy;
+        if (!Number.isFinite(rx) || !Number.isFinite(ry)) return 0;
+        if (rx < -24 || rx > width + 24 || ry < -24 || ry > height + 24) return 0;
+
+        const accent = palette.accent;
+        const kind = layout.kind;
+        ctx.save();
+
+        if (kind === "rectangular") {
+            const snap = TV.snapFor ? TV.snapFor(layout) : null;
+            if (snap) {
+                rx = snap(rx);
+                ry = snap(ry);
+            }
+            const stub = TV.newPath(ctx);
+            stub.moveTo(rx - 12, ry);
+            stub.lineTo(rx, ry);
+            ctx.strokeStyle = accent;
+            ctx.lineWidth = 2;
+            ctx.lineCap = "butt";
+            ctx.stroke(stub);
+
+            if (!scene.moving) {
+                ctx.font = "600 10px " + palette.font;
+                drawPillBadge(ctx, palette, placer, width, height, rx, ry, t("Root"), accent, 10);
+            }
+
+            const marker = TV.newPath(ctx);
+            TV.drawEvoMarkerPath(marker, "diamond", rx, ry, 4.4);
+            ctx.fillStyle = accent;
+            ctx.strokeStyle = palette.background;
+            ctx.lineWidth = 1.6;
+            ctx.fill(marker);
+            ctx.stroke(marker);
+        } else {
+            if (kind === "unrooted") {
+                const liveChildren = [];
+                for (let k = model.childStart[r]; k < model.childStart[r + 1]; k++) {
+                    const ch = model.childList[k];
+                    if (!layout.live || layout.live[ch]) liveChildren.push(ch);
+                }
+                if (liveChildren.length === 2) {
+                    const c0 = liveChildren[0];
+                    const c1 = liveChildren[1];
+                    let dx = (layout.x[c1] - layout.x[c0]) * view.sx;
+                    let dy = (layout.y[c1] - layout.y[c0]) * view.sy;
+                    let len = Math.hypot(dx, dy);
+                    if (!(len > 1e-3) && layout.low && layout.high) {
+                        const a = (layout.low[c0] + layout.high[c0]) * 0.5;
+                        dx = Math.cos(a);
+                        dy = Math.sin(a);
+                        len = 1;
+                    }
+                    if (len > 1e-3) {
+                        const nx = -dy / len;
+                        const ny = dx / len;
+                        const tick = TV.newPath(ctx);
+                        tick.moveTo(rx - nx * 7, ry - ny * 7);
+                        tick.lineTo(rx + nx * 7, ry + ny * 7);
+                        ctx.strokeStyle = accent;
+                        ctx.lineWidth = 2;
+                        ctx.lineCap = "round";
+                        ctx.stroke(tick);
+                    }
+                }
+            }
+
+            const ring = TV.newPath(ctx);
+            ring.moveTo(rx + 8, ry);
+            ring.arc(rx, ry, 8, 0, 2 * Math.PI);
+            ctx.strokeStyle = accent;
+            ctx.lineWidth = 1.5;
+            ctx.globalAlpha = 0.45;
+            ctx.stroke(ring);
+            ctx.globalAlpha = 1;
+
+            if (!scene.moving) {
+                ctx.font = "600 10px " + palette.font;
+                drawPillBadge(ctx, palette, placer, width, height, rx, ry, t("Root"), accent, 12);
+            }
+
+            const marker = TV.newPath(ctx);
+            TV.drawEvoMarkerPath(marker, "circle", rx, ry, 4.6);
+            ctx.fillStyle = accent;
+            ctx.strokeStyle = palette.background;
+            ctx.lineWidth = 1.8;
+            ctx.fill(marker);
+            ctx.stroke(marker);
+        }
+
+        ctx.restore();
+        return 1;
+    }
+
     TV.drawEvolutionOverlay = function (ctx, scene, width, height, fullTree, figure) {
         const model = scene.model;
         if (!model || model.source !== "uploaded") return 0;
-        if (!hasActiveOverlayVisual()) return 0;
+        if (!hasActiveOverlayVisual(model)) return 0;
 
         const palette = scene.palette;
         const accent = palette.accent;
+        const placer = makePillPlacer(width, height);
         let drawn = 0;
+
+        // 0. Root indicator is always drawn first so mutation/transition pills never overlap it.
+        drawn += drawRootIndicator(ctx, scene, width, height, placer);
 
         // 1. Co-evolution geometric branch markers (●, ◆, ★ or ▲, ●)
         if (evo.selectedPair) {
@@ -762,7 +880,6 @@ window.TreeView = window.TreeView || {};
             }
             // Optional concise transition pills on co-evolving both/stem branches when idle.
             if (!scene.moving && detail && Array.isArray(detail.transitions) && detail.transitions.length) {
-                const placer = makePillPlacer(width, height);
                 ctx.save();
                 ctx.font = "600 10px " + palette.font;
                 let filteredTr;
@@ -796,7 +913,6 @@ window.TreeView = window.TreeView || {};
             const dotNodes = trs.map((tr) => tr.node);
             drawn += drawMarkerBatch(ctx, palette, scene, width, height, dotNodes, "diamond", accent, 4.3, false);
             if (!scene.moving) {
-                const placer = makePillPlacer(width, height);
                 ctx.save();
                 ctx.font = "600 10px " + palette.font;
                 const sorted = trs.slice().sort((a, b) => (b.leaf_count || 0) - (a.leaf_count || 0));
@@ -821,7 +937,6 @@ window.TreeView = window.TreeView || {};
             const dotNodes = trs.map((tr) => tr.node);
             drawn += drawMarkerBatch(ctx, palette, scene, width, height, dotNodes, "diamond", accent, 4.8, true);
             if (!scene.moving) {
-                const placer = makePillPlacer(width, height);
                 ctx.save();
                 ctx.font = "600 10px " + palette.font;
                 const sorted = trs.slice().sort((a, b) => (b.leaf_count || 0) - (a.leaf_count || 0));
@@ -842,7 +957,6 @@ window.TreeView = window.TreeView || {};
 
         // 4. Branches tab top-8 divergent branch callouts + pinned branch callout (zero clutter)
         if (evo.summary && evo.showCallouts && !scene.moving) {
-            const placer = makePillPlacer(width, height);
             const candidates = [];
             const seenNodes = new Set();
             // Pinned branch gets top priority if it has loaded mutations
@@ -918,8 +1032,13 @@ window.TreeView = window.TreeView || {};
             }
             const info = res.data;
             evo.stateInfo = info;
+            const prevRooted = evo.isRooted;
+            const prevHasUserRoot = Boolean(evo.userRoot);
             if (info.user_root !== undefined) evo.userRoot = info.user_root || null;
             if (typeof info.is_rooted === "boolean") evo.isRooted = info.is_rooted;
+            if (evo.isRooted !== prevRooted || Boolean(evo.userRoot) !== prevHasUserRoot) {
+                TV.requestDraw();
+            }
             if (typeof info.has_alignment === "boolean") evo.hasAlignment = info.has_alignment;
             if (Number.isInteger(info.n_aligned_leaves)) evo.alignedLeaves = info.n_aligned_leaves;
             if (info.last_method && !evo.summary) {
@@ -2060,6 +2179,7 @@ window.TreeView = window.TreeView || {};
             renderActiveTab();
             refreshEvoState();
         }
+        TV.requestDraw();
     }
 
     // ---- Public TV.evo API -----------------------------------------------------------------------------------------

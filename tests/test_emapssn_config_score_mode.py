@@ -120,6 +120,42 @@ class NormalizationModeRefreshTests(unittest.TestCase):
 
 NORMALIZATION_VALUES = ["alignment_length", "shorter_sequence", "longer_sequence", "average_sequence"]
 NORMALIZATION_WORDS = ["Alignment Length", "Shorter Sequence", "Longer Sequence", "Average Sequence"]
+SCORE_MODE_VALUES = ["global", "local"]
+SCORE_MODE_LABELS = ["Global (Needleman-Wunsch)", "Local (Smith-Waterman)"]
+
+
+class ScoreModeLabelTests(unittest.TestCase):
+    """Alignment Score Mode shows capitalized display labels over lowercase stored values."""
+
+    def tearDown(self):
+        _choose_alignment_modes(_WINDOW, "global", "alignment_length")
+
+    def test_score_mode_dropdown_and_override_formatting_use_capitalized_labels(self):
+        from desktop.Tip_Panel import resolve
+
+        window = _WINDOW
+        _choose_alignment_modes(window, "global", "alignment_length")
+        combo = window.cb_score_mode
+        self.assertEqual([combo.itemText(i) for i in range(combo.count())], SCORE_MODE_LABELS)
+        self.assertEqual(_items(combo), SCORE_MODE_VALUES)
+        self.assertEqual(combo.currentText(), "Global (Needleman-Wunsch)")
+        self.assertEqual(combo_value(combo), "global")
+        self.assertEqual(window.collect_data()["ALIGNMENT_SCORE"], "global")
+        self.assertEqual(
+            window._format_override_saved_value("ALIGNMENT_SCORE", "global"),
+            "Global (Needleman-Wunsch)",
+        )
+        self.assertEqual(
+            window._format_override_saved_value("ALIGNMENT_SCORE", "local"),
+            "Local (Smith-Waterman)",
+        )
+        model = resolve(window.tip_db[combo])
+        self.assertEqual([label for label, _text in model.options], SCORE_MODE_LABELS)
+        self.assertIn(("Default", "Global (Needleman-Wunsch)"), model.facts)
+        select_combo_value(combo, "local")
+        self.assertEqual(combo.currentText(), "Local (Smith-Waterman)")
+        self.assertEqual(combo_value(combo), "local")
+        self.assertEqual(window.collect_data()["ALIGNMENT_SCORE"], "local")
 
 
 class NormalizationModeLabelTests(unittest.TestCase):

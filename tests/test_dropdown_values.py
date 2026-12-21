@@ -211,6 +211,33 @@ class ToolsDropdownValueTests(unittest.TestCase):
     def widget(self, script, variable):
         return self.window.script_data[self.script(script)]["inputs"][variable]["widget"]
 
+    def test_alignment_modes_display_capitalized_labels_over_lowercase_values(self):
+        from desktop.Desktop_App import combo_value, select_combo_value
+        from desktop.Tip_Panel import resolve
+
+        values = ["global", "local"]
+        labels = ["Global (Needleman-Wunsch)", "Local (Smith-Waterman)"]
+        for script, setting in (
+            ("Embedding_MSA.py", "ALIGNMENT_SCORE"),
+            ("Embedding_PWA.py", "ALIGNMENT_MODE"),
+            ("Embedding_SSEARCH.py", "ALIGNMENT_MODE"),
+        ):
+            with self.subTest(script=script, setting=setting):
+                combo = self.widget(script, setting)
+                self.assertEqual([combo.itemText(i) for i in range(combo.count())], labels)
+                self.assertEqual(stored_values(combo), values)
+                path = self.script(script)
+                for value, label in zip(values, labels):
+                    self.assertTrue(select_combo_value(combo, value))
+                    self.assertEqual(combo.currentText(), label)
+                    self.assertEqual(combo_value(combo), value)
+                    if combo.isEnabled():
+                        self.assertEqual(self.window._collect_tool_settings(path)[setting], value)
+                entry = self.window.tip_db[combo]
+                if entry.tip.options:
+                    model = resolve(entry)
+                    self.assertEqual([lbl for lbl, _text in model.options], labels)
+
     def test_normalization_modes_read_as_words_and_store_their_values(self):
         from desktop.Desktop_App import combo_value, select_combo_value
         from desktop.Tip_Panel import resolve

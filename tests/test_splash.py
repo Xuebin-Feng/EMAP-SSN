@@ -2683,5 +2683,86 @@ class InactiveHoverTests(WindowCase):
         self.assertEqual(self.sample_pixel(button, point).alpha(), 0)
 
 
+class CopyrightLayoutTests(WindowCase):
+    """The splash copyright/license block puts Apache License + Version on line 2, aligned under the text after ©."""
+
+    def test_copyright_hang_index_finds_the_first_character_after_the_circled_c(self):
+        self.assertEqual(Splash._copyright_hang_index("© 2026 Xuebin Feng, University of Toronto."), 2)
+        self.assertEqual(Splash._copyright_hang_index("©  2026"), 3)
+        self.assertEqual(Splash._copyright_hang_index("©2026"), 1)
+        self.assertEqual(Splash._copyright_hang_index("Copyright 2026"), 0)
+
+    def test_license_and_version_render_on_line_two_aligned_under_the_text_after_circled_c(self):
+        import numpy
+
+        for language, expected_line1, expected_prefix in (
+            (None, "© 2026 Xuebin Feng, University of Toronto.", "Apache License 2.0."),
+            ("zh_CN", "© 2026 Xuebin Feng，多伦多大学。", "Apache License 2.0。"),
+        ):
+            translator = Splash.install_catalog(language)
+            Splash.load_fonts(language)
+            self.addCleanup(Splash.load_fonts, None)
+            if translator is not None:
+                self.addCleanup(QCoreApplication.removeTranslator, translator)
+
+            line1, line2 = Splash._copyright_lines()
+            self.assertEqual(line1, expected_line1)
+            self.assertTrue(line2.startswith(expected_prefix + "  "), line2)
+            self.assertIn(Splash.VERSION, line2)
+            self.assertNotIn("Apache", line1)
+
+            font = Splash._font(11)
+            first_layout, second_layout, indent, second_y = Splash._layout_copyright_block(
+                line1, line2, font, Splash.TEXT_WIDTH,
+            )
+            self.assertEqual(first_layout.lineCount(), 1)
+            self.assertEqual(second_layout.lineCount(), 1)
+            self.assertGreater(indent, 0.0)
+            self.assertEqual(indent, float(first_layout.lineAt(0).cursorToX(2)[0]))
+            self.assertGreater(second_y, 0.0)
+
+            window = self.splash("config", language)
+            for ratio in (1, 2):
+                with self.subTest(language=language, ratio=ratio):
+                    mask = ArtClearanceTests().layer(window, window._paint_text, ratio)
+                    y0 = int(Splash.COPYRIGHT_Y * ratio)
+                    y_split = int((Splash.COPYRIGHT_Y + second_y) * ratio)
+                    y_end = int((Splash.COPYRIGHT_Y + second_y + second_layout.lineAt(0).height() + 2) * ratio)
+                    row1_ink = mask[y0:y_split, :].any(axis=0)
+                    row2_ink = mask[y_split:y_end, :].any(axis=0)
+                    cols1 = numpy.nonzero(row1_ink)[0]
+                    cols2 = numpy.nonzero(row2_ink)[0]
+                    self.assertTrue(len(cols1) > 0 and len(cols2) > 0)
+
+                    # Find the first ink column after the gap following © on line 1 (the '2' of '2026').
+                    col = int(cols1[0])
+                    while col < len(row1_ink) and row1_ink[col]:
+                        col += 1
+                    while col < len(row1_ink) and not row1_ink[col]:
+                        col += 1
+                    line1_body_left = col / ratio
+                    line1_symbol_left = int(cols1[0]) / ratio
+                    line2_left = int(cols2[0]) / ratio
+
+                    # Line 2 has no ink under © and starts vertically aligned with '2026' (within <= 0.5 logical px).
+                    self.assertGreater(line2_left, line1_symbol_left + indent * 0.5)
+                    self.assertLessEqual(abs(line2_left - line1_body_left), 0.5)
+
+    def test_wrapped_continuation_lines_preserve_the_hanging_indent(self):
+        Splash.load_fonts(None)
+        font = Splash._font(11)
+        long_first = "© 2026 " + "Very Long Copyright Affiliation Name " * 3
+        long_second = "Apache License 2.0.  Version 0.6.0  Extra Notice Text " * 2
+        first_layout, second_layout, indent, _ = Splash._layout_copyright_block(
+            long_first, long_second, font, 180.0,
+        )
+        self.assertGreater(indent, 0.0)
+        self.assertGreaterEqual(first_layout.lineCount(), 2)
+        self.assertGreaterEqual(second_layout.lineCount(), 2)
+        self.assertEqual(first_layout.lineAt(0).position().x(), 0.0)
+        for index in range(1, first_layout.lineCount()):
+            self.assertEqual(first_layout.lineAt(index).position().x(), indent)
+
+
 if __name__ == "__main__":
     unittest.main()

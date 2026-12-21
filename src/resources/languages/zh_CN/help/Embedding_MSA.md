@@ -1,4 +1,4 @@
-<!-- Translation of Embedding_MSA.md, sha256 75e2ce7d7830f9ecd920518f9de5a1243149ef9d3db6027c12e17be0d680d622 -->
+<!-- Translation of Embedding_MSA.md, sha256 f298d3c7527089430a653483b9b1b878e250175feddf38ed5b88d0415450d962 -->
 # Embedding 多序列比对 (`Embedding_MSA.py`)
 
 该脚本使用蛋白质语言模型（pLM）embedding 生成渐进式多序列比对（MSA）。它根据网络得分构建完整的引导树（guide tree）距离矩阵（网络稀疏时用回归插补缺失的值），然后使用考虑空位（gap）的动态规划（dynamic programming）逐步比对（alignment）各个序列簇（cluster）。

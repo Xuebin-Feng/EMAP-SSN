@@ -1444,7 +1444,7 @@ window.TreeView = window.TreeView || {};
     // ---- Loading ---------------------------------------------------------------------------------------------
 
     // Draw the tree of a payload, or say why there is none.
-    TV.applyPayload = function (payload) {
+    TV.applyPayload = function (payload, options) {
         showSources(payload);
         if (payload.status !== "ok") {
             reopenMismatch = false;
@@ -1477,11 +1477,18 @@ window.TreeView = window.TreeView || {};
         state.legendRange = null;
         if (TV.resetBranchData) TV.resetBranchData();
         TV.resetFolds();
-        // A rooted tree opens rectangular; an unrooted tree, or one that does not say, opens unrooted. The leaves that are
-        // not nodes of the network are left out from the start while the Unmatched leaves button is off.
-        state.kind = TV.defaultLayoutKind(model);
+        // A rooted tree opens rectangular; an unrooted tree, or one that does not say, opens unrooted, unless the
+        // caller asked to preserve the active layout and branch-length mode (for example after re-rooting in place).
+        // The leaves that are not nodes of the network are left out from the start while the Unmatched leaves button is off.
+        const preserve = Boolean(options && options.preserveLayout);
+        const wantedKind = preserve ? (options.kind || state.kind) : null;
+        const wantedMode = preserve ? (options.mode || state.mode) : "lengths";
+        state.kind = wantedKind && TV.LAYOUT_KINDS && TV.LAYOUT_KINDS.includes(wantedKind)
+            ? wantedKind
+            : TV.defaultLayoutKind(model);
+        const requestedMode = wantedMode === "cladogram" ? "cladogram" : "lengths";
         state.removed = leftOutLeaves();
-        state.layout = TV.layoutTree(model, state.kind, "lengths", state.removed);
+        state.layout = TV.layoutTree(model, state.kind, requestedMode, state.removed);
         state.mode = state.layout.mode;
         TV.minimapChanged();
         state.hover = state.pinned = -1;
@@ -1503,24 +1510,28 @@ window.TreeView = window.TreeView || {};
         // A card of the leaves and nodes the warnings count that is open follows the tree and the source now shown.
         if (reopenMismatch || $("mismatch-card").classList.contains("shown")) TV.showMismatch(true);
         reopenMismatch = false;
+        if (TV.evo && TV.evo.onTreeChanged) TV.evo.onTreeChanged(model, payload);
         TV.drawIfSeen();
         TV.loadColors();
         TV.loadSelection();
-        if (TV.evo && TV.evo.onTreeChanged) TV.evo.onTreeChanged(model, payload);
         return true;
     };
 
-    // Reload the active uploaded tree (for example after persistent rooting changes its topology).
+    // Reload the active uploaded tree (for example after persistent rooting changes its topology),
+    // preserving the user's current layout kind and phylogram/cladogram branch mode.
     TV.reloadUploadedTree = function (treeId) {
         const id = typeof treeId === "string" && treeId && treeId !== "current"
             ? treeId
             : (state.model && state.model.uploaded && state.model.uploaded.id ? state.model.uploaded.id : undefined);
-        return TV.loadTree("uploaded", id);
+        const opts = state.model
+            ? { preserveLayout: true, kind: state.kind, mode: state.mode }
+            : undefined;
+        return TV.loadTree("uploaded", id, opts);
     };
 
     // Ask the Viewer for a tree, and show it: the one named (it keeps the choice), else the one it has kept, else its default
     // (the guide tree when the loaded alignment has one, else the tree of the network's edges).
-    TV.loadTree = async function (source, treeId) {
+    TV.loadTree = async function (source, treeId, options) {
         if (loading) return false;
         loading = true;
         show("loading");
@@ -1531,7 +1542,7 @@ window.TreeView = window.TreeView || {};
             const query = params.toString() ? "?" + params.toString() : "";
             const response = await fetch("/api/tree/data" + query, { cache: "no-store" });
             if (!response.ok) throw new Error(response.status + " " + response.statusText);
-            return TV.applyPayload(await response.json());
+            return TV.applyPayload(await response.json(), options);
         } catch (error) {
             showEmpty(emptyCard({ status: "unreachable", reason: String(error.message || error) }));
             return false;

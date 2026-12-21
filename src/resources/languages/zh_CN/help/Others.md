@@ -1,4 +1,4 @@
-<!-- Translation of Others.md, sha256 559b9737c3c70d68b4a8aa6284e306618c8ddf2680a601c634f089bdb967406f -->
+<!-- Translation of Others.md, sha256 99caa66913938df8a3da71e9b413b88cf1b5a1fff6502f706a9a468a7329a146 -->
 # 双序列 embedding 比对 (`Embedding_PWA.py`)
 
 该脚本使用两条序列的残基级语言模型 embedding 对它们进行比对（alignment）。它计算动态规划（dynamic programming）比对字符串（Needleman-Wunsch 或 Smith-Waterman），并把用户指定的参考序列（reference sequence）残基（residue）位置直接映射到目标序列（target sequence）的位置上，便于比较活性位点和其他特征。

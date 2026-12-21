@@ -3682,8 +3682,8 @@ if __name__ == "__main__":
                 return text if text else translate("Config", "(none)")
             if key == "ALIGNMENT_SCORE":
                 score_names = {
-                    "global": translate("Config", "global (Needleman-Wunsch)", "alignment score mode"),
-                    "local": translate("Config", "local (Smith-Waterman)", "alignment score mode"),
+                    "global": translate("Config", "Global (Needleman-Wunsch)", "alignment score mode"),
+                    "local": translate("Config", "Local (Smith-Waterman)", "alignment score mode"),
                 }
                 return score_names.get(str(saved_val), str(saved_val))
             if key == "NORM_MODE":
@@ -4912,8 +4912,8 @@ if __name__ == "__main__":
             self.cb_score_mode = NoScrollComboBox()
             self.cb_score_mode.setMinimumContentsLength(4)
             add_combo_options(self.cb_score_mode, ["global", "local"], [
-                translate("Config", "global (Needleman-Wunsch)", "alignment score mode"),
-                translate("Config", "local (Smith-Waterman)", "alignment score mode"),
+                translate("Config", "Global (Needleman-Wunsch)", "alignment score mode"),
+                translate("Config", "Local (Smith-Waterman)", "alignment score mode"),
             ])
             select_combo_value(self.cb_score_mode, str(globals().get("ALIGNMENT_SCORE", "global")))
 

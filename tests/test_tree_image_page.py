@@ -538,5 +538,113 @@ class ZoomControlAndFullTreeImageTests(ImageCase):
         self.assertGreater(len(svg_all["text"]), len(svg_collapsed["text"]))
 
 
+class RootingLayoutAndIndicatorTests(ImageCase):
+    """Persistent rooting preserves the active layout/branch mode and renders a crisp SVG-safe Root indicator."""
+
+    UNROOTED_TREE = (
+        "(((leaf00:0.06,leaf01:0.08)96:0.12,(leaf02:0.07,leaf03:0.09)94:0.14)99:0.25,"
+        "((leaf04:0.05,leaf05:0.07)95:0.13,(leaf06:0.06,leaf07:0.08)92:0.15)98:0.32,"
+        "(((leaf08:0.06,leaf09:0.08)97:0.14,(leaf10:0.07,leaf11:0.09)93:0.16)99:0.35,"
+        "((leaf12:0.05,leaf13:0.07)96:0.15,(leaf14:0.08,leaf15:0.06)95:0.17)98:0.42)97:0.45);"
+    )
+
+    def start_unrooted(self):
+        painted = {k: RED if k < 8 else BLUE for k in range(16)}
+        self.serve_headers(LEAVES[:16], colors=node_colors(16, painted), tree=None)
+        give_edges(self.viewer, [(n, n + 1) for n in range(15)], np.arange(15, 0, -1), threshold=3.5)
+        self.open_page()
+        deadline = time.monotonic() + 10
+        while not self.server.has_event_client("tree") and time.monotonic() < deadline:
+            self.pump(0.05)
+        self.script(
+            f"TreeView.openText({json.dumps(self.UNROOTED_TREE)}, "
+            f"{{name: 'unrooted_16.nwk', size: {len(self.UNROOTED_TREE)}, pasted: false}}); return 1"
+        )
+        self.wait_for("TreeView.state.source === 'uploaded' && TreeView.state.layout && TreeView.state.layout.kind === 'unrooted'")
+        self.script("TreeView.closeCard('details'); TreeView.drawNow(); return 1")
+
+    def overlay_count(self):
+        return self.script("""const c = document.createElement('canvas'); c.width = 1200; c.height = 800;
+            const ctx = c.getContext('2d');
+            const scene = Object.assign({}, TreeView.state, { moving: false });
+            return TreeView.drawEvolutionOverlay(ctx, scene, 1200, 800, false, null);""")
+
+    def test_reroot_preserves_layout_and_mode_and_renders_root_indicator_across_layouts(self):
+        self.start_unrooted()
+
+        # Unrooted tree initially draws no root indicator (drawer closed or open).
+        self.assertEqual(self.state("document.getElementById('layout-select').value"), "unrooted")
+        self.assertEqual(self.overlay_count(), 0)
+        self.assertNotIn("Root", [item["text"] for item in self.svg(scale=False, legend=False)["drawing"]])
+        self.script("document.getElementById('evo-btn').click(); return 1")
+        self.wait_for("TreeView.evo && TreeView.evo.isOpen()")
+        self.assertEqual(self.overlay_count(), 0)
+
+        # Clicking Midpoint while in unrooted layout keeps unrooted layout and draws the root indicator.
+        self.script("document.getElementById('evo-root-midpoint').click(); return 1")
+        self.wait_for("TreeView.state.model && TreeView.state.model.userRoot && TreeView.state.model.userRoot.mode === 'midpoint'")
+        unrooted_state = self.state("""({
+            select: document.getElementById('layout-select').value,
+            kind: TreeView.state.kind,
+            layoutKind: TreeView.state.layout.kind,
+            mode: TreeView.state.mode,
+        })""")
+        self.assertEqual(unrooted_state, {"select": "unrooted", "kind": "unrooted", "layoutKind": "unrooted", "mode": "lengths"})
+        self.assertGreaterEqual(self.overlay_count(), 1)
+        svg_unrooted = self.svg(scale=False, legend=False)
+        self.assertFalse(svg_unrooted["error"])
+        self.assertIn("Root", [item["text"] for item in svg_unrooted["drawing"]])
+
+        # Closing the Evo drawer keeps the user-rooted indicator visible on canvas and in SVG export.
+        self.script("document.getElementById('evo-close').click(); TreeView.drawNow(); return 1")
+        self.wait_for("TreeView.evo && !TreeView.evo.isOpen()")
+        self.assertGreaterEqual(self.overlay_count(), 1)
+        self.assertIn("Root", [item["text"] for item in self.svg(scale=False, legend=False)["drawing"]])
+
+        # Re-open drawer, switch to circular + cladogram, reset to original -> preserves circular + cladogram and hides root indicator.
+        self.script("""document.getElementById('evo-btn').click();
+            const sel = document.getElementById('layout-select');
+            sel.value = 'circular'; sel.dispatchEvent(new Event('change'));
+            document.getElementById('cladogram-btn').click(); return 1""")
+        self.wait_for("TreeView.state.layout.kind === 'circular' && TreeView.state.mode === 'cladogram' && TreeView.evo.isOpen()")
+        self.script("document.getElementById('evo-root-reset').click(); return 1")
+        self.wait_for("TreeView.state.model && !TreeView.state.model.userRoot")
+        reset_state = self.state("""({
+            select: document.getElementById('layout-select').value,
+            kind: TreeView.state.kind,
+            mode: TreeView.state.mode,
+            layoutMode: TreeView.state.layout.mode,
+        })""")
+        self.assertEqual(reset_state, {"select": "circular", "kind": "circular", "mode": "cladogram", "layoutMode": "cladogram"})
+        self.assertEqual(self.overlay_count(), 0)
+        self.assertNotIn("Root", [item["text"] for item in self.svg(scale=False, legend=False)["drawing"]])
+
+        # Clicking Midpoint while in circular + cladogram keeps circular layout and cladogram mode AND draws the root indicator.
+        self.script("document.getElementById('evo-root-midpoint').click(); return 1")
+        self.wait_for("TreeView.state.model && TreeView.state.model.userRoot && TreeView.state.model.userRoot.mode === 'midpoint'")
+        circ_state = self.state("""({
+            select: document.getElementById('layout-select').value,
+            kind: TreeView.state.kind,
+            layoutKind: TreeView.state.layout.kind,
+            mode: TreeView.state.mode,
+            layoutMode: TreeView.state.layout.mode,
+        })""")
+        self.assertEqual(circ_state, {"select": "circular", "kind": "circular", "layoutKind": "circular", "mode": "cladogram", "layoutMode": "cladogram"})
+        self.assertGreaterEqual(self.overlay_count(), 1)
+        svg_circ = self.svg(scale=False, legend=False)
+        self.assertFalse(svg_circ["error"])
+        self.assertIn("Root", [item["text"] for item in svg_circ["drawing"]])
+
+        # Switching to rectangular renders the rectangular root indicator cleanly in SVG too.
+        self.script("""const sel = document.getElementById('layout-select');
+            sel.value = 'rectangular'; sel.dispatchEvent(new Event('change')); return 1""")
+        self.wait_for("TreeView.state.layout.kind === 'rectangular'")
+        self.assertGreaterEqual(self.overlay_count(), 1)
+        svg_rect = self.svg(scale=False, legend=False)
+        self.assertFalse(svg_rect["error"])
+        self.assertIn("Root", [item["text"] for item in svg_rect["drawing"]])
+        self.assertEqual(self.console_errors(), [])
+
+
 if __name__ == "__main__":
     unittest.main()
