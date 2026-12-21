@@ -53,6 +53,7 @@ class EarlierHistoryViewer(MainViewer):
             'pos': self.pos.copy() if hasattr(self, 'pos') else None,
             'visible_mask': self.visible_mask.copy() if hasattr(self, 'visible_mask') else None,
             'colors': self.current_colors.copy() if hasattr(self, 'current_colors') else None,
+            'default_color_mask': self.default_color_mask.copy() if getattr(self, 'default_color_mask', None) is not None else None,
             'sizes': self.current_sizes.copy() if hasattr(self, 'current_sizes') else None,
             'shapes': self.current_shapes.copy() if hasattr(self, 'current_shapes') else None,
             'node_render_order': self.node_render_order.copy() if hasattr(self, 'node_render_order') else None,
@@ -71,6 +72,8 @@ class EarlierHistoryViewer(MainViewer):
         if state['pos'] is not None: self.pos = state['pos'].copy()
         if state['visible_mask'] is not None: self.visible_mask = state['visible_mask'].copy()
         if state['colors'] is not None: self.current_colors = state['colors'].copy()
+        if state.get('default_color_mask') is not None:
+            self.default_color_mask = np.asarray(state['default_color_mask'], dtype=bool).copy()
         if state['sizes'] is not None: self.current_sizes = state['sizes'].copy()
         if state['shapes'] is not None: self.current_shapes = state['shapes'].copy()
         if state.get('node_render_order') is not None:
@@ -211,7 +214,7 @@ N = 24
 SHAPES = ("disc", "star", "square", "triangle_up")
 GROUP_NAMES = ("kinases", "A", "B", "grp 3", 7, 7.0, True, 1)
 LIVE_ARRAYS = (
-    "pos", "visible_mask", "current_colors", "current_sizes", "current_shapes",
+    "pos", "visible_mask", "current_colors", "default_color_mask", "current_sizes", "current_shapes",
     "node_render_order",
 )
 
@@ -224,6 +227,7 @@ def make_viewer(viewer_class=MainViewer):
     viewer.pos = np.arange(2 * N, dtype=np.float32).reshape(N, 2)
     viewer.visible_mask = np.ones(N, dtype=bool)
     viewer.current_colors = np.tile([0.0, 0.0, 1.0, 1.0], (N, 1)).astype(np.float32)
+    viewer.default_color_mask = np.ones(N, dtype=bool)
     viewer.current_sizes = np.full(N, 10.0, dtype=np.float32)
     viewer.current_shapes = np.full(N, "disc", dtype=object)
     viewer.node_render_order = np.arange(N, dtype=np.int32)
@@ -343,7 +347,7 @@ class SameStateMixin:
             if key == "groups" and isinstance(value, _GroupLabelsSnapshot):
                 value = value.to_list()
             self.assert_same(value, old[key], f"{path}.{key}")
-        arrays = [new[key] for key in ("pos", "visible_mask", "colors", "sizes",
+        arrays = [new[key] for key in ("pos", "visible_mask", "colors", "default_color_mask", "sizes",
                                        "shapes", "node_render_order", "clusters")]
         arrays += [entry["values"] for entry in new["metadata"].values()]
         arrays += list(new["_custom_data"].values())
@@ -381,9 +385,11 @@ def random_change(rng, nprng):
 
     if kind == "colors":
         rgba = nprng.random(4).astype(np.float32)
+        default_flag = rng.random() < 0.3
 
         def change(v):
             v.current_colors[mask] = rgba
+            v.default_color_mask[mask] = default_flag
     elif kind == "sizes":
         size = rng.choice((0.0, -0.0, 5.0, 12.5, float("nan")))
 
@@ -647,6 +653,7 @@ class SnapshotMutationSafetyTests(SameStateMixin, unittest.TestCase):
     def change_everything_in_place(self, viewer):
         """What commands do: write into the live arrays and sets."""
         viewer.current_colors[1:3] = [1.0, 0.0, 0.0, 1.0]
+        viewer.default_color_mask[1:3] = False
         viewer.current_sizes[::2] = 30.0
         viewer.current_shapes[4] = "star"
         viewer.pos[0] = [9.0, 9.0]
@@ -715,7 +722,7 @@ class SnapshotMutationSafetyTests(SameStateMixin, unittest.TestCase):
         viewer._save_state()
         viewer._save_state()  # Nothing changed: shares every array.
         a, b = viewer.position_history
-        for key in ("pos", "visible_mask", "colors", "sizes", "shapes",
+        for key in ("pos", "visible_mask", "colors", "default_color_mask", "sizes", "shapes",
                     "node_render_order", "clusters", "groups"):
             self.assertIs(b[key], a[key], key)
         self.assertIs(b["metadata"]["Length"]["values"], a["metadata"]["Length"]["values"])
@@ -740,7 +747,7 @@ class SnapshotMutationSafetyTests(SameStateMixin, unittest.TestCase):
         viewer = self.viewer()
         viewer._save_state()
         state = viewer.position_history[-1]
-        for array in (state["colors"], state["metadata"]["Length"]["values"],
+        for array in (state["colors"], state["default_color_mask"], state["metadata"]["Length"]["values"],
                       state["_custom_data"]["custom_scores"], state["groups"].members[0]):
             with self.assertRaises(ValueError):
                 array[0] = array[0]
@@ -755,7 +762,7 @@ class SnapshotSharingTests(SameStateMixin, unittest.TestCase):
         viewer._save_state()
         first, second = viewer.position_history
         self.assertIsNot(second["colors"], first["colors"])
-        for key in ("pos", "visible_mask", "sizes", "shapes", "node_render_order", "groups"):
+        for key in ("pos", "visible_mask", "default_color_mask", "sizes", "shapes", "node_render_order", "groups"):
             self.assertIs(second[key], first[key], key)
         for name in viewer.metadata:
             self.assertIs(second["metadata"][name]["values"], first["metadata"][name]["values"])

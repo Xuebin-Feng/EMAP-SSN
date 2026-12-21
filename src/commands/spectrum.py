@@ -610,6 +610,9 @@ def _color_numeric_property(viewer, plan, matched_key, prop_data, mask):
     nan_mask = mask & ~np.isfinite(values)
     if np.any(nan_mask):
         viewer.current_colors[nan_mask] = NOISE_COLOR
+    clear_default = getattr(viewer, "clear_default_color_nodes", None)
+    if callable(clear_default):
+        clear_default(full_valid_mask | nan_mask)
 
     # What the colors mean: the property's gradient, and "No value" for the nodes the property leaves out.
     declare_gradient(
@@ -695,6 +698,9 @@ def _color_text_property(viewer, plan, matched_key, prop_data, mask):
     # Save viewer state once for undo support before mutating colors and color key.
     viewer._save_state()
     viewer.current_colors[masked_indices] = slot_colors[slots]
+    clear_default = getattr(viewer, "clear_default_color_nodes", None)
+    if callable(clear_default):
+        clear_default(masked_indices)
     declare_categories(viewer, matched_key, categories, slots, nodes=mask)
 
     viewer.promote_nodes(mask)
@@ -976,6 +982,11 @@ def apply(viewer, plan, result):
         vmin = vmax = None
     viewer.current_colors[missing] = MISSING_COLOR
     viewer.current_colors[reference] = color_rgba
+    clear_default = getattr(viewer, "clear_default_color_nodes", None)
+    if callable(clear_default):
+        painted = has_score | missing
+        painted[reference] = True
+        clear_default(painted)
 
     # What the colors mean: the similarity gradient, "No score" for nodes with none, and the reference node.
     extras = [(Message("Selected: {header}", header=inputs.header), color_rgba, [reference])]

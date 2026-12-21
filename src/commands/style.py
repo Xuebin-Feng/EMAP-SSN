@@ -126,16 +126,22 @@ _COLOR_WITH_ALPHA = re.compile(r'#(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{8})\Z')
 _DELIMITER_ENDS = {'"': '"', '@': '@', '#': '#', '{': '}'}
 
 
-def _resolved_default_rgba():
+def _resolved_default_rgba(viewer=None):
     """Live RGBA of INITIAL_NODE_COLOR resolved for the current Studio Light/Dark mode."""
-    color_spec = resolve_viewer_color('INITIAL_NODE_COLOR', cfg_module=cfg)
+    if viewer is not None and callable(getattr(viewer, '_viewer_color', None)):
+        color_spec = viewer._viewer_color('INITIAL_NODE_COLOR')
+    else:
+        color_spec = resolve_viewer_color('INITIAL_NODE_COLOR', cfg_module=cfg)
     return mcolors.to_rgba(color_spec)
 
 
-def _preset_rgb(preset):
+def _preset_rgb(preset, viewer=None):
     """Resolve ``preset``'s RGB tuple at execution time, or None when unchanged."""
     if preset.dynamic_color is not None:
-        color_spec = resolve_viewer_color(preset.dynamic_color, cfg_module=cfg)
+        if viewer is not None and callable(getattr(viewer, '_viewer_color', None)):
+            color_spec = viewer._viewer_color(preset.dynamic_color)
+        else:
+            color_spec = resolve_viewer_color(preset.dynamic_color, cfg_module=cfg)
         return tuple(float(channel) for channel in mcolors.to_rgba(color_spec)[:3])
     return preset.rgb
 
@@ -326,6 +332,7 @@ class _ResolvedAttributes(NamedTuple):
     shape: Optional[str]
     legend_label: Optional[str]
     feedback_labels: list
+    is_default_color: bool = False
 
 
 class _Attributes:
@@ -372,16 +379,21 @@ class _Attributes:
         else:
             self.shape = value
 
-    def resolve(self):
+    def resolve(self, viewer=None):
         """Expand any preset and apply explicit overrides to obtain effective node properties."""
         base_rgb = base_alpha = base_scale = base_shape = None
         if self.preset is not None:
-            base_rgb = _preset_rgb(self.preset)
+            base_rgb = _preset_rgb(self.preset, viewer=viewer)
             base_alpha = self.preset.alpha
             base_scale = self.preset.scale
             base_shape = self.preset.shape
 
         eff_rgb = self.rgb if self.rgb is not None else base_rgb
+        is_default_color = (
+            self.rgb is None
+            and self.preset is not None
+            and self.preset.dynamic_color == 'INITIAL_NODE_COLOR'
+        )
         eff_alpha = self.alpha if self.alpha is not None else base_alpha
         eff_scale = self.scale if self.scale is not None else base_scale
         eff_shape = self.shape if self.shape is not None else base_shape
@@ -415,6 +427,7 @@ class _Attributes:
             shape=eff_shape,
             legend_label=legend_label,
             feedback_labels=feedback_labels,
+            is_default_color=is_default_color,
         )
 
 
@@ -874,12 +887,24 @@ def run(viewer, args):
             viewer._save_state()
             state_saved = True
 
-        resolved = attributes.resolve()
+        resolved = attributes.resolve(viewer=viewer)
 
         # The color and the alpha are independent: a color keeps each node's
         # alpha, and an alpha keeps each node's color.
         if resolved.rgb is not None:
             viewer.current_colors[mask, :3] = resolved.rgb
+            if resolved.is_default_color:
+                mark_default = getattr(viewer, 'mark_default_color_nodes', None)
+                if callable(mark_default):
+                    mark_default(mask)
+                elif getattr(viewer, 'default_color_mask', None) is not None:
+                    viewer.default_color_mask[mask] = True
+            else:
+                clear_default = getattr(viewer, 'clear_default_color_nodes', None)
+                if callable(clear_default):
+                    clear_default(mask)
+                elif getattr(viewer, 'default_color_mask', None) is not None:
+                    viewer.default_color_mask[mask] = False
             swatch = (*resolved.rgb, 1.0 if resolved.alpha is None else resolved.alpha)
             key_pairs.append((f"{expr} → {resolved.legend_label}", swatch))
             key_slots[mask] = len(key_pairs) - 1
@@ -940,8 +965,13 @@ def _color_changes_state(viewer):
     colors = getattr(viewer, 'current_colors', None)
     if colors is None:
         return False
-    initial = np.asarray(_resolved_default_rgba(), dtype=colors.dtype)
-    return bool(not np.all(colors == initial)) or key_state(viewer) is not None
+    initial = np.asarray(_resolved_default_rgba(viewer), dtype=colors.dtype)
+    if bool(not np.all(colors == initial)) or key_state(viewer) is not None:
+        return True
+    default_mask = getattr(viewer, 'default_color_mask', None)
+    if default_mask is not None and len(default_mask) == len(colors):
+        return bool(not np.all(np.asarray(default_mask, dtype=bool)))
+    return False
 
 
 def _alpha_changes_state(viewer):
@@ -990,7 +1020,12 @@ def reset(viewer, target):
 
     if target == 'style':
         if hasattr(viewer, 'current_colors'):
-            viewer.current_colors[:] = _resolved_default_rgba()
+            viewer.current_colors[:] = _resolved_default_rgba(viewer)
+        mark_default = getattr(viewer, 'mark_default_color_nodes', None)
+        if callable(mark_default):
+            mark_default(None)
+        elif getattr(viewer, 'default_color_mask', None) is not None:
+            viewer.default_color_mask[:] = True
         clear_key(viewer)
         if hasattr(viewer, 'current_sizes'):
             viewer.current_sizes.fill(cfg.NODE_SIZE)
@@ -999,7 +1034,12 @@ def reset(viewer, target):
         return ResetOutcome("styles", nodes=True)
     if target == 'color':
         if hasattr(viewer, 'current_colors'):
-            viewer.current_colors[:] = _resolved_default_rgba()
+            viewer.current_colors[:] = _resolved_default_rgba(viewer)
+        mark_default = getattr(viewer, 'mark_default_color_nodes', None)
+        if callable(mark_default):
+            mark_default(None)
+        elif getattr(viewer, 'default_color_mask', None) is not None:
+            viewer.default_color_mask[:] = True
         clear_key(viewer)
         return ResetOutcome("colors", nodes=True)
     if target in ('alpha', 'opacity'):

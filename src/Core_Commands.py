@@ -3380,7 +3380,17 @@ def _run_save(viewer, args):
             hf.create_dataset("positions", data=viewer.pos, compression="gzip")
 
             if hasattr(viewer, 'current_colors'):
+                reconcile = getattr(viewer, '_reconcile_default_color_mask', None)
+                if callable(reconcile):
+                    reconcile()
                 hf.create_dataset("colors", data=viewer.current_colors, compression="gzip")
+            default_mask = getattr(viewer, 'default_color_mask', None)
+            if default_mask is not None and len(default_mask) == len(viewer.full_headers):
+                hf.create_dataset(
+                    "default_color_mask",
+                    data=np.asarray(default_mask, dtype=bool),
+                    compression="gzip",
+                )
             if hasattr(viewer, 'current_sizes'):
                 hf.create_dataset("sizes", data=viewer.current_sizes, compression="gzip")
                 hf.attrs["base_node_size"] = cfg.NODE_SIZE
@@ -3418,7 +3428,7 @@ def _run_save(viewer, args):
                         val = getattr(viewer, attr_name)
                         if val is not None:
                             core_datasets = {
-                                "headers", "positions", "colors", "sizes", "shapes",
+                                "headers", "positions", "colors", "default_color_mask", "sizes", "shapes",
                                 "visible_mask", "cluster_labels", "group_labels", "metadata",
                                 "connectivity", "edge_scores", "node_render_order",
                             }

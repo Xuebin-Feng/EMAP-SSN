@@ -2047,25 +2047,110 @@ class MainViewer:
         if width > 0:
             hidden.target_width = width
 
+    def _ensure_default_color_mask(self):
+        """Return the boolean default-color ownership mask, initializing it lazily if needed."""
+        import matplotlib.colors as mcolors
+        colors = getattr(self, "current_colors", None)
+        n_nodes = len(colors) if colors is not None else int(getattr(self, "n_nodes", 0) or 0)
+        mask = getattr(self, "default_color_mask", None)
+        if mask is None or len(mask) != n_nodes:
+            if colors is not None and len(colors) == n_nodes and getattr(colors, "ndim", 0) == 2 and colors.shape[1] >= 3:
+                ref_rgb = getattr(self, "_resolved_initial_node_rgb", None)
+                if ref_rgb is None:
+                    ref_rgb = np.asarray(
+                        mcolors.to_rgba(self._viewer_color("INITIAL_NODE_COLOR"))[:3],
+                        dtype=np.float32,
+                    )
+                else:
+                    ref_rgb = np.asarray(ref_rgb, dtype=np.float32)
+                mask = np.all(
+                    np.abs(np.asarray(colors[:, :3], dtype=np.float32) - ref_rgb) <= 1e-5,
+                    axis=1,
+                )
+            else:
+                mask = np.ones(n_nodes, dtype=bool)
+            self.default_color_mask = np.asarray(mask, dtype=bool).copy()
+        elif not isinstance(mask, np.ndarray) or mask.dtype != bool or not mask.flags.writeable:
+            self.default_color_mask = np.asarray(mask, dtype=bool).copy()
+        return self.default_color_mask
+
+    def _reconcile_default_color_mask(self):
+        """Drop any node from default_color_mask whose RGB drifted away from the resolved default RGB."""
+        colors = getattr(self, "current_colors", None)
+        ref_rgb = getattr(self, "_resolved_initial_node_rgb", None)
+        if colors is None or len(colors) == 0 or ref_rgb is None:
+            return None
+        if getattr(colors, "ndim", 0) != 2 or colors.shape[1] < 3:
+            return None
+        mask = self._ensure_default_color_mask()
+        if len(mask) != len(colors) or not np.any(mask):
+            return mask
+        ref_rgb_arr = np.asarray(ref_rgb, dtype=np.float32)
+        drifted = mask & np.any(
+            np.abs(np.asarray(colors[:, :3], dtype=np.float32) - ref_rgb_arr) > 1e-5,
+            axis=1,
+        )
+        if np.any(drifted):
+            mask[drifted] = False
+        return mask
+
+    def _set_default_color_nodes(self, indices_or_mask, value: bool):
+        """Update default_color_mask entries for ``indices_or_mask`` (None/slice/bool mask/indices)."""
+        mask = self._ensure_default_color_mask()
+        if len(mask) == 0:
+            return
+        flag = bool(value)
+        if indices_or_mask is None:
+            mask[:] = flag
+            return
+        if isinstance(indices_or_mask, slice):
+            mask[indices_or_mask] = flag
+            return
+        if isinstance(indices_or_mask, (int, np.integer)):
+            mask[int(indices_or_mask)] = flag
+            return
+        arr = np.asarray(indices_or_mask)
+        if arr.size == 0:
+            return
+        if arr.dtype == bool:
+            if arr.shape == mask.shape:
+                mask[arr] = flag
+            return
+        mask[arr.astype(np.intp, copy=False)] = flag
+
+    def mark_default_color_nodes(self, indices_or_mask=None):
+        """Mark nodes as following live Default Node Color updates."""
+        self._set_default_color_nodes(indices_or_mask, True)
+
+    def clear_default_color_nodes(self, indices_or_mask=None):
+        """Mark nodes as having an explicit color independent of Default Node Color."""
+        self._set_default_color_nodes(indices_or_mask, False)
+
     def _apply_initial_node_color_change(self, *, dark=None):
-        """Update unmodified default-colored nodes to the newly resolved INITIAL_NODE_COLOR, preserving alpha."""
+        """Update default-colored nodes to the newly resolved INITIAL_NODE_COLOR, preserving alpha."""
         import matplotlib.colors as mcolors
         new_rgb = np.asarray(
             mcolors.to_rgba(self._viewer_color("INITIAL_NODE_COLOR", dark=dark))[:3],
             dtype=np.float32,
         )
+        colors = getattr(self, "current_colors", None)
+        if colors is None or len(colors) == 0:
+            self._resolved_initial_node_rgb = new_rgb
+            return False
+        mask = self._reconcile_default_color_mask()
+        if mask is None:
+            mask = self._ensure_default_color_mask()
         prev_rgb = getattr(self, "_resolved_initial_node_rgb", None)
         self._resolved_initial_node_rgb = new_rgb
-        colors = getattr(self, "current_colors", None)
-        if prev_rgb is None or colors is None or len(colors) == 0:
+        if not np.any(mask):
             return False
-        prev_rgb = np.asarray(prev_rgb, dtype=np.float32)
-        if np.allclose(prev_rgb, new_rgb, atol=1e-5):
+        if (
+            prev_rgb is not None
+            and np.allclose(np.asarray(prev_rgb, dtype=np.float32), new_rgb, atol=1e-5)
+            and np.all(np.abs(np.asarray(colors[mask, :3], dtype=np.float32) - new_rgb) <= 1e-5)
+        ):
             return False
-        matches = np.all(np.abs(colors[:, :3] - prev_rgb) <= 1e-5, axis=1)
-        if not np.any(matches):
-            return False
-        colors[matches, :3] = new_rgb
+        colors[mask, :3] = new_rgb
         return True
 
     def _refresh_auto_initial_node_colors(self, *, dark=None):
@@ -2612,6 +2697,10 @@ class MainViewer:
                         self.n_nodes = len(self.full_headers)
 
                         if "colors" in hf: self.current_colors = hf["colors"][:]
+                        if "default_color_mask" in hf:
+                            raw_default_mask = np.asarray(hf["default_color_mask"][:], dtype=bool)
+                            if raw_default_mask.ndim == 1 and len(raw_default_mask) == self.n_nodes:
+                                self.default_color_mask = raw_default_mask.copy()
                         if "sizes" in hf:
                             self.current_sizes = hf["sizes"][:].astype(np.float32)
                             # Sync/Rescale cached sizes with current cfg.NODE_SIZE
@@ -2671,7 +2760,7 @@ class MainViewer:
 
                         # Scan root-level keys for any non-core custom datasets
                         CORE_DATASETS = {
-                            "headers", "positions", "colors", "sizes", "shapes",
+                            "headers", "positions", "colors", "default_color_mask", "sizes", "shapes",
                             "visible_mask", "cluster_labels", "group_labels", "metadata",
                             "connectivity", "edge_scores", "node_render_order"
                         }
@@ -2866,9 +2955,28 @@ class MainViewer:
         n_rgba = mcolors.to_rgba(self._viewer_color("INITIAL_NODE_COLOR"))
         self._resolved_initial_node_rgb = np.asarray(n_rgba[:3], dtype=np.float32)
         self._node_size_base = float(getattr(cfg, "NODE_SIZE", 10) or 10)
+        loaded_colors = hasattr(self, 'current_colors')
         # Only initialize if they weren't loaded from the cache
-        if not hasattr(self, 'current_colors'):
+        if not loaded_colors:
             self.current_colors = np.tile(n_rgba, (self.n_nodes, 1)).astype(np.float32)
+        loaded_default_mask = (
+            getattr(self, 'default_color_mask', None) is not None
+            and len(self.default_color_mask) == self.n_nodes
+        )
+        if loaded_default_mask:
+            self.default_color_mask = np.asarray(self.default_color_mask, dtype=bool).copy()
+            if loaded_colors and np.any(self.default_color_mask):
+                self.current_colors[self.default_color_mask, :3] = self._resolved_initial_node_rgb
+        elif loaded_colors:
+            self.default_color_mask = np.all(
+                np.abs(
+                    np.asarray(self.current_colors[:, :3], dtype=np.float32)
+                    - self._resolved_initial_node_rgb
+                ) <= 1e-5,
+                axis=1,
+            ).astype(bool, copy=False)
+        else:
+            self.default_color_mask = np.ones(self.n_nodes, dtype=bool)
         if not hasattr(self, 'current_sizes'): self.current_sizes = np.full(self.n_nodes, cfg.NODE_SIZE, dtype=np.float32)
         if not hasattr(self, 'current_shapes'): self.current_shapes = np.full(self.n_nodes, 'disc', dtype=object)
         if not hasattr(self, 'visible_mask'): self.visible_mask = np.ones(self.n_nodes, dtype=bool)
@@ -2921,6 +3029,7 @@ class MainViewer:
             'pos': _history_copy(self.pos, previous.get('pos')) if hasattr(self, 'pos') else None,
             'visible_mask': _history_copy(self.visible_mask, previous.get('visible_mask')) if hasattr(self, 'visible_mask') else None,
             'colors': _history_copy(self.current_colors, previous.get('colors')) if hasattr(self, 'current_colors') else None,
+            'default_color_mask': _history_copy(self.default_color_mask, previous.get('default_color_mask')) if getattr(self, 'default_color_mask', None) is not None else None,
             'sizes': _history_copy(self.current_sizes, previous.get('sizes')) if hasattr(self, 'current_sizes') else None,
             'shapes': _history_copy(self.current_shapes, previous.get('shapes')) if hasattr(self, 'current_shapes') else None,
             'node_render_order': _history_copy(self.node_render_order, previous.get('node_render_order')) if hasattr(self, 'node_render_order') else None,
@@ -2939,6 +3048,27 @@ class MainViewer:
         if state['pos'] is not None: self.pos = state['pos'].copy()
         if state['visible_mask'] is not None: self.visible_mask = state['visible_mask'].copy()
         if state['colors'] is not None: self.current_colors = state['colors'].copy()
+        saved_default_mask = state.get('default_color_mask')
+        if saved_default_mask is not None:
+            self.default_color_mask = np.asarray(saved_default_mask, dtype=bool).copy()
+            ref_rgb = getattr(self, '_resolved_initial_node_rgb', None)
+            if (
+                ref_rgb is not None
+                and hasattr(self, 'current_colors')
+                and len(self.current_colors) == len(self.default_color_mask)
+                and np.any(self.default_color_mask)
+            ):
+                self.current_colors[self.default_color_mask, :3] = np.asarray(ref_rgb, dtype=np.float32)
+        elif getattr(self, 'default_color_mask', None) is not None and state['colors'] is not None:
+            ref_rgb = getattr(self, '_resolved_initial_node_rgb', None)
+            if ref_rgb is not None and len(self.current_colors) == len(self.default_color_mask):
+                self.default_color_mask = np.all(
+                    np.abs(
+                        np.asarray(self.current_colors[:, :3], dtype=np.float32)
+                        - np.asarray(ref_rgb, dtype=np.float32)
+                    ) <= 1e-5,
+                    axis=1,
+                ).astype(bool, copy=False)
         if state['sizes'] is not None: self.current_sizes = state['sizes'].copy()
         if state['shapes'] is not None: self.current_shapes = state['shapes'].copy()
         if state.get('node_render_order') is not None:
@@ -4034,6 +4164,7 @@ class MainViewer:
             self.update_nodes()
 
     def update_nodes(self):
+        self._reconcile_default_color_mask()
         colors = self.current_colors.copy()
         import matplotlib.colors as mcolors
         # A PNG capture (commands/print.py) sets transient_marks_hidden to leave

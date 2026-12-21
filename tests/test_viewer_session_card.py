@@ -45,6 +45,7 @@ from desktop.Viewer_Session_Card import (  # noqa: E402
     PhysicsTab,
     SSNSessionCard,
     ViewerSessionCardBase,
+    _SettingsHistory,
     create_session_card,
 )
 from desktop.Viewer_State import (  # noqa: E402
@@ -2181,6 +2182,531 @@ class ViewerWiringEndToEndTests(unittest.TestCase):
         self.assertTrue(viewer.controls_button.card_is_open())
         self.assertIs(viewer.controls_button.card, card)
         self.assertEqual(card.active_tab(), "jobs")
+        card.close()
+        flush(self.app)
+
+
+class SettingsTabUndoRedoAndLabelTests(ViewerSessionCardTestCase):
+    """Per-tab Physics & Visual Undo/Redo stacks, drag coalescing, isolation, and Default Node Color label."""
+
+    def test_settings_history_bounds_immutability_coalescing_and_reset(self):
+        now = [100.0]
+        hist = _SettingsHistory(max_entries=50, coalesce_seconds=0.4, clock=lambda: now[0])
+        initial = {"SPRING_K": 5.0, "_active_profile": "(default)"}
+        hist.reset(initial)
+        self.assertFalse(hist.can_undo())
+        self.assertFalse(hist.can_redo())
+
+        # Mutating caller dict does not corrupt stored snapshots.
+        initial["SPRING_K"] = 999.0
+        self.assertEqual(hist.current()["SPRING_K"], 5.0)
+
+        # No-op record returns False and does not populate undo stack.
+        self.assertFalse(hist.record({"SPRING_K": 5.0}, {"SPRING_K": 5.0}))
+        self.assertFalse(hist.can_undo())
+
+        # Consecutive edits to the same coalesce_key within 400 ms merge into 1 step.
+        self.assertTrue(hist.record({"SPRING_K": 5.0}, {"SPRING_K": 6.0}, coalesce_key="spin:SPRING_K"))
+        now[0] += 0.15
+        self.assertTrue(hist.record({"SPRING_K": 6.0}, {"SPRING_K": 7.0}, coalesce_key="spin:SPRING_K"))
+        now[0] += 0.15
+        self.assertTrue(hist.record({"SPRING_K": 7.0}, {"SPRING_K": 8.0}, coalesce_key="spin:SPRING_K"))
+        self.assertEqual(hist.undo_count(), 1)
+
+        # Past 400 ms, a new edit on the same key starts a fresh step.
+        now[0] += 0.5
+        self.assertTrue(hist.record({"SPRING_K": 8.0}, {"SPRING_K": 9.0}, coalesce_key="spin:SPRING_K"))
+        self.assertEqual(hist.undo_count(), 2)
+
+        # Undo & redo preserve immutability even if caller mutates returned dicts.
+        u1 = hist.undo()
+        self.assertEqual(u1["SPRING_K"], 8.0)
+        u1["SPRING_K"] = -1.0
+        self.assertEqual(hist.redo()["SPRING_K"], 9.0)
+        self.assertEqual(hist.undo()["SPRING_K"], 8.0)
+        self.assertEqual(hist.undo()["SPRING_K"], 5.0)
+        self.assertFalse(hist.can_undo())
+        self.assertTrue(hist.can_redo())
+
+        # Bounded cap at 50 entries drops oldest entries cleanly.
+        hist.reset({"SPRING_K": 0.0})
+        for idx in range(60):
+            self.assertTrue(hist.record({"SPRING_K": float(idx)}, {"SPRING_K": float(idx + 1)}))
+        self.assertEqual(hist.undo_count(), 50)
+        popped = []
+        while hist.can_undo():
+            popped.append(hist.undo()["SPRING_K"])
+        self.assertEqual(len(popped), 50)
+        self.assertEqual(popped[-1], 10.0)
+
+        # Reset clears both undo and redo stacks.
+        self.assertTrue(hist.can_redo())
+        hist.reset({"SPRING_K": 5.0})
+        self.assertFalse(hist.can_undo())
+        self.assertFalse(hist.can_redo())
+
+    def test_default_node_color_label_renamed_preserving_internal_key(self):
+        for mode in ("ssn", "umap", "pacmap"):
+            with self.subTest(mode=mode):
+                ctrl = FakeSessionController(mode=mode)
+                btn = self.make_button(ctrl, manifold=(mode != "ssn"))
+                card = btn.toggle_card()
+                card.set_active_tab("visual")
+                flush(self.app)
+                vtab = card.visual_tab
+
+                self.assertIn("INITIAL_NODE_COLOR", vtab.color_labels)
+                self.assertIn("INITIAL_NODE_COLOR", vtab.color_rows)
+                self.assertIn("INITIAL_NODE_COLOR", vtab.controls)
+                self.assertEqual(vtab.color_labels["INITIAL_NODE_COLOR"].text(), "Default Node Color:")
+                self.assertNotIn("Initial Node Color", vtab.color_labels["INITIAL_NODE_COLOR"].text())
+
+                # Editing the Default Node Color row still updates internal key INITIAL_NODE_COLOR.
+                row = vtab.color_rows["INITIAL_NODE_COLOR"]
+                row.field.setText("#12ab34")
+                self.assertIn(("apply_visual_settings", {"INITIAL_NODE_COLOR": "#12ab34"}), ctrl.calls)
+                self.assertEqual(ctrl.visual_settings["INITIAL_NODE_COLOR"], "#12ab34")
+
+                card.close()
+                flush(self.app)
+
+    def test_physics_undo_redo_buttons_toggle_slider_drag_coalescing_spinbox_and_profile(self):
+        ctrl = FakeSessionController(mode="ssn", sim_running=False)
+        ctrl.physics_profiles = {
+            "(custom)": deepcopy(PHYSICS_PROFILE_DEFAULTS),
+            "(default)": deepcopy(PHYSICS_PROFILE_DEFAULTS),
+            "Fast": deepcopy(ctrl.physics_profiles["Fast"]),
+        }
+        ctrl.physics_settings["_active_profile"] = "(default)"
+
+        btn = self.make_button(ctrl)
+        card = btn.toggle_card()
+        card.set_active_tab("physics")
+        flush(self.app)
+        ptab = card.physics_tab
+
+        # Clean Studio Theme icon buttons, object names, tooltips, NoFocus, initially disabled.
+        self.assertEqual(ptab.undo_button.objectName(), "physicsUndoButton")
+        self.assertEqual(ptab.redo_button.objectName(), "physicsRedoButton")
+        self.assertEqual(ptab.undo_button.toolTip(), "Undo physics change")
+        self.assertEqual(ptab.redo_button.toolTip(), "Redo physics change")
+        self.assertEqual(ptab.undo_button.text(), "")
+        self.assertEqual(ptab.redo_button.text(), "")
+        self.assertFalse(ptab.undo_button.icon().isNull())
+        self.assertFalse(ptab.redo_button.icon().isNull())
+        self.assertEqual(ptab.undo_button.width(), ControlsCard.PICK_WIDTH)
+        self.assertEqual(ptab.redo_button.width(), ControlsCard.PICK_WIDTH)
+        self.assertEqual(ptab.undo_button.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertEqual(ptab.redo_button.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertFalse(ptab.undo_button.isEnabled())
+        self.assertFalse(ptab.redo_button.isEnabled())
+        self.assertFalse(ptab._physics_history.can_undo())
+        self.assertFalse(ptab._physics_history.can_redo())
+
+        # 1. Slider drag coalescing: sliderPressed -> 5 intermediate valueChanged -> sliderReleased = 1 undo step!
+        spring_slider = ptab.controls["SPRING_K"].slider
+        initial_spring = PHYSICS_PROFILE_DEFAULTS["SPRING_K"]  # 5.0
+        ctrl.calls.clear()
+        spring_slider.sliderPressed.emit()
+        for raw_tick in (60, 75, 90, 105, 120):  # 6.0 -> 12.0
+            spring_slider.setValue(raw_tick)
+        # Live updates streamed during drag, but zero history steps committed before release.
+        self.assertEqual(len([c for c in ctrl.calls if c[0] == "apply_physics_settings"]), 5)
+        self.assertEqual(ptab._physics_history.undo_count(), 0)
+        self.assertFalse(ptab.undo_button.isEnabled())
+        spring_slider.sliderReleased.emit()
+        self.assertEqual(ptab._physics_history.undo_count(), 1)
+        self.assertTrue(ptab.undo_button.isEnabled())
+        self.assertFalse(ptab.redo_button.isEnabled())
+        self.assertAlmostEqual(ctrl.physics_settings["SPRING_K"], 12.0)
+
+        # Drag that starts and returns to same value before release pushes 0 steps.
+        spring_slider.sliderPressed.emit()
+        spring_slider.setValue(150)
+        spring_slider.setValue(120)
+        spring_slider.sliderReleased.emit()
+        self.assertEqual(ptab._physics_history.undo_count(), 1)
+
+        # 2. Toggle switch (AUTO_DT) pushes 1 discrete undo step.
+        ptab.auto_dt_switch.setChecked(True)
+        self.assertEqual(ptab._physics_history.undo_count(), 2)
+        self.assertTrue(ctrl.physics_settings["AUTO_DT"])
+        self.assertFalse(ptab.dt_spin.isEnabled())
+
+        # 3. Rapid consecutive spinbox edits to the same single key coalesce into 1 step.
+        damping_spin = ptab.controls["DAMPING"].spinbox
+        damping_spin.setValue(1.0)
+        damping_spin.setValue(1.1)
+        damping_spin.setValue(1.25)
+        self.assertEqual(ptab._physics_history.undo_count(), 3)
+        self.assertAlmostEqual(ctrl.physics_settings["DAMPING"], 1.25)
+
+        # 4. Saved Config profile switch pushes 1 clean undo step.
+        fast_idx = ptab.profile_combo.findData("Fast")
+        ptab.profile_combo.setCurrentIndex(fast_idx)
+        self.assertEqual(ptab._physics_history.undo_count(), 4)
+        self.assertEqual(ptab.profile_combo.currentData(), "Fast")
+        self.assertAlmostEqual(ctrl.physics_settings["COULOMB_K"], 18.0)
+        self.assertEqual(ctrl.physics_settings["PACKING_GEOMETRY"], "Circle")
+
+        # Undo 1: reverts "Fast" profile switch back to our custom edited state (with DAMPING=1.25).
+        ctrl.calls.clear()
+        QTest.mouseClick(ptab.undo_button, Qt.MouseButton.LeftButton)
+        apply_calls = [c for c in ctrl.calls if c[0] == "apply_physics_settings"]
+        self.assertEqual(len(apply_calls), 1)
+        # Payload sent to controller must NOT contain internal '_' metadata keys.
+        self.assertFalse(any(k.startswith("_") for k in apply_calls[0][1]))
+        self.assertAlmostEqual(ctrl.physics_settings["COULOMB_K"], PHYSICS_PROFILE_DEFAULTS["COULOMB_K"])
+        self.assertAlmostEqual(ctrl.physics_settings["DAMPING"], 1.25)
+        self.assertAlmostEqual(ptab.controls["DAMPING"].value(), 1.25)
+        self.assertEqual(ptab.packing_geometry_combo.currentData(), "Square")
+        self.assertEqual(ptab.profile_combo.currentData(), "(custom)")
+        self.assertTrue(ptab.redo_button.isEnabled())
+
+        # Undo 2: reverts coalesced DAMPING spinbox edits in 1 click.
+        QTest.mouseClick(ptab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertAlmostEqual(ctrl.physics_settings["DAMPING"], PHYSICS_PROFILE_DEFAULTS["DAMPING"])
+        self.assertAlmostEqual(ptab.controls["DAMPING"].value(), PHYSICS_PROFILE_DEFAULTS["DAMPING"])
+        self.assertTrue(ptab.auto_dt_switch.isChecked())
+
+        # Undo 3: reverts AUTO_DT toggle and re-enables dt_spin.
+        QTest.mouseClick(ptab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertFalse(ctrl.physics_settings["AUTO_DT"])
+        self.assertFalse(ptab.auto_dt_switch.isChecked())
+        self.assertTrue(ptab.dt_spin.isEnabled())
+        self.assertAlmostEqual(ptab.controls["SPRING_K"].value(), 12.0)
+
+        # Undo 4: reverts entire 5-tick SPRING_K slider drag in 1 click back to (default)!
+        QTest.mouseClick(ptab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertAlmostEqual(ctrl.physics_settings["SPRING_K"], initial_spring)
+        self.assertAlmostEqual(ptab.controls["SPRING_K"].value(), initial_spring)
+        self.assertEqual(ptab.profile_combo.currentData(), "(default)")
+        self.assertFalse(ptab.undo_button.isEnabled())
+        self.assertTrue(ptab.redo_button.isEnabled())
+
+        # Redo all 4 steps cleanly forward.
+        QTest.mouseClick(ptab.redo_button, Qt.MouseButton.LeftButton)
+        self.assertAlmostEqual(ptab.controls["SPRING_K"].value(), 12.0)
+        QTest.mouseClick(ptab.redo_button, Qt.MouseButton.LeftButton)
+        self.assertTrue(ptab.auto_dt_switch.isChecked())
+        QTest.mouseClick(ptab.redo_button, Qt.MouseButton.LeftButton)
+        self.assertAlmostEqual(ptab.controls["DAMPING"].value(), 1.25)
+        QTest.mouseClick(ptab.redo_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(ptab.profile_combo.currentData(), "Fast")
+        self.assertAlmostEqual(ptab.controls["COULOMB_K"].value(), 18.0)
+        self.assertTrue(ptab.undo_button.isEnabled())
+        self.assertFalse(ptab.redo_button.isEnabled())
+
+        # Undo once then make a new edit: redo stack clears cleanly.
+        QTest.mouseClick(ptab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertTrue(ptab.redo_button.isEnabled())
+        ptab.packing_geometry_combo.setCurrentIndex(ptab.packing_geometry_combo.findData("Circle"))
+        self.assertFalse(ptab.redo_button.isEnabled())
+        self.assertFalse(ptab._physics_history.can_redo())
+
+        card.close()
+        flush(self.app)
+
+    def test_visual_undo_redo_slider_drag_colors_picker_auto_edge_alpha_and_profile(self):
+        ctrl = FakeSessionController(mode="ssn")
+        ctrl.visual_profiles = {
+            "(custom)": {**deepcopy(VISUAL_PROFILE_DEFAULTS), **deepcopy(DESKTOP_VISUAL_PROFILE_DEFAULTS)},
+            "(default)": {**deepcopy(VISUAL_PROFILE_DEFAULTS), **deepcopy(DESKTOP_VISUAL_PROFILE_DEFAULTS)},
+            "High Contrast": deepcopy(ctrl.visual_profiles["High Contrast"]),
+        }
+        ctrl.visual_settings["_active_profile"] = "(default)"
+
+        btn = self.make_button(ctrl)
+        card = btn.toggle_card()
+        card.set_active_tab("visual")
+        flush(self.app)
+        vtab = card.visual_tab
+
+        # Clean Studio Theme icon buttons, object names, tooltips, NoFocus, initially disabled.
+        self.assertEqual(vtab.undo_button.objectName(), "visualUndoButton")
+        self.assertEqual(vtab.redo_button.objectName(), "visualRedoButton")
+        self.assertEqual(vtab.undo_button.toolTip(), "Undo visual change")
+        self.assertEqual(vtab.redo_button.toolTip(), "Redo visual change")
+        self.assertEqual(vtab.undo_button.text(), "")
+        self.assertEqual(vtab.redo_button.text(), "")
+        self.assertFalse(vtab.undo_button.icon().isNull())
+        self.assertFalse(vtab.redo_button.icon().isNull())
+        self.assertEqual(vtab.undo_button.width(), ControlsCard.PICK_WIDTH)
+        self.assertEqual(vtab.redo_button.width(), ControlsCard.PICK_WIDTH)
+        self.assertEqual(vtab.undo_button.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertEqual(vtab.redo_button.focusPolicy(), Qt.FocusPolicy.NoFocus)
+        self.assertFalse(vtab.undo_button.isEnabled())
+        self.assertFalse(vtab.redo_button.isEnabled())
+
+        # 1. NODE_SIZE slider drag (5 ticks) = 1 undo step.
+        node_slider = vtab.controls["NODE_SIZE"].slider
+        initial_node_size = VISUAL_PROFILE_DEFAULTS["NODE_SIZE"]
+        node_slider.sliderPressed.emit()
+        for size in (11, 12, 14, 16, 18):
+            node_slider.setValue(size)
+        self.assertEqual(vtab._visual_history.undo_count(), 0)
+        node_slider.sliderReleased.emit()
+        self.assertEqual(vtab._visual_history.undo_count(), 1)
+        self.assertEqual(ctrl.visual_settings["NODE_SIZE"], 18)
+
+        # 2. Direct color change on Default Node Color (INITIAL_NODE_COLOR) = 1 step.
+        node_color = vtab.color_rows["INITIAL_NODE_COLOR"]
+        node_color.field.setText("#336699")
+        self.assertEqual(vtab._visual_history.undo_count(), 2)
+        self.assertEqual(ctrl.visual_settings["INITIAL_NODE_COLOR"], "#336699")
+
+        # 3. ColorPicker session on BACKGROUND_COLOR: multiple live drag previews + close = 1 step;
+        #    cancelled picker (Escape) = 0 steps!
+        bg_row = vtab.color_rows["BACKGROUND_COLOR"]
+        picker = bg_row.open_picker()
+        for hex_col in ("#111111", "#222222", "#333333", "#445566"):
+            bg_row.field.setText(hex_col)
+        self.assertEqual(vtab._visual_history.undo_count(), 2)  # suppressed while picker open
+        picker.close()
+        self.assertEqual(vtab._visual_history.undo_count(), 3)
+        self.assertEqual(ctrl.visual_settings["BACKGROUND_COLOR"], "#445566")
+
+        picker_cancel = bg_row.open_picker()
+        bg_row.field.setText("#abcdef")
+        QTest.keyClick(picker_cancel, Qt.Key.Key_Escape)
+        self.assertEqual(ctrl.visual_settings["BACKGROUND_COLOR"], "#445566")
+        self.assertEqual(vtab._visual_history.undo_count(), 3)  # Escape pushed 0 steps
+
+        # 4. AUTO_EDGE_ALPHA toggle = 1 step.
+        vtab.controls["AUTO_EDGE_ALPHA"].setChecked(True)
+        self.assertEqual(vtab._visual_history.undo_count(), 4)
+        self.assertTrue(ctrl.visual_settings["AUTO_EDGE_ALPHA"])
+        self.assertFalse(vtab.controls["EDGE_ALPHA"].slider.isEnabled())
+
+        # 5. Saved Config profile switch ("High Contrast") = 1 step.
+        hc_idx = vtab.profile_combo.findData("High Contrast")
+        vtab.profile_combo.setCurrentIndex(hc_idx)
+        self.assertEqual(vtab._visual_history.undo_count(), 5)
+        self.assertEqual(vtab.profile_combo.currentData(), "High Contrast")
+        self.assertEqual(ctrl.visual_settings["BACKGROUND_COLOR"], "#000000")
+        self.assertTrue(ctrl.visual_settings["SHOW_FPS"])
+
+        # Step backwards through all 5 steps cleanly!
+        # Undo 1: leaves High Contrast back to our edited state.
+        ctrl.calls.clear()
+        QTest.mouseClick(vtab.undo_button, Qt.MouseButton.LeftButton)
+        apply_calls = [c for c in ctrl.calls if c[0] == "apply_visual_settings"]
+        self.assertEqual(len(apply_calls), 1)
+        self.assertFalse(any(k.startswith("_") for k in apply_calls[0][1]))
+        self.assertEqual(ctrl.visual_settings["BACKGROUND_COLOR"], "#445566")
+        self.assertEqual(vtab.color_rows["BACKGROUND_COLOR"].value(), "#445566")
+        self.assertFalse(vtab.controls["SHOW_FPS"].isChecked())
+        self.assertTrue(vtab.controls["AUTO_EDGE_ALPHA"].isChecked())
+        self.assertEqual(vtab.profile_combo.currentData(), "(custom)")
+
+        # Undo 2: reverts AUTO_EDGE_ALPHA toggle and re-enables EDGE_ALPHA slider/spinbox.
+        QTest.mouseClick(vtab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertFalse(ctrl.visual_settings["AUTO_EDGE_ALPHA"])
+        self.assertFalse(vtab.controls["AUTO_EDGE_ALPHA"].isChecked())
+        self.assertTrue(vtab.controls["EDGE_ALPHA"].slider.isEnabled())
+
+        # Undo 3: reverts BACKGROUND_COLOR picker session back to AUTO_COLOR in 1 step.
+        QTest.mouseClick(vtab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(ctrl.visual_settings["BACKGROUND_COLOR"], AUTO_COLOR)
+        self.assertEqual(vtab.color_rows["BACKGROUND_COLOR"].value(), AUTO_COLOR)
+        self.assertEqual(vtab.color_rows["INITIAL_NODE_COLOR"].value(), "#336699")
+
+        # Undo 4: reverts INITIAL_NODE_COLOR back to AUTO_COLOR.
+        QTest.mouseClick(vtab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(ctrl.visual_settings["INITIAL_NODE_COLOR"], AUTO_COLOR)
+        self.assertEqual(vtab.color_rows["INITIAL_NODE_COLOR"].value(), AUTO_COLOR)
+        self.assertEqual(vtab.controls["NODE_SIZE"].value(), 18)
+
+        # Undo 5: reverts entire NODE_SIZE slider drag back to initial (default)!
+        QTest.mouseClick(vtab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(ctrl.visual_settings["NODE_SIZE"], initial_node_size)
+        self.assertEqual(vtab.controls["NODE_SIZE"].value(), initial_node_size)
+        self.assertEqual(vtab.profile_combo.currentData(), "(default)")
+        self.assertFalse(vtab.undo_button.isEnabled())
+        self.assertTrue(vtab.redo_button.isEnabled())
+
+        # Redo steps forward and verify live canvas + UI restoration.
+        QTest.mouseClick(vtab.redo_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(vtab.controls["NODE_SIZE"].value(), 18)
+        QTest.mouseClick(vtab.redo_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(vtab.color_rows["INITIAL_NODE_COLOR"].value(), "#336699")
+        QTest.mouseClick(vtab.redo_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(vtab.color_rows["BACKGROUND_COLOR"].value(), "#445566")
+        QTest.mouseClick(vtab.redo_button, Qt.MouseButton.LeftButton)
+        self.assertTrue(vtab.controls["AUTO_EDGE_ALPHA"].isChecked())
+        QTest.mouseClick(vtab.redo_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(vtab.profile_combo.currentData(), "High Contrast")
+        self.assertFalse(vtab.redo_button.isEnabled())
+
+        card.close()
+        flush(self.app)
+
+    def test_physics_and_visual_history_are_strictly_independent_and_isolated_from_ssn_undo(self):
+        from types import SimpleNamespace
+
+        ctrl = FakeSessionController(mode="ssn")
+        mock_viewer = SimpleNamespace(
+            position_history=[("initial_positions",)],
+            redo_history=[],
+            undo_calls=0,
+            redo_calls=0,
+        )
+
+        def _fail_viewer_undo(*_args, **_kwargs):
+            mock_viewer.undo_calls += 1
+            raise AssertionError("Viewer SSN undo must never be touched by tab settings undo")
+
+        mock_viewer.undo = _fail_viewer_undo
+        mock_viewer.redo = _fail_viewer_undo
+        ctrl._viewer = mock_viewer
+
+        btn = self.make_button(ctrl)
+        card = btn.toggle_card()
+        flush(self.app)
+        ptab = card.physics_tab
+        vtab = card.visual_tab
+
+        # Edit Physics (2 steps) and Visual (2 steps).
+        ptab.controls["SPRING_K"].slider.setValue(90)  # 9.0
+        ptab.auto_dt_switch.setChecked(True)
+        vtab.controls["NODE_SIZE"].slider.setValue(15)
+        vtab.controls["SHOW_FPS"].setChecked(True)
+
+        self.assertEqual(ptab._physics_history.undo_count(), 2)
+        self.assertEqual(vtab._visual_history.undo_count(), 2)
+        self.assertIsNot(ptab._physics_history, vtab._visual_history)
+
+        # Undo Physics 2x: Visual values & history remain 100% untouched.
+        card.set_active_tab("physics")
+        flush(self.app)
+        QTest.mouseClick(ptab.undo_button, Qt.MouseButton.LeftButton)
+        QTest.mouseClick(ptab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertFalse(ptab.undo_button.isEnabled())
+        self.assertTrue(ptab.redo_button.isEnabled())
+        self.assertEqual(vtab._visual_history.undo_count(), 2)
+        self.assertEqual(vtab._visual_history.redo_count(), 0)
+        self.assertTrue(vtab.undo_button.isEnabled())
+        self.assertFalse(vtab.redo_button.isEnabled())
+        self.assertEqual(ctrl.visual_settings["NODE_SIZE"], 15)
+        self.assertTrue(ctrl.visual_settings["SHOW_FPS"])
+
+        # Undo Visual 1x: Physics stack & redo stack remain untouched.
+        card.set_active_tab("visual")
+        flush(self.app)
+        QTest.mouseClick(vtab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertFalse(ctrl.visual_settings["SHOW_FPS"])
+        self.assertEqual(ctrl.visual_settings["NODE_SIZE"], 15)
+        self.assertEqual(vtab._visual_history.undo_count(), 1)
+        self.assertEqual(vtab._visual_history.redo_count(), 1)
+        self.assertEqual(ptab._physics_history.undo_count(), 0)
+        self.assertEqual(ptab._physics_history.redo_count(), 2)
+
+        # New edit on Visual clears Visual redo stack ONLY (Physics redo stack stays at 2!).
+        vtab.color_rows["EDGE_COLOR"].field.setText("#123456")
+        self.assertFalse(vtab.redo_button.isEnabled())
+        self.assertEqual(vtab._visual_history.redo_count(), 0)
+        self.assertEqual(ptab._physics_history.redo_count(), 2)
+        self.assertTrue(ptab.redo_button.isEnabled())
+
+        # Viewer's SSN undo/redo stack was NEVER touched at any point.
+        self.assertEqual(mock_viewer.position_history, [("initial_positions",)])
+        self.assertEqual(mock_viewer.redo_history, [])
+        self.assertEqual(mock_viewer.undo_calls, 0)
+        self.assertEqual(mock_viewer.redo_calls, 0)
+
+        # SessionTab has NO undo/redo buttons added.
+        self.assertFalse(hasattr(card.session_tab, "undo_button"))
+        self.assertFalse(hasattr(card.session_tab, "redo_button"))
+
+        card.close()
+        flush(self.app)
+
+    def test_manifold_session_card_exposes_working_visual_undo_redo(self):
+        for mode in ("umap", "pacmap"):
+            with self.subTest(mode=mode):
+                ctrl = FakeSessionController(mode=mode)
+                btn = self.make_button(ctrl, manifold=True)
+                card = btn.toggle_card()
+                card.set_active_tab("visual")
+                flush(self.app)
+
+                self.assertIsInstance(card, ManifoldSessionCard)
+                self.assertIsNone(card.physics_tab)
+                vtab = card.visual_tab
+                self.assertEqual(vtab.undo_button.objectName(), "visualUndoButton")
+                self.assertEqual(vtab.redo_button.objectName(), "visualRedoButton")
+                self.assertFalse(vtab.undo_button.isEnabled())
+                self.assertFalse(vtab.redo_button.isEnabled())
+
+                # Drag NODE_SIZE slider and change Default Node Color, then undo/redo cleanly.
+                slider = vtab.controls["NODE_SIZE"].slider
+                slider.sliderPressed.emit()
+                for val in (12, 14, 17):
+                    slider.setValue(val)
+                slider.sliderReleased.emit()
+                vtab.color_rows["INITIAL_NODE_COLOR"].field.setText("#cc4400")
+                self.assertEqual(vtab._visual_history.undo_count(), 2)
+
+                QTest.mouseClick(vtab.undo_button, Qt.MouseButton.LeftButton)
+                self.assertEqual(ctrl.visual_settings["INITIAL_NODE_COLOR"], AUTO_COLOR)
+                self.assertEqual(ctrl.visual_settings["NODE_SIZE"], 17)
+
+                QTest.mouseClick(vtab.undo_button, Qt.MouseButton.LeftButton)
+                self.assertEqual(ctrl.visual_settings["NODE_SIZE"], VISUAL_PROFILE_DEFAULTS["NODE_SIZE"])
+                self.assertFalse(vtab.undo_button.isEnabled())
+                self.assertTrue(vtab.redo_button.isEnabled())
+
+                QTest.mouseClick(vtab.redo_button, Qt.MouseButton.LeftButton)
+                self.assertEqual(ctrl.visual_settings["NODE_SIZE"], 17)
+                QTest.mouseClick(vtab.redo_button, Qt.MouseButton.LeftButton)
+                self.assertEqual(ctrl.visual_settings["INITIAL_NODE_COLOR"], "#cc4400")
+
+                card.close()
+                flush(self.app)
+
+    def test_programmatic_sync_refresh_and_save_never_push_spurious_history(self):
+        ctrl = FakeSessionController(mode="ssn")
+        btn = self.make_button(ctrl)
+        card = btn.toggle_card()
+        flush(self.app)
+        ptab = card.physics_tab
+        vtab = card.visual_tab
+
+        # Repeated refreshes / programmatic syncs push zero history entries.
+        for _ in range(4):
+            card.refresh()
+            ptab.sync_from_controller(force=False)
+            vtab.sync_from_controller(force=False)
+        self.assertFalse(ptab._physics_history.can_undo())
+        self.assertFalse(vtab._visual_history.can_undo())
+
+        # Make 1 edit on each tab, click Save on each tab, and refresh repeatedly:
+        # Save and refresh must NOT push extra entries or wipe existing history!
+        ptab.controls["SPRING_K"].slider.setValue(110)  # 11.0
+        vtab.controls["NODE_SIZE"].slider.setValue(15)
+        self.assertEqual(ptab._physics_history.undo_count(), 1)
+        self.assertEqual(vtab._visual_history.undo_count(), 1)
+
+        card.set_active_tab("physics")
+        flush(self.app)
+        QTest.mouseClick(ptab.save_button, Qt.MouseButton.LeftButton)
+        card.set_active_tab("visual")
+        flush(self.app)
+        QTest.mouseClick(vtab.save_button, Qt.MouseButton.LeftButton)
+        card.refresh()
+        self.assertEqual(ptab._physics_history.undo_count(), 1)
+        self.assertEqual(vtab._visual_history.undo_count(), 1)
+
+        # Undoing restores (default) cleanly and subsequent card.refresh() preserves it
+        # even if the controller internally marks _active_profile="(custom)".
+        QTest.mouseClick(vtab.undo_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(vtab.profile_combo.currentData(), "(default)")
+        ctrl.visual_settings["_active_profile"] = "(custom)"
+        card.refresh()
+        self.assertEqual(vtab.profile_combo.currentData(), "(default)")
+        self.assertEqual(vtab._visual_history.undo_count(), 0)
+        self.assertEqual(vtab._visual_history.redo_count(), 1)
+
         card.close()
         flush(self.app)
 

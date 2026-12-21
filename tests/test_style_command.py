@@ -1533,6 +1533,47 @@ class StyleKeyTests(unittest.TestCase):
                 style.reset(viewer, target)
                 self.assertIsNone(self.state(viewer))
 
+    def test_style_and_reset_update_default_color_mask_semantically(self):
+        viewer = Viewer('.')
+        viewer.default_color_mask = np.ones(3, dtype=bool)
+        default_hex = mcolors.to_hex(default_rgba()[:3])
+
+        # 1. Explicit hex matching exact default color clears default_color_mask.
+        style.run(viewer, ['#cluster_0#', default_hex])
+        np.testing.assert_array_equal(viewer.default_color_mask, [False, False, True])
+
+        # 2. Non-color attributes (scale, alpha, shape) leave default_color_mask untouched.
+        style.run(viewer, ['#cluster_1#', '<2x, 50%, star>'])
+        np.testing.assert_array_equal(viewer.default_color_mask, [False, False, True])
+
+        # 3. `noise` preset clears default_color_mask.
+        style.run(viewer, ['#cluster_1#', 'noise'])
+        np.testing.assert_array_equal(viewer.default_color_mask, [False, False, False])
+
+        # 4. `default` preset (with non-color override) restores default_color_mask on matched nodes.
+        style.run(viewer, ['"one"', '<default, 1.5x>'])
+        np.testing.assert_array_equal(viewer.default_color_mask, [True, False, False])
+
+        # 5. `default` preset WITH an explicit color override clears default_color_mask.
+        style.run(viewer, ['"one"', f'<default, {default_hex}>'])
+        np.testing.assert_array_equal(viewer.default_color_mask, [False, False, False])
+
+        # 6. `reset alpha` does NOT modify default_color_mask; `reset color` and `reset style` restore all True.
+        style.reset(viewer, 'alpha')
+        np.testing.assert_array_equal(viewer.default_color_mask, [False, False, False])
+        viewer.current_colors[:] = default_rgba()
+        clear_key_mod = __import__('desktop.Node_Colors', fromlist=['clear_key'])
+        clear_key_mod.clear_key(viewer)
+        self.assertTrue(style.reset_changes_state(viewer, 'color'))
+        style.reset(viewer, 'color')
+        np.testing.assert_array_equal(viewer.default_color_mask, [True, True, True])
+        self.assertFalse(style.reset_changes_state(viewer, 'color'))
+
+        viewer.default_color_mask[1] = False
+        self.assertTrue(style.reset_changes_state(viewer, 'style'))
+        style.reset(viewer, 'style')
+        np.testing.assert_array_equal(viewer.default_color_mask, [True, True, True])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -277,6 +277,9 @@ def run(viewer, args):
 
     viewer._save_state()
     viewer.current_colors[nodes] = colors
+    clear_default = getattr(viewer, "clear_default_color_nodes", None)
+    if callable(clear_default):
+        clear_default(nodes)
     colored = np.zeros(viewer.n_nodes, dtype=bool)
     colored[nodes] = True
     viewer.promote_nodes(colored)

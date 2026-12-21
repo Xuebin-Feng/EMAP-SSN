@@ -107,7 +107,7 @@ def _color_classes(colors):
 
 
 def _plain_class(viewer=None):
-    """The class of the color a node has until something paints it (the Viewer's initial node color)."""
+    """The class of the color a node has until something paints it (the Viewer's default node color)."""
     from matplotlib import colors as mcolors
 
     import EMAPSSN_Config as cfg

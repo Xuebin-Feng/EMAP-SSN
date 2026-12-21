@@ -1985,7 +1985,7 @@ def _resolved_viewer_color(name, viewer=None):
 
 
 def _plain_color_bytes(viewer=None):
-    """The red, green, blue and alpha (0 to 255) a node has until something colours it: the Viewer's initial node colour."""
+    """The red, green, blue and alpha (0 to 255) a node has until something colours it: the Viewer's default node colour."""
     from matplotlib import colors as mcolors
 
     return [int(round(value * 255)) for value in mcolors.to_rgba(_resolved_viewer_color("INITIAL_NODE_COLOR", viewer))]
@@ -4478,6 +4478,9 @@ def _apply_evo_colors_to_viewer(viewer, n_nodes: int, nodes: np.ndarray, colors:
     if callable(save_state):
         save_state()
     viewer.current_colors[nodes] = colors
+    clear_default = getattr(viewer, "clear_default_color_nodes", None)
+    if callable(clear_default):
+        clear_default(nodes)
     declare_categories(viewer, title, categories, slots, nodes=nodes)
     colored_mask = np.zeros(n_nodes, dtype=bool)
     colored_mask[nodes] = True

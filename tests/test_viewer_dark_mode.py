@@ -552,6 +552,181 @@ class ViewerDarkModeTests(unittest.TestCase):
         self.assertEqual(marks["connected"], [255, 0, 0, 255])  # #ff0000
         self.assertTrue(marks["connected_on"])
 
+    def _wire_command_harness(self, viewer):
+        viewer.full_headers = [f"Seq{i}" for i in range(viewer.n_nodes)]
+        viewer.position_history = []
+        viewer.redo_stack = []
+        viewer.meta_display_prop = None
+        viewer.broadcast_event = lambda event: None
+        viewer.broadcast_metadata_state = lambda: None
+        viewer.update_selection_visual = lambda broadcast=True: viewer.update_nodes()
+        viewer.update_console_background = lambda: None
+        return viewer
+
+    def test_default_color_mask_semantics_live_updates_style_reset_and_undo_redo(self):
+        import Command_Engine
+        from commands import style as style_command
+        from desktop.Node_Colors import clear_key
+
+        viewer = self._wire_command_harness(_build_viewer_harness(dark=False, with_overlays=False))
+        self.addCleanup(self._cleanup_viewer, viewer)
+
+        light_default_hex = AUTO_VIEWER_COLORS["light"]["INITIAL_NODE_COLOR"]
+        dark_default_hex = AUTO_VIEWER_COLORS["dark"]["INITIAL_NODE_COLOR"]
+        light_rgb = np.asarray(mcolors.to_rgba(light_default_hex)[:3], dtype=np.float32)
+        dark_rgb = np.asarray(mcolors.to_rgba(dark_default_hex)[:3], dtype=np.float32)
+
+        # 1. Fresh layout: all nodes start on default_color_mask and follow live updates.
+        np.testing.assert_array_equal(viewer.default_color_mask, np.ones(5, dtype=bool))
+        viewer.apply_theme(dark=True)
+        np.testing.assert_allclose(viewer.current_colors[:, :3], np.tile(dark_rgb, (5, 1)), atol=1e-5)
+        viewer.apply_theme(dark=False)
+        np.testing.assert_allclose(viewer.current_colors[:, :3], np.tile(light_rgb, (5, 1)), atol=1e-5)
+
+        # 2. Explicitly painting Seq0 with the EXACT current default hex clears default_color_mask[0]
+        #    so Seq0 stays frozen when Default Node Color or Light/Dark mode changes!
+        with redirect_stdout(io.StringIO()):
+            style_command.run(viewer, ['"Seq0"', light_default_hex])
+        np.testing.assert_array_equal(viewer.default_color_mask, [False, True, True, True, True])
+
+        # 3. Changing ONLY size, alpha, and shape on Seq1 does NOT clear default_color_mask[1].
+        with redirect_stdout(io.StringIO()):
+            style_command.run(viewer, ['"Seq1"', '<2x, 40%, star>'])
+        np.testing.assert_array_equal(viewer.default_color_mask, [False, True, True, True, True])
+        self.assertAlmostEqual(float(viewer.current_colors[1, 3]), 0.4, places=5)
+        self.assertEqual(viewer.current_shapes[1], "star")
+
+        # Live Default Node Color change -> Seq1..4 update (preserving Seq1 alpha); Seq0 stays frozen!
+        custom_green = "#22c55e"
+        green_rgb = np.asarray(mcolors.to_rgba(custom_green)[:3], dtype=np.float32)
+        viewer.apply_visual_settings({"INITIAL_NODE_COLOR": custom_green})
+        np.testing.assert_allclose(viewer.current_colors[0, :3], light_rgb, atol=1e-5)
+        np.testing.assert_allclose(viewer.current_colors[1, :3], green_rgb, atol=1e-5)
+        self.assertAlmostEqual(float(viewer.current_colors[1, 3]), 0.4, places=5)
+        np.testing.assert_allclose(viewer.current_colors[2:, :3], np.tile(green_rgb, (3, 1)), atol=1e-5)
+
+        # Switching back to "auto" and Dark mode still keeps Seq0 frozen at light_default_hex!
+        viewer.apply_visual_settings({"INITIAL_NODE_COLOR": AUTO_COLOR})
+        viewer.apply_theme(dark=True)
+        np.testing.assert_allclose(viewer.current_colors[0, :3], light_rgb, atol=1e-5)
+        np.testing.assert_allclose(viewer.current_colors[1, :3], dark_rgb, atol=1e-5)
+        self.assertAlmostEqual(float(viewer.current_colors[1, 3]), 0.4, places=5)
+
+        # 4. `style "Seq0" <default, 1.5x>` re-attaches Seq0 to default_color_mask;
+        #    explicit color override `style "Seq2" <default, #60a5fa>` clears default_color_mask[2]!
+        with redirect_stdout(io.StringIO()):
+            style_command.run(viewer, ['"Seq0"', '<default, 1.5x>'])
+            style_command.run(viewer, ['"Seq2"', f'<default, {dark_default_hex}>'])
+        np.testing.assert_array_equal(viewer.default_color_mask, [True, True, False, True, True])
+
+        viewer.apply_theme(dark=False)
+        np.testing.assert_allclose(viewer.current_colors[0, :3], light_rgb, atol=1e-5)
+        np.testing.assert_allclose(viewer.current_colors[1, :3], light_rgb, atol=1e-5)
+        np.testing.assert_allclose(viewer.current_colors[2, :3], dark_rgb, atol=1e-5)
+
+        # 5. `reset alpha` preserves default_color_mask; `reset color` restores default_color_mask
+        #    even when every node's RGB already equals the default RGB and key_state is None!
+        with redirect_stdout(io.StringIO()):
+            Command_Engine.execute_reset(viewer, ["alpha"])
+        np.testing.assert_array_equal(viewer.default_color_mask, [True, True, False, True, True])
+        self.assertAlmostEqual(float(viewer.current_colors[1, 3]), 1.0, places=5)
+
+        # Paint Seq2 to exact current light default RGB and clear legend key so ONLY default_color_mask differs.
+        with redirect_stdout(io.StringIO()):
+            style_command.run(viewer, ['"Seq2"', light_default_hex])
+        clear_key(viewer)
+        self.assertFalse(bool(viewer.default_color_mask[2]))
+        history_before_reset = len(viewer.position_history)
+        with redirect_stdout(io.StringIO()):
+            Command_Engine.execute_reset(viewer, ["color"])
+        self.assertEqual(len(viewer.position_history), history_before_reset + 1)
+        np.testing.assert_array_equal(viewer.default_color_mask, np.ones(5, dtype=bool))
+
+        # 6. SSN Undo / Redo accurately restores default_color_mask (and syncs default nodes to live theme!).
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(viewer._do_undo())
+        self.assertFalse(bool(viewer.default_color_mask[2]))
+        # Changing to Dark mode after undoing `reset color` leaves Seq2 frozen at light_rgb!
+        viewer.apply_theme(dark=True)
+        np.testing.assert_allclose(viewer.current_colors[2, :3], light_rgb, atol=1e-5)
+        np.testing.assert_allclose(viewer.current_colors[0, :3], dark_rgb, atol=1e-5)
+
+        # Redoing `reset color` while in Dark mode restores default_color_mask == all True
+        # and syncs Seq2 immediately to active Dark Default Node Color!
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(viewer._do_redo())
+        np.testing.assert_array_equal(viewer.default_color_mask, np.ones(5, dtype=bool))
+        np.testing.assert_allclose(viewer.current_colors[2, :3], dark_rgb, atol=1e-5)
+
+        # Undo of `style "Seq3" <exact_default_hex>` restores default_color_mask[3] == True!
+        with redirect_stdout(io.StringIO()):
+            style_command.run(viewer, ['"Seq3"', dark_default_hex])
+        self.assertFalse(bool(viewer.default_color_mask[3]))
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(viewer._do_undo())
+        self.assertTrue(bool(viewer.default_color_mask[3]))
+        viewer.apply_theme(dark=False)
+        np.testing.assert_allclose(viewer.current_colors[3, :3], light_rgb, atol=1e-5)
+
+        # `reset style` also marks all nodes back onto default_color_mask.
+        with redirect_stdout(io.StringIO()):
+            style_command.run(viewer, ['"Seq4"', '<red, 2x, square>'])
+        self.assertFalse(bool(viewer.default_color_mask[4]))
+        with redirect_stdout(io.StringIO()):
+            Command_Engine.execute_reset(viewer, ["style"])
+        np.testing.assert_array_equal(viewer.default_color_mask, np.ones(5, dtype=bool))
+        viewer.apply_visual_settings({"INITIAL_NODE_COLOR": "#f97316"})
+        orange_rgb = np.asarray(mcolors.to_rgba("#f97316")[:3], dtype=np.float32)
+        np.testing.assert_allclose(viewer.current_colors[4, :3], orange_rgb, atol=1e-5)
+
+    def test_update_nodes_reconciles_direct_color_mutation_and_backend_hooks_clear_mask(self):
+        from web_ui.dca import dca_backend
+
+        viewer = self._wire_command_harness(_build_viewer_harness(dark=False, with_overlays=False))
+        self.addCleanup(self._cleanup_viewer, viewer)
+
+        # Safety net: direct external write to current_colors without clear_default_color_nodes
+        # automatically drops off default_color_mask during update_nodes().
+        viewer.current_colors[3] = np.array([0.9, 0.2, 0.1, 1.0], dtype=np.float32)
+        self.assertTrue(bool(viewer.default_color_mask[3]))
+        viewer.update_nodes()
+        self.assertFalse(bool(viewer.default_color_mask[3]))
+        self.assertTrue(bool(viewer.default_color_mask[0]))
+
+        # Tree backend coloring hook clears default_color_mask even when painting exact default RGB!
+        light_rgba = np.asarray(
+            mcolors.to_rgba(AUTO_VIEWER_COLORS["light"]["INITIAL_NODE_COLOR"]),
+            dtype=np.float32,
+        )
+        tree_backend._apply_evo_colors_to_viewer(
+            viewer,
+            viewer.n_nodes,
+            np.array([0], dtype=np.int64),
+            np.array([light_rgba], dtype=np.float32),
+            "Evo Test",
+            [("A", light_rgba)],
+            np.array([0], dtype=np.int32),
+        )
+        self.assertFalse(bool(viewer.default_color_mask[0]))
+        self.assertTrue(bool(viewer.default_color_mask[1]))
+
+        # DCA backend pair/site hooks clear default_color_mask on painted nodes.
+        self.assertTrue(callable(getattr(viewer, "clear_default_color_nodes", None)))
+        viewer.clear_default_color_nodes(np.array([1], dtype=np.int64))
+        self.assertFalse(bool(viewer.default_color_mask[1]))
+        viewer.mark_default_color_nodes([1])
+        self.assertTrue(bool(viewer.default_color_mask[1]))
+        # Empty index arrays/lists are safe no-ops.
+        viewer.clear_default_color_nodes([])
+        viewer.mark_default_color_nodes(np.array([], dtype=np.int64))
+        self.assertEqual(
+            viewer.default_color_mask.tolist(),
+            [False, True, True, False, True],
+        )
+        # Verify dca_backend invokes clear_default_color_nodes when painting columns and pairs.
+        self.assertIn("clear_default_color_nodes", dca_backend.handle_dca_color_column.__code__.co_consts)
+        self.assertIn("clear_default_color_nodes", dca_backend.handle_dca_color_pair.__code__.co_consts)
+
 
 if __name__ == "__main__":
     unittest.main()

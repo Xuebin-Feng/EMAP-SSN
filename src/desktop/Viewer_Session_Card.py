@@ -26,7 +26,9 @@ Design invariants:
 
 from __future__ import annotations
 
+from copy import deepcopy
 import math
+import time
 
 from PySide6 import QtCore
 from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
@@ -143,7 +145,7 @@ def _measure_label_width(label, text=None):
 _COLOR_SPECS = (
     ("BACKGROUND_COLOR", QT_TRANSLATE_NOOP("Config", "Background Color:")),
     ("TEXT_COLOR", QT_TRANSLATE_NOOP("Config", "Text Color:")),
-    ("INITIAL_NODE_COLOR", QT_TRANSLATE_NOOP("Config", "Initial Node Color:")),
+    ("INITIAL_NODE_COLOR", QT_TRANSLATE_NOOP("Config", "Default Node Color:")),
     ("HOVER_COLOR", QT_TRANSLATE_NOOP("Config", "Highlight Color:")),
     ("CONNECTED_NODE_COLOR", QT_TRANSLATE_NOOP("Config", "Connected Node Color:")),
     ("EDGE_COLOR", QT_TRANSLATE_NOOP("Config", "Edge Color:")),
@@ -172,6 +174,152 @@ _PHYSICS_FORCE_SPECS = (
     ("COULOMB_CUTOFF", QT_TRANSLATE_NOOP("ViewerControls", "Coulomb Cutoff:"), 10.0, 1),
     ("DAMPING", QT_TRANSLATE_NOOP("ViewerControls", "Damping:"), 100.0, 2),
 )
+
+_VISUAL_SNAPSHOT_DEFAULTS = {**VISUAL_PROFILE_DEFAULTS, **DESKTOP_VISUAL_PROFILE_DEFAULTS}
+
+
+class _SettingsHistory:
+    """Independent bounded undo/redo stack of immutable settings snapshots.
+
+    Each entry records a ``(before_snapshot, after_snapshot)`` transition as
+    deep-copied dicts so external mutation never corrupts history. Supports
+    optional time-window coalescing for consecutive rapid edits to the same
+    single control key.
+    """
+
+    DEFAULT_MAX_ENTRIES = 50
+    DEFAULT_COALESCE_SECONDS = 0.4
+
+    def __init__(
+        self,
+        max_entries: int = DEFAULT_MAX_ENTRIES,
+        *,
+        coalesce_seconds: float = DEFAULT_COALESCE_SECONDS,
+        clock=None,
+    ):
+        self._max_entries = max(1, int(max_entries))
+        self._coalesce_seconds = max(0.0, float(coalesce_seconds))
+        self._clock = time.monotonic if clock is None else clock
+        self._undo_stack: list[tuple[dict, dict]] = []
+        self._redo_stack: list[tuple[dict, dict]] = []
+        self._current: dict | None = None
+        self._last_coalesce_key: str | None = None
+        self._last_record_time: float = 0.0
+
+    @staticmethod
+    def _copy_snapshot(snapshot: dict | None) -> dict:
+        return deepcopy(dict(snapshot)) if isinstance(snapshot, dict) else {}
+
+    @staticmethod
+    def _values_equal(left, right) -> bool:
+        if type(left) is bool or type(right) is bool:
+            return type(left) is type(right) and left == right
+        if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+            fl, fr = float(left), float(right)
+            if not (math.isfinite(fl) and math.isfinite(fr)):
+                return fl == fr
+            return math.isclose(fl, fr, rel_tol=1e-9, abs_tol=1e-9)
+        return left == right
+
+    @classmethod
+    def snapshots_equal(cls, left: dict | None, right: dict | None) -> bool:
+        """Compare two settings snapshots, ignoring transient ``_``-prefixed metadata keys."""
+        if not isinstance(left, dict) or not isinstance(right, dict):
+            return left == right
+        left_keys = {k for k in left if not str(k).startswith("_")}
+        right_keys = {k for k in right if not str(k).startswith("_")}
+        if not left_keys and not right_keys:
+            left_keys = set(left.keys())
+            right_keys = set(right.keys())
+        if left_keys != right_keys:
+            return False
+        return all(cls._values_equal(left[k], right[k]) for k in left_keys)
+
+    def reset(self, initial_snapshot: dict | None = None) -> None:
+        self._undo_stack.clear()
+        self._redo_stack.clear()
+        self._current = self._copy_snapshot(initial_snapshot) if initial_snapshot is not None else None
+        self._last_coalesce_key = None
+        self._last_record_time = 0.0
+
+    def can_undo(self) -> bool:
+        return bool(self._undo_stack)
+
+    def can_redo(self) -> bool:
+        return bool(self._redo_stack)
+
+    def undo_count(self) -> int:
+        return len(self._undo_stack)
+
+    def redo_count(self) -> int:
+        return len(self._redo_stack)
+
+    def current(self) -> dict | None:
+        return None if self._current is None else self._copy_snapshot(self._current)
+
+    def record(
+        self,
+        before_snapshot: dict,
+        after_snapshot: dict,
+        *,
+        coalesce_key: str | None = None,
+        now: float | None = None,
+    ) -> bool:
+        before = self._copy_snapshot(before_snapshot)
+        after = self._copy_snapshot(after_snapshot)
+        if self.snapshots_equal(before, after):
+            return False
+
+        timestamp = float(self._clock()) if now is None else float(now)
+        can_coalesce = (
+            coalesce_key is not None
+            and bool(self._undo_stack)
+            and self._last_coalesce_key == coalesce_key
+            and (timestamp - self._last_record_time) <= self._coalesce_seconds
+        )
+        if can_coalesce:
+            orig_before, _prev_after = self._undo_stack[-1]
+            if self.snapshots_equal(orig_before, after):
+                self._undo_stack.pop()
+                self._redo_stack.clear()
+                self._current = self._copy_snapshot(orig_before)
+                self._last_coalesce_key = None
+                self._last_record_time = 0.0
+                return False
+            self._undo_stack[-1] = (orig_before, after)
+            self._redo_stack.clear()
+            self._current = self._copy_snapshot(after)
+            self._last_record_time = timestamp
+            return True
+
+        self._undo_stack.append((before, after))
+        if len(self._undo_stack) > self._max_entries:
+            del self._undo_stack[:-self._max_entries]
+        self._redo_stack.clear()
+        self._current = self._copy_snapshot(after)
+        self._last_coalesce_key = coalesce_key
+        self._last_record_time = timestamp
+        return True
+
+    def undo(self) -> dict | None:
+        if not self._undo_stack:
+            return None
+        before, after = self._undo_stack.pop()
+        self._redo_stack.append((before, after))
+        self._current = self._copy_snapshot(before)
+        self._last_coalesce_key = None
+        self._last_record_time = 0.0
+        return self._copy_snapshot(before)
+
+    def redo(self) -> dict | None:
+        if not self._redo_stack:
+            return None
+        before, after = self._redo_stack.pop()
+        self._undo_stack.append((before, after))
+        self._current = self._copy_snapshot(after)
+        self._last_coalesce_key = None
+        self._last_record_time = 0.0
+        return self._copy_snapshot(after)
 
 
 def _score_mode_labels():
@@ -633,6 +781,8 @@ class _SliderSpinRow(QWidget):
 
     value_changed = Signal(object)
     auto_toggled = Signal(bool)
+    drag_started = Signal()
+    drag_finished = Signal()
     return_focus_requested = Signal()
 
     def __init__(
@@ -655,6 +805,7 @@ class _SliderSpinRow(QWidget):
         self._scale = float(scale)
         self._decimals = int(decimals)
         self._syncing = False
+        self._last_change_source = None
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -705,8 +856,14 @@ class _SliderSpinRow(QWidget):
         if self.auto_switch is not None:
             self._apply_auto_enabled(self.auto_switch.isChecked())
 
+        self.slider.sliderPressed.connect(self.drag_started)
+        self.slider.sliderReleased.connect(self.drag_finished)
         self.slider.valueChanged.connect(self._on_slider_changed)
         self.spinbox.committed.connect(self._on_spinbox_committed)
+
+    @property
+    def last_change_source(self):
+        return self._last_change_source
 
     def _value_to_slider(self, value):
         if self._kind == "int":
@@ -792,6 +949,7 @@ class _SliderSpinRow(QWidget):
             self.spinbox.set_committed_value(val)
         finally:
             self._syncing = False
+        self._last_change_source = "slider"
         self.value_changed.emit(val)
 
     def _on_spinbox_committed(self, val):
@@ -806,6 +964,7 @@ class _SliderSpinRow(QWidget):
                 self.slider.blockSignals(blocked)
         finally:
             self._syncing = False
+        self._last_change_source = "spinbox"
         self.value_changed.emit(val)
 
 
@@ -813,6 +972,8 @@ class _ColorFieldRow(QWidget):
     """Swatch + hex/auto input + Pick button row reusing Desktop_App.ColorPicker."""
 
     color_changed = Signal(str, str)
+    picker_opened = Signal(str)
+    picker_closed = Signal(str)
     return_focus_requested = Signal()
 
     def __init__(self, key, value, parent=None):
@@ -917,6 +1078,7 @@ class _ColorFieldRow(QWidget):
 
     def open_picker(self):
         self.close_picker()
+        self.picker_opened.emit(self.key)
         picker = open_color_picker(
             self.pick_button,
             self.field,
@@ -924,20 +1086,30 @@ class _ColorFieldRow(QWidget):
             auto_colors=self.auto_pair,
         )
         self.picker = picker
-
-        def _picker_closed():
-            if self.picker is picker:
-                self.picker = None
-            self.return_focus_requested.emit()
-
-        picker.destroyed.connect(lambda *_args: _picker_closed())
+        picker.installEventFilter(self)
+        picker.destroyed.connect(lambda *_args, p=picker: self._finish_picker(p))
         return picker
+
+    def _finish_picker(self, picker):
+        if self.picker is not picker:
+            return
+        self.picker = None
+        if shiboken6.isValid(picker):
+            picker.removeEventFilter(self)
+        self.picker_closed.emit(self.key)
+        self.return_focus_requested.emit()
+
+    def eventFilter(self, watched, event):
+        if watched is self.picker and event.type() in (QEvent.Type.Close, QEvent.Type.Hide):
+            self._finish_picker(watched)
+        return super().eventFilter(watched, event)
 
     def close_picker(self):
         picker = self.picker
-        self.picker = None
         if picker is not None and shiboken6.isValid(picker):
             picker.close()
+        if self.picker is picker and picker is not None:
+            self._finish_picker(picker)
 
 
 # =====================================================================
@@ -1879,6 +2051,10 @@ class PhysicsTab(QWidget):
         self._syncing = False
         self._sim_running = False
         self._saved_ok = False
+        self._physics_history = _SettingsHistory()
+        self._last_snapshot = {}
+        self._drag_key = None
+        self._drag_before_snapshot = None
         self.controls = {}
         self.force_labels = {}
         self._label_widgets = []
@@ -1924,11 +2100,42 @@ class PhysicsTab(QWidget):
         self.save_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_button.clicked.connect(self._on_save_clicked)
 
+        self.undo_button = icon_button(
+            "undo-2",
+            translate("Viewer", "Undo physics change"),
+            self,
+        )
+        self.undo_button.setObjectName("physicsUndoButton")
+        self.undo_button.setFixedWidth(ControlsCard.PICK_WIDTH)
+        self.undo_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.undo_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.undo_button.setEnabled(False)
+        self.undo_button.clicked.connect(self._on_undo_clicked)
+
+        self.redo_button = icon_button(
+            "redo-2",
+            translate("Viewer", "Redo physics change"),
+            self,
+        )
+        self.redo_button.setObjectName("physicsRedoButton")
+        self.redo_button.setFixedWidth(ControlsCard.PICK_WIDTH)
+        self.redo_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.redo_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.redo_button.setEnabled(False)
+        self.redo_button.clicked.connect(self._on_redo_clicked)
+
+        history_row = QHBoxLayout()
+        history_row.setContentsMargins(0, 0, 0, 0)
+        history_row.setSpacing(4)
+        history_row.addWidget(self.undo_button)
+        history_row.addWidget(self.redo_button)
+
         prof_field_row = QHBoxLayout()
         prof_field_row.setContentsMargins(0, 0, 0, 0)
-        prof_field_row.setSpacing(8)
+        prof_field_row.setSpacing(6)
         prof_field_row.addWidget(self.profile_combo, 1)
         prof_field_row.addWidget(self.save_button)
+        prof_field_row.addLayout(history_row)
 
         self._profile_grid.addWidget(
             self.profile_label, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -1982,7 +2189,11 @@ class PhysicsTab(QWidget):
                 parent=self,
             )
             ctrl.setObjectName(f"physics_{key}")
-            ctrl.value_changed.connect(lambda val, k=key: self._apply_update({k: float(val)}))
+            ctrl.drag_started.connect(lambda k=key: self._begin_slider_drag(k))
+            ctrl.drag_finished.connect(lambda k=key: self._finalize_slider_drag(k))
+            ctrl.value_changed.connect(
+                lambda val, k=key, c=ctrl: self._on_slider_spin_changed(k, val, c, cast=float)
+            )
             ctrl.return_focus_requested.connect(self.return_focus_requested)
             self.controls[key] = ctrl
             self.force_labels[key] = lbl
@@ -2023,7 +2234,7 @@ class PhysicsTab(QWidget):
         self.dt_spin.setRange(1e-6, 10.0)
         self.dt_spin.setDecimals(6)
         self.dt_spin.setSingleStep(0.001)
-        self.dt_spin.committed.connect(lambda v: self._apply_update({"DT": float(v)}))
+        self.dt_spin.committed.connect(lambda v: self._apply_update({"DT": float(v)}, coalesce_key="spin:DT"))
         self.dt_spin.return_focus_requested.connect(self.return_focus_requested)
 
         dt_row.addWidget(self.auto_dt_switch)
@@ -2048,7 +2259,11 @@ class PhysicsTab(QWidget):
             parent=self,
         )
         self.rmsd_window_row.setObjectName("physicsRmsdWindowRow")
-        self.rmsd_window_row.value_changed.connect(lambda v: self._apply_update({"RMSD_WINDOW": int(v)}))
+        self.rmsd_window_row.drag_started.connect(lambda: self._begin_slider_drag("RMSD_WINDOW"))
+        self.rmsd_window_row.drag_finished.connect(lambda: self._finalize_slider_drag("RMSD_WINDOW"))
+        self.rmsd_window_row.value_changed.connect(
+            lambda v: self._on_slider_spin_changed("RMSD_WINDOW", v, self.rmsd_window_row, cast=int)
+        )
         self.rmsd_window_row.return_focus_requested.connect(self.return_focus_requested)
         self.controls["RMSD_WINDOW"] = self.rmsd_window_row
         self._label_widgets.append(self.rmsd_window_label)
@@ -2092,7 +2307,11 @@ class PhysicsTab(QWidget):
             parent=self,
         )
         self.packing_grid_row.setObjectName("physicsPackingGridRow")
-        self.packing_grid_row.value_changed.connect(lambda v: self._apply_update({"PACKING_GRID_SIZE": float(v)}))
+        self.packing_grid_row.drag_started.connect(lambda: self._begin_slider_drag("PACKING_GRID_SIZE"))
+        self.packing_grid_row.drag_finished.connect(lambda: self._finalize_slider_drag("PACKING_GRID_SIZE"))
+        self.packing_grid_row.value_changed.connect(
+            lambda v: self._on_slider_spin_changed("PACKING_GRID_SIZE", v, self.packing_grid_row, cast=float)
+        )
         self.packing_grid_row.return_focus_requested.connect(self.return_focus_requested)
         self.controls["PACKING_GRID_SIZE"] = self.packing_grid_row
         self._label_widgets.append(self.packing_grid_label)
@@ -2105,6 +2324,8 @@ class PhysicsTab(QWidget):
         root.addStretch(1)
 
         self.sync_from_controller(force=True)
+        self._physics_history.reset(self._last_snapshot)
+        self._update_history_buttons()
         self._sync_label_column_width()
 
     def _sync_label_column_width(self):
@@ -2144,22 +2365,188 @@ class PhysicsTab(QWidget):
                     settings = None
             self._refresh_auto_device_label(settings=settings)
 
-    def _apply_update(self, updates):
+    def _snapshot_from_dict(self, settings, *, profile=None):
+        source = settings if isinstance(settings, dict) else {}
+        snap = {
+            key: deepcopy(source.get(key, default))
+            for key, default in PHYSICS_PROFILE_DEFAULTS.items()
+        }
+        active = profile if profile is not None else source.get("_active_profile")
+        if not active:
+            active = combo_value(self.profile_combo) or self.profile_combo.currentText()
+        if active:
+            snap["_active_profile"] = str(active)
+        return snap
+
+    def _capture_controller_snapshot(self):
+        if self.controller is None:
+            return deepcopy(self._last_snapshot)
+        raw = self.controller.get_physics_settings() or {}
+        snap = self._snapshot_from_dict(raw)
+        if (
+            self._last_snapshot
+            and _SettingsHistory.snapshots_equal(snap, self._last_snapshot)
+            and self._last_snapshot.get("_active_profile")
+        ):
+            snap["_active_profile"] = self._last_snapshot["_active_profile"]
+        return snap
+
+    def _select_profile_combo_silently(self, profile_name):
+        if not profile_name:
+            return
+        target = str(profile_name)
+        if self.profile_combo.findData(target) < 0:
+            if self.profile_combo.findData("(custom)") >= 0:
+                target = "(custom)"
+            else:
+                return
+        blocked = self.profile_combo.blockSignals(True)
+        try:
+            select_combo_value(self.profile_combo, target)
+        finally:
+            self.profile_combo.blockSignals(blocked)
+
+    def _update_history_buttons(self):
+        if not shiboken6.isValid(self):
+            return
+        if shiboken6.isValid(self.undo_button):
+            self.undo_button.setEnabled(self._physics_history.can_undo())
+        if shiboken6.isValid(self.redo_button):
+            self.redo_button.setEnabled(self._physics_history.can_redo())
+
+    def _begin_slider_drag(self, key):
         if self._syncing or self.controller is None:
             return
-        self.controller.apply_physics_settings(updates)
+        if self._drag_key is not None and self._drag_key != key:
+            self._finalize_slider_drag()
+        if self._drag_key is None:
+            self._drag_key = key
+            self._drag_before_snapshot = self._capture_controller_snapshot()
+
+    def _finalize_slider_drag(self, key=None):
+        if self._drag_key is None:
+            return
+        if key is not None and key != self._drag_key:
+            return
+        before = self._drag_before_snapshot
+        self._drag_key = None
+        self._drag_before_snapshot = None
+        if before is None or self.controller is None:
+            return
+        raw = self.controller.get_physics_settings() or {}
+        after = self._snapshot_from_dict(raw, profile="(custom)")
+        if self._physics_history.record(before, after):
+            self._last_snapshot = deepcopy(after)
+            self._select_profile_combo_silently("(custom)")
+        self._update_history_buttons()
+
+    def _on_slider_spin_changed(self, key, val, ctrl, *, cast=float):
+        coalesce_key = f"spin:{key}" if ctrl.last_change_source == "spinbox" else None
+        self._apply_update({key: cast(val)}, coalesce_key=coalesce_key)
+
+    def _apply_update(self, updates, *, coalesce_key=None):
+        if self._syncing or self.controller is None:
+            return
+        dragging_same = (
+            self._drag_key is not None
+            and len(updates) == 1
+            and self._drag_key in updates
+        )
+        if self._drag_key is not None and not dragging_same:
+            self._finalize_slider_drag()
+        before = None if dragging_same else self._capture_controller_snapshot()
+        applied = self.controller.apply_physics_settings(updates)
+        if dragging_same:
+            return
+        after_raw = applied if isinstance(applied, dict) else (self.controller.get_physics_settings() or {})
+        after = self._snapshot_from_dict(after_raw, profile="(custom)")
+        recorded = self._physics_history.record(before, after, coalesce_key=coalesce_key)
+        if recorded:
+            self._last_snapshot = deepcopy(after)
+            self._select_profile_combo_silently("(custom)")
+        elif not _SettingsHistory.snapshots_equal(before, after):
+            current = self._physics_history.current()
+            if current is not None:
+                self._last_snapshot = deepcopy(current)
+                self._select_profile_combo_silently(current.get("_active_profile"))
+            else:
+                self._last_snapshot = deepcopy(after)
+        self._update_history_buttons()
+
+    def _restore_snapshot(self, target):
+        if target is None or self.controller is None:
+            return False
+        target_profile = target.get("_active_profile")
+        payload = {k: deepcopy(v) for k, v in target.items() if not str(k).startswith("_")}
+        if self._sim_running:
+            payload.pop("LAYOUT_DEVICE_SELECTION", None)
+        applied = self.controller.apply_physics_settings(payload)
+        display_settings = deepcopy(target)
+        if isinstance(applied, dict):
+            merged = dict(applied)
+            merged.update(payload)
+            if self._sim_running and "LAYOUT_DEVICE_SELECTION" in applied:
+                merged["LAYOUT_DEVICE_SELECTION"] = applied["LAYOUT_DEVICE_SELECTION"]
+            merged["_active_profile"] = target_profile or applied.get("_active_profile", "(custom)")
+            display_settings = merged
+        else:
+            display_settings["_active_profile"] = target_profile or "(custom)"
+        self._apply_settings_dict(display_settings, force=True, refresh_profiles=False)
+        self._select_profile_combo_silently(display_settings.get("_active_profile"))
+        self._last_snapshot = self._snapshot_from_dict(
+            display_settings,
+            profile=display_settings.get("_active_profile"),
+        )
+        self._update_history_buttons()
+        return True
+
+    def undo(self):
+        if self.controller is None:
+            return False
+        self._finalize_slider_drag()
+        target = self._physics_history.undo()
+        if target is None:
+            self._update_history_buttons()
+            return False
+        return self._restore_snapshot(target)
+
+    def redo(self):
+        if self.controller is None:
+            return False
+        self._finalize_slider_drag()
+        target = self._physics_history.redo()
+        if target is None:
+            self._update_history_buttons()
+            return False
+        return self._restore_snapshot(target)
+
+    def _on_undo_clicked(self):
+        self.undo()
+        self.return_focus_requested.emit()
+
+    def _on_redo_clicked(self):
+        self.redo()
+        self.return_focus_requested.emit()
 
     def _on_profile_changed(self, _index):
         if self._syncing or self.controller is None:
             return
+        self._finalize_slider_drag()
         name = (combo_value(self.profile_combo) or self.profile_combo.currentText()).strip()
         if not name:
             return
+        before = self._capture_controller_snapshot()
         loaded = self.controller.load_profile("physics", name)
         if isinstance(loaded, dict):
             self._apply_settings_dict(loaded, force=True, refresh_profiles=False)
+            after_raw = loaded
         else:
             self.sync_from_controller(force=True)
+            after_raw = self.controller.get_physics_settings() or {}
+        after = self._snapshot_from_dict(after_raw, profile=name)
+        self._physics_history.record(before, after)
+        self._last_snapshot = deepcopy(after)
+        self._update_history_buttons()
 
     def _on_device_changed(self, _index):
         if self._syncing or self.controller is None:
@@ -2306,6 +2693,7 @@ class PhysicsTab(QWidget):
     def _on_save_clicked(self):
         if self.controller is None:
             return
+        self._finalize_slider_drag()
         save_fn = getattr(self.controller, "save_physics_settings_to_config", None) or getattr(
             self.controller, "save_physics_to_custom", None
         )
@@ -2330,7 +2718,9 @@ class PhysicsTab(QWidget):
         self._refresh_save_button_icon()
         if ok:
             settings = self.controller.get_physics_settings() or {}
-            self._populate_profiles(settings.get("_active_profile", "(custom)"))
+            active_profile = settings.get("_active_profile", "(custom)")
+            self._populate_profiles(active_profile)
+            self._last_snapshot = self._snapshot_from_dict(settings, profile=active_profile)
         self.return_focus_requested.emit()
 
     def _clear_save_feedback(self):
@@ -2347,19 +2737,40 @@ class PhysicsTab(QWidget):
         else:
             self.save_button.setIcon(studio_icon("save"))
 
+    def _refresh_history_button_icons(self):
+        self.undo_button.setIcon(studio_icon("undo-2"))
+        self.redo_button.setIcon(studio_icon("redo-2"))
+
     def sync_from_controller(self, *, force=False):
         if self.controller is None:
             return
         settings = self.controller.get_physics_settings() or {}
-        self._apply_settings_dict(settings, force=force, refresh_profiles=force)
+        snap = self._snapshot_from_dict(settings)
+        display_settings = settings
+        if (
+            not force
+            and self._last_snapshot
+            and _SettingsHistory.snapshots_equal(snap, self._last_snapshot)
+            and self._last_snapshot.get("_active_profile")
+        ):
+            preserved = self._last_snapshot["_active_profile"]
+            snap["_active_profile"] = preserved
+            if settings.get("_active_profile") != preserved:
+                display_settings = dict(settings)
+                display_settings["_active_profile"] = preserved
+        self._apply_settings_dict(display_settings, force=force, refresh_profiles=force)
+        if self._drag_key is None:
+            self._last_snapshot = snap
         self.set_sim_running(bool(self.controller.is_sim_running()), _refresh_device=False)
 
     def close_popups(self):
+        self._finalize_slider_drag()
         self._feedback_timer.stop()
         self._saved_ok = False
 
     def refresh_theme(self):
         self._refresh_save_button_icon()
+        self._refresh_history_button_icons()
         self.auto_dt_switch.update()
         self._sync_label_column_width()
         self.update()
@@ -2383,6 +2794,12 @@ class VisualTab(QWidget):
         self.allow_auto_edge_alpha = bool(allow_auto_edge_alpha)
         self._syncing = False
         self._saved_ok = False
+        self._visual_history = _SettingsHistory()
+        self._last_snapshot = {}
+        self._drag_key = None
+        self._drag_before_snapshot = None
+        self._active_color_picker_key = None
+        self._picker_before_snapshot = None
         self.controls = {}
         self.color_rows = {}
         self.slider_labels = {}
@@ -2430,11 +2847,42 @@ class VisualTab(QWidget):
         self.save_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_button.clicked.connect(self._on_save_clicked)
 
+        self.undo_button = icon_button(
+            "undo-2",
+            translate("Viewer", "Undo visual change"),
+            self,
+        )
+        self.undo_button.setObjectName("visualUndoButton")
+        self.undo_button.setFixedWidth(ControlsCard.PICK_WIDTH)
+        self.undo_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.undo_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.undo_button.setEnabled(False)
+        self.undo_button.clicked.connect(self._on_undo_clicked)
+
+        self.redo_button = icon_button(
+            "redo-2",
+            translate("Viewer", "Redo visual change"),
+            self,
+        )
+        self.redo_button.setObjectName("visualRedoButton")
+        self.redo_button.setFixedWidth(ControlsCard.PICK_WIDTH)
+        self.redo_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.redo_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.redo_button.setEnabled(False)
+        self.redo_button.clicked.connect(self._on_redo_clicked)
+
+        history_row = QHBoxLayout()
+        history_row.setContentsMargins(0, 0, 0, 0)
+        history_row.setSpacing(4)
+        history_row.addWidget(self.undo_button)
+        history_row.addWidget(self.redo_button)
+
         prof_field_row = QHBoxLayout()
         prof_field_row.setContentsMargins(0, 0, 0, 0)
-        prof_field_row.setSpacing(8)
+        prof_field_row.setSpacing(6)
         prof_field_row.addWidget(self.profile_combo, 1)
         prof_field_row.addWidget(self.save_button)
+        prof_field_row.addLayout(history_row)
 
         self._profile_grid.addWidget(
             self.profile_label, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -2478,9 +2926,11 @@ class VisualTab(QWidget):
                 parent=self,
             )
             ctrl.setObjectName(f"visual_{key}")
+            ctrl.drag_started.connect(lambda k=key: self._begin_slider_drag(k))
+            ctrl.drag_finished.connect(lambda k=key: self._finalize_slider_drag(k))
             ctrl.value_changed.connect(
-                lambda val, k=key, is_int=(kind == "int"): self._apply_update(
-                    {k: int(val) if is_int else float(val)}
+                lambda val, k=key, is_int=(kind == "int"), c=ctrl: self._on_slider_spin_changed(
+                    k, val, c, cast=int if is_int else float
                 )
             )
             if with_auto:
@@ -2510,7 +2960,9 @@ class VisualTab(QWidget):
             lbl.setObjectName("controlsLabel")
             color_row = _ColorFieldRow(key, VISUAL_PROFILE_DEFAULTS[key], self)
             color_row.setObjectName(f"visualColor_{key}")
-            color_row.color_changed.connect(lambda k, v: self._apply_update({k: v}))
+            color_row.picker_opened.connect(self._on_color_picker_opened)
+            color_row.picker_closed.connect(self._finalize_color_picker)
+            color_row.color_changed.connect(self._on_color_changed)
             color_row.return_focus_requested.connect(self.return_focus_requested)
             self.color_rows[key] = color_row
             self.controls[key] = color_row
@@ -2545,6 +2997,8 @@ class VisualTab(QWidget):
         root.addStretch(1)
 
         self.sync_from_controller(force=True)
+        self._visual_history.reset(self._last_snapshot)
+        self._update_history_buttons()
         self._sync_label_column_width()
 
     def _sync_label_column_width(self):
@@ -2563,26 +3017,233 @@ class VisualTab(QWidget):
             if hasattr(self, "_color_grid"):
                 self._sync_label_column_width()
 
-    def _apply_update(self, updates):
+    def _snapshot_from_dict(self, settings, *, profile=None):
+        source = settings if isinstance(settings, dict) else {}
+        snap = {
+            key: deepcopy(source.get(key, default))
+            for key, default in _VISUAL_SNAPSHOT_DEFAULTS.items()
+        }
+        active = profile if profile is not None else source.get("_active_profile")
+        if not active:
+            active = combo_value(self.profile_combo) or self.profile_combo.currentText()
+        if active:
+            snap["_active_profile"] = str(active)
+        return snap
+
+    def _capture_controller_snapshot(self):
+        if self.controller is None:
+            return deepcopy(self._last_snapshot)
+        raw = self.controller.get_visual_settings() or {}
+        snap = self._snapshot_from_dict(raw)
+        if (
+            self._last_snapshot
+            and _SettingsHistory.snapshots_equal(snap, self._last_snapshot)
+            and self._last_snapshot.get("_active_profile")
+        ):
+            snap["_active_profile"] = self._last_snapshot["_active_profile"]
+        return snap
+
+    def _select_profile_combo_silently(self, profile_name):
+        if not profile_name:
+            return
+        target = str(profile_name)
+        if self.profile_combo.findData(target) < 0:
+            if self.profile_combo.findData("(custom)") >= 0:
+                target = "(custom)"
+            else:
+                return
+        blocked = self.profile_combo.blockSignals(True)
+        try:
+            select_combo_value(self.profile_combo, target)
+        finally:
+            self.profile_combo.blockSignals(blocked)
+
+    def _update_history_buttons(self):
+        if not shiboken6.isValid(self):
+            return
+        if shiboken6.isValid(self.undo_button):
+            self.undo_button.setEnabled(self._visual_history.can_undo())
+        if shiboken6.isValid(self.redo_button):
+            self.redo_button.setEnabled(self._visual_history.can_redo())
+
+    def _begin_slider_drag(self, key):
         if self._syncing or self.controller is None:
             return
-        self.controller.apply_visual_settings(updates)
+        self._finalize_color_picker()
+        if self._drag_key is not None and self._drag_key != key:
+            self._finalize_slider_drag()
+        if self._drag_key is None:
+            self._drag_key = key
+            self._drag_before_snapshot = self._capture_controller_snapshot()
+
+    def _finalize_slider_drag(self, key=None):
+        if self._drag_key is None:
+            return
+        if key is not None and key != self._drag_key:
+            return
+        before = self._drag_before_snapshot
+        self._drag_key = None
+        self._drag_before_snapshot = None
+        if before is None or self.controller is None:
+            return
+        raw = self.controller.get_visual_settings() or {}
+        after = self._snapshot_from_dict(raw, profile="(custom)")
+        if self._visual_history.record(before, after):
+            self._last_snapshot = deepcopy(after)
+            self._select_profile_combo_silently("(custom)")
+        self._update_history_buttons()
+
+    def _on_color_picker_opened(self, key):
+        if self._syncing or self.controller is None:
+            return
+        self._finalize_slider_drag()
+        if self._active_color_picker_key is not None and self._active_color_picker_key != key:
+            self._finalize_color_picker()
+        if self._active_color_picker_key is None:
+            self._active_color_picker_key = key
+            self._picker_before_snapshot = self._capture_controller_snapshot()
+
+    def _finalize_color_picker(self, key=None):
+        if self._active_color_picker_key is None:
+            return
+        if key is not None and key != self._active_color_picker_key:
+            return
+        before = self._picker_before_snapshot
+        self._active_color_picker_key = None
+        self._picker_before_snapshot = None
+        if before is None or self.controller is None:
+            return
+        raw = self.controller.get_visual_settings() or {}
+        after = self._snapshot_from_dict(raw, profile="(custom)")
+        if self._visual_history.record(before, after):
+            self._last_snapshot = deepcopy(after)
+            self._select_profile_combo_silently("(custom)")
+        self._update_history_buttons()
+
+    def _finalize_active_interaction(self):
+        self._finalize_slider_drag()
+        self._finalize_color_picker()
+
+    def _on_slider_spin_changed(self, key, val, ctrl, *, cast=float):
+        coalesce_key = f"spin:{key}" if ctrl.last_change_source == "spinbox" else None
+        self._apply_update({key: cast(val)}, coalesce_key=coalesce_key)
+
+    def _on_color_changed(self, key, value):
+        if self._syncing or self.controller is None:
+            return
+        if self._active_color_picker_key == key:
+            self.controller.apply_visual_settings({key: value})
+            return
+        self._apply_update({key: value}, coalesce_key=f"color:{key}")
+
+    def _apply_update(self, updates, *, coalesce_key=None):
+        if self._syncing or self.controller is None:
+            return
+        dragging_same = (
+            self._drag_key is not None
+            and len(updates) == 1
+            and self._drag_key in updates
+        )
+        if not dragging_same:
+            self._finalize_active_interaction()
+        before = None if dragging_same else self._capture_controller_snapshot()
+        applied = self.controller.apply_visual_settings(updates)
+        if dragging_same:
+            return
+        after_raw = applied if isinstance(applied, dict) else (self.controller.get_visual_settings() or {})
+        after = self._snapshot_from_dict(after_raw, profile="(custom)")
+        recorded = self._visual_history.record(before, after, coalesce_key=coalesce_key)
+        if recorded:
+            self._last_snapshot = deepcopy(after)
+            self._select_profile_combo_silently("(custom)")
+        elif not _SettingsHistory.snapshots_equal(before, after):
+            current = self._visual_history.current()
+            if current is not None:
+                self._last_snapshot = deepcopy(current)
+                self._select_profile_combo_silently(current.get("_active_profile"))
+            else:
+                self._last_snapshot = deepcopy(after)
+        self._update_history_buttons()
+
+    def _restore_snapshot(self, target):
+        if target is None or self.controller is None:
+            return False
+        target_profile = target.get("_active_profile")
+        payload = {k: deepcopy(v) for k, v in target.items() if not str(k).startswith("_")}
+        applied = self.controller.apply_visual_settings(payload)
+        display_settings = deepcopy(target)
+        if isinstance(applied, dict):
+            merged = dict(applied)
+            merged.update(payload)
+            merged["_active_profile"] = target_profile or applied.get("_active_profile", "(custom)")
+            display_settings = merged
+        else:
+            display_settings["_active_profile"] = target_profile or "(custom)"
+        self._apply_settings_dict(display_settings, force=True, refresh_profiles=False)
+        self._select_profile_combo_silently(display_settings.get("_active_profile"))
+        self._last_snapshot = self._snapshot_from_dict(
+            display_settings,
+            profile=display_settings.get("_active_profile"),
+        )
+        self._update_history_buttons()
+        return True
+
+    def undo(self):
+        if self.controller is None:
+            return False
+        for row in self.color_rows.values():
+            row.close_picker()
+        self._finalize_active_interaction()
+        target = self._visual_history.undo()
+        if target is None:
+            self._update_history_buttons()
+            return False
+        return self._restore_snapshot(target)
+
+    def redo(self):
+        if self.controller is None:
+            return False
+        for row in self.color_rows.values():
+            row.close_picker()
+        self._finalize_active_interaction()
+        target = self._visual_history.redo()
+        if target is None:
+            self._update_history_buttons()
+            return False
+        return self._restore_snapshot(target)
+
+    def _on_undo_clicked(self):
+        self.undo()
+        self.return_focus_requested.emit()
+
+    def _on_redo_clicked(self):
+        self.redo()
+        self.return_focus_requested.emit()
 
     def _on_profile_changed(self, _index):
         if self._syncing or self.controller is None:
             return
-        name = self.profile_combo.currentText().strip()
+        self._finalize_active_interaction()
+        name = (combo_value(self.profile_combo) or self.profile_combo.currentText()).strip()
         if not name:
             return
+        before = self._capture_controller_snapshot()
         loaded = self.controller.load_profile("visual", name)
         if isinstance(loaded, dict):
             self._apply_settings_dict(loaded, force=True, refresh_profiles=False)
+            after_raw = loaded
         else:
             self.sync_from_controller(force=True)
+            after_raw = self.controller.get_visual_settings() or {}
+        after = self._snapshot_from_dict(after_raw, profile=name)
+        self._visual_history.record(before, after)
+        self._last_snapshot = deepcopy(after)
+        self._update_history_buttons()
 
     def _on_save_clicked(self):
         if self.controller is None:
             return
+        self._finalize_active_interaction()
         try:
             ok, msg = self.controller.save_visual_to_custom()
         except Exception as exc:
@@ -2602,7 +3263,9 @@ class VisualTab(QWidget):
         self._refresh_save_button_icon()
         if ok:
             settings = self.controller.get_visual_settings() or {}
-            self._populate_profiles(settings.get("_active_profile", "(custom)"))
+            active_profile = settings.get("_active_profile", "(custom)")
+            self._populate_profiles(active_profile)
+            self._last_snapshot = self._snapshot_from_dict(settings, profile=active_profile)
         self.return_focus_requested.emit()
 
     def _clear_save_feedback(self):
@@ -2618,6 +3281,10 @@ class VisualTab(QWidget):
             self.save_button.setIcon(studio_icon("check", TOKENS["success"]))
         else:
             self.save_button.setIcon(studio_icon("save"))
+
+    def _refresh_history_button_icons(self):
+        self.undo_button.setIcon(studio_icon("undo-2"))
+        self.redo_button.setIcon(studio_icon("redo-2"))
 
     def _populate_profiles(self, active_name):
         profiles = list(self.controller.list_profiles("visual") or []) if self.controller is not None else []
@@ -2677,16 +3344,33 @@ class VisualTab(QWidget):
         if self.controller is None:
             return
         settings = self.controller.get_visual_settings() or {}
-        self._apply_settings_dict(settings, force=force, refresh_profiles=force)
+        snap = self._snapshot_from_dict(settings)
+        display_settings = settings
+        if (
+            not force
+            and self._last_snapshot
+            and _SettingsHistory.snapshots_equal(snap, self._last_snapshot)
+            and self._last_snapshot.get("_active_profile")
+        ):
+            preserved = self._last_snapshot["_active_profile"]
+            snap["_active_profile"] = preserved
+            if settings.get("_active_profile") != preserved:
+                display_settings = dict(settings)
+                display_settings["_active_profile"] = preserved
+        self._apply_settings_dict(display_settings, force=force, refresh_profiles=force)
+        if self._drag_key is None and self._active_color_picker_key is None:
+            self._last_snapshot = snap
 
     def close_popups(self):
         self._feedback_timer.stop()
         self._saved_ok = False
         for row in self.color_rows.values():
             row.close_picker()
+        self._finalize_active_interaction()
 
     def refresh_theme(self):
         self._refresh_save_button_icon()
+        self._refresh_history_button_icons()
         for row in self.color_rows.values():
             row.refresh_theme()
         for key, _lbl in _VISUAL_SWITCH_SPECS:

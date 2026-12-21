@@ -329,6 +329,7 @@ class ConfigGUIColorAndDarkModeTests(unittest.TestCase):
         # BACKGROUND_COLOR is the first color field in the Visual Effects color grid.
         self.assertIn("BACKGROUND_COLOR", window.inputs)
         self.assertEqual(window.labels["BACKGROUND_COLOR"].text(), "Background Color:")
+        self.assertEqual(window.labels["INITIAL_NODE_COLOR"].text(), "Default Node Color:")
         bg_y = window.labels["BACKGROUND_COLOR"].mapTo(window, QPoint(0, 0)).y()
         text_y = window.labels["TEXT_COLOR"].mapTo(window, QPoint(0, 0)).y()
         init_y = window.labels["INITIAL_NODE_COLOR"].mapTo(window, QPoint(0, 0)).y()

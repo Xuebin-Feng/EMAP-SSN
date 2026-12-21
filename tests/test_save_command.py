@@ -955,6 +955,118 @@ class ViewerOverrideLoadingAndSaveTests(unittest.TestCase):
             self.assertEqual(Path(resolved_msa), msa_file.resolve())
             self.assertEqual(Path(resolved_embed), embed_file.resolve())
 
+    def test_save_and_reload_persists_default_color_mask_and_handles_legacy_caches(self):
+        import EMAPSSN_Viewer
+        import matplotlib.colors as mcolors
+        from desktop.Viewer_Colors import AUTO_VIEWER_COLORS
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            fx = self._build_five_node_workspace(root)
+            # Strip saved colors from the fixture cache to mirror a fresh Layout_Cache_Generator cache.
+            with h5py.File(fx.cache_path, "a") as hf:
+                if "colors" in hf:
+                    del hf["colors"]
+            light_hex = AUTO_VIEWER_COLORS["light"]["INITIAL_NODE_COLOR"]
+            light_rgb = np.asarray(mcolors.to_rgba(light_hex)[:3], dtype=np.float32)
+
+            doc = copy.deepcopy(fx.viewer_doc)
+            doc["visualization"]["INITIAL_NODE_COLOR"] = light_hex
+            runtime = resolve_viewer_document(doc, root)
+
+            viewer = EMAPSSN_Viewer.MainViewer.__new__(EMAPSSN_Viewer.MainViewer)
+            viewer.active_reference = ""
+            viewer.alignment_offset = 0
+            with mock.patch.multiple(
+                EMAPSSN_Viewer.cfg, create=True, CACHE_MANIFEST_ID=None, INPUT_IS_EVALUE=False, **runtime
+            ), redirect_stdout(io.StringIO()):
+                viewer.load_and_simulate()
+
+            # Fresh cache without saved colors starts with default_color_mask all True.
+            np.testing.assert_array_equal(viewer.default_color_mask, np.ones(5, dtype=bool))
+
+            # Node 0: stays default-owned with custom alpha 0.5.
+            # Node 1: explicitly colored to the EXACT same RGB as light_hex -> default_color_mask[1] = False!
+            # Node 2: explicitly colored red -> default_color_mask[2] = False!
+            viewer.current_colors[0, 3] = 0.5
+            viewer.current_colors[1, :3] = light_rgb
+            viewer.current_colors[2] = np.array([1.0, 0.0, 0.0, 1.0], dtype=np.float32)
+            viewer.clear_default_color_nodes([1, 2])
+            expected_mask = [True, False, False, True, True]
+
+            with mock.patch.multiple(
+                Core_Commands.cfg, create=True, **runtime
+            ), mock.patch.object(
+                Core_Commands, "resolve_selected_cache", return_value=str(fx.cache_path)
+            ), mock.patch.object(Core_Commands.Command_Engine, "print_help"), mock.patch.object(
+                Core_Commands.Command_Engine, "command_failed"
+            ) as failed:
+                save_command.run(viewer, ["with_default_mask.h5"])
+            failed.assert_not_called()
+
+            saved_path = fx.cache_path.parent / "with_default_mask.h5"
+            with h5py.File(saved_path, "r") as hf:
+                self.assertIn("default_color_mask", hf)
+                np.testing.assert_array_equal(hf["default_color_mask"][:].astype(bool), expected_mask)
+
+            # Reopen the saved cache under a NEW Default Node Color (#22c55e):
+            # Nodes 0, 3, 4 (default_color_mask=True) adopt #22c55e (keeping node 0's alpha 0.5),
+            # while Node 1 (default_color_mask=False, exact old default hex!) stays frozen at light_hex
+            # and Node 2 stays red!
+            new_default = "#22c55e"
+            new_rgb = np.asarray(mcolors.to_rgba(new_default)[:3], dtype=np.float32)
+            doc_reopen = copy.deepcopy(doc)
+            doc_reopen["inputs"]["TARGET_CACHE_PATH"] = str(saved_path)
+            doc_reopen["visualization"]["INITIAL_NODE_COLOR"] = new_default
+            runtime_reopen = resolve_viewer_document(doc_reopen, root)
+
+            reloaded = EMAPSSN_Viewer.MainViewer.__new__(EMAPSSN_Viewer.MainViewer)
+            reloaded.active_reference = ""
+            reloaded.alignment_offset = 0
+            with mock.patch.multiple(
+                EMAPSSN_Viewer.cfg, create=True, CACHE_MANIFEST_ID=None, INPUT_IS_EVALUE=False, **runtime_reopen
+            ), redirect_stdout(io.StringIO()):
+                reloaded.load_and_simulate()
+
+            np.testing.assert_array_equal(reloaded.default_color_mask, expected_mask)
+            np.testing.assert_allclose(reloaded.current_colors[0, :3], new_rgb, atol=1e-5)
+            self.assertAlmostEqual(float(reloaded.current_colors[0, 3]), 0.5, places=5)
+            np.testing.assert_allclose(reloaded.current_colors[1, :3], light_rgb, atol=1e-5)
+            np.testing.assert_allclose(reloaded.current_colors[2], [1.0, 0.0, 0.0, 1.0], atol=1e-5)
+            np.testing.assert_allclose(reloaded.current_colors[3, :3], new_rgb, atol=1e-5)
+            np.testing.assert_allclose(reloaded.current_colors[4, :3], new_rgb, atol=1e-5)
+
+            # Legacy .h5 cache without default_color_mask falls back cleanly via RGB match!
+            legacy_path = fx.cache_path.parent / "legacy_no_mask.h5"
+            with h5py.File(saved_path, "r") as src_hf, h5py.File(legacy_path, "w") as dst_hf:
+                for k, v in src_hf.attrs.items():
+                    dst_hf.attrs[k] = v
+                for name in src_hf.keys():
+                    if name == "default_color_mask":
+                        continue
+                    src_hf.copy(name, dst_hf)
+                # Nodes 0, 1, 3, 4 hold light_rgb (matching current default), Node 2 holds explicit red.
+                dst_hf["colors"][0] = [*light_rgb, 1.0]
+                dst_hf["colors"][1] = [*light_rgb, 1.0]
+                dst_hf["colors"][2] = [1.0, 0.0, 0.0, 1.0]
+                dst_hf["colors"][3] = [*light_rgb, 1.0]
+                dst_hf["colors"][4] = [*light_rgb, 1.0]
+
+            doc_legacy = copy.deepcopy(doc)
+            doc_legacy["inputs"]["TARGET_CACHE_PATH"] = str(legacy_path)
+            doc_legacy["visualization"]["INITIAL_NODE_COLOR"] = light_hex
+            runtime_legacy = resolve_viewer_document(doc_legacy, root)
+
+            legacy_viewer = EMAPSSN_Viewer.MainViewer.__new__(EMAPSSN_Viewer.MainViewer)
+            legacy_viewer.active_reference = ""
+            legacy_viewer.alignment_offset = 0
+            with mock.patch.multiple(
+                EMAPSSN_Viewer.cfg, create=True, CACHE_MANIFEST_ID=None, INPUT_IS_EVALUE=False, **runtime_legacy
+            ), redirect_stdout(io.StringIO()):
+                legacy_viewer.load_and_simulate()
+
+            np.testing.assert_array_equal(legacy_viewer.default_color_mask, [True, True, False, True, True])
+
 
 if __name__ == "__main__":
     unittest.main()

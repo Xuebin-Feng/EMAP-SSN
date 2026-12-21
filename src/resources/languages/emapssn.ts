@@ -955,7 +955,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Initial Node Color:</source>
+        <source>Default Node Color:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1703,11 +1703,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Baseline fill color applied to all nodes when the network is first loaded.</source>
+        <source>Default fill color for nodes that have not been explicitly colored or have been reset to default.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Serves as the default fill color before custom cluster or metadata coloring is applied.</source>
+        <source>Updates unmodified and default-reset nodes live when changed; explicitly colored nodes stay fixed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -15661,6 +15661,22 @@ The file was left unchanged and the tool was not started. Correct the file, or d
     </message>
     <message>
         <source>EMAP-SSN Viewer</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Undo physics change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Redo physics change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Undo visual change</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Redo visual change</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

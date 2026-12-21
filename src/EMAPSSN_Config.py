@@ -3470,9 +3470,9 @@ if __name__ == "__main__":
                     live=_current_color_note,
                 ),
                 "INITIAL_NODE_COLOR": Tip(
-                    translate("Config", "Baseline fill color applied to all nodes when the network is first loaded."),
+                    translate("Config", "Default fill color for nodes that have not been explicitly colored or have been reset to default."),
                     details=(
-                        translate("Config", "Serves as the default fill color before custom cluster or metadata coloring is applied."),
+                        translate("Config", "Updates unmodified and default-reset nodes live when changed; explicitly colored nodes stay fixed."),
                         translate("Config", "Set to `auto` to adapt to Light Mode (`#4488ff`) and Dark Mode (`#60a5fa`); any chosen color stays fixed in both modes."),
                     ),
                     live=_current_color_note,
@@ -5846,7 +5846,7 @@ if __name__ == "__main__":
             color_labels = {
                 "BACKGROUND_COLOR": translate("Config", "Background Color:"),
                 "TEXT_COLOR": translate("Config", "Text Color:"),
-                "INITIAL_NODE_COLOR": translate("Config", "Initial Node Color:"),
+                "INITIAL_NODE_COLOR": translate("Config", "Default Node Color:"),
                 "HOVER_COLOR": translate("Config", "Highlight Color:"),
                 "CONNECTED_NODE_COLOR": translate("Config", "Connected Node Color:"),
                 "EDGE_COLOR": translate("Config", "Edge Color:"),

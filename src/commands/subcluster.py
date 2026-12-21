@@ -611,6 +611,9 @@ def apply(viewer, plan, result):
             r, g, b = color_map[m]
             slot_colors[slot] = (r, g, b, 1.0)
     viewer.current_colors[subgraph_nodes] = slot_colors[local_slots]
+    clear_default = getattr(viewer, "clear_default_color_nodes", None)
+    if callable(clear_default):
+        clear_default(subgraph_nodes)
 
     # What the colors mean: a category for each subcluster group, and Noise last when the run paints noise.
     named = [slot for slot, m in enumerate(unique_local.tolist()) if m != -1]

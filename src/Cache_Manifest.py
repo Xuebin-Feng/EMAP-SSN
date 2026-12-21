@@ -1113,7 +1113,7 @@ def validate_cache_hdf5(hf, expected_headers, manifest_id):
     if not np.issubdtype(positions.dtype, np.number) or not np.all(np.isfinite(positions)):
         raise CacheManifestError("Cache positions contain invalid coordinates.")
 
-    for dataset_name in ("colors", "sizes", "shapes", "visible_mask", "cluster_labels"):
+    for dataset_name in ("colors", "default_color_mask", "sizes", "shapes", "visible_mask", "cluster_labels"):
         if dataset_name in hf and len(hf[dataset_name]) != node_count:
             raise CacheManifestError(
                 f"Cache dataset '{dataset_name}' does not match the node count."

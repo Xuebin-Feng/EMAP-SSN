@@ -880,6 +880,9 @@ def apply(viewer, plan, result):
             r, g, b = color_map[lbl]
             slot_colors[slot] = (r, g, b, 1.0)
     viewer.current_colors[:n_nodes] = slot_colors[label_slots]
+    clear_default = getattr(viewer, "clear_default_color_nodes", None)
+    if callable(clear_default):
+        clear_default(slice(0, n_nodes))
 
     # What the colors mean: a category for each cluster, by id, and Noise last; two clusters that share a color stay two.
     named = [slot for slot, lbl in enumerate(unique_labels) if lbl != -1]

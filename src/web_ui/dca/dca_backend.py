@@ -1895,6 +1895,9 @@ def handle_dca_color_pair(viewer, data):
     if callable(save_state):
         save_state()
     viewer.current_colors[nodes] = colors
+    clear_default = getattr(viewer, "clear_default_color_nodes", None)
+    if callable(clear_default):
+        clear_default(nodes)
     declare_categories(
         viewer,
         Message("Pair {pos_i}–{pos_j}", pos_i=label_i, pos_j=label_j),
@@ -2055,6 +2058,9 @@ def handle_dca_color_column(viewer, data):
     if callable(save_state):
         save_state()
     viewer.current_colors[nodes] = colors
+    clear_default = getattr(viewer, "clear_default_color_nodes", None)
+    if callable(clear_default):
+        clear_default(nodes)
     declare_categories(
         viewer,
         Message("Residue at {position}", position=label),
