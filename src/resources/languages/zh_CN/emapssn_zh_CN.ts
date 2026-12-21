@@ -1578,7 +1578,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">正在检查输入文件…</translation>
     </message>
     <message>
-        <location line="-1382"/>
+        <location line="-4299"/>
+        <source>(cache saved)</source>
+        <translation type="unfinished">（缓存已保存）</translation>
+    </message>
+    <message>
+        <location line="+2917"/>
         <source>Lights up in the active theme color and opens the matched workspace folder when it exists on disk; otherwise opens the parent Saved Layouts folder.</source>
         <translation type="unfinished">当匹配的工作区文件夹在磁盘上存在时，以当前主题色高亮显示并打开该文件夹；否则打开上级已保存布局文件夹。</translation>
     </message>
@@ -2057,12 +2062,11 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">输入与布局</translation>
     </message>
     <message>
-        <location line="+24"/>
         <source>(loaded from cache)</source>
-        <translation type="unfinished">（从缓存加载）</translation>
+        <translation type="obsolete">（从缓存加载）</translation>
     </message>
     <message>
-        <location line="+647"/>
+        <location line="+671"/>
         <source>Metric: EFI alignment score</source>
         <translation type="unfinished">指标：EFI 比对得分</translation>
     </message>
@@ -22944,12 +22948,11 @@ Fedora / RHEL：
         <translation type="unfinished">将当前物理设置保存到（自定义）模拟物理配置方案。</translation>
     </message>
     <message>
-        <location line="+278"/>
         <source>(loaded from cache)</source>
-        <translation type="unfinished">（从缓存加载）</translation>
+        <translation type="obsolete">（从缓存加载）</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+290"/>
         <source>Auto ({device})</source>
         <translation type="unfinished">自动（{device}）</translation>
     </message>
@@ -23052,7 +23055,12 @@ Fedora / RHEL：
         <translation type="unfinished">已保存到（自定义）</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-396"/>
+        <source>(cache saved)</source>
+        <translation type="unfinished">（缓存已保存）</translation>
+    </message>
+    <message>
+        <location line="+398"/>
         <source>Failed to save visual profile.</source>
         <translation type="unfinished">保存视觉配置方案失败。</translation>
     </message>

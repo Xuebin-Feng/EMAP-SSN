@@ -1119,7 +1119,7 @@ class TestSessionCardController(unittest.TestCase):
         phys = ctrl.get_physics_settings()
         self.assertIn("_available_devices", phys)
         self.assertTrue(any(spec == "auto" for _label, spec in phys["_available_devices"]))
-        self.assertEqual(phys["_active_profile"], "(loaded from cache)")
+        self.assertEqual(phys["_active_profile"], "(cache saved)")
 
         vis = ctrl.get_visual_settings()
         self.assertEqual(vis["_active_profile"], "(custom)")
@@ -1282,7 +1282,7 @@ class TestSessionCardController(unittest.TestCase):
         with mock.patch.object(cfg, "SAVED_CONFIG_DIR", str(saved_cfg_dir)), mock.patch.object(
             cfg, "DEFAULT_SETTINGS_FILE", str(custom_settings_path)
         ):
-            # Defaults to (loaded from cache) at the top of Physics profiles, never on Visual profiles.
+            # Defaults to (cache saved) at the top of Physics profiles, never on Visual profiles.
             phys_profiles = ctrl.list_profiles("physics")
             vis_profiles = ctrl.list_profiles("visual")
             self.assertEqual(phys_profiles[0], CACHE_LOADED_PROFILE)
@@ -1304,7 +1304,7 @@ class TestSessionCardController(unittest.TestCase):
             self.assertEqual(loaded_custom["_active_profile"], "(custom)")
             self.assertAlmostEqual(cfg.SPRING_K, 13.0)
 
-            # Live tweaks mutate _session_config["physics"], yet restoring (loaded from cache) recovers original cache values.
+            # Live tweaks mutate _session_config["physics"], yet restoring (cache saved) recovers original cache values.
             ctrl.apply_physics_settings({"SPRING_K": 19.0, "PACKING_GRID_SIZE": 90.0})
             restored = ctrl.load_profile("physics", CACHE_LOADED_PROFILE)
             self.assertEqual(restored["_active_profile"], CACHE_LOADED_PROFILE)

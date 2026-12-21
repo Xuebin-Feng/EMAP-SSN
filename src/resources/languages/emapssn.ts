@@ -945,7 +945,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>(loaded from cache)</source>
+        <source>(cache saved)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -15749,7 +15749,7 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>(loaded from cache)</source>
+        <source>(cache saved)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

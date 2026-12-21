@@ -621,7 +621,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
             self.assertEqual(window.edge_filter_mode(), "top_edge_percent")
             self.assertAlmostEqual(window.spin_top.optionalValue(), 10.0)
             self.assertAlmostEqual(window.spin_min_occ.value(), 12.5)
-            # Tab 2 shows transient (loaded from cache) profile, unlocked and populated:
+            # Tab 2 shows transient (cache saved) profile, unlocked and populated:
             self.assertEqual(
                 self.namespace["combo_value"](window.profile_selectors["simulation_physics"]),
                 self.namespace["CACHE_LOADED_PROFILE"],
@@ -2393,7 +2393,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
         from desktop.Desktop_App import combo_value, select_combo_value
 
         cache_profile = self.namespace["CACHE_LOADED_PROFILE"]
-        self.assertEqual(cache_profile, "(loaded from cache)")
+        self.assertEqual(cache_profile, "(cache saved)")
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -2425,7 +2425,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 phys_combo = window.profile_selectors["simulation_physics"]
                 phys_content = window.profile_content_widgets["simulation_physics"]
 
-                # Before selecting a cache: (loaded from cache) is absent and custom values are active.
+                # Before selecting a cache: (cache saved) is absent and custom values are active.
                 self.assertEqual(phys_combo.findData(cache_profile), -1)
                 self.assertEqual(combo_value(phys_combo), "(custom)")
                 self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 15.5)
@@ -2433,14 +2433,14 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 self.assertEqual(window.inputs["DT"].text(), "0.015")
                 self.assertFalse(window.inputs["AUTO_DT"].isChecked())
 
-                # Selecting saved workspace auto-selects version_02.h5 and switches Tab 2 to (loaded from cache).
+                # Selecting saved workspace auto-selects version_02.h5 and switches Tab 2 to (cache saved).
                 window.cb_fasta.setCurrentText("Fungal_Expansins.fasta")
                 window.cb_hdf5.setCurrentText("Fungal_[ankh_large].h5")
                 self._wait_discovery(window)
 
                 self.assertGreaterEqual(phys_combo.findData(cache_profile), 0)
                 self.assertEqual(combo_value(phys_combo), cache_profile)
-                self.assertEqual(phys_combo.currentText(), "(loaded from cache)")
+                self.assertEqual(phys_combo.currentText(), "(cache saved)")
                 self.assertTrue(phys_content.isEnabled())
                 self.assertTrue(window.inputs["SPRING_K"].isEnabled())
                 self.assertTrue(window.cb_layout_device.isEnabled())
@@ -2450,13 +2450,13 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 self.assertFalse(window.inputs["DT"].isEnabled())
                 self.assertEqual(window._active_cache_overrides, {})
 
-                # Tip panel for Tab 2 Saved Config lists the transient (loaded from cache) entry.
+                # Tip panel for Tab 2 Saved Config lists the transient (cache saved) entry.
                 from tests.tip_panel_fixtures import left_press
                 window.eventFilter(window.profile_labels["simulation_physics"], left_press())
                 self._flush()
-                self.assertIn("(loaded from cache)", window.tip_panel.toPlainText())
+                self.assertIn("(cache saved)", window.tip_panel.toPlainText())
 
-                # Editing a Tab 2 field keeps (loaded from cache) selected and marks the field with !.
+                # Editing a Tab 2 field keeps (cache saved) selected and marks the field with !.
                 window.inputs["SPRING_K"].setValue(9.5)
                 self._flush()
                 self.assertEqual(combo_value(phys_combo), cache_profile)
@@ -2491,7 +2491,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 self.assertTrue(window.inputs["DT"].isEnabled())
                 self.assertFalse(window.override_badges["SPRING_K"].isHidden())
 
-                # Explicitly re-selecting (loaded from cache) restores cache physics and clears ALL Tab 2 ! badges
+                # Explicitly re-selecting (cache saved) restores cache physics and clears ALL Tab 2 ! badges
                 # while keeping the Tab 1 MSA_FILE override intact.
                 select_combo_value(phys_combo, cache_profile)
                 self._flush()
@@ -2507,7 +2507,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 self.assertIn("MSA_FILE", window._active_cache_overrides)
                 self.assertFalse(window.override_badges["MSA_FILE"].isHidden())
 
-                # Language carry-over preserves (loaded from cache), Tab 2 edits, override badges, and pre-cache state.
+                # Language carry-over preserves (cache saved), Tab 2 edits, override badges, and pre-cache state.
                 window.inputs["SPRING_K"].setValue(9.5)
                 self._flush()
                 carried = window.language_carry_over()
@@ -2521,7 +2521,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 self.assertIn("SPRING_K", rebuilt._active_cache_overrides)
                 self.assertFalse(rebuilt.override_badges["SPRING_K"].isHidden())
 
-                # Save while (loaded from cache) is selected NEVER writes "(loaded from cache)" or overwrites
+                # Save while (cache saved) is selected NEVER writes "(cache saved)" or overwrites
                 # the user's saved custom physics settings in viewer_settings.json!
                 self.assertTrue(window.save_settings())
                 saved_doc = json.loads(settings_file.read_text(encoding="utf-8"))
@@ -2554,7 +2554,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 saved_after_run = json.loads(settings_file.read_text(encoding="utf-8"))
                 self.assertAlmostEqual(saved_after_run["SPRING_K"], 15.5)
 
-                # Switching directly to version_01.h5 keeps (loaded from cache) and updates physics without
+                # Switching directly to version_01.h5 keeps (cache saved) and updates physics without
                 # losing the original pre-cache snapshot.
                 window.cb_cache_file.setCurrentIndex(1)
                 self._flush()
@@ -2564,7 +2564,7 @@ class WorkspaceCacheRedesignTests(unittest.TestCase):
                 self.assertTrue(window.inputs["DT"].isEnabled())
                 self.assertEqual(window.inputs["DT"].text(), "0.01")
 
-                # Switching back to New Layout removes (loaded from cache) and restores pre-cache (custom) values!
+                # Switching back to New Layout removes (cache saved) and restores pre-cache (custom) values!
                 window.cb_cache_file.setCurrentIndex(window.cb_cache_file.new_layout_index())
                 self._flush()
                 self.assertEqual(phys_combo.findData(cache_profile), -1)

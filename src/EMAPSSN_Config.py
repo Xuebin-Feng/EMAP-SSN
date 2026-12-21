@@ -278,14 +278,14 @@ PHYSICS_TAB_INDEX = 1
 VISUALS_TAB_INDEX = 2
 DIRECTORIES_TAB_INDEX = 3
 
-CACHE_LOADED_PROFILE = "(loaded from cache)"
+CACHE_LOADED_PROFILE = "(cache saved)"
 # The bracketed names are the Saved Config selector's own entries, whose stored
 # values a profile of the same name would duplicate.
 RESERVED_PROFILE_NAMES = {
     "custom",
     "default",
     "new",
-    "loaded from cache",
+    "cache saved",
     "(custom)",
     "(default)",
     "(new)",
@@ -293,7 +293,7 @@ RESERVED_PROFILE_NAMES = {
 }
 # What the selector shows for its own entries; a named profile shows its name.
 PROFILE_ITEM_LABELS = {
-    CACHE_LOADED_PROFILE: QT_TRANSLATE_NOOP("Config", "(loaded from cache)"),
+    CACHE_LOADED_PROFILE: QT_TRANSLATE_NOOP("Config", "(cache saved)"),
     "(custom)": QT_TRANSLATE_NOOP("Config", "(custom)"),
     "(default)": QT_TRANSLATE_NOOP("Config", "(default)"),
     "(new)": QT_TRANSLATE_NOOP("Config", "(new)"),
@@ -3816,7 +3816,7 @@ if __name__ == "__main__":
                         self.spin_top.setOptionalValue(None)
                         self._set_edge_filter_mode(EDGE_FILTER_MODE_THRESHOLD, update=False)
 
-                # Tab 2 (Simulation & Physics) — switch to transient (loaded from cache) profile when present.
+                # Tab 2 (Simulation & Physics) — switch to transient (cache saved) profile when present.
                 has_cache_physics = _has_cache_physics(session_config)
                 if has_cache_physics:
                     self._apply_cache_physics_only(session_config, mapped=mapped)

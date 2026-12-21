@@ -113,7 +113,7 @@ from utilities.Help_Pages import command_list_path
 EDGE_FILTER_MODE_SCORE = "similarity_threshold"
 EDGE_FILTER_MODE_TOP_PERCENT = "top_edge_percent"
 TAB_JOBS = "jobs"
-CACHE_LOADED_PROFILE = "(loaded from cache)"
+CACHE_LOADED_PROFILE = "(cache saved)"
 # Shared top header row height across all tabs so the first solid separator
 # aligns at the exact same vertical rhythm as the Saved Config combo row (28 px).
 _TAB_HEADER_ROW_HEIGHT = 28
@@ -2193,7 +2193,7 @@ class PhysicsTab(QWidget):
             for name in profiles:
                 key = str(name)
                 label = (
-                    translate("ViewerControls", "(loaded from cache)")
+                    translate("ViewerControls", "(cache saved)")
                     if key == CACHE_LOADED_PROFILE
                     else key
                 )

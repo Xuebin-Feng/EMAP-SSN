@@ -7213,7 +7213,7 @@ class MainViewer:
         return ctrl
 
 
-CACHE_LOADED_PROFILE = "(loaded from cache)"
+CACHE_LOADED_PROFILE = "(cache saved)"
 
 
 class ViewerSessionCardController:

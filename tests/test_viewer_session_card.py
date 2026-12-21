@@ -1679,10 +1679,10 @@ class PhysicsTabTests(ViewerSessionCardTestCase):
         flush(self.app)
         ptab = card.physics_tab
 
-        # Default entry at top is (loaded from cache) with the cache's original physics values.
+        # Default entry at top is (cache saved) with the cache's original physics values.
         self.assertEqual(ptab.profile_combo.itemData(0), CACHE_LOADED_PROFILE)
         self.assertEqual(ptab.profile_combo.currentData(), CACHE_LOADED_PROFILE)
-        self.assertEqual(ptab.profile_combo.currentText(), "(loaded from cache)")
+        self.assertEqual(ptab.profile_combo.currentText(), "(cache saved)")
         self.assertAlmostEqual(ptab.controls["SPRING_K"].value(), 7.5)
         self.assertAlmostEqual(ptab.controls["COULOMB_K"].value(), 14.0)
         self.assertEqual(ptab.packing_geometry_combo.currentData(), "Circle")
@@ -1695,7 +1695,7 @@ class PhysicsTabTests(ViewerSessionCardTestCase):
         ptab.profile_combo.setCurrentIndex(ptab.profile_combo.findData("(custom)"))
         self.assertAlmostEqual(ptab.controls["SPRING_K"].value(), 9.0)
 
-        # Re-selecting (loaded from cache) restores the cache's original saved physics values cleanly.
+        # Re-selecting (cache saved) restores the cache's original saved physics values cleanly.
         ctrl.calls.clear()
         ptab.profile_combo.setCurrentIndex(ptab.profile_combo.findData(CACHE_LOADED_PROFILE))
         self.assertEqual(ctrl.calls, [("load_profile", "physics", CACHE_LOADED_PROFILE)])
@@ -1704,7 +1704,7 @@ class PhysicsTabTests(ViewerSessionCardTestCase):
         self.assertEqual(ptab.packing_geometry_combo.currentData(), "Circle")
         self.assertAlmostEqual(ptab.packing_grid_row.value(), 22.0)
 
-        # Clicking Save persists to (custom) and switches dropdown to (custom) while keeping (loaded from cache) at top.
+        # Clicking Save persists to (custom) and switches dropdown to (custom) while keeping (cache saved) at top.
         QTest.mouseClick(ptab.save_button, Qt.MouseButton.LeftButton)
         self.assertIn(("save_physics_settings_to_config",), ctrl.calls)
         self.assertEqual(ptab.profile_combo.currentData(), "(custom)")
