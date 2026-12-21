@@ -22,20 +22,11 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtCore import QPoint  # noqa: E402
 from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
 
-from desktop import Desktop_App, Studio_Theme  # noqa: E402
-from desktop.Desktop_App import (  # noqa: E402
-    APPEARANCE_MODE_SETTING,
-    AppearanceButton,
-    choose_appearance_mode,
-)
 from desktop.Studio_Theme import (  # noqa: E402
     DEFAULT_THEME_COLOR,
-    NEUTRAL_SHADES,
-    apply_studio_theme,
-    is_dark,
     set_theme_color,
 )
 from desktop.Viewer_Colors import (  # noqa: E402
@@ -60,9 +51,13 @@ from desktop.Viewer_State import (  # noqa: E402
     normalize_viewer_settings,
     optional_keys,
 )
-from utilities.App_Settings import read_app_settings  # noqa: E402
 from tests.config_gui_loader import load_config_namespace, open_config_window  # noqa: E402
-from tests.theme_fixture import apply_theme_for_class  # noqa: E402
+from tests.theme_fixture import (  # noqa: E402
+    _apply_theme_if_needed,
+    apply_theme_for_class,
+    destroy_widget,
+    flush_qt_widgets,
+)
 from tests.tip_panel_fixtures import images, left_press, plain_text, svg_of  # noqa: E402
 
 
@@ -277,7 +272,7 @@ class ViewerStateColorDefaultsAndValidationTests(unittest.TestCase):
 
 
 class ConfigGUIColorAndDarkModeTests(unittest.TestCase):
-    """ConfigGUI 'auto' split-swatch UX, BACKGROUND_COLOR field, profile validation, and Dark Mode."""
+    """ConfigGUI 'auto' split-swatch UX, BACKGROUND_COLOR field, and profile validation."""
 
     @classmethod
     def setUpClass(cls):
@@ -294,24 +289,15 @@ class ConfigGUIColorAndDarkModeTests(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"SSN_APP_SETTINGS_PATH": str(self.settings)})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.addCleanup(apply_studio_theme, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
-        self.addCleanup(self._reset_color_scheme_tracking)
-        self._reset_color_scheme_tracking()
-
-    def _reset_color_scheme_tracking(self):
-        Desktop_App.sync_app_color_scheme(self.app, "system")
-        Desktop_App._applied_color_scheme_override = None
-        Desktop_App._applied_color_scheme_app = None
-        Desktop_App._cached_os_prefers_dark = None
+        self.addCleanup(
+            _apply_theme_if_needed, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False
+        )
+        self.addCleanup(flush_qt_widgets, self.app)
 
     def tearDown(self):
         for window in reversed(self._tracked):
-            try:
-                window.close()
-                window.deleteLater()
-            except RuntimeError:
-                pass
-        flush(self.app)
+            destroy_widget(window, self.app)
+        self._tracked.clear()
 
     def track(self, window):
         if window not in self._tracked:
@@ -433,139 +419,13 @@ class ConfigGUIColorAndDarkModeTests(unittest.TestCase):
         flush(self.app)
         self.assertEqual(images(window.tip_panel.text()), [])
 
-    def test_config_gui_appearance_switch_dark_mode_and_live_os_watcher(self):
-        window = self.open_config()
-        self.assertIsInstance(window.appearance_switch, AppearanceButton)
-        self.assertEqual(window.appearance_switch.mode(), "system")
-        self.assertFalse(is_dark())
-
-        # AppearanceButton sits between language_selector and contrast_switch.
-        def left(widget):
-            return widget.mapTo(window, QPoint(0, 0)).x()
-
-        self.assertGreater(
-            left(window.appearance_switch),
-            left(window.language_selector) + window.language_selector.width(),
-        )
-        self.assertGreater(
-            left(window.contrast_switch),
-            left(window.appearance_switch) + window.appearance_switch.width(),
-        )
-
-        # Switch to Dark Mode live in place via choose_appearance_mode; unsaved fields stay intact.
-        redrawn_before = list(Desktop_App._redrawn_windows)
-        window.tabs.setCurrentIndex(2)
-        window.inputs["BACKGROUND_COLOR"].setText("#202024")
-        window.inputs["ALIGNMENT_REFERENCE"].setText("REF_DARK")
-        dark_window = choose_appearance_mode(window, "dark")
-        flush(self.app)
-        self.assertIs(dark_window, window)
-        self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
-        self.assertTrue(window.isVisible())
-        self.assertTrue(is_dark())
-        self.assertEqual(read_app_settings()[APPEARANCE_MODE_SETTING], "dark")
-        self.assertEqual(dark_window.appearance_switch.mode(), "dark")
-        self.assertEqual(dark_window.appearance_switch.icon_name(), "moon")
-        self.assertIn(NEUTRAL_SHADES["dark"]["window"], self.app.styleSheet())
-        self.assertEqual(dark_window.inputs["BACKGROUND_COLOR"].text(), "#202024")
-        self.assertEqual(dark_window.inputs["ALIGNMENT_REFERENCE"].text(), "REF_DARK")
-        self.assertIn("background-color: #202024", dark_window.color_swatches["BACKGROUND_COLOR"].styleSheet())
-        self.assertIn(
-            NEUTRAL_SHADES["dark"]["field_border"],
-            dark_window.color_swatches["BACKGROUND_COLOR"].styleSheet(),
-        )
-        # Live tip note for an "auto" field in Dark Mode uses the dark resolved swatch (#d4d4d8).
-        self.app.sendEvent(dark_window.labels["EDGE_COLOR"], left_press())
+        # In Dark Mode, the live tip note for an "auto" color resolves to the dark palette swatch.
+        set_theme_color(DEFAULT_THEME_COLOR, high_contrast=False, dark=True)
+        self.app.sendEvent(window.labels["EDGE_COLOR"], left_press())
         flush(self.app)
         self.assertTrue(
-            any('fill="#d4d4d8"' in svg_of(name) for name in images(dark_window.tip_panel.text()))
+            any('fill="#d4d4d8"' in svg_of(name) for name in images(window.tip_panel.text()))
         )
-
-        # Same mode needs no redraw.
-        self.assertIs(dark_window.switch_appearance_mode("dark"), dark_window)
-
-        # Switch back to Light Mode in place.
-        light_window = choose_appearance_mode(dark_window, "light")
-        flush(self.app)
-        self.assertIs(light_window, window)
-        self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
-        self.assertTrue(window.isVisible())
-        self.assertFalse(is_dark())
-        self.assertEqual(light_window.appearance_switch.mode(), "light")
-        self.assertEqual(light_window.appearance_switch.icon_name(), "sun")
-        self.assertEqual(light_window.inputs["BACKGROUND_COLOR"].text(), "#202024")
-
-        # Live OS transition while APPEARANCE_MODE == "system" updates ConfigGUI into Dark Mode in place.
-        sys_window = choose_appearance_mode(light_window, "system")
-        flush(self.app)
-        self.assertIs(sys_window, window)
-        self.assertEqual(sys_window.appearance_switch.mode(), "system")
-        self.assertFalse(is_dark())
-        sys_window._appearance_watcher._handle_scheme_changed(Qt.ColorScheme.Dark)
-        flush(self.app)
-        self.assertEqual(Desktop_App._redrawn_windows, redrawn_before)
-        self.assertTrue(sys_window.isVisible())
-        self.assertTrue(is_dark())
-        self.assertEqual(sys_window.appearance_switch.mode(), "system")
-        self.assertEqual(sys_window.appearance_switch.icon_name(), "moon")
-
-    def test_config_gui_appearance_popup_preserves_os_system_label_under_manual_override(self):
-        class Qt68Hints:
-            def __init__(self, os_scheme):
-                self._os_scheme = os_scheme
-                self._override = None
-
-            def colorScheme(self):
-                return self._override if self._override is not None else self._os_scheme
-
-            def setColorScheme(self, scheme):
-                self._override = None if scheme == Qt.ColorScheme.Unknown else scheme
-
-            def unsetColorScheme(self):
-                self._override = None
-
-        # OS = Light: switching ConfigGUI to manual Dark must keep "System (Light)" + sun in the popup.
-        light_hints = Qt68Hints(Qt.ColorScheme.Light)
-        with mock.patch.object(self.app, "styleHints", return_value=light_hints):
-            Desktop_App.sync_app_color_scheme(self.app, "system")
-            window = self.open_config()
-            self.assertFalse(is_dark())
-
-            choose_appearance_mode(window, "dark")
-            flush(self.app)
-            self.assertEqual(light_hints.colorScheme(), Qt.ColorScheme.Dark)
-            self.assertTrue(is_dark())
-            popup = window.appearance_switch.open_menu()
-            flush(self.app)
-            self.assertEqual(popup._labels[0], "System (Light)")
-            self.assertEqual(popup._row_icon_name("system"), "sun")
-            popup.close()
-
-            # Returning to "system" unsets the manual override and restores Light mode cleanly.
-            choose_appearance_mode(window, "system")
-            flush(self.app)
-            self.assertFalse(is_dark())
-            self.assertEqual(window.appearance_switch.mode(), "system")
-            self.assertEqual(window.appearance_switch.icon_name(), "sun")
-            self.assertEqual(window.appearance_switch.toolTip(), "Appearance: System (Light)")
-
-        # OS = Dark: switching ConfigGUI to manual Light must keep "System (Dark)" + moon in the popup.
-        dark_hints = Qt68Hints(Qt.ColorScheme.Dark)
-        with mock.patch.object(self.app, "styleHints", return_value=dark_hints):
-            Desktop_App.sync_app_color_scheme(self.app, "system")
-            choose_appearance_mode(window, "system")
-            flush(self.app)
-            self.assertTrue(is_dark())
-
-            choose_appearance_mode(window, "light")
-            flush(self.app)
-            self.assertEqual(dark_hints.colorScheme(), Qt.ColorScheme.Light)
-            self.assertFalse(is_dark())
-            popup = window.appearance_switch.open_menu()
-            flush(self.app)
-            self.assertEqual(popup._labels[0], "System (Dark)")
-            self.assertEqual(popup._row_icon_name("system"), "moon")
-            popup.close()
 
 
 if __name__ == "__main__":

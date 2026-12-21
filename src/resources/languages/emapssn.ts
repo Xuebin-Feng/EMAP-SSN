@@ -755,6 +755,198 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Layout saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Step {step}/{total} · RMSD {rmsd}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Converged · Step {step} (RMSD {rmsd})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Converged · Step {step}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Plateau reached · Step {step}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Step limit reached ({steps})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopped at step {step} (RMSD rising)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stage {stage}/{total} · Active Edges: {edges}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Large Component {idx}/{total} ({nodes} nodes)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Batch {idx}/{total} ({nodes} nodes)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Found {count} active components</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Packing 3D components…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Packing components…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Simulation complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running UMAP layout ({nodes} nodes)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Initializing UMAP (K={k})…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>UMAP layout complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Running PaCMAP layout ({nodes} nodes)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Initializing PaCMAP (K={k})…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PaCMAP: sampling mid-near pairs…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>PaCMAP layout complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>GPU physics · {device}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>CPU physics · {threads} threads</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Error: {detail}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout Generation Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop Layout Generation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Tips</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Back to Field Tips</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generating layout…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>View Layout Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show the live layout generation log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Generating… · View Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout ready · View Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout failed · View Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout stopped · View Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A layout generation is already running. Stop it before starting another.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopping layout generation…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to start layout generator: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout generation failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout generation stopped</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout generation stopped by user.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout ready — launching Viewer…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout ready</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout generation failed (exit code {code})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout generator exited with code {code}.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Background Color:</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1191,6 +1383,39 @@
     <message>
         <source>Could not load profile &apos;{name}&apos;:
 {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to launch EMAPSSN_Viewer.py: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Viewer launch failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Viewer Launch Error</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to launch EMAPSSN_Viewer.py:
+{error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout Generation Running</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A layout is currently being generated. Stop it and close?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop &amp;&amp; Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Keep Open</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2185,10 +2410,6 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Viewer Launch Error</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Failed to create the per-launch settings snapshot:
 {error}</source>
         <translation type="unfinished"></translation>
@@ -2208,11 +2429,6 @@ Command-line usage:
     </message>
     <message>
         <source>Failed to launch Layout_Cache_Generator.py:
-{error}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Failed to launch EMAPSSN_Viewer.py:
 {error}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2358,15 +2574,87 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>{count} seqs</source>
+        <source>Copied alignment path.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>{count} cols</source>
+        <source>Could not copy path.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Ref {name}</source>
+        <source>Copy full path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>In-memory alignment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{aligned} aligned of {total} nodes ({visible} visible)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{count} columns</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reference {name} (offset {offset})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reference {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Occupancy (offset {offset})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Occupancy (1-based)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment file</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Sequences</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Columns</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Numbering</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Active view</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{label} ({rows} filtered rows)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>{label} ({rows} rows)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Active subset A</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mean occupancy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Mean conservation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Compare subset B</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2726,6 +3014,18 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Alignment details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Alignment Details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Connecting...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2802,15 +3102,11 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Compact</source>
+        <source>Fit full alignment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Standard</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Wide</source>
+        <source>Zoomed in (residue view)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

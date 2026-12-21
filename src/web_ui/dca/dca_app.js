@@ -23,6 +23,7 @@ window.DcaStudio = window.DcaStudio || {};
 
     const appState = {
         serverState: null,
+        lastMsaIndex: null,
         subsets: [],
         selectedNodes: new Set(),
         highlightedNode: null,
@@ -65,6 +66,16 @@ window.DcaStudio = window.DcaStudio || {};
         if (!svg) return;
         const use = svg.querySelector("use");
         if (use) use.setAttribute("href", "#i-" + name);
+    }
+
+    function icon(name) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("class", "icon");
+        svg.setAttribute("aria-hidden", "true");
+        const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+        use.setAttribute("href", "#i-" + name);
+        svg.appendChild(use);
+        return svg;
     }
 
     function announce(text) {
@@ -247,8 +258,9 @@ window.DcaStudio = window.DcaStudio || {};
         $("empty-overlay").hidden = false;
         $("empty-title").textContent = title;
         $("empty-body").textContent = body;
-        setIcon($("empty-icon").querySelector("svg"), warnIcon ? "triangle-alert" : "dna");
-        $("msa-summary-pill").hidden = true;
+        setIcon($("empty-icon").querySelector("svg"), warnIcon ? "triangle-alert" : "layout-grid");
+        setMsaInfoOpen(false);
+        $("msa-info-btn").disabled = true;
         $("subset-a-select").disabled = true;
         $("subset-b-select").disabled = true;
         $("compute-btn").disabled = true;
@@ -257,6 +269,7 @@ window.DcaStudio = window.DcaStudio || {};
     function showWorkspace() {
         $("empty-overlay").hidden = true;
         $("workspace").hidden = false;
+        $("msa-info-btn").disabled = false;
         $("subset-a-select").disabled = false;
         $("subset-b-select").disabled = false;
         $("compute-btn").disabled = Boolean(appState.activeJobId);
@@ -264,31 +277,200 @@ window.DcaStudio = window.DcaStudio || {};
         if (heatmap) heatmap.resize();
     }
 
-    function updateSummaryPill(st) {
-        const pill = $("msa-summary-pill");
-        if (!pill || !st || !st.has_alignment) {
-            if (pill) pill.hidden = true;
+    function arrayMean(arr) {
+        if (!Array.isArray(arr) || !arr.length) return null;
+        let sum = 0;
+        let count = 0;
+        for (const v of arr) {
+            const n = Number(v);
+            if (Number.isFinite(n)) {
+                sum += n;
+                count++;
+            }
+        }
+        return count > 0 ? sum / count : null;
+    }
+
+    function describeSubset(which) {
+        const sel = $(which === "b" ? "subset-b-select" : "subset-a-select");
+        const input = $(which === "b" ? "subset-b-expr" : "subset-a-expr");
+        if (!sel) return null;
+        if (which === "b" && (sel.value === NONE_VALUE || !sel.value)) return null;
+        if (sel.value === CUSTOM_VALUE) {
+            const raw = input ? input.value.trim() : "";
+            return raw ? { label: raw, count: null } : null;
+        }
+        const matchVal = which === "b" && sel.value === '"*"' ? "" : sel.value;
+        const sub = appState.subsets.find((item) => String(item.expr ?? "") === matchVal);
+        if (sub) {
+            return {
+                label: sub.label || matchVal || t("Visible aligned"),
+                count: sub.count !== undefined && sub.count !== null ? Number(sub.count) : null,
+            };
+        }
+        const opt = sel.options[sel.selectedIndex];
+        return opt ? { label: opt.textContent, count: null } : null;
+    }
+
+    function copyTextToClipboard(text) {
+        if (!text) return;
+        const onOk = () => showToast(t("Copied alignment path."), "ok");
+        const onFail = () => showToast(t("Could not copy path."), "error");
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            navigator.clipboard.writeText(text).then(onOk, onFail);
             return;
         }
-        const parts = [];
-        const titleParts = [];
+        try {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand("copy");
+            ta.remove();
+            if (ok) onOk();
+            else onFail();
+        } catch (err) {
+            onFail();
+        }
+    }
+
+    function renderMsaInfoCard() {
+        const body = $("msa-info-body");
+        if (!body) return;
+        body.replaceChildren();
+        const st = appState.serverState;
+        if (!st || !st.has_alignment) return;
+
+        const addDl = (rows) => {
+            const dl = document.createElement("dl");
+            dl.className = "details-dl";
+            for (const [label, value] of rows) {
+                if (value === null || value === undefined || value === "") continue;
+                const dt = document.createElement("dt");
+                dt.textContent = label;
+                const dd = document.createElement("dd");
+                if (value instanceof Node) dd.appendChild(value);
+                else dd.textContent = String(value);
+                dl.append(dt, dd);
+            }
+            body.appendChild(dl);
+        };
+
+        let fileVal;
         if (st.msa_file) {
             const fullPath = String(st.msa_file);
-            parts.push(fullPath.split(/[\\/]/).pop() || fullPath);
-            titleParts.push(fullPath);
+            const baseName = fullPath.split(/[\\/]/).pop() || fullPath;
+            const wrap = document.createElement("span");
+            wrap.className = "details-file-row";
+            const nameEl = document.createElement("span");
+            nameEl.className = "details-file-name";
+            nameEl.textContent = baseName;
+            nameEl.title = fullPath;
+            const copyBtn = document.createElement("button");
+            copyBtn.type = "button";
+            copyBtn.className = "btn btn-ghost btn-icon details-copy-btn";
+            copyBtn.title = t("Copy full path");
+            copyBtn.setAttribute("aria-label", t("Copy full path"));
+            copyBtn.appendChild(icon("copy"));
+            copyBtn.addEventListener("click", () => copyTextToClipboard(fullPath));
+            wrap.append(nameEl, copyBtn);
+            fileVal = wrap;
+        } else {
+            fileVal = t("In-memory alignment");
         }
-        const seqPart = t("{count} seqs", { count: Number(st.n_aligned || 0).toLocaleString() });
-        const colPart = t("{count} cols", { count: Number(st.n_cols || 0).toLocaleString() });
-        parts.push(seqPart, colPart);
-        titleParts.push(seqPart, colPart);
+
+        const nAligned = Number(st.n_aligned || 0).toLocaleString();
+        const nNodes = Number(st.n_nodes || 0).toLocaleString();
+        const nVisible = Number(st.n_visible_aligned || 0).toLocaleString();
+        const seqSummary = t("{aligned} aligned of {total} nodes ({visible} visible)", {
+            aligned: nAligned,
+            total: nNodes,
+            visible: nVisible,
+        });
+
+        const nCols = Number(st.n_cols || 0).toLocaleString();
+        const colSummary = t("{count} columns", { count: nCols });
+
+        const offsetVal = Number(st.offset || 0);
+        const offsetText = (offsetVal > 0 ? "+" : "") + String(offsetVal);
+        let numbering;
         if (st.has_reference && st.reference_name) {
-            const refPart = t("Ref {name}", { name: st.reference_name });
-            parts.push(refPart);
-            titleParts.push(refPart);
+            numbering = offsetVal !== 0
+                ? t("Reference {name} (offset {offset})", { name: st.reference_name, offset: offsetText })
+                : t("Reference {name}", { name: st.reference_name });
+        } else {
+            numbering = offsetVal !== 0
+                ? t("Occupancy (offset {offset})", { offset: offsetText })
+                : t("Occupancy (1-based)");
         }
-        pill.textContent = parts.join(" \u00b7 ");
-        pill.title = titleParts.join(" \u00b7 ");
-        pill.hidden = false;
+
+        addDl([
+            [t("Alignment file"), fileVal],
+            [t("Sequences"), seqSummary],
+            [t("Columns"), colSummary],
+            [t("Numbering"), numbering],
+        ]);
+
+        const sectionTitle = document.createElement("div");
+        sectionTitle.className = "details-group-title";
+        sectionTitle.textContent = t("Active view");
+        body.appendChild(sectionTitle);
+
+        const idx = appState.lastMsaIndex;
+        const subA = describeSubset("a");
+        const labelA = subA ? subA.label : t("Visible aligned");
+        let subsetAText = labelA;
+        if (idx && idx.total_rows !== undefined && idx.total_rows !== null) {
+            const rowsStr = Number(idx.total_rows).toLocaleString();
+            subsetAText = (appState.msaSearch || appState.msaSelectedOnly)
+                ? t("{label} ({rows} filtered rows)", { label: labelA, rows: rowsStr })
+                : t("{label} ({rows} rows)", { label: labelA, rows: rowsStr });
+        } else if (subA && subA.count !== null) {
+            subsetAText = t("{label} ({rows} rows)", { label: labelA, rows: subA.count.toLocaleString() });
+        }
+
+        const meanOcc = idx
+            ? (Number.isFinite(Number(idx.mean_occupancy)) ? Number(idx.mean_occupancy) : arrayMean(idx.col_occupancy))
+            : null;
+        const meanCons = idx
+            ? (Number.isFinite(Number(idx.mean_conservation)) ? Number(idx.mean_conservation) : arrayMean(idx.col_conservation))
+            : null;
+
+        const viewRows = [
+            [t("Active subset A"), subsetAText],
+            [t("Mean occupancy"), meanOcc !== null ? (meanOcc * 100).toFixed(1) + "%" : "\u2014"],
+            [t("Mean conservation"), meanCons !== null ? (meanCons * 100).toFixed(1) + "%" : "\u2014"],
+        ];
+
+        const subB = describeSubset("b");
+        if (subB) {
+            const subsetBText = subB.count !== null
+                ? t("{label} ({rows} rows)", { label: subB.label, rows: subB.count.toLocaleString() })
+                : subB.label;
+            viewRows.push([t("Compare subset B"), subsetBText]);
+        }
+
+        addDl(viewRows);
+    }
+
+    function setMsaInfoOpen(open, restoreFocus = false, focusCard = false) {
+        const card = $("msa-info-card");
+        const btn = $("msa-info-btn");
+        if (!card || !btn) return;
+        const wasOpen = card.classList.contains("open");
+        if (open) {
+            setParamsPopoverOpen(false);
+            renderMsaInfoCard();
+        }
+        card.classList.toggle("open", open);
+        btn.setAttribute("aria-expanded", String(open));
+        if (open && focusCard) {
+            card.focus({ preventScroll: true });
+        } else if (!open && wasOpen && restoreFocus) {
+            btn.focus({ preventScroll: true });
+        }
     }
 
     async function loadServerState(reloadResultIfChanged = true) {
@@ -309,8 +491,8 @@ window.DcaStudio = window.DcaStudio || {};
             }
 
             showWorkspace();
-            updateSummaryPill(data);
             populateSubsetSelects(data.subsets);
+            renderMsaInfoCard();
 
             appState.selectedNodes = new Set(Array.isArray(data.selected_nodes) ? data.selected_nodes : []);
             appState.highlightedNode = data.highlighted_node !== undefined ? data.highlighted_node : null;
@@ -373,7 +555,9 @@ window.DcaStudio = window.DcaStudio || {};
             if (!res.ok) throw new Error(String(res.status));
             const idx = await res.json();
             if (reqId !== appState.msaIndexReqId) return;
+            appState.lastMsaIndex = idx;
             msaViewer.setIndex(idx);
+            renderMsaInfoCard();
             const chip = $("msa-rows-chip");
             if (chip) {
                 const rows = Number(idx.total_rows || 0).toLocaleString();
@@ -1253,18 +1437,40 @@ window.DcaStudio = window.DcaStudio || {};
     function setParamsPopoverOpen(open) {
         const pop = $("params-popover");
         const btn = $("params-btn");
+        if (!pop || !btn) return;
+        if (open) {
+            const infoCard = $("msa-info-card");
+            if (infoCard && infoCard.classList.contains("open")) {
+                setMsaInfoOpen(false);
+            }
+        }
         pop.classList.toggle("open", open);
         btn.setAttribute("aria-expanded", String(open));
     }
 
+    function syncZoomButtons(mode) {
+        const fullBtn = $("msa-zoom-full");
+        const inBtn = $("msa-zoom-in");
+        if (fullBtn) fullBtn.setAttribute("aria-pressed", String(mode === "full"));
+        if (inBtn) inBtn.setAttribute("aria-pressed", String(mode !== "full"));
+    }
+
     function wireUI() {
         // Header controls
+        $("msa-info-btn").addEventListener("click", (event) => {
+            event.stopPropagation();
+            const isOpen = $("msa-info-card").classList.contains("open");
+            setMsaInfoOpen(!isOpen, isOpen, event.detail === 0);
+        });
+        $("msa-info-close").addEventListener("click", () => setMsaInfoOpen(false, true));
+
         $("subset-a-select").addEventListener("change", (event) => {
             const custom = event.target.value === CUSTOM_VALUE;
             const input = $("subset-a-expr");
             input.hidden = !custom;
             if (custom) input.focus();
             else loadMsaIndex();
+            renderMsaInfoCard();
         });
         $("subset-a-expr").addEventListener("keydown", (event) => {
             if (event.key === "Enter") {
@@ -1281,6 +1487,10 @@ window.DcaStudio = window.DcaStudio || {};
             const input = $("subset-b-expr");
             input.hidden = !custom;
             if (custom) input.focus();
+            renderMsaInfoCard();
+        });
+        $("subset-b-expr").addEventListener("input", () => {
+            if ($("msa-info-card").classList.contains("open")) renderMsaInfoCard();
         });
 
         $("compute-btn").addEventListener("click", startCompute);
@@ -1306,12 +1516,9 @@ window.DcaStudio = window.DcaStudio || {};
             msaViewer.setColorScheme(event.target.value);
         });
 
-        for (const id of ["msa-zoom-compact", "msa-zoom-standard", "msa-zoom-wide"]) {
+        for (const id of ["msa-zoom-full", "msa-zoom-in"]) {
             $(id).addEventListener("click", (event) => {
                 const mode = event.currentTarget.dataset.zoom;
-                for (const other of ["msa-zoom-compact", "msa-zoom-standard", "msa-zoom-wide"]) {
-                    $(other).setAttribute("aria-pressed", String(other === id));
-                }
                 msaViewer.setZoom(mode);
             });
         }
@@ -1418,15 +1625,22 @@ window.DcaStudio = window.DcaStudio || {};
         });
         document.addEventListener("click", (event) => {
             const pop = $("params-popover");
-            if (!pop.classList.contains("open")) return;
-            if (!pop.contains(event.target) && event.target !== $("params-btn")) {
+            if (pop.classList.contains("open") && !pop.contains(event.target) && event.target !== $("params-btn")) {
                 setParamsPopoverOpen(false);
+            }
+            const infoCard = $("msa-info-card");
+            if (infoCard.classList.contains("open") && !infoCard.contains(event.target) && event.target !== $("msa-info-btn")) {
+                setMsaInfoOpen(false);
             }
         });
         document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape" && $("params-popover").classList.contains("open")) {
-                setParamsPopoverOpen(false);
-                $("params-btn").focus();
+            if (event.key === "Escape") {
+                if ($("params-popover").classList.contains("open")) {
+                    setParamsPopoverOpen(false);
+                    $("params-btn").focus();
+                } else if ($("msa-info-card").classList.contains("open")) {
+                    setMsaInfoOpen(false, true);
+                }
             }
         });
 
@@ -1568,6 +1782,9 @@ window.DcaStudio = window.DcaStudio || {};
                 }).then((ok) => {
                     if (ok) showToast(t("Coloring 2D SSN by position {pos}.", { pos: label }), "info");
                 });
+            },
+            onZoomChange: (mode) => {
+                syncZoomButtons(mode);
             },
         });
 

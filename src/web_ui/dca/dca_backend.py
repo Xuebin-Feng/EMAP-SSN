@@ -981,6 +981,9 @@ def handle_dca_msa_index(viewer, request):
     )
     _get_session(viewer).put_msa_index(entry)
 
+    mean_occupancy = round(float(np.mean(col_occ)), 4) if len(col_occ) else 0.0
+    mean_conservation = round(float(np.mean(col_cons)), 4) if len(col_cons) else 0.0
+
     return 200, {
         "token": token,
         "total_rows": int(len(node_indices)),
@@ -991,6 +994,8 @@ def handle_dca_msa_index(viewer, request):
         "col_labels": col_labels,
         "col_occupancy": np.round(col_occ, 4).tolist(),
         "col_conservation": np.round(col_cons, 4).tolist(),
+        "mean_occupancy": mean_occupancy,
+        "mean_conservation": mean_conservation,
         "col_consensus": col_consensus,
         "selected_rows": selected_rows,
         "highlighted_row": highlighted_row,
@@ -1017,7 +1022,7 @@ def handle_dca_msa_slice(viewer, request):
     row_start = _query_int(qs, "row_start", 0, min_value=0)
     row_count = _query_int(qs, "row_count", 64, min_value=1, max_value=256)
     col_start = _query_int(qs, "col_start", 0, min_value=0)
-    col_count = _query_int(qs, "col_count", 128, min_value=1, max_value=512)
+    col_count = _query_int(qs, "col_count", 128, min_value=1, max_value=2048)
     pin_raw = _query_str(qs, "pin", None)
 
     total_rows = len(entry.node_indices)
@@ -2177,7 +2182,7 @@ def activate(viewer):
                 "Viewer",
                 "Open MSA & DCA Studio in browser for alignment exploration and co-evolution analysis",
             ),
-            icon="dna",
+            icon="layout-grid",
         )
         if not hasattr(viewer, "sidebar_buttons_to_persist"):
             viewer.sidebar_buttons_to_persist = []

@@ -20,6 +20,8 @@ from tests.tip_panel_fixtures import (  # noqa: E402
     svg_of,
 )
 from PySide6.QtCore import QEvent, Qt  # noqa: E402
+from PySide6.QtGui import QCursor  # noqa: E402
+from PySide6.QtWidgets import QScrollArea  # noqa: E402
 
 from desktop.Desktop_App import NAME_ITEM_ROLE  # noqa: E402
 from desktop.Studio_Theme import status_color  # noqa: E402
@@ -31,27 +33,115 @@ from desktop.Tip_Panel import (  # noqa: E402
     resolve,
     status_html,
 )
+from tests.config_cache_fixtures import stop_cache_hash_workers  # noqa: E402
 from tests.config_gui_loader import load_config_namespace, open_config_window  # noqa: E402
+from tests.theme_fixture import destroy_widget, flush_qt_widgets  # noqa: E402
 
 
 class ConfigWindowTipTests(WithApplication):
+    _COLOR_KEYS = (
+        "BACKGROUND_COLOR",
+        "TEXT_COLOR",
+        "INITIAL_NODE_COLOR",
+        "HOVER_COLOR",
+        "CONNECTED_NODE_COLOR",
+        "EDGE_COLOR",
+        "NODE_BOUNDARY_COLOR",
+    )
+    _DIR_KEYS = ("INPUT_FILE_DIR", "FASTA_DIR", "SETTING_EXPORT_DIR", "METADATA_DIR")
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.namespace = load_config_namespace()
+        cls._home = tempfile.TemporaryDirectory()
+        cls.window = open_config_window(cls.namespace["ConfigGUI"], pathlib.Path(cls._home.name))
+        stop_cache_hash_workers(cls.window)
+        cls.window.show()
+        for _ in range(4):
+            cls.app.processEvents()
+        cls.panel = cls.window.tip_panel
+        cls._initial_size = cls.window.size()
+        cls._initial_main_split = list(cls.window.main_split.sizes())
+        cls._initial_left_split = list(cls.window.left_split.sizes())
+        cls._initial_placeholder = plain_text(cls.panel.text())
+        cls._initial_colors = {k: cls.window.inputs[k].text() for k in cls._COLOR_KEYS}
+        cls._initial_dirs = {k: cls.window.inputs[k].text() for k in cls._DIR_KEYS}
+        dev = cls.window.inputs["LAYOUT_DEVICE_SELECTION"]
+        cls._initial_devices = (
+            dev.currentIndex(),
+            [(dev.itemText(i), dev.itemData(i), dev.itemData(i, NAME_ITEM_ROLE)) for i in range(dev.count())],
+        )
+        cl = cls.window.cache_card_list
+        cls._initial_cache = (
+            cl.currentIndex(),
+            cl.isEnabled(),
+            [(cl.itemText(i), cl.itemData(i)) for i in range(cl.count())],
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        destroy_widget(cls.window, cls.app)
+        cls.window = None
+        cls.panel = None
+        cls._home.cleanup()
 
     def setUp(self):
-        home = tempfile.TemporaryDirectory()
-        self.addCleanup(home.cleanup)
-        self.window = open_config_window(self.namespace["ConfigGUI"], pathlib.Path(home.name))
-        self.addCleanup(self._close)
-        self.window.show()
-        self.app.processEvents()
-        self.panel = self.window.tip_panel
+        self.window = self.__class__.window
+        self.panel = self.__class__.panel
+        self._reset_window_state()
+        self.addCleanup(flush_qt_widgets, self.app)
 
-    def _close(self):
-        self.window.close()
-        self.window.deleteLater()
+    def _reset_window_state(self):
+        cls = self.__class__
+        window = self.window
+        window.tabs.setCurrentIndex(0)
+        for key, text in cls._initial_colors.items():
+            field = window.inputs[key]
+            if field.text() != text:
+                field.setText(text)
+        with mock.patch.object(window, "_request_cache_discovery"):
+            for key, text in cls._initial_dirs.items():
+                field = window.inputs[key]
+                if field.text() != text:
+                    field.setText(text)
+        dev = window.inputs["LAYOUT_DEVICE_SELECTION"]
+        cur_devs = [(dev.itemText(i), dev.itemData(i), dev.itemData(i, NAME_ITEM_ROLE)) for i in range(dev.count())]
+        if cur_devs != cls._initial_devices[1] or dev.currentIndex() != cls._initial_devices[0]:
+            dev.blockSignals(True)
+            dev.clear()
+            for text, data, is_name in cls._initial_devices[1]:
+                dev.addItem(text, data)
+                if is_name is not None:
+                    dev.setItemData(dev.count() - 1, is_name, NAME_ITEM_ROLE)
+            dev.setCurrentIndex(cls._initial_devices[0])
+            dev.blockSignals(False)
+        cl = window.cache_card_list
+        cur_cache = [(cl.itemText(i), cl.itemData(i)) for i in range(cl.count())]
+        if (
+            cur_cache != cls._initial_cache[2]
+            or cl.currentIndex() != cls._initial_cache[0]
+            or cl.isEnabled() != cls._initial_cache[1]
+        ):
+            cl.blockSignals(True)
+            cl.clear()
+            for text, data in cls._initial_cache[2]:
+                cl.addItem(text, data)
+            cl.setEnabled(cls._initial_cache[1])
+            cl.setCurrentIndex(cls._initial_cache[0])
+            cl.blockSignals(False)
+            window._toggle_new_cache_input()
+        if window.size() != cls._initial_size:
+            window.resize(cls._initial_size)
+        window.move(0, 0)
+        if list(window.main_split.sizes()) != cls._initial_main_split:
+            window.main_split.setSizes(cls._initial_main_split)
+        if list(window.left_split.sizes()) != cls._initial_left_split:
+            window.left_split.setSizes(cls._initial_left_split)
+        for scroll in window.findChildren(QScrollArea):
+            scroll.horizontalScrollBar().setValue(0)
+            scroll.verticalScrollBar().setValue(0)
+        self.panel.setTip(cls._initial_placeholder)
         self.app.processEvents()
 
     def hover(self, widget):
@@ -312,6 +402,7 @@ class ConfigWindowTipTests(WithApplication):
     def test_the_real_pointer_resting_on_fields_shows_their_tips_until_a_message_and_a_left_click(self):
         # The path a user takes: Qt's own ToolTip event after its delay, then a status message,
         # then a left click. Config and VR Config share the rule; Tools has none by design.
+        self.addCleanup(QCursor.setPos, QCursor.pos())
         first, second = self.window.labels["NODE_FASTA_FILE"], self.window.labels["MSA_FILE"]
         self.window.tabs.setCurrentIndex(0)
         self.assertTrue(first.isVisible() and second.isVisible())

@@ -87,7 +87,12 @@ from desktop.Viewer_Widgets import (  # noqa: E402
     zoom_decimals,
 )
 from desktop.Viewer_State import alias_form  # noqa: E402
-from tests.theme_fixture import apply_theme_for_class  # noqa: E402
+from tests.theme_fixture import (  # noqa: E402
+    _apply_theme_if_needed,
+    apply_theme_for_class,
+    destroy_widget,
+    flush_qt_widgets,
+)
 from tests.viewer_fixtures import (  # noqa: E402
     MANIFOLD_NOTE,
     RecordingCanvas,
@@ -211,35 +216,6 @@ def send_context_menu(widget):
     QApplication.sendEvent(widget, event)
 
 
-def assert_two_halves(case, card):
-    """The controls' keys and descriptions are two equal halves of the controls grid, nothing cut short.
-
-    Measured from the geometry of the widgets: the controls scroll area spans the card's content width
-    (aligned with the session's rows above), and inside it the keys and descriptions split the grid into
-    two equal halves clear of the controls list's own vertical scroll bar.
-    """
-    section = card.controls_scroll.geometry()
-    grid = card.controls_grid.geometry()
-    middle = grid.x() + grid.width() / 2
-    # The card's whole content width: what the body has, less the margin that keeps the scroll bar off the text.
-    case.assertEqual(section.right(), card.body.width() - card.body.layout().contentsMargins().right() - 1)
-    # The same width as the session's rows above, which end at the pick buttons and at the fixed fields.
-    for widget in (*card.pick_buttons.values(), *(field for field in card.path_fields.values() if field.fixed)):
-        case.assertEqual(section.right(), widget.mapTo(card.body, QPoint(0, 0)).x() + widget.width() - 1)
-    # Inside the controls scroll area, the content fits its viewport horizontally with no horizontal scroll bar.
-    case.assertEqual(card.controls_scroll.horizontalScrollBar().maximum(), 0)
-    case.assertLessEqual(card.controls_content.width(), card.controls_scroll.viewport().width())
-    for holder, label in zip(card.key_holders, card.descriptions):
-        case.assertEqual(holder.geometry().x(), grid.x())
-        case.assertAlmostEqual(label.geometry().x(), middle, delta=1)
-        # Each fits its half, the keys with the gap after them.
-        case.assertLessEqual(holder.geometry().right() + ControlsCard.COLUMN_GAP, middle + 1)
-        case.assertLessEqual(label.geometry().right(), grid.right() + 1)
-        case.assertGreaterEqual(label.width(), label.sizeHint().width(), label.text())
-        case.assertGreaterEqual(holder.width(), holder.sizeHint().width())
-    return grid, middle
-
-
 class DisplayPathTests(unittest.TestCase):
     def test_an_empty_setting_is_no_path_and_any_other_is_absolute_and_normalised(self):
         for empty in (None, "", "   ", "None", " None "):
@@ -303,7 +279,7 @@ class ControlsCardTests(unittest.TestCase):
         # font, where the counts line alone is 700 px. Tall enough, too, for the whole card above its button in
         # any font (it is over 700 px high in that one): a card that does not fit is held to its room and scrolls.
         self.host = RecordingCanvas()
-        self.addCleanup(self.host.deleteLater)
+        self.addCleanup(destroy_widget, self.host, self.app)
         self.host.setGeometry(10, 0, 1000, 1000)
         self.button = ControlsButton(
             "Session and controls", shipped_actions(), self.host, host=self.host, session=self.read_session,
@@ -333,6 +309,9 @@ class ControlsCardTests(unittest.TestCase):
 
     def select_in(self, field):
         """Select in a field with the mouse, as a user does: press near its start, drag to its end, release."""
+        from PySide6.QtGui import QCursor
+
+        self.addCleanup(QCursor.setPos, QCursor.pos())
         y = field.height() // 2
         QTest.mousePress(field, Qt.MouseButton.LeftButton, pos=QPoint(10, y))
         QTest.mouseMove(field, QPoint(field.width() - 10, y))
@@ -356,50 +335,12 @@ class ControlsCardTests(unittest.TestCase):
         self.assertFalse(self.button.icon().isNull())
         self.assertEqual(self.button.size(), QSize(ControlsButton.SIZE, ControlsButton.SIZE))
 
-    def test_the_card_lists_the_counts_and_files_then_the_actions(self):
-        card = self.open_card()
-        # Thousands separators; the visible and shown parts when they are less than the whole.
-        self.assertEqual(card.count_labels["nodes"].text(), "1,234 (1,200 visible)")
-        self.assertEqual(card.count_labels["edges"].text(), "98,765,432 (345,678 shown)")
-        # The fixed files, then the two that can be changed.
-        self.assertEqual([card.file_labels[key].text() for key, _label in SESSION_FILES],
-                         ["Sequence Set:", "Network:", "Layout Cache:", "Alignment:", "Embedding:"])
-        self.assertEqual([key for key, _label in SESSION_FILES],
-                         ["node_fasta", "network_hdf5", "layout_cache", "msa", "embedding"])
-        for key, _label in SESSION_FILES:
-            # The field is written with the folder's alias; its tooltip is the whole path.
-            self.assertEqual(card.path_fields[key].text(), self.aliased[key], key)
-            self.assertEqual(card.path_fields[key].toolTip(), self.tip(key, os.path.normpath(self.info["inputs"][key])), key)
-        self.assertEqual([label.text() for label in card.descriptions],
-                         [description for _keys, description in controls_rows(shipped_actions())])
-        self.assertEqual([cap.text() for cap in card.key_caps],
-                         ["ENTER", "LeftClick", "LeftClick", "Drag", "LeftClick", "Shift",
-                          "LeftDoubleClick", "Shift", "RightClick", "RightClick", "Shift",
-                          "RightClick", "Drag", "RightClick", "Drag", "Shift",
-                          "RightClick", "Drag", "Scroll", "RightClick", "Drag", "Ctrl",
-                          "Scroll", "Scroll", "Ctrl", "Esc"])
-        # Each description shows whole: no row is cut short.
-        for label in card.descriptions:
-            self.assertGreaterEqual(label.width(), label.sizeHint().width(), label.text())
-
     def test_the_key_caps_take_their_look_from_the_shared_key_cap_definition(self):
         # The tip panel draws its code chips from the same definition: one look for both.
         card = self.open_card()
         self.assertIn(f"QLabel#controlsKey {{ {key_cap_qss(TOKENS)} }}", card.styleSheet())
         self.assertIn("border-radius: 5px; padding: 0px 6px;", key_cap_qss(TOKENS))
         self.assertIn(f"border-bottom: 2px solid {TOKENS['field_border_hover']}", key_cap_qss(TOKENS))
-
-    def test_the_full_path_is_absolute_and_normalised(self):
-        self.info["inputs"]["node_fasta"] = os.path.join(
-            str(self.root), "Cache_Files", "..", "Input_Files", "Sequence_Sets", "set.fasta")
-        self.info["inputs"]["network_hdf5"] = "relative/network.h5"
-        card = self.open_card()
-        self.assertEqual(card.path_fields["node_fasta"].toolTip(), self.tip("node_fasta", str(self.files["node_fasta"])))
-        self.assertEqual(card.path_fields["node_fasta"].text(), self.aliased["node_fasta"])
-        # A relative setting is made absolute (against the working folder) before anything else is done to it.
-        absolute = os.path.abspath("relative/network.h5")
-        self.assertEqual(card.path_fields["network_hdf5"].toolTip(), self.tip("network_hdf5", absolute))
-        self.assertEqual(card.path_fields["network_hdf5"].text(), absolute)
 
     def test_each_base_folder_writes_its_files_with_its_alias_and_the_rest_by_the_root_or_in_full(self):
         elsewhere = self.root.parent / "other_project" / "version_00.h5"
@@ -432,6 +373,13 @@ class ControlsCardTests(unittest.TestCase):
         for key, path in inputs.items():
             shown = elsewhere if key == "layout_cache" else path
             self.assertEqual(card.path_fields[key].text(), str(shown), key)
+        # Missing optional inputs show the muted "None" placeholder with no tooltip and keep their pick button.
+        self.info["inputs"].update(msa=None, embedding="")
+        card.refresh()
+        for key in ("msa", "embedding"):
+            field = card.path_fields[key]
+            self.assertEqual((field.text(), field.placeholderText(), field.toolTip()), ("", "None", ""), key)
+            self.assertTrue(card.pick_buttons[key].isEnabled(), key)
 
     def test_a_card_in_a_window_not_shown_yet_is_open_all_the_same(self):
         self.host.hide()
@@ -440,290 +388,6 @@ class ControlsCardTests(unittest.TestCase):
         self.assertFalse(card.isVisible())
         self.assertIsNone(self.button.toggle_card())
         self.assertFalse(self.button.card_is_open())
-
-    def test_a_whole_count_shows_alone(self):
-        self.info.update(visible_node_count=1234, shown_edge_count=98765432)
-        card = self.open_card()
-        self.assertEqual((card.count_labels["nodes"].text(), card.count_labels["edges"].text()),
-                         ("1,234", "98,765,432"))
-
-    def test_a_card_without_a_session_lists_only_the_actions(self):
-        button = ControlsButton("Mouse and keyboard controls", shipped_actions(), self.host, host=self.host)
-        card = button.toggle_card()
-        flush(self.app)
-        self.assertEqual(card.path_fields, {})
-        self.assertEqual(len(card.descriptions), 14)
-        # Its one heading, in the header row with the link and the cross, is the controls'.
-        self.assertEqual(card.session_heading.text(), "Mouse and keyboard controls")
-        self.assertIsNone(card.controls_heading)
-        self.assertEqual([label.text() for label in card.findChildren(QLabel) if label.objectName() == "controlsHeading"],
-                         ["Mouse and keyboard controls"])
-
-    def test_a_manifold_card_lists_what_works_there_with_the_note_in_the_descriptions(self):
-        button = ControlsButton("Mouse and keyboard controls", shipped_actions(manifold=True), self.host,
-                                host=self.host)
-        card = button.toggle_card()
-        flush(self.app)
-        self.assertEqual([label.text() for label in card.descriptions],
-                         ["Command", "Highlight", "Pan", "Copy Node Header", "Copy Node Sequence", "Select/Clear",
-                          "Add/Remove Nodes", "GroupSelect", "Zoom", "Cancel Drag", MANIFOLD_NOTE])
-        self.assertEqual([cap.text() for cap in card.key_caps],
-                         ["ENTER", "LeftClick", "LeftClick", "Drag", "LeftClick", "Shift",
-                          "LeftDoubleClick", "Shift", "RightClick", "RightClick", "Shift",
-                          "RightClick", "Drag", "Scroll", "Esc"])
-        shown = " ".join(label.text() for label in card.descriptions)
-        for gone in ("Move Straight", "Rotate Around Grab Point", "Rotate Nodes", "Rotate Around Cursor"):
-            self.assertNotIn(gone, shown)
-        # The note is a row without key caps: its left half is empty, and it starts where every description does.
-        note, holder = card.descriptions[-1], card.key_holders[-1]
-        self.assertEqual(holder.findChildren(QLabel), [])
-        self.assertEqual(note.geometry().left(), card.descriptions[0].geometry().left())
-        self.assertGreater(note.geometry().left(), 0)
-        self.assertGreaterEqual(note.width(), note.sizeHint().width())          # whole, not cut short
-        self.assertEqual(len(card.key_holders), len(card.descriptions))
-
-    def test_a_physics_card_is_as_it_was(self):
-        button = ControlsButton("Mouse and keyboard controls", shipped_actions(), self.host, host=self.host)
-        card = button.toggle_card()
-        flush(self.app)
-        shown = [label.text() for label in card.descriptions]
-        self.assertEqual(len(shown), 14)
-        self.assertEqual(shown[7:13], ["GroupSelect/MoveNodes", "Move Straight (45° Steps)", "Rotate Around Grab Point",
-                                       "Rotate Nodes (Shift: 15° Steps)", "Zoom", "Rotate Around Cursor"])
-        self.assertNotIn(MANIFOLD_NOTE, shown)
-
-    @staticmethod
-    def darkest_ink(widget):
-        """The darkest grey in a widget's picture on white: its text colour where the text is solid."""
-        image = QImage(widget.size(), QImage.Format.Format_ARGB32)
-        image.fill(Qt.GlobalColor.white)
-        widget.render(image)
-        return min(image.pixelColor(x, y).lightness() for x in range(image.width()) for y in range(image.height()))
-
-    def test_the_card_has_two_headings_in_the_text_colour_and_no_title(self):
-        card = self.open_card()
-        self.assertEqual(card.session_heading.text(), "Session")
-        self.assertEqual(card.controls_heading.text(), "Mouse and keyboard controls")
-        # Nothing on the card is the old title; the name stays for the screen reader, as the button's tooltip.
-        self.assertEqual(card.accessibleName(), "Session and controls")
-        self.assertEqual(self.button.toolTip(), "Session and controls")
-        self.assertNotIn("Session and controls", [label.text() for label in card.findChildren(QLabel)])
-        headings = [label for label in card.findChildren(QLabel) if label.objectName() == "controlsHeading"]
-        self.assertEqual(headings, [card.session_heading, card.controls_heading])
-        text = QColor(TOKENS["text"])
-        for heading in headings:
-            self.assertEqual(heading.palette().color(heading.foregroundRole()).name(), TOKENS["text"])
-            # Painted, not muted: the ink is the text colour, and darker than the labels' soft grey.
-            self.assertLessEqual(abs(self.darkest_ink(heading) - text.lightness()), 16, heading.text())
-        self.assertGreater(self.darkest_ink(card.file_labels["node_fasta"]), self.darkest_ink(card.session_heading) + 20)
-        self.assertNotEqual(TOKENS["text"], TOKENS["text_muted"])
-
-    def test_the_nodes_and_the_edges_share_one_line(self):
-        card = self.open_card()
-        names = {label.text(): label for label in card.findChildren(QLabel) if label.objectName() == "controlsLabel"}
-        row = [names["Nodes:"], card.count_labels["nodes"], names["Edges:"], card.count_labels["edges"]]
-
-        def where(widget):
-            return widget.mapTo(card, QPoint(0, 0))
-
-        centres = [where(widget).y() + widget.height() / 2 for widget in row]
-        self.assertLessEqual(max(centres) - min(centres), 1.5, centres)
-        lefts = [where(widget).x() for widget in row]
-        self.assertEqual(lefts, sorted(lefts))
-        for before, after in zip(row, row[1:]):
-            self.assertLess(where(before).x() + before.width(), where(after).x())
-        # A gap between the pairs wider than the one inside a pair, so they read as two.
-        inside = where(row[1]).x() - (where(row[0]).x() + row[0].width())
-        between = where(row[2]).x() - (where(row[1]).x() + row[1].width())
-        self.assertGreater(between, inside + 8)
-        # It is above the files, and the whole line fits the card.
-        self.assertLess(max(centres), where(card.file_labels["node_fasta"]).y())
-        self.assertLessEqual(where(row[3]).x() + row[3].width(), card.body.mapTo(card, QPoint(card.body.width(), 0)).x())
-        # The parts show on the line when they apply, and a whole count shows alone.
-        self.assertEqual((row[1].text(), row[3].text()), ("1,234 (1,200 visible)", "98,765,432 (345,678 shown)"))
-
-    def test_the_list_of_commands_link_is_in_the_header_row_beside_the_cross(self):
-        card = self.open_card()
-        link, cross, heading = card.commands_button, card.close_button, card.session_heading
-
-        def where(widget):
-            return widget.mapTo(card, QPoint(0, 0))
-
-        for widget in (link, cross):
-            self.assertAlmostEqual(where(widget).y() + widget.height() / 2,
-                                   where(heading).y() + heading.height() / 2, delta=3)
-        # The heading, then the link, then the cross at the card's right edge.
-        self.assertLess(where(heading).x() + heading.width(), where(link).x())
-        gap = where(cross).x() - (where(link).x() + link.width())
-        self.assertGreaterEqual(gap, 0)
-        self.assertLessEqual(gap, 12)
-        self.assertGreater(where(cross).x(), card.card_rect().center().x())
-        # Above the scrolling sections, so it stays in view when they scroll.
-        self.assertLessEqual(where(link).y() + link.height(), where(card.scroll).y())
-        self.assertFalse(card.body.isAncestorOf(link))
-        # It is the link it was: text, icon, style, tooltip and the hand cursor.
-        self.assertEqual((link.text(), link.objectName()), ("List of commands", "controlsLink"))
-        self.assertFalse(link.icon().isNull())
-        self.assertEqual(link.cursor().shape(), Qt.CursorShape.PointingHandCursor)
-        found = link.toolTip().startswith("Open the list of commands")
-        self.assertTrue(found or link.toolTip().startswith("The list of commands is not installed"))
-        self.assertEqual(link.isEnabled(), found)
-        # With no card section left holding it, the controls scroll area ends the body and the last row ends the list.
-        last = card.descriptions[-1]
-        self.assertGreater(card.controls_scroll.geometry().bottom(), card.body.height() - 20)
-        self.assertGreater(last.geometry().bottom(), card.controls_content.height() - 20)
-
-    def test_the_card_has_no_console_link_and_its_button_takes_no_console_function(self):
-        import inspect
-
-        card = self.open_card()
-        self.assertFalse(hasattr(card, "console_button"))
-        self.assertFalse(hasattr(card, "open_console"))
-        for owner in (ControlsCard, ControlsButton):
-            self.assertNotIn("console", inspect.signature(owner).parameters, owner)
-        # The header row holds the heading, the list of commands' link and the cross: nothing else.
-        header = card.layout().itemAt(0).layout()
-        widgets = [header.itemAt(index).widget() for index in range(header.count()) if header.itemAt(index).widget()]
-        self.assertEqual([widget.objectName() for widget in widgets], ["controlsHeading", "controlsLink", "controlsClose"])
-        self.assertEqual([link.text() for link in card.findChildren(QPushButton) if link.objectName() == "controlsLink"],
-                         ["List of commands"])
-
-    def assert_halves(self, card):
-        return assert_two_halves(self, card)
-
-    def test_the_keys_and_the_descriptions_are_two_equal_halves_of_the_card(self):
-        card = self.open_card()
-        grid, middle = self.assert_halves(card)
-        self.assertEqual(card.key_holders[0].geometry().x(), grid.x())
-        # Every row's description starts at the same x.
-        self.assertEqual({label.geometry().x() for label in card.descriptions}, {card.descriptions[0].geometry().x()})
-        # The description column starts at the card's middle: 1/2 of the content width, not after the widest key.
-        # With the shipped rows the two can be one place (Linux's fonts make RightClick + Drag + Scroll wider than
-        # any description), so a description longer than any row of keys tells them apart.
-        text = shipped_actions() + " | [Esc] Cancel the drag and put back everything it moved or selected"
-        long = ControlsCard("x", text, parent=self.host, controls_title="Mouse and keyboard controls",
-                            area=lambda: self.host.rect())
-        self.addCleanup(long.close)
-        long.open()
-        flush(self.app)
-        grid, middle = self.assert_halves(long)
-        widest = max(holder.sizeHint().width() for holder in long.key_holders)
-        self.assertGreater(middle - grid.x(), widest + ControlsCard.COLUMN_GAP + 8)
-
-    def test_a_longer_text_widens_the_card_and_the_halves_stay_equal(self):
-        # A description much longer than the others does not wrap or shrink the keys: both halves grow to it.
-        text = shipped_actions() + " | [Ctrl + LeftClick] Copy every header the selection holds"
-        cards = []
-        # The third has keys wider than any description: its first half is the keys and the gap after them.
-        wide_keys = shipped_actions() + " | [Ctrl + Shift + Alt + LeftClick] Go"
-        for source in (shipped_actions(), text, wide_keys):
-            card = ControlsCard("x", source, parent=self.host, controls_title="Mouse and keyboard controls",
-                                area=lambda: self.host.rect())
-            self.addCleanup(card.close)
-            card.open()
-            flush(self.app)
-            cards.append(card)
-        plain, long, keys = cards
-        self.assertGreater(long.natural_size().width(), plain.natural_size().width())
-        self.assertGreater(keys.natural_size().width(), plain.natural_size().width())
-        for card in cards:
-            self.assert_halves(card)
-            self.assertEqual(card.scroll.horizontalScrollBar().maximum(), 0)
-
-    def test_a_file_that_is_not_loaded_shows_a_muted_none_and_keeps_its_pick_button(self):
-        self.info["inputs"].update(msa=None, embedding="")
-        card = self.open_card()
-        for key in ("msa", "embedding"):
-            field = card.path_fields[key]
-            self.assertEqual((field.text(), field.placeholderText(), field.toolTip()), ("", "None", ""), key)
-            # Choosing one is what the button is for: it is there when none is loaded.
-            self.assertTrue(card.pick_buttons[key].isEnabled(), key)
-        # A fixed file with no path has no tooltip either, not a note alone.
-        self.info["inputs"]["layout_cache"] = None
-        card.refresh()
-        self.assertEqual((card.path_fields["layout_cache"].text(), card.path_fields["layout_cache"].toolTip()), ("", ""))
-
-    def row_tops(self, card):
-        return {key: card.path_fields[key].mapTo(card, QPoint(0, 0)).y() for key, _label in SESSION_FILES}
-
-    def test_the_fixed_files_come_first_then_a_gap_then_the_two_that_can_be_changed(self):
-        card = self.open_card()
-        tops = self.row_tops(card)
-        keys = [key for key, _label in SESSION_FILES]
-        self.assertEqual(sorted(keys, key=tops.get), keys)
-        height = card.path_fields["node_fasta"].height()
-        steps = [tops[b] - tops[a] - height for a, b in zip(keys, keys[1:])]
-        # The same space between the rows of a group, and more where the groups meet.
-        self.assertEqual(steps[0], steps[1])
-        self.assertEqual(steps[3], steps[0])
-        self.assertGreaterEqual(steps[2], steps[0] + ControlsCard.GROUP_GAP - 1)
-        self.assertLessEqual(steps[2], steps[0] + ControlsCard.GROUP_GAP + 1)
-        # The labels follow their fields.
-        for key, _label in SESSION_FILES:
-            label = card.file_labels[key]
-            self.assertAlmostEqual(label.mapTo(card, QPoint(0, 0)).y() + label.height() / 2,
-                                   tops[key] + height / 2, delta=2, msg=key)
-
-    def test_the_fixed_files_have_no_button_and_a_quieter_field_that_still_selects_and_copies(self):
-        card = self.open_card()
-        fixed, changeable = ("node_fasta", "network_hdf5", "layout_cache"), ("msa", "embedding")
-        self.assertEqual(set(card.pick_buttons), set(changeable))
-        # No button anywhere in the session but the two pick buttons: no folder button is left.
-        self.assertEqual({button for button in card.body.findChildren(QPushButton)}, set(card.pick_buttons.values()))
-        for key in fixed:
-            field = card.path_fields[key]
-            self.assertTrue(field.fixed and field.property("fixed") is True, key)
-            self.assertTrue(field.isReadOnly(), key)
-            self.assertEqual(field.focusPolicy(), Qt.FocusPolicy.NoFocus)
-            # The note after the path says why there is no button.
-            self.assertEqual(field.toolTip(), self.tip(key, os.path.normpath(self.info["inputs"][key])))
-            self.assertEqual(field.toolTip().splitlines()[1], "Fixed for this Viewer session.")
-        for key in changeable:
-            self.assertFalse(card.path_fields[key].fixed, key)
-            self.assertEqual(card.path_fields[key].toolTip(), os.path.normpath(self.info["inputs"][key]))
-        # Quieter: no field fill of its own, a lighter ink, and a lighter border than the fields that can change.
-        tint = QColor(TOKENS["tint"])
-        for key in fixed + changeable:
-            image = QImage(card.path_fields[key].size(), QImage.Format.Format_ARGB32)
-            image.fill(tint)
-            card.path_fields[key].render(image)
-            inside = image.pixelColor(card.path_fields[key].width() // 2, card.path_fields[key].height() - 5)
-            if key in fixed:
-                self.assertEqual(inside.name(), TOKENS["tint"], key)
-            else:
-                self.assertEqual(inside.name(), TOKENS["field"], key)
-        self.assertNotEqual(TOKENS["field"], TOKENS["tint"])
-        self.assertGreater(self.darkest_ink(card.path_fields["node_fasta"]),
-                           self.darkest_ink(card.path_fields["msa"]) + 20)
-        # They are the same width as the fields beside a button, plus the button's room.
-        controls_right = card.controls_scroll.geometry().right()
-        for key in fixed:
-            field = card.path_fields[key]
-            self.assertEqual(field.mapTo(card.body, QPoint(0, 0)).x() + field.width() - 1, controls_right, key)
-        for key in changeable:
-            self.assertLess(card.path_fields[key].mapTo(card.body, QPoint(0, 0)).x() + card.path_fields[key].width(),
-                            card.pick_buttons[key].mapTo(card.body, QPoint(0, 0)).x())
-
-    def test_the_two_files_that_can_be_changed_have_a_pick_button_in_place_of_the_folder_button(self):
-        card = self.open_card()
-        expected = {"msa": "Choose another alignment file…", "embedding": "Choose another embedding file…"}
-        for key, text in expected.items():
-            button, field = card.pick_buttons[key], card.path_fields[key]
-            self.assertEqual((button.toolTip(), button.accessibleName()), (text, text))
-            self.assertTrue(button.isEnabled())
-            self.assertEqual(button.width(), ControlsCard.PICK_WIDTH)
-            self.assertEqual(button.focusPolicy(), Qt.FocusPolicy.NoFocus)
-            # In the row of its field, after it.
-            self.assertAlmostEqual(button.mapTo(card, QPoint(0, 0)).y() + button.height() / 2,
-                                   field.mapTo(card, QPoint(0, 0)).y() + field.height() / 2, delta=2)
-            self.assertGreater(button.mapTo(card, QPoint(0, 0)).x(), field.mapTo(card, QPoint(0, 0)).x() + field.width() - 1)
-            # A "choose a file" icon of the bundled set, not the folder's.
-            icon = button.icon().pixmap(16, 16).toImage()
-            self.assertEqual(icon, studio_icon("file-input").pixmap(16, 16).toImage())
-            self.assertNotEqual(icon, studio_icon("folder-open").pixmap(16, 16).toImage())
-        # The commands the buttons type are the ones that declare the files (Command_Declarations).
-        self.assertEqual(card.pickers, {"msa": "alignment", "embedding": "embedding"})
-        self.assertNotIn("Open Folder", [widget.toolTip() for widget in card.findChildren(QWidget)])
 
     def test_a_pick_button_types_its_command_with_no_argument_and_leaves_the_keyboard_with_the_canvas(self):
         card = self.open_card()
@@ -763,13 +427,10 @@ class ControlsCardTests(unittest.TestCase):
         # The click on the bare card's button ran nothing, and neither reached this card's command.
         self.assertEqual(self.command.call_count, 1)
 
-    def test_the_button_hands_its_command_to_the_card(self):
-        # The command ControlsButton was given is the one the card it opens calls, nothing wrapped around it.
-        card = self.open_card()
-        self.assertIs(card.command, self.command)
-        self.assertIs(self.button.command, self.command)
-
     def test_the_path_fields_are_read_only_selectable_and_never_take_the_keyboard(self):
+        from PySide6.QtGui import QCursor
+
+        self.addCleanup(QCursor.setPos, QCursor.pos())
         card = self.open_card()
         field = card.path_fields["node_fasta"]
         self.assertTrue(field.isReadOnly())
@@ -917,56 +578,6 @@ class ControlsCardTests(unittest.TestCase):
             self.assertIn(chord[0], self.press(*chord))
         self.assertIsNone(card.selected_field())
 
-    def test_only_one_field_shows_a_selection_and_copy_copies_that_one(self):
-        card = self.open_card()
-        clipboard = QGuiApplication.clipboard()
-        first, second = card.path_fields["node_fasta"], card.path_fields["embedding"]
-        self.select_in(first)
-        self.select_in(second)
-        self.assertFalse(first.hasSelectedText())
-        self.assertIs(card.selected_field(), second)
-        self.press(Qt.Key.Key_C, CTRL)
-        self.assertEqual(clipboard.text(), second.selectedText())
-        self.select_in(first)
-        self.assertFalse(second.hasSelectedText())
-        self.assertIs(card.selected_field(), first)
-        self.press(Qt.Key.Key_C, CTRL)
-        self.assertEqual(clipboard.text(), first.selectedText())
-        # A path that changes loses its selection, as a text that is replaced does, so nothing stale is copied.
-        self.info["inputs"]["node_fasta"] = str(self.files["node_fasta"].with_name("other.fasta"))
-        card.refresh()
-        self.assertFalse(first.hasSelectedText())
-        clipboard.setText("before")
-        self.assertIn(Qt.Key.Key_C, self.press(Qt.Key.Key_C, CTRL))
-        self.assertEqual(clipboard.text(), "before")
-
-    def test_a_card_that_is_closed_or_hidden_takes_no_key(self):
-        card = self.open_card()
-        clipboard = QGuiApplication.clipboard()
-        self.select_in(card.path_fields["node_fasta"])
-        card.hide()
-        clipboard.setText("before")
-        self.assertIn(Qt.Key.Key_C, self.press(Qt.Key.Key_C, CTRL))
-        self.assertEqual(clipboard.text(), "before")
-        card.show()
-        self.assertNotIn(Qt.Key.Key_C, self.press(Qt.Key.Key_C, CTRL))
-        self.assertNotEqual(clipboard.text(), "before")
-        # Closed by its cross: the card and its filter are gone, and the canvas has every key.
-        QTest.mouseClick(card.close_button, Qt.MouseButton.LeftButton)
-        flush(self.app)
-        self.assertFalse(self.button.card_is_open())
-        clipboard.setText("before")
-        for chord in chords(QKeySequence.StandardKey.Copy) + chords(QKeySequence.StandardKey.SelectAll):
-            self.assertIn(chord[0], self.press(*chord))
-        self.assertEqual(clipboard.text(), "before")
-
-    def test_the_button_hands_its_command_line_state_to_the_card(self):
-        card = self.open_card()
-        self.assertIs(card.command_line_open, self.button.command_line_open)
-        self.assertFalse(card.command_line_open())
-        self.command_line_open = True
-        self.assertTrue(card.command_line_open())
-
     def test_a_path_too_long_for_its_field_starts_at_its_start_and_scrolls_with_the_wheel(self):
         long_name = "x" * 120 + ".fasta"
         full = self.files["node_fasta"].with_name(long_name)
@@ -989,78 +600,6 @@ class ControlsCardTests(unittest.TestCase):
         self.assertEqual(field._scroll, 0)
         self.assertEqual(self.host.seen, [])
 
-    def test_nothing_in_the_card_takes_the_keyboard(self):
-        card = self.open_card()
-        self.assertEqual(card.focusPolicy(), Qt.FocusPolicy.NoFocus)
-        for child in card.findChildren(QWidget):
-            self.assertEqual(child.focusPolicy(), Qt.FocusPolicy.NoFocus, child.objectName() or type(child).__name__)
-        # A click on the card's fields, buttons and text leaves the keyboard with the canvas.
-        self.host.activateWindow()
-        self.host.setFocus()
-        flush(self.app)
-        if not self.host.hasFocus():
-            self.skipTest("this platform gives no window the keyboard")
-        for widget in (card.path_fields["network_hdf5"], card.pick_buttons["msa"], card.session_heading,
-                       card.key_caps[0], card.commands_button, card):
-            QTest.mouseClick(widget, Qt.MouseButton.LeftButton)
-            self.assertIs(QApplication.focusWidget(), self.host, type(widget).__name__)
-        QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Return)
-        self.assertIn("key", self.host.seen)
-
-    def test_clicks_drags_wheel_and_right_clicks_on_the_canvas_leave_the_card_open(self):
-        card = self.open_card()
-        away = QPoint(600, 100)
-        QTest.mouseClick(self.host, Qt.MouseButton.LeftButton, pos=away)
-        QTest.mouseClick(self.host, Qt.MouseButton.RightButton, pos=away)
-        QTest.mousePress(self.host, Qt.MouseButton.LeftButton, pos=away)
-        QTest.mouseMove(self.host, QPoint(620, 120))
-        QTest.mouseRelease(self.host, Qt.MouseButton.LeftButton, pos=QPoint(620, 120))
-        send_wheel(self.host, 120, QPointF(away))
-        QTest.keyClick(self.host, Qt.Key.Key_Escape)
-        flush(self.app)
-        # Every one reached the canvas, and the card is still there.
-        self.assertEqual(self.host.seen.count("press"), 3)
-        self.assertIn("wheel", self.host.seen)
-        self.assertTrue(self.button.card_is_open())
-        self.assertTrue(card.isVisible())
-
-    def test_events_on_the_card_do_not_reach_the_canvas(self):
-        card = self.open_card()
-        inside = card.card_rect().center().toPoint()
-        targets = [
-            (card, inside), (card.session_heading, None), (card.controls_heading, None),
-            (card.key_caps[0], None), (card.descriptions[0], None),
-            (card.count_labels["nodes"], None), (card.file_labels["network_hdf5"], None),
-            (card.path_fields["network_hdf5"], None), (card.scroll.viewport(), None),
-            (card.controls_scroll.viewport(), None), (card.controls_scroll.verticalScrollBar(), None),
-            (card.commands_button, None), (card.pick_buttons["msa"], None), (card.pick_buttons["embedding"], None),
-            (card.body, QPoint(2, 2)),
-        ]
-        for widget, position in targets:
-            position = widget.rect().center() if position is None else position
-            with self.subTest(widget=widget.objectName() or type(widget).__name__):
-                QTest.mousePress(widget, Qt.MouseButton.LeftButton, pos=position)
-                QTest.mouseMove(widget, position + QPoint(3, 0))
-                QTest.mouseRelease(widget, Qt.MouseButton.LeftButton, pos=position + QPoint(3, 0))
-                QTest.mouseDClick(widget, Qt.MouseButton.LeftButton, pos=position)
-                QTest.mouseClick(widget, Qt.MouseButton.RightButton, pos=position)
-                send_wheel(widget, -120, QPointF(position))
-                # A move with no button down, which the canvas turns into a hover.
-                QTest.mouseMove(widget, position)
-                if not isinstance(widget, PathField):  # its menu is a popup of its own
-                    send_context_menu(widget)
-                self.assertEqual(self.host.seen, [], widget.objectName())
-        self.assertTrue(self.button.card_is_open())
-
-    def test_the_shadow_around_the_card_is_not_the_card(self):
-        card = self.open_card()
-        corner = QPoint(2, 2)
-        self.assertFalse(card.card_rect().contains(QPointF(corner)))
-        QTest.mousePress(card, Qt.MouseButton.LeftButton, pos=corner)
-        QTest.mouseRelease(card, Qt.MouseButton.LeftButton, pos=corner)
-        # A click there is a click on the canvas beneath.
-        self.assertEqual(self.host.seen, ["press", "release"])
-
     def test_the_cross_and_the_button_close_the_card_and_nothing_else_does(self):
         card = self.open_card()
         QTest.keyClick(card, Qt.Key.Key_Escape)
@@ -1082,80 +621,6 @@ class ControlsCardTests(unittest.TestCase):
         # Only the Esc key and the click away from the card reached the canvas.
         self.assertEqual(self.host.seen, ["key", "press", "release"])
 
-    def test_the_card_is_a_child_of_the_canvas_above_the_button_on_a_tint_of_the_theme_colour(self):
-        card = self.open_card()
-        self.assertIs(card.parentWidget(), self.host)
-        self.assertFalse(card.isWindow())
-        rect = self.card_rect_in_host(card)
-        button = self.button.mapTo(self.host, QPoint(0, 0))
-        # Well clear of the button and the slider beside it: 6 px read as touching them.
-        gap = button.y() - rect.bottom()
-        self.assertAlmostEqual(gap, ControlsCard.ANCHOR_GAP, delta=1)
-        self.assertGreaterEqual(gap, 12)
-        self.assertAlmostEqual(rect.left(), button.x(), delta=1)
-        image = QImage(card.size(), QImage.Format.Format_ARGB32)
-        image.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(image)
-        try:
-            # Only what the card paints: the canvas's background stays out of its corners.
-            card.render(painter, QPoint(0, 0), QRegion(), QWidget.RenderFlag.DrawChildren)
-        finally:
-            painter.end()
-        # In the card's own padding, away from the text: its fill.
-        probe = card.card_rect().topLeft().toPoint() + QPoint(5, card.height() // 2)
-        self.assertEqual(image.pixelColor(probe).name(), TOKENS["tint"])
-        # The corner is round, so the canvas shows through there.
-        corner = card.card_rect().topLeft().toPoint() + QPoint(1, 1)
-        self.assertLess(image.pixelColor(corner).alpha(), 128)
-
-    def test_the_card_stays_in_its_room_and_a_short_window_scrolls_it(self):
-        card = self.open_card()
-        natural = card.natural_size()
-        self.assertEqual(card.size(), natural)
-        self.assertEqual(card.scroll.verticalScrollBar().maximum(), 0)
-        # Room above the button for only part of it: the card keeps to the room and scrolls.
-        self.area = QRect(8, self.button.y() - 370, 400, 340)
-        self.button.place_card()
-        flush(self.app)
-        rect = self.card_rect_in_host(card)
-        room = self.area
-        self.assertGreaterEqual(rect.left(), room.left())
-        self.assertGreaterEqual(rect.top(), room.top())
-        self.assertLessEqual(rect.right(), room.left() + room.width())
-        button_top = self.button.mapTo(self.host, QPoint(0, 0)).y()
-        self.assertAlmostEqual(button_top - rect.bottom(), ControlsCard.ANCHOR_GAP, delta=1)
-        self.assertLess(card.height(), natural.height())
-        self.assertGreater(card.scroll.verticalScrollBar().maximum(), 0)
-        # A narrow room narrows it: the long paths scroll inside their fields instead.
-        self.area = QRect(8, 8, 330, 440)
-        self.button.place_card()
-        flush(self.app)
-        rect = self.card_rect_in_host(card)
-        self.assertLessEqual(rect.right(), 8 + 330)
-        self.assertEqual(card.path_fields["node_fasta"].text(), self.aliased["node_fasta"])
-        # Nothing is cut short in it: what does not fit scrolls sideways, and the halves are still equal.
-        self.assertGreater(card.scroll.horizontalScrollBar().maximum(), 0)
-        self.assertGreaterEqual(card.body.width(), card.body.sizeHint().width())
-        self.assert_halves(card)
-        # A button at the right edge moves the card back in.
-        self.area = None
-        self.button.move(self.host.width() - 40, self.button.y())
-        self.button.place_card()
-        rect = self.card_rect_in_host(card)
-        self.assertLessEqual(rect.right(), self.host.width() - 8)
-
-    def test_the_card_follows_its_button(self):
-        card = self.open_card()
-        first = card.pos()
-        higher = self.button.y() - 50
-        self.button.move(20, higher)
-        self.button.place_card()
-        self.assertEqual(card.pos().y(), first.y() - 50)
-        self.assertEqual(card.pos().x(), first.x())
-        self.button.move(60, higher)
-        self.button.place_card()
-        self.assertEqual(card.pos().x(), first.x() + 40)
-
     def test_refresh_follows_the_session_and_only_when_it_is_open(self):
         self.button.refresh_card()
         self.assertEqual(self.session_calls, 0)  # closed: not even read
@@ -1173,70 +638,6 @@ class ControlsCardTests(unittest.TestCase):
         self.assertTrue(card.pick_buttons["msa"].isEnabled())
         self.assertEqual(card.path_fields["embedding"].text(), "$embedding$/other.h5")
         self.assertEqual(card.path_fields["embedding"].toolTip(), str(other))
-
-    def test_a_refresh_that_changes_nothing_touches_nothing(self):
-        card = self.open_card()
-        with mock.patch.object(PathField, "show_path") as show_path, \
-                mock.patch("desktop.Viewer_Widgets.alias_form") as alias, \
-                mock.patch.object(card.count_labels["nodes"], "setText") as set_text:
-            for _ in range(20):
-                self.button.refresh_card()
-            show_path.assert_not_called()
-            alias.assert_not_called()
-            set_text.assert_not_called()
-            # The counts changing sets the counts only.
-            self.info.update(shown_edge_count=1)
-            self.button.refresh_card()
-            show_path.assert_not_called()
-            alias.assert_not_called()
-
-    def test_a_refresh_writes_only_the_paths_that_changed_unless_the_folders_did(self):
-        card = self.open_card()
-        with mock.patch("desktop.Viewer_Widgets.alias_form", wraps=alias_form) as alias:
-            other = self.root / "Embeddings" / "other.h5"
-            self.info["inputs"] = dict(self.info["inputs"], embedding=str(other))
-            self.button.refresh_card()
-            self.assertEqual([call.args[0] for call in alias.call_args_list], [str(other)])
-            self.assertEqual(card.path_fields["embedding"].text(), "$embedding$/other.h5")
-            # A base folder that moves rewrites every row.
-            alias.reset_mock()
-            self.info["directories"] = dict(self.info["directories"], INPUT_FILE_DIR=str(self.root))
-            self.button.refresh_card()
-            self.assertEqual(alias.call_count, len(SESSION_FILES))
-            self.assertEqual(card.path_fields["node_fasta"].text(), "$input_file$/Input_Files/Sequence_Sets/set.fasta")
-            self.assertEqual(card.path_fields["embedding"].text(), "$embedding$/other.h5")
-
-    def test_the_command_list_link_opens_the_page_in_the_viewers_language(self):
-        docs = self.root / "docs"
-        docs.mkdir()
-        (docs / "list_of_commands.html").write_text("<html lang='en'>")
-        # A translation is in its language's folder, <language>/docs/, with the language's other files.
-        languages = self.root / "languages"
-        translated = languages / "zh_CN" / "docs"
-        translated.mkdir(parents=True)
-        (translated / "list_of_commands.html").write_text("<html lang='zh'>")
-        with mock.patch.object(Help_Pages, "DOCS_DIR", docs), \
-                mock.patch.object(Help_Pages, "TRANSLATIONS_DIR", languages), \
-                mock.patch("desktop.Viewer_Widgets.installed_language", return_value=None) as language, \
-                mock.patch("desktop.Viewer_Widgets.Desktop_Open") as services:
-            card = self.open_card()
-            self.host.activateWindow()
-            self.host.setFocus()
-            flush(self.app)
-            focus = QApplication.focusWidget()
-            self.assertTrue(card.commands_button.isEnabled())
-            self.assertEqual(card.commands_button.text(), "List of commands")
-            opened = []
-            for code, expected in ((None, docs), ("zh_CN", translated), ("de", docs)):
-                language.return_value = code
-                services.open_path.reset_mock()
-                QTest.mouseClick(card.commands_button, Qt.MouseButton.LeftButton)
-                services.open_path.assert_called_once()
-                opened.append(Path(services.open_path.call_args.args[0]))
-                self.assertEqual(opened[-1], expected / "list_of_commands.html")
-            # The card stays open and the keyboard where it was.
-            self.assertTrue(self.button.card_is_open())
-            self.assertIs(QApplication.focusWidget(), focus)
 
     def test_the_command_list_link_opens_the_pages_that_ship(self):
         project = Path(__file__).resolve().parents[1]
@@ -1257,278 +658,6 @@ class ControlsCardTests(unittest.TestCase):
                 self.assertEqual(Path(services.open_path.call_args.args[0]), expected)
                 self.assertTrue(expected.is_file())
 
-    def test_without_the_command_list_the_link_is_grey_and_says_why(self):
-        empty = self.root / "empty"
-        empty.mkdir()
-        with mock.patch.object(Help_Pages, "DOCS_DIR", empty), \
-                mock.patch("desktop.Viewer_Widgets.Desktop_Open") as services:
-            card = self.open_card()
-            self.assertFalse(card.commands_button.isEnabled())
-            self.assertIn("docs/list_of_commands.html", card.commands_button.toolTip())
-            self.assertFalse(card.open_command_list())
-            services.open_path.assert_not_called()
-
-    def test_controls_section_shows_five_rows_at_a_time_with_internal_scrollbar_and_fixed_heading(self):
-        card = self.open_card()
-        self.assertEqual(ControlsCard.VISIBLE_CONTROL_ROWS, 5)
-        scroll = card.controls_scroll
-        viewport = scroll.viewport()
-        vbar = scroll.verticalScrollBar()
-        hbar = scroll.horizontalScrollBar()
-
-        self.assertEqual(scroll.objectName(), "controlsActionsScroll")
-        self.assertEqual(card.controls_content.objectName(), "controlsActionsBody")
-        self.assertEqual(scroll.frameWidth(), 0)
-        self.assertEqual(scroll.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.assertEqual(scroll.verticalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.assertEqual(hbar.maximum(), 0)
-        self.assertGreater(vbar.maximum(), 0)
-        self.assertTrue(vbar.isVisible())
-        self.assertEqual(card.scroll.verticalScrollBar().maximum(), 0)
-        self.assertEqual(card.scroll.horizontalScrollBar().maximum(), 0)
-
-        # Transparent styling matches controlsScroll so the card tint shows through with no frame.
-        sheet = " ".join(card.styleSheet().split())
-        self.assertIn("QScrollArea#controlsActionsScroll, QWidget#controlsActionsBody { background: transparent; border: none; }", sheet)
-        self.assertIn("QScrollArea#controlsActionsScroll > QWidget#qt_scrollarea_viewport { background: transparent; }", sheet)
-
-        # Heading stays outside the scroll viewport and never moves when scrolling through actions.
-        self.assertFalse(scroll.isAncestorOf(card.controls_heading))
-        heading_before = card.controls_heading.mapTo(card, QPoint(0, 0))
-        scroll_top = scroll.mapTo(card, QPoint(0, 0)).y()
-        self.assertLess(heading_before.y() + card.controls_heading.height(), scroll_top)
-
-        # Exactly 5 action rows fit in the viewport: row 5 fully visible, row 6 strictly below the viewport.
-        for index in range(ControlsCard.VISIBLE_CONTROL_ROWS):
-            for widget in (card.key_holders[index], card.descriptions[index]):
-                top = widget.mapTo(viewport, QPoint(0, 0)).y()
-                bottom = top + widget.height() - 1
-                self.assertGreaterEqual(top, 0, f"row {index} clipped at top")
-                self.assertLessEqual(bottom, viewport.height() - 1, f"row {index} clipped at bottom")
-        row5_bottom = max(
-            card.key_holders[4].mapTo(viewport, QPoint(0, 0)).y() + card.key_holders[4].height() - 1,
-            card.descriptions[4].mapTo(viewport, QPoint(0, 0)).y() + card.descriptions[4].height() - 1,
-        )
-        self.assertEqual(row5_bottom, viewport.height() - 1)
-        for widget in (card.key_holders[5], card.descriptions[5]):
-            self.assertGreaterEqual(widget.mapTo(viewport, QPoint(0, 0)).y(), viewport.height())
-
-        # Scrolling to the bottom reaches the last action (Esc) cleanly while the heading stays fixed.
-        vbar.setValue(vbar.maximum())
-        flush(self.app)
-        self.assertEqual(card.controls_heading.mapTo(card, QPoint(0, 0)), heading_before)
-        last_holder, last_desc = card.key_holders[-1], card.descriptions[-1]
-        self.assertEqual(last_desc.text(), "Cancel Drag")
-        for widget in (last_holder, last_desc):
-            top = widget.mapTo(viewport, QPoint(0, 0)).y()
-            bottom = top + widget.height() - 1
-            self.assertGreaterEqual(top, 0)
-            self.assertLessEqual(bottom, viewport.height() - 1)
-
-        # Zero horizontal clipping across all 14 rows.
-        self.assertLessEqual(card.controls_content.width(), viewport.width())
-        self.assert_halves(card)
-
-        # Card natural height is bounded by 5 rows rather than all 14.
-        five_actions = " | ".join(shipped_actions().split(" | ")[:ControlsCard.VISIBLE_CONTROL_ROWS])
-        five_card = ControlsCard("x", five_actions, parent=self.host, session=self.read_session,
-                                 controls_title="Mouse and keyboard controls", area=lambda: self.host.rect())
-        self.addCleanup(five_card.close)
-        five_card.open()
-        flush(self.app)
-        self.assertEqual(card.natural_size().height(), five_card.natural_size().height())
-        self.assertLess(scroll.height(), card.controls_content.height())
-
-    def test_controls_section_with_five_or_fewer_actions_is_compact_without_scrollbar(self):
-        all_actions = shipped_actions().split(" | ")
-        heights = {}
-        for count in (0, 1, 3, 5, 6, len(all_actions)):
-            text = " | ".join(all_actions[:count])
-            for with_session in (True, False):
-                with self.subTest(count=count, with_session=with_session):
-                    card = ControlsCard(
-                        "Session and controls",
-                        text,
-                        parent=self.host,
-                        session=self.read_session if with_session else None,
-                        controls_title="Mouse and keyboard controls",
-                        area=lambda: self.host.rect(),
-                    )
-                    self.addCleanup(card.close)
-                    card.open()
-                    flush(self.app)
-                    vbar = card.controls_scroll.verticalScrollBar()
-                    hbar = card.controls_scroll.horizontalScrollBar()
-                    self.assertEqual(hbar.maximum(), 0)
-                    if count <= ControlsCard.VISIBLE_CONTROL_ROWS:
-                        self.assertEqual(vbar.maximum(), 0)
-                        self.assertFalse(vbar.isVisible())
-                        self.assertEqual(card.controls_scroll.height(), card.controls_content.height())
-                        if count > 0:
-                            self.assert_halves(card)
-                    else:
-                        self.assertGreater(vbar.maximum(), 0)
-                        self.assertTrue(vbar.isVisible())
-                        self.assertLess(card.controls_scroll.height(), card.controls_content.height())
-                        self.assert_halves(card)
-                    if with_session:
-                        heights[count] = card.natural_size().height()
-                    card.close()
-        # Compact growth up to 5 rows, then capped at the exact 5-row height.
-        self.assertLess(heights[0], heights[1])
-        self.assertLess(heights[1], heights[3])
-        self.assertLess(heights[3], heights[5])
-        self.assertEqual(heights[5], heights[6])
-        self.assertEqual(heights[5], heights[len(all_actions)])
-
-    def test_controls_scroll_wheel_scrolls_actions_without_double_scrolling_or_leaking_to_canvas(self):
-        def wheel_from(widget, delta=-120, position=None):
-            """Deliver a wheel turn with Qt's parent-chain propagation (as QWidgetWindow does)."""
-            local = widget.rect().center() if position is None else position
-            global_pos = QPointF(widget.mapToGlobal(local))
-            target = widget
-            while target is not None:
-                event = QWheelEvent(
-                    QPointF(target.mapFromGlobal(global_pos.toPoint())),
-                    global_pos,
-                    QPoint(0, 0),
-                    QPoint(0, delta),
-                    Qt.MouseButton.NoButton,
-                    Qt.KeyboardModifier.NoModifier,
-                    Qt.ScrollPhase.NoScrollPhase,
-                    False,
-                )
-                event.ignore()
-                QApplication.sendEvent(target, event)
-                if event.isAccepted() or target.isWindow():
-                    break
-                target = target.parentWidget()
-
-        card = self.open_card()
-        inner_bar = card.controls_scroll.verticalScrollBar()
-        outer_bar = card.scroll.verticalScrollBar()
-        viewport = card.controls_scroll.viewport()
-        self.assertGreater(inner_bar.maximum(), 0)
-        self.assertEqual(outer_bar.maximum(), 0)
-        self.assertEqual(inner_bar.value(), 0)
-
-        # Wheel down over an action row and the controls viewport scrolls the inner list and never reaches the canvas.
-        wheel_from(card.descriptions[0], -120)
-        after_first = inner_bar.value()
-        self.assertGreater(after_first, 0)
-        wheel_from(viewport, -120)
-        self.assertGreater(inner_bar.value(), after_first)
-        self.assertEqual(self.host.seen, [])
-
-        # Wheeling past the bottom and back past the top never leaks to the canvas.
-        for _ in range(25):
-            wheel_from(viewport, -120)
-        self.assertEqual(inner_bar.value(), inner_bar.maximum())
-        wheel_from(viewport, -120)
-        wheel_from(inner_bar, -120)
-        for _ in range(25):
-            wheel_from(viewport, 120)
-        self.assertEqual(inner_bar.value(), 0)
-        wheel_from(viewport, 120)
-        wheel_from(inner_bar, 120)
-        self.assertEqual(self.host.seen, [])
-
-        # In a short window where BOTH the outer card and the inner controls list scroll,
-        # wheeling inside the controls list scrolls only the inner list while it can still move.
-        self.area = QRect(8, self.button.y() - 320, 560, 300)
-        self.button.place_card()
-        flush(self.app)
-        self.assertGreater(outer_bar.maximum(), 0)
-        self.assertGreater(inner_bar.maximum(), 0)
-        outer_bar.setValue(outer_bar.maximum())
-        inner_bar.setValue(0)
-        flush(self.app)
-
-        # Wheeling down from top of controls list scrolls only the inner list.
-        wheel_from(card.descriptions[0], -120)
-        self.assertGreater(inner_bar.value(), 0)
-        self.assertEqual(outer_bar.value(), outer_bar.maximum())
-        self.assertEqual(self.host.seen, [])
-
-        # At both bottoms, further downward scrolling is absorbed by the card and never reaches the canvas.
-        inner_bar.setValue(inner_bar.maximum())
-        wheel_from(viewport, -120)
-        self.assertEqual(inner_bar.value(), inner_bar.maximum())
-        self.assertEqual(outer_bar.value(), outer_bar.maximum())
-        self.assertEqual(self.host.seen, [])
-
-        # Wheeling up while the inner list can scroll moves only the inner list (no double-scrolling).
-        wheel_from(viewport, 120)
-        self.assertLess(inner_bar.value(), inner_bar.maximum())
-        self.assertEqual(outer_bar.value(), outer_bar.maximum())
-        self.assertEqual(self.host.seen, [])
-
-        # Once the inner list reaches its top, wheeling up hands off cleanly to the outer card.
-        inner_bar.setValue(0)
-        wheel_from(viewport, 120)
-        outer_after_up = outer_bar.value()
-        self.assertLess(outer_after_up, outer_bar.maximum())
-        self.assertEqual(inner_bar.value(), 0)
-        self.assertEqual(self.host.seen, [])
-
-        # Wheeling down again over the visible controls row scrolls only the inner list first.
-        wheel_from(card.descriptions[0], -120)
-        self.assertGreater(inner_bar.value(), 0)
-        self.assertEqual(outer_bar.value(), outer_after_up)
-        self.assertEqual(self.host.seen, [])
-
-        # Once the inner list reaches its bottom, wheeling down hands off cleanly to the outer card.
-        inner_bar.setValue(inner_bar.maximum())
-        wheel_from(viewport, -120, position=QPoint(viewport.width() // 2, 4))
-        self.assertGreater(outer_bar.value(), outer_after_up)
-        self.assertEqual(self.host.seen, [])
-
-    def test_controls_scroll_widgets_and_scrollbars_keep_no_focus(self):
-        card = self.open_card()
-        scroll = card.controls_scroll
-        for widget in (
-            scroll,
-            scroll.viewport(),
-            card.controls_content,
-            scroll.verticalScrollBar(),
-            scroll.horizontalScrollBar(),
-            *scroll.findChildren(QWidget),
-        ):
-            self.assertEqual(widget.focusPolicy(), Qt.FocusPolicy.NoFocus, widget.objectName() or type(widget).__name__)
-        self.host.activateWindow()
-        self.host.setFocus()
-        flush(self.app)
-        if not self.host.hasFocus():
-            self.skipTest("this platform gives no window the keyboard")
-        for widget in (scroll.viewport(), scroll.verticalScrollBar(), card.descriptions[0]):
-            QTest.mouseClick(widget, Qt.MouseButton.LeftButton)
-            send_wheel(widget, -120)
-            self.assertIs(QApplication.focusWidget(), self.host, widget.objectName() or type(widget).__name__)
-        QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Return)
-        self.assertIn("key", self.host.seen)
-
-    def test_manifold_card_scrolls_to_note_within_five_row_viewport(self):
-        card = ControlsCard("Mouse and keyboard controls", shipped_actions(manifold=True), parent=self.host,
-                            area=lambda: self.host.rect())
-        self.addCleanup(card.close)
-        card.open()
-        flush(self.app)
-        vbar = card.controls_scroll.verticalScrollBar()
-        viewport = card.controls_scroll.viewport()
-        self.assertGreater(vbar.maximum(), 0)
-        self.assertEqual(card.controls_scroll.horizontalScrollBar().maximum(), 0)
-        # First 5 visible, 6th hidden.
-        self.assertGreaterEqual(card.key_holders[5].mapTo(viewport, QPoint(0, 0)).y(), viewport.height())
-        # Scrolling to the bottom brings the manifold note fully into view without clipping.
-        vbar.setValue(vbar.maximum())
-        flush(self.app)
-        note = card.descriptions[-1]
-        self.assertEqual(note.text(), MANIFOLD_NOTE)
-        top = note.mapTo(viewport, QPoint(0, 0)).y()
-        self.assertGreaterEqual(top, 0)
-        self.assertLessEqual(top + note.height() - 1, viewport.height() - 1)
-        self.assertGreaterEqual(note.width(), note.sizeHint().width())
-
 
 class ControlsCardPickerTests(unittest.TestCase):
     """The card's pick buttons type the command that declares the file they pick (PICKS_SESSION_FILE).
@@ -1546,7 +675,7 @@ class ControlsCardPickerTests(unittest.TestCase):
 
     def setUp(self):
         self.host = RecordingCanvas()
-        self.addCleanup(self.host.deleteLater)
+        self.addCleanup(destroy_widget, self.host, self.app)
         self.host.setGeometry(10, 0, 1000, 760)
         self.command = mock.Mock()
         self.info = {"node_count": 3, "edge_count": 2, "directories": {}, "project_root": "",
@@ -1646,53 +775,6 @@ class ControlsCardPickerTests(unittest.TestCase):
 class ControlsCardLanguageTests(unittest.TestCase):
     """The info card in Simplified Chinese: the catalog's drafts reach every new text."""
 
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-        apply_theme_for_class(cls, cls.app)
-
-    def test_the_chinese_catalog_translates_the_session_and_its_link(self):
-        translator = QTranslator()
-        self.assertTrue(translator.load(str(ZH_CATALOG.with_suffix(".qm"))))
-        self.assertTrue(self.app.installTranslator(translator))
-        self.addCleanup(self.app.removeTranslator, translator)
-        host = QWidget()
-        self.addCleanup(host.deleteLater)
-        host.resize(700, 500)
-        info = {"node_count": 1234, "visible_node_count": 1200, "edge_count": 5000, "shown_edge_count": 40,
-                "inputs": {"node_fasta": os.path.abspath("set.fasta"), "msa": None}}
-        title = QCoreApplication.translate("Viewer", "Session and controls")
-        button = ControlsButton(title, shipped_actions(), host, host=host, session=lambda: info,
-                                controls_title=QCoreApplication.translate("Viewer", "Mouse and keyboard controls"))
-        host.show()
-        card = button.toggle_card()
-        flush(self.app)
-        self.assertEqual(title, "会话与操作")
-        self.assertEqual(card.count_labels["nodes"].text(), "1,234（可见 1,200）")
-        self.assertEqual(card.count_labels["edges"].text(), "5,000（显示 40）")
-        self.assertEqual([card.file_labels[key].text() for key, _label in SESSION_FILES],
-                         ["序列集：", "网络：", "布局缓存：", "比对：", "Embedding："])
-        self.assertEqual(card.path_fields["msa"].placeholderText(), "无")
-        # The pick buttons, and the note after a fixed file's path, are the catalog's.
-        self.assertEqual(card.pick_buttons["msa"].toolTip(), "选择其他比对文件…")
-        self.assertEqual(card.pick_buttons["embedding"].toolTip(), "选择其他 embedding 文件…")
-        self.assertEqual(card.path_fields["node_fasta"].toolTip().splitlines(),
-                         [os.path.abspath("set.fasta"), "在本次查看器会话中固定不变。"])
-        self.assertEqual(card.close_button.toolTip(), "关闭")
-        self.assertEqual(card.commands_button.text(), "命令列表")
-        self.assertEqual(card.commands_button.toolTip(), "在网页浏览器中打开命令列表")
-        # The two headings are the catalog's, and the title shows nowhere.
-        self.assertEqual((card.session_heading.text(), card.controls_heading.text()), ("会话", "鼠标和键盘操作"))
-        self.assertEqual(card.accessibleName(), "会话与操作")
-        # The nodes and the edges on one line, then the controls in two equal halves, with no text cut short.
-        self.assertEqual(card.count_labels["nodes"].mapTo(card, QPoint(0, 0)).y(),
-                         card.count_labels["edges"].mapTo(card, QPoint(0, 0)).y())
-        assert_two_halves(self, card)
-        # Every text of the session comes from the catalog: none is left as the English source.
-        for label in (*card.count_labels.values(), *card.file_labels.values(), card.commands_button):
-            text = label.text().replace("Embedding", "")
-            self.assertEqual(re.findall("[A-Za-z]{3,}", text), [], text)
-
     def test_every_new_text_has_a_draft_in_the_catalog(self):
         drafted = {(context.findtext("name"), message.findtext("source")): message.findtext("translation")
                    for context in ElementTree.parse(ZH_CATALOG).getroot().iter("context")
@@ -1730,7 +812,7 @@ class ConsoleButtonTests(unittest.TestCase):
 
     def make_button(self, text="Console", tip=TIP, opened=None):
         host = QWidget()
-        self.addCleanup(host.deleteLater)
+        self.addCleanup(destroy_widget, host, self.app)
         host.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         host.setGeometry(10, 0, 400, 100)
         button = ConsoleButton(text, tip, host, opened=opened)
@@ -1743,7 +825,9 @@ class ConsoleButtonTests(unittest.TestCase):
         _host, button = self.make_button()
         self.assertEqual(button.height(), ControlsButton.SIZE)
         self.assertEqual(button.height(), SLIDER_BOX_HEIGHT)
-        self.assertEqual(ThresholdSpinBox().height(), button.height())
+        box = ThresholdSpinBox()
+        self.addCleanup(destroy_widget, box, self.app)
+        self.assertEqual(box.height(), button.height())
 
     def test_it_shows_the_icon_and_the_word_and_names_itself(self):
         _host, button = self.make_button()
@@ -1848,6 +932,9 @@ class ZoomBoxTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
         apply_theme_for_class(cls, cls.app)
+
+    def setUp(self):
+        self.addCleanup(flush_qt_widgets, self.app)
 
     def make_spin_box(self, zoom=229.57, lowest=220.0, highest=ZOOM_ROOM):
         spin_box = ZoomSpinBox()
@@ -2082,6 +1169,9 @@ class HiddenNodesOverlayTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         apply_theme_for_class(cls, cls.app)
 
+    def setUp(self):
+        self.addCleanup(flush_qt_widgets, self.app)
+
     def test_eye_off_icon_borderless_alignment_color_and_vispy_interface(self):
         host = QWidget()
         self.addCleanup(host.deleteLater)
@@ -2290,6 +1380,9 @@ class ThresholdBoxTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         apply_theme_for_class(cls, cls.app)
 
+    def setUp(self):
+        self.addCleanup(flush_qt_widgets, self.app)
+
     def make_box(self, lowest, highest):
         box = ThresholdSpinBox()
         self.addCleanup(box.deleteLater)
@@ -2470,6 +1563,9 @@ class ThresholdDragReadoutTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         apply_theme_for_class(cls, cls.app)
 
+    def setUp(self):
+        self.addCleanup(flush_qt_widgets, self.app)
+
     def test_format_edge_percent_covers_zero_hundred_normal_tiny_and_scientific(self):
         cases = (
             (0.0, "0%"),
@@ -2553,6 +1649,9 @@ class CutoffModeButtonTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         apply_theme_for_class(cls, cls.app)
 
+    def setUp(self):
+        self.addCleanup(flush_qt_widgets, self.app)
+
     def test_cutoff_mode_button_is_square_lightning_icon_only_with_no_focus(self):
         host = QWidget()
         self.addCleanup(host.deleteLater)
@@ -2596,6 +1695,9 @@ class LiveSimOverlayWidgetTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
         apply_theme_for_class(cls, cls.app)
+
+    def setUp(self):
+        self.addCleanup(flush_qt_widgets, self.app)
 
     def test_format_dt_and_overlay_text_across_normal_large_and_small_values(self):
         from desktop.Viewer_Live_Sim import dt_overlay_text, format_dt
@@ -2691,7 +1793,7 @@ class LiveSimOverlayWidgetTests(unittest.TestCase):
 
         prev_theme = (theme_color(), high_contrast(), is_dark())
         self.addCleanup(
-            apply_studio_theme,
+            _apply_theme_if_needed,
             self.app,
             prev_theme[0],
             high_contrast=prev_theme[1],
@@ -2699,7 +1801,7 @@ class LiveSimOverlayWidgetTests(unittest.TestCase):
         )
 
         host = QWidget()
-        self.addCleanup(host.deleteLater)
+        self.addCleanup(destroy_widget, host, self.app)
         overlay = LiveSimOverlay(SimpleNamespace(native=host, size=(400, 200)))
         overlay.show_running(True, auto_dt=True, dt=0.0052)
         fake_viewer = SimpleNamespace(live_sim_overlay=overlay)

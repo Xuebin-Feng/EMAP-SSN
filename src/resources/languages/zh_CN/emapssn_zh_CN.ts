@@ -81,7 +81,7 @@
         <translation type="obsolete">🌙 深色模式</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/agent/agent.html" line="+1138"/>
+        <location filename="../../../web_ui/agent/agent.html" line="+1139"/>
         <source>Connecting...</source>
         <translation type="unfinished">正在连接…</translation>
     </message>
@@ -249,8 +249,8 @@
         <translation type="obsolete">✓ 已保存！</translation>
     </message>
     <message>
-        <location line="-1414"/>
-        <location line="+1113"/>
+        <location line="-1415"/>
+        <location line="+1114"/>
         <source>EMAP-SSN Agent (Beta)</source>
         <translation type="unfinished">EMAP-SSN 智能体（测试版）</translation>
     </message>
@@ -665,7 +665,7 @@
 <context>
     <name>AppearanceSwitch</name>
     <message>
-        <location filename="../../../desktop/Desktop_App.py" line="+3236"/>
+        <location filename="../../../desktop/Desktop_App.py" line="+3186"/>
         <source>System</source>
         <translation type="unfinished">跟随系统</translation>
     </message>
@@ -741,7 +741,7 @@
 <context>
     <name>Config</name>
     <message>
-        <location line="-3858"/>
+        <location line="-3808"/>
         <source>EMAP-SSN Configuration</source>
         <translation type="unfinished">EMAP-SSN 配置</translation>
     </message>
@@ -827,23 +827,23 @@
     </message>
     <message>
         <location line="+34"/>
-        <location line="+5455"/>
+        <location line="+5657"/>
         <source>Visual Effects</source>
         <translation type="unfinished">视觉效果</translation>
     </message>
     <message>
-        <location line="-5456"/>
+        <location line="-5658"/>
         <source>Simulation &amp; Physics</source>
         <translation type="unfinished">模拟与物理</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+6084"/>
+        <location line="+6286"/>
         <source>Directories</source>
         <translation type="unfinished">目录</translation>
     </message>
     <message>
-        <location line="-6062"/>
+        <location line="-6264"/>
         <source>(custom)</source>
         <translation type="unfinished">（自定义）</translation>
     </message>
@@ -884,7 +884,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
 {summary}</translation>
     </message>
     <message>
-        <location line="+767"/>
+        <location line="+792"/>
         <location line="+20"/>
         <location line="+50"/>
         <source>Missing examples: {examples}</source>
@@ -917,12 +917,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
         <translation type="unfinished">注意：该网络由 {network} 而非 {model} 构建。查看器接受这种情况；embedding 命令使用该 embedding 的模型。</translation>
     </message>
     <message>
-        <location line="+459"/>
+        <location line="+460"/>
         <source>Click or tab to an input or its label to see helpful tips here.</source>
         <translation type="unfinished">点击某个输入项或其标签，或用 Tab 键移到其上，即可在此查看提示。</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+20"/>
         <source>Consistency Check</source>
         <translation type="unfinished">一致性检查</translation>
     </message>
@@ -933,12 +933,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5011"/>
+        <location line="+5177"/>
         <source>Export Layout Settings</source>
         <translation type="unfinished">导出布局设置</translation>
     </message>
     <message>
-        <location line="-5008"/>
+        <location line="-5174"/>
         <source>Export a generation-only JSON file for the selected new layout cache.</source>
         <translation type="unfinished">为所选的新布局缓存导出仅用于生成布局的 JSON 文件。</translation>
     </message>
@@ -981,12 +981,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location filename="../../../EMAPSSN_Config.py" line="+238"/>
-        <location line="+3653"/>
+        <location line="+3819"/>
         <source>Unavailable saved device [{device}]</source>
         <translation type="unfinished">不可用的已保存设备 [{device}]</translation>
     </message>
     <message>
-        <location line="-3397"/>
+        <location line="-3563"/>
         <source>this tab does not provide a default profile</source>
         <translation type="unfinished">此选项卡不提供默认配置方案</translation>
     </message>
@@ -1003,7 +1003,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
 {error}</translation>
     </message>
     <message>
-        <location line="+314"/>
+        <location line="+464"/>
         <source>Running Consistency Check...</source>
         <translation type="unfinished">正在运行一致性检查…</translation>
     </message>
@@ -1064,14 +1064,14 @@ Missing nodes remain plotted but are excluded from alignment-dependent analyses.
         <translation type="obsolete">成功：参考 ID“{reference}”解析为 {header}。</translation>
     </message>
     <message numerus="yes">
-        <location line="-1593"/>
+        <location line="-1754"/>
         <source>It matches %n header(s) equally; the first in network order is used. Others: {others}</source>
         <translation type="unfinished">
             <numerusform>它与 %n 个序列标题的匹配程度相同，将使用网络顺序中的第一个。其他：{others}</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+1637"/>
+        <location line="+1798"/>
         <source>Error during consistency check: {error}</source>
         <translation type="unfinished">一致性检查出错：{error}</translation>
     </message>
@@ -1378,7 +1378,7 @@ Serves as the layout cache to avoid recalculating layouts when reopening network
 作为布局缓存，重新打开网络时无需重新计算布局。</translation>
     </message>
     <message>
-        <location line="+637"/>
+        <location line="+652"/>
         <source>Directory where command-line layout generation JSON settings are exported.</source>
         <translation type="unfinished">导出命令行布局生成所用 JSON 设置的目录。</translation>
     </message>
@@ -1578,12 +1578,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">正在检查输入文件…</translation>
     </message>
     <message>
-        <location line="-4299"/>
+        <location line="-4500"/>
         <source>(cache saved)</source>
         <translation type="unfinished">（缓存已保存）</translation>
     </message>
     <message>
-        <location line="+2917"/>
+        <location line="+3118"/>
         <source>Lights up in the active theme color and opens the matched workspace folder when it exists on disk; otherwise opens the parent Saved Layouts folder.</source>
         <translation type="unfinished">当匹配的工作区文件夹在磁盘上存在时，以当前主题色高亮显示并打开该文件夹；否则打开上级已保存布局文件夹。</translation>
     </message>
@@ -1599,12 +1599,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     </message>
     <message>
         <location line="+1466"/>
-        <location line="+1552"/>
+        <location line="+1553"/>
         <source>Open Folder</source>
         <translation type="unfinished">打开文件夹</translation>
     </message>
     <message>
-        <location line="-1491"/>
+        <location line="-1492"/>
         <source>Sequence Set / Subset (.fasta):</source>
         <translation type="unfinished">序列集/子集（.fasta）：</translation>
     </message>
@@ -1646,13 +1646,13 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     </message>
     <message>
         <location line="-288"/>
-        <location filename="../../../EMAPSSN_Config.py" line="+730"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+731"/>
         <source>Pick color</source>
         <translation type="unfinished">选择颜色</translation>
     </message>
     <message>
         <location line="-662"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-1997"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1998"/>
         <location line="+1230"/>
         <source>Global (Needleman-Wunsch)</source>
         <comment>alignment score mode</comment>
@@ -1769,7 +1769,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">正在计算网络统计…对于大型 HDF5 网络，这可能需要一点时间。</translation>
     </message>
     <message numerus="yes">
-        <location line="-3680"/>
+        <location line="-3856"/>
         <source>FASTA file is NOT a strict subset of the network file. The network lacks %n sequence(s).</source>
         <translation type="unfinished">
             <numerusform>FASTA 文件不是网络文件的真子集。网络中缺少 %n 条序列。</numerusform>
@@ -1780,12 +1780,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">开启“改用流形布局绘图”时，节点无法拖动，因此只有选择框适用。</translation>
     </message>
     <message>
-        <location line="+3961"/>
+        <location line="+4137"/>
         <source>Warning: No valid edges were found in the selected FASTA subset.</source>
         <translation type="unfinished">警告：在所选 FASTA 子集中未找到有效的边。</translation>
     </message>
     <message>
-        <location line="-4559"/>
+        <location line="-4735"/>
         <source>Metric: Log10(E-Value)</source>
         <translation type="unfinished">指标：Log10(期望值)</translation>
     </message>
@@ -1794,7 +1794,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">移动时减少绘制边：</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Cache_Cards.py" line="+578"/>
+        <location filename="../../../desktop/Cache_Cards.py" line="+579"/>
         <location line="+62"/>
         <location filename="../../../EMAPSSN_Config.py" line="+4"/>
         <source>Global</source>
@@ -1822,7 +1822,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">无缩放和侧边栏动画：</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-657"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-682"/>
         <source>Update Colors After Mouse Release:</source>
         <translation type="unfinished">松开鼠标后再更新颜色：</translation>
     </message>
@@ -1839,7 +1839,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     <message>
         <location filename="../../../desktop/Cache_Cards.py" line="+1"/>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="+1"/>
-        <location filename="../../../EMAPSSN_Config.py" line="+656"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+681"/>
         <source>Shorter Sequence</source>
         <comment>normalization</comment>
         <translation type="unfinished">较短序列长度</translation>
@@ -1943,7 +1943,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
 可显著提高大型网络的响应速度并降低绘制延迟。</translation>
     </message>
     <message>
-        <location line="+3933"/>
+        <location line="+4109"/>
         <source>Embedding Input (.h5):</source>
         <translation type="unfinished">Embedding 输入（.h5）：</translation>
     </message>
@@ -1989,7 +1989,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
     </message>
     <message>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="-26"/>
-        <location filename="../../../EMAPSSN_Config.py" line="+70"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+71"/>
         <source>Node Size:</source>
         <translation type="unfinished">节点大小：</translation>
     </message>
@@ -2062,7 +2062,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">选择颜色</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-5410"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5612"/>
         <source>No Zoom Animation:</source>
         <translation type="unfinished">无缩放动画：</translation>
     </message>
@@ -2076,7 +2076,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">（从缓存加载）</translation>
     </message>
     <message>
-        <location line="+671"/>
+        <location line="+696"/>
         <source>Metric: EFI alignment score</source>
         <translation type="unfinished">指标：EFI 比对得分</translation>
     </message>
@@ -2179,7 +2179,37 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">“{reference}”解析为 {header}</translation>
     </message>
     <message>
-        <location line="+1812"/>
+        <location line="+1660"/>
+        <source>Failed to launch EMAPSSN_Viewer.py: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Viewer launch failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Layout Generation Running</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A layout is currently being generated. Stop it and close?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Stop &amp;&amp; Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Keep Open</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+299"/>
         <source>Resolves to {folder}.</source>
         <translation type="unfinished">解析为 {folder}。</translation>
     </message>
@@ -3375,7 +3405,7 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">PaCMAP 最近邻数：</translation>
     </message>
     <message>
-        <location line="+1585"/>
+        <location line="+1586"/>
         <source>Layout settings can only be exported for New Layout.</source>
         <translation type="unfinished">仅在选择“新建布局”时才能导出布局设置。</translation>
     </message>
@@ -3392,7 +3422,7 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="obsolete">布局方法：</translation>
     </message>
     <message>
-        <location line="-1124"/>
+        <location line="-1125"/>
         <source>Computing network statistics... {percent} %</source>
         <translation type="unfinished">正在计算网络统计… {percent} %</translation>
     </message>
@@ -3407,7 +3437,7 @@ A new workspace folder will be created when generating a layout.</source>
     </message>
     <message>
         <location line="-1762"/>
-        <location line="+2150"/>
+        <location line="+2151"/>
         <source>Auto Benchmark</source>
         <translation type="unfinished">自动基准测试</translation>
     </message>
@@ -3444,20 +3474,20 @@ A new workspace folder will be created when generating a layout.</source>
     <message>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="+516"/>
         <location line="+1346"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-2231"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-2232"/>
         <location line="+6"/>
-        <location line="+2005"/>
+        <location line="+2006"/>
         <location line="+227"/>
         <source>Auto ON</source>
         <translation type="unfinished">自动</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-5735"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5937"/>
         <source>Database Metadata Directory:</source>
         <translation type="unfinished">数据库元数据目录：</translation>
     </message>
     <message>
-        <location line="+2960"/>
+        <location line="+3161"/>
         <source>Minimum similarity score threshold (identity fraction, normalized score, -Log10 E-Value or EFI alignment score) to retain an edge.</source>
         <translation type="unfinished">保留一条边所需的最低相似性得分阈值（一致性比例、归一化得分、-Log10 期望值或 EFI 比对得分）。</translation>
     </message>
@@ -3647,16 +3677,16 @@ Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace fol
     </message>
     <message>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="-1643"/>
-        <location filename="../../../EMAPSSN_Config.py" line="+415"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+416"/>
         <source>Background Color:</source>
         <translation type="unfinished">背景颜色：</translation>
     </message>
     <message>
         <location line="+523"/>
         <location line="+1346"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-1914"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1915"/>
         <location line="+6"/>
-        <location line="+2005"/>
+        <location line="+2006"/>
         <location line="+227"/>
         <source>Auto OFF</source>
         <translation type="unfinished">自动</translation>
@@ -3818,13 +3848,14 @@ Command-line usage:
         <translation type="unfinished">缓存选择错误</translation>
     </message>
     <message>
-        <location line="+44"/>
-        <location line="+72"/>
+        <location line="-4032"/>
+        <location line="+4087"/>
+        <location line="+87"/>
         <source>Viewer Launch Error</source>
         <translation type="unfinished">查看器启动错误</translation>
     </message>
     <message>
-        <location line="-71"/>
+        <location line="-86"/>
         <source>Failed to create the per-launch settings snapshot:
 {error}</source>
         <translation type="unfinished">无法创建本次启动的设置快照：
@@ -3843,7 +3874,7 @@ Command-line usage:
 {error}</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+37"/>
         <source>Layout Generator Launch Error</source>
         <translation type="unfinished">布局生成器启动错误</translation>
     </message>
@@ -3855,16 +3886,266 @@ Command-line usage:
 {error}</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="-4153"/>
+        <location line="+4174"/>
         <source>Failed to launch EMAPSSN_Viewer.py:
 {error}</source>
         <translation type="unfinished">无法启动 EMAPSSN_Viewer.py：
 {error}</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+25"/>
         <source>{window} Startup Error</source>
         <translation type="unfinished">{window}启动错误</translation>
+    </message>
+    <message>
+        <location filename="../../../desktop/Layout_Run_Panel.py" line="+146"/>
+        <source>Layout saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Step {step}/{total} · RMSD {rmsd}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Converged · Step {step} (RMSD {rmsd})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Converged · Step {step}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Plateau reached · Step {step}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Step limit reached ({steps})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Stopped at step {step} (RMSD rising)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Stage {stage}/{total} · Active Edges: {edges}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Large Component {idx}/{total} ({nodes} nodes)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Batch {idx}/{total} ({nodes} nodes)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Found {count} active components</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Packing 3D components…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Packing components…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Simulation complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Running UMAP layout ({nodes} nodes)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Initializing UMAP (K={k})…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>UMAP layout complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Running PaCMAP layout ({nodes} nodes)…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Initializing PaCMAP (K={k})…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>PaCMAP: sampling mid-near pairs…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>PaCMAP layout complete</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>GPU physics · {device}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>CPU physics · {threads} threads</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Error: {detail}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+390"/>
+        <source>Layout Generation Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <location line="+1"/>
+        <location line="+129"/>
+        <source>Copy Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-126"/>
+        <source>Stop</source>
+        <translation type="unfinished">停止</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+1"/>
+        <source>Stop Layout Generation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Tips</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <location line="+1"/>
+        <source>Back to Field Tips</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+51"/>
+        <location line="+455"/>
+        <source>Generating layout…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-406"/>
+        <source>Copied</source>
+        <translation type="unfinished">已复制</translation>
+    </message>
+    <message>
+        <location line="+103"/>
+        <location line="+8"/>
+        <location line="+21"/>
+        <source>View Layout Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-22"/>
+        <source>Show the live layout generation log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Generating… · View Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Layout ready · View Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Layout failed · View Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Layout stopped · View Log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+204"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-162"/>
+        <source>A layout generation is already running. Stop it before starting another.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+90"/>
+        <source>Stopping layout generation…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+51"/>
+        <source>Failed to start layout generator: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+1"/>
+        <source>Layout generation failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Layout generation stopped</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Layout generation stopped by user.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Layout ready — launching Viewer…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Layout ready</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Layout generation failed (exit code {code})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Layout generator exited with code {code}.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -4023,7 +4304,7 @@ Command-line usage:
 <context>
     <name>DcaPage</name>
     <message>
-        <location filename="../../../web_ui/dca/dca_app.js" line="+147"/>
+        <location filename="../../../web_ui/dca/dca_app.js" line="+158"/>
         <source>Could not send action to the Viewer.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4034,7 +4315,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../../../web_ui/dca/dca.html" line="+1189"/>
+        <location filename="../../../web_ui/dca/dca.html" line="+1272"/>
         <source>Dark Mode</source>
         <translation type="unfinished">深色模式</translation>
     </message>
@@ -4047,32 +4328,127 @@ Command-line usage:
     <message>
         <location line="+5"/>
         <location line="+5"/>
+        <location line="+85"/>
+        <location line="+116"/>
         <source>Visible aligned</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="-186"/>
         <location line="+5"/>
         <source>Custom expression...</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+49"/>
-        <source>{count} seqs</source>
+        <location line="+75"/>
+        <source>Copied alignment path.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>{count} cols</source>
+        <source>Could not copy path.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <location line="+1"/>
+        <source>Copy full path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>In-memory alignment</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>{aligned} aligned of {total} nodes ({visible} visible)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>{count} columns</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Reference {name} (offset {offset})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Reference {name}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Occupancy (offset {offset})</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Occupancy (1-based)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>Ref {name}</source>
+        <source>Alignment file</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>Sequences</source>
+        <translation type="unfinished">序列</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Columns</source>
+        <translation type="unfinished">列管理</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Numbering</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Active view</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>{label} ({rows} filtered rows)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+2"/>
         <location line="+19"/>
+        <source>{label} ({rows} rows)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-8"/>
+        <source>Active subset A</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mean occupancy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mean conservation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Compare subset B</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+34"/>
         <source>No alignment is loaded</source>
         <translation type="unfinished">未加载比对</translation>
     </message>
@@ -4092,7 +4468,7 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+34"/>
         <source>{rows} × {cols}</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4180,7 +4556,7 @@ Command-line usage:
         <location line="+8"/>
         <location line="+7"/>
         <location filename="../../../web_ui/dca/dca_heatmap.js" line="+686"/>
-        <location filename="../../../web_ui/dca/dca.html" line="+131"/>
+        <location filename="../../../web_ui/dca/dca.html" line="+134"/>
         <source>Score A</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4212,8 +4588,8 @@ Command-line usage:
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../../../web_ui/dca/dca.html" line="-210"/>
-        <location line="+173"/>
+        <location filename="../../../web_ui/dca/dca.html" line="-228"/>
+        <location line="+191"/>
         <source>Compute DCA</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4282,7 +4658,7 @@ Command-line usage:
         <location line="+303"/>
         <location line="+136"/>
         <location line="+71"/>
-        <location filename="../../../web_ui/dca/dca.html" line="-261"/>
+        <location filename="../../../web_ui/dca/dca.html" line="-279"/>
         <source>Subset A</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4356,17 +4732,17 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+132"/>
+        <location line="+158"/>
         <source>Select a coupled pair first to sort by pair state.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+62"/>
         <source>Position {pos} not found in alignment.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+83"/>
         <source>Exported coupling map PNG.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4409,7 +4785,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+3"/>
-        <location filename="../../../web_ui/dca/dca.html" line="+135"/>
+        <location filename="../../../web_ui/dca/dca.html" line="+153"/>
         <source>Split A/B</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4420,12 +4796,12 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../web_ui/dca/dca_msa.js" line="+258"/>
+        <location filename="../../../web_ui/dca/dca_msa.js" line="+360"/>
         <source>No sequences match the current subset or filter.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+469"/>
+        <location line="+581"/>
         <source>Sequence</source>
         <translation type="unfinished">序列</translation>
     </message>
@@ -4435,7 +4811,7 @@ Command-line usage:
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+210"/>
+        <location line="+304"/>
         <source>State</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4466,7 +4842,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+10"/>
-        <location filename="../../../web_ui/dca/dca.html" line="-69"/>
+        <location filename="../../../web_ui/dca/dca.html" line="-72"/>
         <source>Cluster</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4487,17 +4863,17 @@ Command-line usage:
         <translation type="unfinished">噪声</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/dca/dca.html" line="-1203"/>
+        <location filename="../../../web_ui/dca/dca.html" line="-1286"/>
         <source>EMAP-SSN MSA &amp;amp; DCA Studio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1130"/>
+        <location line="+1199"/>
         <source>MSA &amp;amp; DCA Studio</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+6"/>
         <source>Primary sequence subset for MSA and DCA</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4548,7 +4924,24 @@ Command-line usage:
         <translation type="unfinished">取消</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+4"/>
+        <location line="+0"/>
+        <source>Alignment details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Alignment Details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+0"/>
+        <source>Close</source>
+        <translation type="unfinished">关闭</translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Connecting...</source>
         <translation type="unfinished">正在连接…</translation>
     </message>
@@ -4645,21 +5038,18 @@ Command-line usage:
     </message>
     <message>
         <location line="+1"/>
-        <source>Compact</source>
+        <location line="+0"/>
+        <source>Fit full alignment</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Standard</source>
+        <location line="+3"/>
+        <location line="+0"/>
+        <source>Zoomed in (residue view)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Wide</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
+        <location line="+7"/>
         <source>Search sequence...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -5242,7 +5632,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+31"/>
-        <location filename="../../../web_ui/esmfold/esmfold.html" line="+1105"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="+1106"/>
         <source>Colors</source>
         <translation type="unfinished">颜色</translation>
     </message>
@@ -5754,8 +6144,8 @@ Command-line usage:
         <translation type="unfinished">只能配对 {n} 个 CA 原子</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/esmfold/esmfold.html" line="-965"/>
-        <location line="+960"/>
+        <location filename="../../../web_ui/esmfold/esmfold.html" line="-966"/>
+        <location line="+961"/>
         <source>EMAP-SSN Fold View</source>
         <translation type="unfinished">EMAP-SSN 结构视图</translation>
     </message>
@@ -6426,7 +6816,7 @@ Command-line usage:
 <context>
     <name>HighContrastSwitch</name>
     <message>
-        <location filename="../../../desktop/Desktop_App.py" line="+2920"/>
+        <location filename="../../../desktop/Desktop_App.py" line="+2870"/>
         <source>High contrast mode</source>
         <translation type="unfinished">高对比度模式</translation>
     </message>
@@ -6463,7 +6853,7 @@ Command-line usage:
 <context>
     <name>LanguageSelector</name>
     <message>
-        <location line="-1048"/>
+        <location line="-998"/>
         <source>System default ({language})</source>
         <translation type="unfinished">系统默认（{language}）</translation>
     </message>
@@ -8668,7 +9058,7 @@ Command-line usage:
     </message>
     <message>
         <location line="+43"/>
-        <location filename="../../../web_ui/dca/dca_backend.py" line="+1868"/>
+        <location filename="../../../web_ui/dca/dca_backend.py" line="+1873"/>
         <location line="+169"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+4564"/>
         <location line="+81"/>
@@ -9568,7 +9958,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">SSN 应用程序故障</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-6445"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-6512"/>
         <source>Enter a profile name.</source>
         <translation type="unfinished">请输入配置方案名称。</translation>
     </message>
@@ -9610,7 +10000,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">得分分布（{mode}）</translation>
     </message>
     <message>
-        <location line="+1640"/>
+        <location line="+1676"/>
         <source>the JSON root must be an object</source>
         <translation type="unfinished">JSON 的根必须是对象</translation>
     </message>
@@ -13150,7 +13540,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../../../web_ui/dca/dca_backend.py" line="-1012"/>
+        <location filename="../../../web_ui/dca/dca_backend.py" line="-1017"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-1916"/>
         <source>Invalid JSON request body: {error}</source>
         <translation type="unfinished"></translation>
@@ -13163,21 +13553,21 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+24"/>
-        <location line="+829"/>
+        <location line="+834"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+16"/>
         <location line="+1438"/>
         <source>Missing required query parameter &apos;{name}&apos;.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-823"/>
+        <location line="-828"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-1433"/>
         <source>Query parameter &apos;{name}&apos; must be an integer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+437"/>
-        <location line="+450"/>
+        <location line="+455"/>
         <location line="+115"/>
         <location line="+597"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+907"/>
@@ -13187,7 +13577,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1039"/>
+        <location line="-1044"/>
         <source>focus_pair must be a two-element list of column indices.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13207,7 +13597,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+106"/>
+        <location line="+111"/>
         <source>MSA index token expired or not found. Reload the alignment view.</source>
         <translation type="unfinished"></translation>
     </message>

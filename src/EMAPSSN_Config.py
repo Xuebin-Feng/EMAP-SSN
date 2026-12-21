@@ -633,10 +633,27 @@ def _handoff_to_layout_generator(
     launch_viewer=True,
     platform_name=None,
     executable=None,
+    runner=None,
+    expected_cache_path=None,
+    viewer_snapshot=None,
+    session_extras=None,
+    job_label=None,
 ):
-    """Launch the layout generator in a terminal, optionally handing off to viewer."""
+    """Launch the layout generator embedded in Config's live log panel (or in a terminal if no runner)."""
     executable = executable or sys.executable
     project_root = os.path.abspath(project_root)
+    if runner is not None:
+        return runner.start(
+            project_root,
+            layout_settings_path,
+            env,
+            launch_viewer=launch_viewer,
+            expected_cache_path=expected_cache_path,
+            viewer_snapshot=viewer_snapshot,
+            session_extras=session_extras,
+            executable=executable,
+            job_label=job_label,
+        )
     generator_script = os.path.join(project_root, "src", "Layout_Cache_Generator.py")
     argv = [executable, "-u", generator_script, layout_settings_path]
     if launch_viewer:
@@ -846,6 +863,14 @@ if __name__ == "__main__":
         free_bytes,
         status_mark,
         wrappable,
+    )
+    from desktop.Layout_Run_Panel import (
+        BottomInfoStack,
+        LayoutRunController,
+        LayoutRunPanel,
+        ViewLogPill,
+        enrich_cache_session_config,
+        update_viewer_snapshot_cache_path,
     )
     from PySide6.QtCore import Qt, QSize, QThread, QTimer, Signal
     from PySide6.QtGui import (
@@ -1613,11 +1638,22 @@ if __name__ == "__main__":
             self.left_bottom_layout.setContentsMargins(0, 0, 0, 0)
             self.left_bottom_layout.setSpacing(TOKENS["card_gap"])
             
+            self._closing = False
             self.tip_panel = SpacedTipLabel(translate(
                 "Config", "Click or tab to an input or its label to see helpful tips here."
             ))
             add_hint_icon(self.tip_panel)
-            self.left_bottom_layout.addWidget(self.tip_panel, 1)
+            self.layout_run_panel = LayoutRunPanel(self.left_bottom_widget)
+            self.bottom_info_stack = BottomInfoStack(
+                self.tip_panel, self.layout_run_panel, self.left_bottom_widget
+            )
+            self.btn_view_layout_log = ViewLogPill(self.tip_panel)
+            self._layout_runner = LayoutRunController(self.layout_run_panel, parent=self)
+            self.layout_run_panel.tips_requested.connect(self._show_tip_panel)
+            self.btn_view_layout_log.clicked.connect(self._show_layout_log_panel)
+            self._layout_runner.started.connect(self._on_layout_run_started)
+            self._layout_runner.finished.connect(self._on_layout_run_finished)
+            self.left_bottom_layout.addWidget(self.bottom_info_stack, 1)
             
             action_row = QWidget()
             action_row.setObjectName("configActionButtons")
@@ -2545,6 +2581,10 @@ if __name__ == "__main__":
                 self.tip_panel.setReport(cache_tip_html, "info")
                 self.tip_panel.verticalScrollBar().setValue(tip_scroll)
             self.tip_panel.refresh_theme()
+            if hasattr(self, "layout_run_panel"):
+                self.layout_run_panel.refresh_theme()
+            if hasattr(self, "btn_view_layout_log"):
+                self.btn_view_layout_log.refresh_theme()
             if showing_stats_progress:
                 self._statistics_status_html = self.tip_panel.text()
 
@@ -2745,7 +2785,152 @@ if __name__ == "__main__":
                 self._suppress_cache_autofill = previous_suppress
             return True
 
+        def _is_showing_layout_log(self):
+            return hasattr(self, "bottom_info_stack") and self.bottom_info_stack.showing_log()
+
+        def _show_layout_log_panel(self):
+            if hasattr(self, "bottom_info_stack"):
+                self.bottom_info_stack.show_log()
+            if hasattr(self, "btn_view_layout_log"):
+                self.btn_view_layout_log.hide()
+
+        def _show_tip_panel(self):
+            if hasattr(self, "bottom_info_stack"):
+                self.bottom_info_stack.show_tips()
+            if hasattr(self, "btn_view_layout_log") and hasattr(self, "_layout_runner"):
+                if self._layout_runner.has_history:
+                    self.btn_view_layout_log.set_run_state(
+                        self._layout_runner.state, show_if_active=True
+                    )
+                else:
+                    self.btn_view_layout_log.hide()
+
+        def _on_layout_run_started(self, _status_text):
+            self._show_layout_log_panel()
+
+        def _refresh_after_layout_generation(self, published_path):
+            if getattr(self, "_closing", False):
+                return
+            published_norm = (
+                os.path.normcase(os.path.abspath(published_path))
+                if published_path else None
+            )
+            folder_path = self.current_cache_folder
+            if folder_path and os.path.isdir(folder_path):
+                self._refresh_cache_file_combo()
+                if published_norm:
+                    saved_layout_dir = os.path.abspath(
+                        self._resolved_directory_input("SAVED_LAYOUT_DIR")
+                    )
+                    for idx in range(self.cb_cache_file.count()):
+                        rel = self.cb_cache_file.itemData(idx)
+                        if not rel:
+                            continue
+                        try:
+                            candidate = cache_manifest.resolve_relative_cache_path(
+                                saved_layout_dir, rel
+                            )
+                        except Exception:
+                            continue
+                        if os.path.normcase(os.path.abspath(candidate)) == published_norm:
+                            self.cb_cache_file.setCurrentIndex(idx)
+                            break
+            else:
+                self._recheck_saved_caches()
+
+        def _on_layout_run_finished(self, succeeded, exit_code, saved_cache_path, context):
+            if getattr(self, "_closing", False):
+                return
+            if hasattr(self, "btn_view_layout_log") and not self._is_showing_layout_log():
+                self.btn_view_layout_log.set_run_state(
+                    self._layout_runner.state, show_if_active=True
+                )
+            if not succeeded:
+                return
+
+            ctx = context if isinstance(context, dict) else {}
+            published_path = saved_cache_path or ctx.get("expected_cache_path") or ""
+            enrich_cache_session_config(
+                published_path,
+                ctx.get("session_extras"),
+                project_root=PROJECT_ROOT,
+            )
+            self._refresh_after_layout_generation(published_path)
+
+            if not ctx.get("launch_viewer", True):
+                return
+
+            viewer_snapshot = ctx.get("viewer_snapshot")
+            if viewer_snapshot and published_path:
+                update_viewer_snapshot_cache_path(viewer_snapshot, published_path, vr=False)
+            viewer_env = dict(ctx.get("viewer_env") or os.environ)
+            for key in ("SSN_TARGET_CACHE", "SSN_TARGET_CACHE_PATH", "SSN_TARGET_CACHE_MODE"):
+                viewer_env.pop(key, None)
+            if viewer_snapshot:
+                viewer_env["SSN_VIEWER_SETTINGS_PATH"] = viewer_snapshot
+
+            launch_root = ctx.get("project_root") or os.path.dirname(
+                os.path.dirname(os.path.abspath(__file__))
+            )
+            print("Launching EMAPSSN_Viewer.py...")
+            try:
+                _handoff_to_viewer(
+                    launch_root,
+                    viewer_env,
+                    settings_path=viewer_snapshot,
+                )
+            except (OSError, RuntimeError) as error:
+                if viewer_snapshot:
+                    try:
+                        os.unlink(viewer_snapshot)
+                    except OSError:
+                        pass
+                if hasattr(self, "layout_run_panel"):
+                    self.layout_run_panel.append_line(
+                        translate("Config", "Failed to launch EMAPSSN_Viewer.py: {error}").format(
+                            error=error
+                        ),
+                        kind="error",
+                    )
+                    self.layout_run_panel.set_state(
+                        "danger", translate("Config", "Viewer launch failed")
+                    )
+                if hasattr(self, "btn_view_layout_log") and not self._is_showing_layout_log():
+                    self.btn_view_layout_log.set_run_state("danger", show_if_active=True)
+                QMessageBox.critical(
+                    self,
+                    translate("Config", "Viewer Launch Error"),
+                    translate("Config", "Failed to launch EMAPSSN_Viewer.py:\n{error}").format(
+                        error=error
+                    ),
+                )
+
+        def _confirm_close_running_layout(self):
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle(translate("Config", "Layout Generation Running"))
+            box.setText(
+                translate("Config", "A layout is currently being generated. Stop it and close?")
+            )
+            stop_btn = box.addButton(
+                translate("Config", "Stop && Close"), QMessageBox.ButtonRole.DestructiveRole
+            )
+            keep_btn = box.addButton(
+                translate("Config", "Keep Open"), QMessageBox.ButtonRole.RejectRole
+            )
+            box.setDefaultButton(keep_btn)
+            box.exec()
+            return box.clickedButton() is stop_btn
+
         def closeEvent(self, event):
+            if hasattr(self, "_layout_runner") and self._layout_runner.is_running():
+                if not self._confirm_close_running_layout():
+                    event.ignore()
+                    return
+                self._closing = True
+                self._layout_runner.stop(wait_ms=1500)
+            else:
+                self._closing = True
             self._cache_hash_request_id += 1
             for worker in self._cache_hash_workers.values():
                 worker.requestInterruption()
@@ -2787,6 +2972,7 @@ if __name__ == "__main__":
             clear_tip = getattr(self, "_clear_active_cache_tip", None)
             if callable(clear_tip):
                 clear_tip()
+            self._show_tip_panel()
             self.tip_panel.setStatus("info", translate("Config", "Running Consistency Check..."))
             from PySide6.QtWidgets import QApplication
             QApplication.processEvents()
@@ -2908,6 +3094,7 @@ if __name__ == "__main__":
                 return rendered
 
             self.tip_panel.setReportBuilder(_build_cache_tip, "info")
+            self._show_tip_panel()
             return True
 
         def _show_new_layout_tip(self):
@@ -2929,6 +3116,20 @@ if __name__ == "__main__":
                 QEvent.Type.ToolTip,
             ):
                 saved_card = self._saved_cache_card_for(obj)
+                if self._is_showing_layout_log():
+                    if saved_card is not None and saved_card.isEnabled():
+                        if (
+                            event_type == QEvent.Type.MouseButtonPress
+                            and event.button() == Qt.MouseButton.LeftButton
+                        ) or (
+                            event_type == QEvent.Type.FocusIn
+                            and self._picks_tip_target(event)
+                        ):
+                            self._show_cache_card_tip(saved_card.index)
+                            return super().eventFilter(obj, event)
+                    if event_type == QEvent.Type.ToolTip:
+                        return True
+                    return super().eventFilter(obj, event)
                 if saved_card is not None:
                     if event_type == QEvent.Type.MouseButtonPress:
                         if event.button() == Qt.MouseButton.LeftButton and saved_card.isEnabled():
@@ -5524,6 +5725,7 @@ if __name__ == "__main__":
             self._statistics_percent = -1
             self._statistics_status_html = None
             self._update_statistics_button()
+            self._show_tip_panel()
             self._show_statistics_progress(0.0)
             worker = StatisticsWorker(request_id, hdf5_path, fasta_path, score_mode, norm_mode)
             self._statistics_workers[request_id] = worker
@@ -6732,6 +6934,17 @@ if __name__ == "__main__":
                 QMessageBox.critical(self, translate("Config", "Cache Selection Error"), display_text(error))
                 return
 
+            if cache_mode == "new" and hasattr(self, "_layout_runner") and self._layout_runner.is_running():
+                self._show_layout_log_panel()
+                self.layout_run_panel.show_notice(
+                    translate(
+                        "Config",
+                        "A layout generation is already running. Stop it before starting another.",
+                    ),
+                    kind="warning",
+                )
+                return
+
             settings_data = self.collect_data()
             resolved_target_path = cache_manifest.resolve_relative_cache_path(saved_layout_dir, relative_path)
             settings_data["TARGET_CACHE_PATH"] = resolved_target_path
@@ -6808,10 +7021,25 @@ if __name__ == "__main__":
                     )
                     return
 
+                session_extras = {
+                    "directories": self._cache_directories_map(),
+                    "msa_file": str(settings_data.get("MSA_FILE") or "").strip(),
+                    "embedding_file": str(settings_data.get("EMBED_FILE") or "").strip(),
+                    "alignment_reference_id": str(settings_data.get("ALIGNMENT_REFERENCE") or "").strip(),
+                    "alignment_offset": settings_data.get("ALIGNMENT_OFFSET", 0),
+                    "min_occupancy_percent": settings_data.get("FILTER_MIN_OCCUPANCY", 10.0),
+                }
                 print("Launching Layout_Cache_Generator.py...")
                 try:
                     _handoff_to_layout_generator(
-                        script_dir, layout_snapshot, env, launch_viewer=True
+                        script_dir,
+                        layout_snapshot,
+                        env,
+                        launch_viewer=True,
+                        runner=getattr(self, "_layout_runner", None),
+                        expected_cache_path=resolved_target_path,
+                        viewer_snapshot=settings_snapshot,
+                        session_extras=session_extras,
                     )
                 except (OSError, RuntimeError) as error:
                     try:
@@ -6851,6 +7079,7 @@ if __name__ == "__main__":
                     return
 
         def save_only(self):
+            self._show_tip_panel()
             self.save_settings()
 
     existing_qt_application = QApplication.instance()

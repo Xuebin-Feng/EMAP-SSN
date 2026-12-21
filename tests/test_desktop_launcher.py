@@ -86,10 +86,22 @@ FAKE_WINDOW = textwrap.dedent(
     if mode == "hang":
         time.sleep(60)
     report("Building the window\u2026", 0.8)
-    time.sleep(float(os.environ.get("FAKE_WINDOW_DELAY", "0.2")))
+    ready_gate = os.environ.get("FAKE_WINDOW_READY_FILE")
+    if ready_gate:
+        deadline = time.monotonic() + 30.0
+        while not os.path.exists(ready_gate) and time.monotonic() < deadline:
+            time.sleep(0.01)
+    else:
+        time.sleep(float(os.environ.get("FAKE_WINDOW_DELAY", "0.1")))
     with open(os.environ["SSN_GUI_READY_FILE"], "w") as handle:
         handle.write("ready\\n")
-    time.sleep(float(os.environ.get("FAKE_WINDOW_STAY", "0.5")))
+    exit_gate = os.environ.get("FAKE_WINDOW_EXIT_FILE")
+    if exit_gate:
+        deadline = time.monotonic() + 30.0
+        while not os.path.exists(exit_gate) and time.monotonic() < deadline:
+            time.sleep(0.01)
+    else:
+        time.sleep(float(os.environ.get("FAKE_WINDOW_STAY", "0.1")))
     sys.exit(int(os.environ.get("FAKE_WINDOW_EXIT", "0")))
     '''
 )
@@ -570,8 +582,12 @@ class LockTests(unittest.TestCase):
                     child.kill()
                 holder.kill()
                 holder.wait(timeout=20)
-                time.sleep(0.3)
-                lock = Desktop_Launcher.acquire_launch_lock(root, "viewer")
+                lock = None
+                deadline = time.monotonic() + 5.0
+                while lock is None and time.monotonic() < deadline:
+                    lock = Desktop_Launcher.acquire_launch_lock(root, "viewer")
+                    if lock is None:
+                        time.sleep(0.01)
                 self.assertIsNotNone(lock)
                 lock.unlock()
             finally:
@@ -740,22 +756,30 @@ class WindowStartTests(LaunchCase):
 
     @unittest.skipIf(sys.platform == "win32", "Linux and macOS: the portable launcher starts its Python without -u")
     def test_a_check_line_reaches_the_splash_while_the_check_still_runs_though_its_python_does_not_say_u(self):
-        # Install_Dependencies.py prints a line (no flush) and goes on for a while, as the real check does; the
-        # script that runs it, like EMAPSSN.sh, does not pass -u.
+        # Install_Dependencies.py prints a line (no flush) and waits on a release file, as the real check keeps
+        # running; the script that runs it, like EMAPSSN.sh, does not pass -u.
+        release = self.root / "check.go"
         (self.root / "src" / "Install_Dependencies.py").write_text(
-            "import time\nprint('the first line', end='\\n')\ntime.sleep(4)\nprint('the last line')\n", encoding="utf-8")
+            "import os, time\nprint('the first line', end='\\n')\n"
+            f"deadline = time.monotonic() + 15\n"
+            f"while not os.path.exists({str(release)!r}) and time.monotonic() < deadline:\n"
+            "    time.sleep(0.01)\n"
+            "print('the last line')\n",
+            encoding="utf-8",
+        )
         for script in ("EMAPSSN.sh", "EMAPSSN_Tools.sh"):
             (self.root / "src" / "bin" / script).write_text(
                 f'#!/bin/bash\ncd "$(dirname "$0")/../.." || exit 1\nexec "{sys.executable}" src/Install_Dependencies.py "$@"\n',
                 encoding="utf-8", newline="\n")
-        launch = self.launch("viewer", environment={"FAKE_WINDOW_STAY": "0.1"})
+        launch = self.launch("viewer", environment={"FAKE_WINDOW_STAY": "0.05"})
         launch.begin()
-        deadline = time.monotonic() + 3
+        deadline = time.monotonic() + 10
         while not launch.check_lines and time.monotonic() < deadline:
             self.app.processEvents()
             time.sleep(0.01)
         self.assertEqual(launch.check_lines, ["the first line"])
         self.assertNotIn("check_finished", launch.marks, "the line came only when the check ended")
+        release.write_text("go", encoding="utf-8")
         deadline = time.monotonic() + 60
         while not self.codes and time.monotonic() < deadline:
             self.app.processEvents()
@@ -764,7 +788,8 @@ class WindowStartTests(LaunchCase):
         self.assertEqual(launch.check_lines, ["the first line", "the last line"])
 
     def test_the_window_gets_the_files_it_reports_through_and_the_monitor_is_told_the_launcher_is_done(self):
-        launch = self.launch("tools", environment={"FAKE_WINDOW_STAY": "4"})
+        exit_gate = self.root / "window.exit"
+        launch = self.launch("tools", environment={"FAKE_WINDOW_EXIT_FILE": str(exit_gate)})
         self.assertEqual(self.run_launch(launch), 0)
         state = launch.state_dir
         self.assertEqual(state.parent, self.root / "temp")
@@ -772,10 +797,11 @@ class WindowStartTests(LaunchCase):
         # The window is still open, so the monitor is waiting: the launcher has left the word it is done, which is
         # what lets the monitor report a crash of the open window (it reports none before that).
         self.assertTrue((state / "terminal.dismissed").is_file())
+        exit_gate.write_text("done", encoding="utf-8")
         # The monitor removes the state folder once the window has ended well and the launcher said it was done.
         deadline = time.monotonic() + 30
         while state.exists() and time.monotonic() < deadline:
-            time.sleep(0.1)
+            time.sleep(0.01)
         self.assertFalse(state.exists(), "the monitor left the state folder")
         # A normal start and end leave nothing in temp/ (no state folder, no lock file).
         self.assertEqual(sorted(path.name for path in (self.root / "temp").iterdir()), [])
@@ -809,14 +835,19 @@ class WindowStartTests(LaunchCase):
         self.assertFalse((self.root / "supervised").exists())
 
     def test_a_crash_after_the_window_opened_is_told_in_a_dialog_and_asks_for_no_terminal(self):
-        launch = self.launch("viewer", environment={"FAKE_WINDOW_STAY": "0.3", "FAKE_WINDOW_EXIT": "1"})
+        launch = self.launch("viewer", environment={"FAKE_WINDOW_STAY": "0.05", "FAKE_WINDOW_EXIT": "1"})
         self.assertEqual(self.run_launch(launch), 0)
         state = launch.state_dir
         deadline = time.monotonic() + 30
         while not (state / "application.exit").is_file() and time.monotonic() < deadline:
-            time.sleep(0.05)
+            time.sleep(0.01)
         self.assertEqual((state / "application.exit").read_text(encoding="utf-8").strip(), "1")
-        time.sleep(2.0)  # the monitor has seen the exit and reports it
+        # Give the monitor time to act on the exit; a terminal fallback writes terminal.requested and exits immediately.
+        watch_until = time.monotonic() + 0.4
+        while time.monotonic() < watch_until:
+            if (state / "terminal.requested").exists() or launch.monitor.poll() is not None:
+                break
+            time.sleep(0.01)
         self.assertFalse((state / "terminal.requested").exists(), "the monitor asked for a terminal")
         self.assertIsNone(launch.monitor.poll(), "the monitor is meant to be waiting on its dialog (offscreen here)")
 
@@ -852,7 +883,7 @@ class WindowStartTests(LaunchCase):
         self.assertNotIn("gui_ready", launch.marks)
 
     def test_a_window_that_never_opens_ends_in_the_error_view_after_the_wait(self):
-        launch = self.launch("viewer", environment={"FAKE_WINDOW": "hang"}, timeout=1.5)
+        launch = self.launch("viewer", environment={"FAKE_WINDOW": "hang"}, timeout=0.35)
         launch.begin()
         deadline = time.monotonic() + 60
         while not launch.splash.error and time.monotonic() < deadline:
@@ -941,7 +972,8 @@ class CancelStartTests(LaunchCase):
             self.assertFalse(process.is_running() and process.status() != psutil.STATUS_ZOMBIE)
 
     def test_click_just_after_ready_does_not_kill_the_window(self):
-        launch = self.launch("session", environment={"FAKE_WINDOW_STAY": "1"})
+        exit_gate = self.root / "window.exit"
+        launch = self.launch("session", environment={"FAKE_WINDOW_EXIT_FILE": str(exit_gate)})
         launch.begin()
         launch._poll.stop()  # the ready file arrives between timer polls
         deadline = time.monotonic() + 15
@@ -951,6 +983,7 @@ class CancelStartTests(LaunchCase):
         self.assertIn("gui_ready", launch.marks)
         self.assertNotIn("cancelled", launch.marks)
         self.assertIsNone(launch.monitor.poll())
+        exit_gate.write_text("done", encoding="utf-8")
         self.assertEqual(launch.monitor.wait(timeout=10), 0)
 
     def test_minimized_details_do_not_hold_the_launcher_open_at_ready(self):
@@ -996,9 +1029,10 @@ class SectionTests(LaunchCase):
     def test_open_at_ready_the_splash_says_ready_and_stays_until_close_is_pressed(self):
         launch = self.launch("viewer", environment={"FAKE_WINDOW_STAY": "8"})
         self.run_until(launch, lambda: "gui_ready" in launch.marks)
-        for _ in range(60):  # a second: nothing closes it
+        until = time.monotonic() + 0.25  # several poll intervals: nothing closes it
+        while time.monotonic() < until:
             self.app.processEvents()
-            time.sleep(0.02)
+            time.sleep(0.005)
         splash = launch.splash
         self.assertEqual(self.codes, [], "the launch ended on its own")
         self.assertTrue(splash.isVisible())
@@ -1021,10 +1055,12 @@ class SectionTests(LaunchCase):
         self.assertFalse(launch.splash.ready)
 
     def test_opened_and_closed_again_before_ready_it_still_closes_at_ready(self):
-        launch = self.launch("viewer", environment={"FAKE_WINDOW_STAY": "0.1", "FAKE_WINDOW_DELAY": "1.5"})
+        ready_gate = self.root / "window.ready"
+        launch = self.launch("viewer", environment={"FAKE_WINDOW_STAY": "0.05", "FAKE_WINDOW_READY_FILE": str(ready_gate)})
         launch.begin()
         launch.splash.set_details_open(True)
         launch.splash.set_details_open(False)
+        ready_gate.write_text("go", encoding="utf-8")
         deadline = time.monotonic() + 60
         while not self.codes and time.monotonic() < deadline:
             self.app.processEvents()
@@ -1250,7 +1286,7 @@ class SessionTests(LaunchCase):
             self.assertEqual(recorded, ["--settings", "C:/tmp/ssn_viewer_1.json", "--delete-settings"])
 
     def test_two_sessions_can_run_at_once(self):
-        first = self.launch("session", environment={"FAKE_WINDOW_STAY": "1.5"})
+        first = self.launch("session", environment={"FAKE_WINDOW_STAY": "0.2"})
         second = Launch("session", self.root, python=sys.executable, popen=mock.Mock(), show=False)
         codes = []
         second.finished.connect(codes.append)
@@ -1434,9 +1470,10 @@ class PluginKindTests(LaunchCase):
         self.assertIn("fake window starts", lines)                        # the window went on to start
         self.assertEqual(kinds[lines.index("fake window starts")], "info")
         # Nobody opened the details: the warning did, and at the end the splash stays at Ready until Close is pressed.
-        for _ in range(60):
+        until = time.monotonic() + 0.25
+        while time.monotonic() < until:
             self.app.processEvents()
-            time.sleep(0.02)
+            time.sleep(0.005)
         self.assertEqual(self.codes, [], "the launch ended on its own")
         self.assertTrue(splash.isVisible())
         self.assertTrue(splash.details_open)
@@ -1450,10 +1487,15 @@ class PluginKindTests(LaunchCase):
         self.assertEqual(self.codes, [0])
 
     def test_a_reader_who_hides_the_details_after_the_warning_has_the_splash_close_at_ready_as_it_does_for_anyone(self):
-        launch = self.launch("plug", environment={"FAKE_STEP_EXIT": "11", "FAKE_WINDOW_STAY": "0.1", "FAKE_WINDOW_DELAY": "1.5"})
+        ready_gate = self.root / "window.ready"
+        launch = self.launch(
+            "plug",
+            environment={"FAKE_STEP_EXIT": "11", "FAKE_WINDOW_STAY": "0.05", "FAKE_WINDOW_READY_FILE": str(ready_gate)},
+        )
         self.run_until(launch, lambda: "step_2_ended" in launch.marks)
         self.assertTrue(launch.splash.details_open)
         launch.splash.set_details_open(False)
+        ready_gate.write_text("go", encoding="utf-8")
         deadline = time.monotonic() + 60
         while not self.codes and time.monotonic() < deadline:
             self.app.processEvents()

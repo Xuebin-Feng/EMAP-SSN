@@ -2832,56 +2832,6 @@ def apply_appearance_mode_in_place(window, mode, on_refresh=None, *, dark=None):
         raise
 
 
-def redraw_in_theme_color(window, color, build):
-    """Replace window with a copy in the theme colour named color, as redraw_in_language does.
-
-    The application takes the colour first, and gets the previous one back
-    if build() fails. The language stays as installed.
-    """
-    return _redraw_in_theme(window, build, color=color)
-
-
-def redraw_in_high_contrast(window, on, build):
-    """Replace window with a copy with high contrast mode on or off, as redraw_in_theme_color does."""
-    return _redraw_in_theme(window, build, contrast=bool(on))
-
-
-def redraw_in_appearance_mode(window, mode, build):
-    """Replace window with a copy in appearance ``mode`` ("system", "light", or "dark").
-
-    Syncs Qt's color scheme before resolving dark mode so "system" reads the true
-    OS setting. If build() fails, restores the previous Studio theme and scheme.
-    """
-    app = QApplication.instance()
-    normalized = _normalize_appearance_mode(mode)
-    previous_override = _applied_color_scheme_override if _is_app_color_scheme_overridden(app) else None
-    sync_app_color_scheme(app, normalized)
-    dark = resolved_dark_mode(normalized, app)
-    try:
-        return _redraw_in_theme(window, build, dark=dark)
-    except BaseException:
-        sync_app_color_scheme(app, previous_override or DEFAULT_APPEARANCE_MODE)
-        raise
-
-
-def _redraw_in_theme(window, build, color=None, contrast=None, dark=None):
-    app = QApplication.instance()
-    previous = (theme_color(), high_contrast(), is_dark())
-    installed = _installed_translations
-    apply_studio_theme(app, color, high_contrast=contrast, dark=dark)
-    try:
-        if installed is None:
-            replacement = redraw_in_language(window, None, build)
-        else:
-            replacement = redraw_in_language(window, installed.language, build,
-                                             installed.catalog_dir, installed.extra_catalogs)
-    except BaseException:
-        apply_studio_theme(app, previous[0], high_contrast=previous[1], dark=previous[2])
-        raise
-    apply_window_titlebar_theme(replacement, is_dark())
-    return replacement
-
-
 _SIZE_STATES = Qt.WindowState.WindowMaximized | Qt.WindowState.WindowFullScreen
 
 
@@ -4392,7 +4342,6 @@ __all__ = [
     "apply_theme_color_in_place",
     "choose_theme_color",
     "configured_theme_color",
-    "redraw_in_theme_color",
     "theme_color_name",
     "HIGH_CONTRAST_SETTING",
     "HighContrastButton",
@@ -4400,7 +4349,6 @@ __all__ = [
     "apply_saved_theme",
     "choose_high_contrast",
     "configured_high_contrast",
-    "redraw_in_high_contrast",
     "APPEARANCE_MODE_SETTING",
     "APPEARANCE_MODES",
     "DEFAULT_APPEARANCE_MODE",
@@ -4416,7 +4364,6 @@ __all__ = [
     "AppearanceButton",
     "apply_appearance_mode_in_place",
     "choose_appearance_mode",
-    "redraw_in_appearance_mode",
     "choose_language",
     "LanguageFollower",
     "language_selector_row",

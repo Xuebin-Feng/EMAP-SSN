@@ -2,30 +2,95 @@
 # Author affiliation: University of Toronto
 # SPDX-License-Identifier: Apache-2.0
 
+import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QScrollArea, QTextBrowser, QWidget
+import EMAPSSN_Tools
 from EMAPSSN_Tools import ResponsiveFieldLayout, configure_qt_application_fonts
-from tests.tools_gui_fixtures import open_tools_window
+from tests.theme_fixture import destroy_widget, flush_qt_widgets
 
 
 class ResponsiveToolsTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        from tools.tool_helpers.Tool_Pipeline import DEFAULT_DIRECTORY_PATHS
+
         cls.app = QApplication.instance() or QApplication([])
         configure_qt_application_fonts(cls.app)
+        cls._temp_dir = tempfile.TemporaryDirectory()
+        root = Path(cls._temp_dir.name)
+        document = {
+            "DIRECTORIES": {
+                key: str(root / relative_path)
+                for key, relative_path in DEFAULT_DIRECTORY_PATHS.items()
+            }
+        }
+        (root / "tools_settings.json").write_text(json.dumps(document, indent=4), encoding="utf-8")
+        cls._patches = [
+            mock.patch.object(EMAPSSN_Tools, "_PROJECT_ROOT", str(root)),
+            mock.patch.object(EMAPSSN_Tools, "ResponsiveTextBrowser", QTextBrowser),
+        ]
+        for patcher in cls._patches:
+            patcher.start()
+        cls.window = EMAPSSN_Tools.ToolsGUI()
+        cls.window.show()
+        for _ in range(4):
+            cls.app.processEvents()
+        cls._initial_size = cls.window.size()
+        cls._initial_splitter = list(cls.window.splitter.sizes())
+        cls._initial_dir_texts = {k: e.text() for k, e in cls.window.dir_inputs.items()}
+        cls._initial_combos = {
+            combo: (combo.count(), combo.currentIndex())
+            for combo in cls.window.findChildren(QComboBox)
+        }
+
+    @classmethod
+    def tearDownClass(cls):
+        destroy_widget(cls.window, cls.app)
+        cls.window = None
+        for patcher in reversed(cls._patches):
+            patcher.stop()
+        cls._temp_dir.cleanup()
 
     def setUp(self):
-        # Saved values and directories come from a temporary tools_settings.json,
-        # and the independent Chromium description panel is replaced for geometry tests.
-        self.window = open_tools_window(self, show=True)
+        self.window = self.__class__.window
+        self._reset_window_state()
+        self.addCleanup(self._reset_window_state)
+
+    def _reset_window_state(self):
+        cls = self.__class__
+        window = self.window
+        if not window.isVisible():
+            window.show()
+        window.tabs.setCurrentIndex(0)
+        for key, text in cls._initial_dir_texts.items():
+            editor = window.dir_inputs[key]
+            if editor.text() != text:
+                editor.setText(text)
+        for combo, (orig_count, orig_index) in cls._initial_combos.items():
+            while combo.count() > orig_count:
+                combo.removeItem(combo.count() - 1)
+            if combo.currentIndex() != orig_index:
+                combo.setCurrentIndex(orig_index)
+        if window.size() != cls._initial_size:
+            window.resize(cls._initial_size)
+        if list(window.splitter.sizes()) != cls._initial_splitter:
+            window.splitter.setSizes(cls._initial_splitter)
+        for scroll in window.findChildren(QScrollArea):
+            scroll.horizontalScrollBar().setValue(0)
+            scroll.verticalScrollBar().setValue(0)
+        self.flush()
+        flush_qt_widgets(self.app)
 
     def flush(self):
         for _ in range(4):
@@ -90,6 +155,8 @@ class ResponsiveToolsTests(unittest.TestCase):
             QWidget, "compactRow_MODEL_NAME_SAVING_MODE_DEVICE_SELECTION"
         )
         label, control = group.layout().pairs[0]
+        orig_min_width = control.minimumWidth()
+        self.addCleanup(lambda: (control.setMinimumWidth(orig_min_width), control.updateGeometry()))
         control.setMinimumWidth(700)
         self.resize_panel(600)
         scroll = self.window.tabs.currentWidget()
@@ -104,6 +171,8 @@ class ResponsiveToolsTests(unittest.TestCase):
         inputs = self.window.script_data[path]["inputs"]
         toggle = inputs["MANUAL_REF_SEQ"]["widget"]
         editor = inputs["REF_SEQUENCE"]["widget"]
+        orig_checked, orig_text = toggle.isChecked(), editor.text()
+        self.addCleanup(lambda: (toggle.setChecked(orig_checked), editor.setText(orig_text)))
         self.assertIsInstance(editor, QLineEdit)
         tab_index = next(index for index in range(self.window.tabs.count())
                          if self.window.tabs.tabText(index) == "Manual Tools")
@@ -354,6 +423,8 @@ class ResponsiveToolsTests(unittest.TestCase):
         path = next(path for path in self.window.script_data
                     if path.endswith("Align_Substitution_Matrix.py"))
         control = self.window.script_data[path]["inputs"]["BLASTP_DIR"]["widget"]
+        orig_text = control.line_edit.text()
+        self.addCleanup(control.line_edit.setText, orig_text)
         control.line_edit.setText("C:/a-very-long-folder/" * 20)
         tab = next(index for index in range(self.window.tabs.count())
                    if self.window.tabs.widget(index).isAncestorOf(control))

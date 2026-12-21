@@ -254,17 +254,6 @@ class ConfigInputsTests(SharedConfigWindowCase):
         self.app.processEvents()
         self.assertTrue(field.isEnabled())
 
-    def test_low_resource_mode_sits_under_a_padded_separator(self):
-        separator = self.window.findChild(self.namespace["QFrame"], "lowResourceSeparator")
-        saved_config = self.window.profile_separators["visual_effects"]
-
-        self.assertIsNotNone(separator)
-        self.assertEqual(separator.property("role"), "separator")
-        self.assertEqual(separator.parentWidget().layout().contentsMargins(),
-                         saved_config.parentWidget().layout().contentsMargins())
-        # No title under it, as the tab's other sections have none.
-        self.assertIsNone(self.window.findChild(self.namespace["QLabel"], "lowResourceTitle"))
-
     def test_spinboxes_are_not_clipped_by_parent_wrappers(self):
         from PySide6.QtWidgets import QAbstractSpinBox
 

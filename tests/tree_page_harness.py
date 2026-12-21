@@ -13,6 +13,7 @@ the page's own state and its pixels: ``TreeView.state`` holds the model, the lay
 Not collected by unittest; import with ``from tests.tree_page_harness import ...``.
 """
 
+import atexit
 import json
 import os
 import tempfile
@@ -24,13 +25,145 @@ from tests.web_page_harness import ConsolePage, http_get, page_headers  # noqa: 
 from tests import tree_fixtures
 from tests.tree_fixtures import server_viewer  # noqa: F401
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer, QUrl
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication
 
 from desktop import Node_Colors
 from web_ui import Web_Server
 from web_ui.tree import tree_backend
+
+
+_DEFAULT_SIZE = (1300, 800)
+_SHARED_VIEW = None
+_SHARED_CONSOLE = None
+_SHUTDOWN_REGISTERED = False
+
+
+def _run_js_now(view, source, timeout=1.0):
+    """Run ``source`` on ``view`` via an event-driven QEventLoop; return ``(ok, value)``."""
+    result = []
+    loop = QEventLoop()
+
+    def _on_result(value):
+        result.append(value)
+        if loop.isRunning():
+            loop.quit()
+
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
+    view.page().runJavaScript(source, _on_result)
+    if not result:
+        timer.start(int(timeout * 1000))
+        loop.exec()
+    timer.stop()
+    return (True, result[0]) if result else (False, None)
+
+
+def _clear_page_storage(view, app, timeout=1.0):
+    """Clear localStorage and sessionStorage while still on a test's HTTP origin."""
+    if view.url().scheme() not in ("http", "https"):
+        return
+    try:
+        _run_js_now(
+            view,
+            "(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} return 1; })()",
+            timeout=timeout,
+        )
+    except Exception:
+        pass
+    app.processEvents()
+
+
+def _navigate_blank(view, app, timeout=3.0):
+    """Navigate ``view`` to ``about:blank`` and await ``loadFinished`` via QEventLoop."""
+    if view.url().toString() == "about:blank":
+        app.processEvents()
+        return
+    loop = QEventLoop()
+    done = []
+
+    def _on_finished(ok):
+        done.append(ok)
+        if loop.isRunning():
+            loop.quit()
+
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
+    view.loadFinished.connect(_on_finished)
+    try:
+        view.setUrl(QUrl("about:blank"))
+        if not done:
+            timer.start(int(timeout * 1000))
+            loop.exec()
+    finally:
+        timer.stop()
+        try:
+            view.loadFinished.disconnect(_on_finished)
+        except (RuntimeError, TypeError):
+            pass
+    app.processEvents()
+
+
+def _shutdown_shared_view():
+    """Cleanly tear down the process-wide QWebEngineView before Qt/Chromium exits."""
+    global _SHARED_VIEW, _SHARED_CONSOLE
+    view, console = _SHARED_VIEW, _SHARED_CONSOLE
+    _SHARED_VIEW = None
+    _SHARED_CONSOLE = None
+    if view is None:
+        return
+    app = QApplication.instance()
+    if app is None:
+        return
+    try:
+        _navigate_blank(view, app, timeout=2.0)
+    except Exception:
+        pass
+    try:
+        view.setPage(None)
+    except Exception:
+        pass
+    try:
+        view.close()
+    except Exception:
+        pass
+    if console is not None:
+        try:
+            console.deleteLater()
+        except Exception:
+            pass
+    try:
+        view.deleteLater()
+    except Exception:
+        pass
+    try:
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+    except Exception:
+        pass
+
+
+def _get_shared_view():
+    """Lazily create and reuse one process-wide QWebEngineView + ConsolePage."""
+    global _SHARED_VIEW, _SHARED_CONSOLE, _SHUTDOWN_REGISTERED
+    app = QApplication.instance() or QApplication([])
+    if _SHARED_VIEW is None:
+        view = QWebEngineView()
+        console = ConsolePage(view)
+        view.setPage(console)
+        view.resize(*_DEFAULT_SIZE)
+        view.show()
+        _SHARED_VIEW = view
+        _SHARED_CONSOLE = console
+        if not _SHUTDOWN_REGISTERED:
+            atexit.register(_shutdown_shared_view)
+            _SHUTDOWN_REGISTERED = True
+    return app, _SHARED_VIEW, _SHARED_CONSOLE
 
 
 # Events the page's own handlers answer, dispatched as a browser would send them, at a point of the canvas.
@@ -60,6 +193,12 @@ window.fire = {
         const rect = this.canvas().getBoundingClientRect();
         this.canvas().dispatchEvent(new PointerEvent('pointermove', {pointerId: 7, button: -1, buttons: 0,
             clientX: rect.left + x, clientY: rect.top + y, bubbles: true}));
+        window.__moveSettled = new Promise((resolve) => {
+            let done = false;
+            const finish = () => { if (!done) { done = true; resolve(); } };
+            requestAnimationFrame(() => setTimeout(finish, 0));
+            setTimeout(finish, 120);
+        });
     },
     dblclick(x, y) {
         const rect = this.canvas().getBoundingClientRect();
@@ -94,19 +233,18 @@ class TreePageMixin:
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.app = QApplication.instance() or QApplication([])
-        cls.view = QWebEngineView()
-        cls.console = ConsolePage(cls.view)
-        cls.view.setPage(cls.console)
-        cls.view.resize(1300, 800)
-        cls.view.show()
+        cls.app, cls.view, cls.console = _get_shared_view()
+        cls.view.setZoomFactor(1.0)
+        cls.view.resize(*_DEFAULT_SIZE)
+        cls.console.messages.clear()
 
     @classmethod
     def tearDownClass(cls):
-        cls.view.setUrl(QUrl("about:blank"))
-        cls.view.close()
-        cls.view.deleteLater()
-        cls.app.processEvents()
+        _clear_page_storage(cls.view, cls.app)
+        _navigate_blank(cls.view, cls.app)
+        cls.view.setZoomFactor(1.0)
+        cls.view.resize(*_DEFAULT_SIZE)
+        cls.console.messages.clear()
         super().tearDownClass()
 
     def setUp(self):
@@ -118,8 +256,10 @@ class TreePageMixin:
         self.addCleanup(patcher.stop)
 
     def tearDown(self):
-        self.view.setUrl(QUrl("about:blank"))
-        self.pump(0.2)
+        _clear_page_storage(self.view, self.app)
+        _navigate_blank(self.view, self.app)
+        self.view.setZoomFactor(1.0)
+        self.console.messages.clear()
         super().tearDown()
 
     # ---- The server and the page ----------------------------------------------------------------
@@ -219,36 +359,47 @@ class TreePageMixin:
 
     def pump(self, seconds):
         deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
+        while True:
             self.app.processEvents()
-            time.sleep(0.005)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(0.005, remaining))
 
     def js(self, source, timeout=20):
-        result = []
-        self.view.page().runJavaScript(source, lambda value: result.append(value))
-        deadline = time.monotonic() + timeout
-        while not result and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(0.005)
-        self.assertTrue(result, source)
-        return result[0]
+        ok, value = _run_js_now(self.view, source, timeout=timeout)
+        self.assertTrue(ok, source)
+        return value
 
     def script(self, body, timeout=30):
         """The JSON result of the async JavaScript ``body``, which may await."""
-        self.js("window.__result = null; (async () => { try { window.__result = JSON.stringify(await (async () => {"
-                + body + "})()); } catch (error) { window.__result = 'ERROR ' + error.message; } })()")
+        self.js(
+            "window.__result = null; window.__moveSettled = null; "
+            "(async () => { try { const __v = await (async () => {"
+            + body
+            + "})(); if (window.__moveSettled) { const __p = window.__moveSettled; window.__moveSettled = null; await __p; } "
+            "window.__result = JSON.stringify(__v); } catch (error) { window.__result = 'ERROR ' + error.message; } })()"
+        )
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             value = self.js("window.__result")
             if value:
                 self.assertFalse(value.startswith("ERROR"), value)
                 return json.loads(value)
-            self.pump(0.05)
+            self.pump(0.008)
         self.fail("Timed out: " + body)
 
     def state(self, expression):
         """The JSON value of the JavaScript ``expression``."""
-        return self.script(f"return {expression}")
+        value = self.js(
+            "(() => { try { return 'OK ' + JSON.stringify(\n"
+            + expression
+            + "\n); } catch (error) { return 'ERROR ' + error.message; } })()"
+        )
+        self.assertIsInstance(value, str, expression)
+        self.assertFalse(value.startswith("ERROR "), value)
+        payload = value[3:]
+        return None if payload == "undefined" else json.loads(payload)
 
     def wait_for(self, expression, timeout=20):
         """Wait until the JavaScript ``expression`` is true; fail with it otherwise."""
@@ -256,7 +407,7 @@ class TreePageMixin:
         while time.monotonic() < deadline:
             if self.js(f"Boolean({expression})"):
                 return
-            self.pump(0.05)
+            self.pump(0.008)
         self.fail("Never true: " + expression)
 
     def close_caveat_banner(self):
@@ -275,12 +426,28 @@ class TreePageMixin:
 
     def load_page(self, path="/tree.html"):
         loaded = []
-        self.view.loadFinished.connect(loaded.append)
-        self.view.load(QUrl(f"http://127.0.0.1:{self.server.server_address[1]}{path}"))
-        deadline = time.monotonic() + 30
-        while not loaded and time.monotonic() < deadline:
-            self.pump(0.02)
-        self.view.loadFinished.disconnect(loaded.append)
+        loop = QEventLoop()
+
+        def _on_finished(ok):
+            loaded.append(ok)
+            if loop.isRunning():
+                loop.quit()
+
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        self.view.loadFinished.connect(_on_finished)
+        try:
+            self.view.load(QUrl(f"http://127.0.0.1:{self.server.server_address[1]}{path}"))
+            if not loaded:
+                timer.start(30_000)
+                loop.exec()
+        finally:
+            timer.stop()
+            try:
+                self.view.loadFinished.disconnect(_on_finished)
+            except (RuntimeError, TypeError):
+                pass
         self.assertEqual(loaded, [True])
 
     def open_page(self, expect="tree"):

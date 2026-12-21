@@ -60,9 +60,6 @@ from desktop.Desktop_App import (  # noqa: E402
     configured_high_contrast,
     configured_theme_color,
     install_appearance_watcher,
-    redraw_in_appearance_mode,
-    redraw_in_high_contrast,
-    redraw_in_theme_color,
     resolved_dark_mode,
     sync_app_color_scheme,
     system_prefers_dark,
@@ -96,7 +93,13 @@ from desktop.Studio_Theme import (  # noqa: E402
 )
 from desktop.Theme_Colors import scroll_bar_rules, shade_set  # noqa: E402
 from utilities.App_Settings import read_app_settings  # noqa: E402
-from tests.theme_fixture import apply_theme_for_class, contrast  # noqa: E402
+from tests.theme_fixture import (  # noqa: E402
+    _apply_theme_if_needed,
+    apply_theme_for_class,
+    contrast,
+    destroy_widget,
+    flush_qt_widgets,
+)
 
 
 def flush(app):
@@ -292,7 +295,7 @@ class ComboPopupTests(unittest.TestCase):
 
     def test_a_dropdown_shows_every_entry_without_scrolling(self):
         host = QWidget()
-        self.addCleanup(host.deleteLater)
+        self.addCleanup(destroy_widget, host, self.app)
         layout = QVBoxLayout(host)
         combos = []
         for count in (2, 3, 6):
@@ -339,7 +342,7 @@ class ThemeColorSwitchTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.host = QWidget()
-        self.addCleanup(self.host.deleteLater)
+        self.addCleanup(destroy_widget, self.host, self.app)
         self.host.setGeometry(300, 300, 400, 200)
 
     def button(self, color=None):
@@ -449,11 +452,13 @@ class WindowThemeColorTests(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"SSN_APP_SETTINGS_PATH": str(self.settings)})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.addCleanup(apply_studio_theme, self.app, DEFAULT_THEME_COLOR)
+        self.addCleanup(
+            _apply_theme_if_needed, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False
+        )
+        self.addCleanup(flush_qt_widgets, self.app)
 
     def track(self, window):
-        self.addCleanup(window.deleteLater)
-        self.addCleanup(window.close)
+        self.addCleanup(destroy_widget, window, self.app)
         return window
 
     def open_config(self):
@@ -561,18 +566,6 @@ class WindowThemeColorTests(unittest.TestCase):
         self.assertEqual(theme_color(), DEFAULT_THEME_COLOR)
         self.assertEqual(self.settings.read_text(encoding="utf-8"), "{not json")
 
-    def test_a_redraw_that_fails_keeps_the_window_and_its_colour(self):
-        window = self.open_config()
-
-        def broken():
-            raise RuntimeError("cannot build")
-
-        with self.assertRaisesRegex(RuntimeError, "cannot build"):
-            redraw_in_theme_color(window, "pink", broken)
-        self.assertTrue(window.isVisible())
-        self.assertEqual(theme_color(), DEFAULT_THEME_COLOR)
-        self.assertNotIn(theme_tokens("pink")["primary"], self.app.styleSheet())
-
 
 class StartupThemeColorTests(unittest.TestCase):
     """Each window starts in its own saved colour and the saved high contrast mode; the Viewer in Config's colour."""
@@ -592,7 +585,9 @@ class StartupThemeColorTests(unittest.TestCase):
     def test_the_colour_and_the_mode_come_from_one_reading_of_the_settings(self):
         app = QApplication.instance() or QApplication([])
         apply_theme_for_class(type(self), app)
-        self.addCleanup(apply_studio_theme, app, DEFAULT_THEME_COLOR, high_contrast=False)
+        self.addCleanup(
+            _apply_theme_if_needed, app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False
+        )
         with mock.patch.object(Desktop_App, "read_app_settings",
                                return_value={"CONFIG_THEME_COLOR": "teal", "HIGH_CONTRAST": True}) as read:
             apply_saved_theme(app, CONFIG_THEME_SETTING)
@@ -712,7 +707,7 @@ class HighContrastButtonTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.host = QWidget()
-        self.addCleanup(self.host.deleteLater)
+        self.addCleanup(destroy_widget, self.host, self.app)
         self.host.setGeometry(300, 300, 400, 200)
         self.addCleanup(set_theme_color, DEFAULT_THEME_COLOR, high_contrast=False)
 
@@ -791,7 +786,10 @@ class WindowHighContrastTests(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"SSN_APP_SETTINGS_PATH": str(self.settings)})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.addCleanup(apply_studio_theme, self.app, DEFAULT_THEME_COLOR, high_contrast=False)
+        self.addCleanup(
+            _apply_theme_if_needed, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False
+        )
+        self.addCleanup(flush_qt_widgets, self.app)
 
     def click(self, window, button):
         with mock.patch.object(self.namespace["ConfigGUI"], "_read_custom_settings", return_value={}):
@@ -889,18 +887,6 @@ class WindowHighContrastTests(unittest.TestCase):
         self.assertFalse(window.contrast_switch.isChecked())
         self.assertFalse(high_contrast())
         self.assertEqual(self.settings.read_text(encoding="utf-8"), "{not json")
-
-    def test_a_redraw_that_fails_keeps_the_window_and_its_mode(self):
-        window = self.open_config()
-
-        def broken():
-            raise RuntimeError("cannot build")
-
-        with self.assertRaisesRegex(RuntimeError, "cannot build"):
-            redraw_in_high_contrast(window, True, broken)
-        self.assertTrue(window.isVisible())
-        self.assertFalse(high_contrast())
-        self.assertNotIn(HIGH_CONTRAST_SHADES["light"]["field_border"], self.app.styleSheet())
 
 
 class DarkDesktopThemeShadeTests(unittest.TestCase):
@@ -1024,11 +1010,14 @@ class AppearanceModeTests(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"SSN_APP_SETTINGS_PATH": str(self.settings)})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.addCleanup(apply_studio_theme, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False)
+        self.addCleanup(
+            _apply_theme_if_needed, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False
+        )
         self.addCleanup(self._reset_color_scheme_tracking)
+        self.addCleanup(flush_qt_widgets, self.app)
         self._reset_color_scheme_tracking()
         self.host = QWidget()
-        self.addCleanup(self.host.deleteLater)
+        self.addCleanup(destroy_widget, self.host, self.app)
         self.host.setGeometry(300, 300, 400, 200)
 
     def _reset_color_scheme_tracking(self):
@@ -1258,49 +1247,6 @@ class AppearanceModeTests(unittest.TestCase):
         widgets = [w for w in widgets if w is not None]
         self.assertEqual(widgets[-4:], [selector, appearance, contrast_btn, circle])
 
-    def test_choose_and_redraw_in_appearance_mode_and_rollback(self):
-        class MiniWindow(QWidget):
-            def __init__(self, mode="system"):
-                super().__init__()
-                self.appearance_switch = AppearanceButton(self, mode=mode)
-                self.switched = []
-
-            def switch_appearance_mode(self, mode):
-                self.switched.append(mode)
-                return redraw_in_appearance_mode(self, mode, lambda: MiniWindow(mode))
-
-        window = MiniWindow()
-        self.addCleanup(window.deleteLater)
-        window.show()
-        flush(self.app)
-
-        # Save + redraw into dark mode.
-        replacement = choose_appearance_mode(window, "dark")
-        self.addCleanup(replacement.deleteLater)
-        self.addCleanup(replacement.close)
-        self.assertIsNot(replacement, window)
-        self.assertEqual(read_app_settings()[APPEARANCE_MODE_SETTING], "dark")
-        self.assertTrue(is_dark())
-        self.assertEqual(replacement.appearance_switch.mode(), "dark")
-        self.assertIn(NEUTRAL_SHADES["dark"]["window"], self.app.styleSheet())
-
-        # Failed build restores dark mode without closing replacement.
-        def broken():
-            raise RuntimeError("boom")
-
-        with self.assertRaisesRegex(RuntimeError, "boom"):
-            redraw_in_appearance_mode(replacement, "light", broken)
-        self.assertTrue(is_dark())
-        self.assertTrue(replacement.isVisible())
-
-        # Unwritable settings shows critical dialog and leaves mode and button unchanged.
-        self.settings.write_text("{not json", encoding="utf-8")
-        with mock.patch.object(Desktop_App.QMessageBox, "critical") as critical:
-            self.assertIs(choose_appearance_mode(replacement, "light"), replacement)
-        critical.assert_called_once()
-        self.assertTrue(is_dark())
-        self.assertEqual(replacement.appearance_switch.mode(), "dark")
-
     def test_in_place_theme_helpers_sync_controls_titlebar_and_roll_back_on_error(self):
         class LiveMiniWindow(QWidget):
             def __init__(self):
@@ -1313,9 +1259,11 @@ class AppearanceModeTests(unittest.TestCase):
             def refresh(self):
                 self.refresh_calls += 1
 
+            def switch_appearance_mode(self, mode):
+                return apply_appearance_mode_in_place(self, mode, on_refresh=self.refresh)
+
         window = LiveMiniWindow()
-        self.addCleanup(window.deleteLater)
-        self.addCleanup(window.close)
+        self.addCleanup(destroy_widget, window, self.app)
         watcher = install_appearance_watcher(window, lambda _dark: None)
         self.addCleanup(watcher.disconnect_watcher)
         window.show()
@@ -1343,9 +1291,10 @@ class AppearanceModeTests(unittest.TestCase):
             self.assertIn(HIGH_CONTRAST_SHADES["light"]["field_border"], self.app.styleSheet())
             self.assertEqual(window.refresh_calls, 2)
 
-            # 3. Appearance mode -> dark in place.
-            switched = apply_appearance_mode_in_place(window, "dark", on_refresh=window.refresh)
+            # 3. Appearance mode -> dark in place (via choose_appearance_mode persistence + error guard).
+            switched = choose_appearance_mode(window, "dark")
             self.assertIs(switched, window)
+            self.assertEqual(read_app_settings()[APPEARANCE_MODE_SETTING], "dark")
             self.assertTrue(is_dark())
             self.assertEqual(window.appearance_switch.mode(), "dark")
             self.assertEqual(window.appearance_switch.icon_name(), "moon")
@@ -1354,6 +1303,14 @@ class AppearanceModeTests(unittest.TestCase):
             self.assertIn(HIGH_CONTRAST_SHADES["dark"]["field_border"], self.app.styleSheet())
             self.assertEqual(window.refresh_calls, 3)
             titlebar.assert_called_with(window, True)
+
+            # Unwritable app_settings.json shows a critical dialog and leaves mode unchanged.
+            self.settings.write_text("{not json", encoding="utf-8")
+            with mock.patch.object(Desktop_App.QMessageBox, "critical") as critical:
+                self.assertIs(choose_appearance_mode(window, "light"), window)
+            critical.assert_called_once()
+            self.assertTrue(is_dark())
+            self.assertEqual(window.appearance_switch.mode(), "dark")
 
             # 4. Rollback on exception in on_refresh restores tokens, stylesheet, and switcher controls.
             def broken():
@@ -1692,8 +1649,9 @@ class ConfigLiveInPlaceThemeTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(
-            apply_studio_theme, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False
+            _apply_theme_if_needed, self.app, DEFAULT_THEME_COLOR, high_contrast=False, dark=False
         )
+        self.addCleanup(flush_qt_widgets, self.app)
 
     def _open_workspace_config(self):
         import json
@@ -1770,8 +1728,7 @@ class ConfigLiveInPlaceThemeTests(unittest.TestCase):
             hf.create_dataset("edge_scores", data=np.asarray([1.0, 0.8], dtype=np.float32))
 
         window = open_config_window(self.namespace["ConfigGUI"], root)
-        self.addCleanup(window.deleteLater)
-        self.addCleanup(window.close)
+        self.addCleanup(destroy_widget, window, self.app)
         window.resize(1200, 800)
         window.show()
         window.activateWindow()

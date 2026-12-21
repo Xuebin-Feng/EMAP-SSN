@@ -32,6 +32,8 @@ if str(SRC) not in sys.path:
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from tests.theme_fixture import destroy_widget  # noqa: E402
+
 
 class StatisticsWindowTests(unittest.TestCase):
     @classmethod
@@ -115,7 +117,7 @@ class StatisticsWindowTests(unittest.TestCase):
         self.window.close()
         for worker in list(self.window._statistics_workers.values()) + list(self.started):
             worker.wait(1000)
-        self.app.processEvents()
+        destroy_widget(self.window, self.app)
 
     def panel(self):
         from PySide6.QtGui import QTextDocumentFragment
@@ -394,7 +396,7 @@ class StatisticsThreadTests(unittest.TestCase):
         self.addCleanup(home.cleanup)
         root = pathlib.Path(home.name)
         self.window = open_config_window(self.namespace["ConfigGUI"], root)
-        self.addCleanup(self.window.close)
+        self.addCleanup(destroy_widget, self.window, self.app)
         work = root / "work"
         work.mkdir()
         with h5py.File(work / "network.h5", "w") as network:

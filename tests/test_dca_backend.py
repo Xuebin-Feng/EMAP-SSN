@@ -314,7 +314,7 @@ class PluginManifestAndRegistrationTests(unittest.TestCase):
         dca_backend.activate(viewer)
         self.assertEqual(len(viewer.console_buttons), 1)
         self.assertEqual(viewer.console_buttons[0]["name"], "dcaStudioBtn")
-        self.assertEqual(viewer.console_buttons[0]["icon"], "dna")
+        self.assertEqual(viewer.console_buttons[0]["icon"], "layout-grid")
         self.assertIn("dca", viewer.sidebar_buttons_to_persist)
 
 
@@ -384,6 +384,16 @@ class StateAndMsaPaginationTests(unittest.TestCase):
         self.assertEqual(idx_pair["n_cols"], 4)
         self.assertEqual(idx_pair["focus_pair"], [1, 3])
         self.assertEqual(idx_pair["focus_pair_labels"], ["2", "4"])
+        self.assertAlmostEqual(
+            idx_pair["mean_occupancy"],
+            round(float(np.mean(idx_pair["col_occupancy"])), 4),
+            places=4,
+        )
+        self.assertAlmostEqual(
+            idx_pair["mean_conservation"],
+            round(float(np.mean(idx_pair["col_conservation"])), 4),
+            places=4,
+        )
 
         st_s, sl = dca_backend.handle_dca_msa_slice(
             viewer,
@@ -436,6 +446,27 @@ class StateAndMsaPaginationTests(unittest.TestCase):
             _req("GET", dca_backend.MSA_SLICE_ROUTE, query="token=missing_token"),
         )
         self.assertEqual(st_404, 404)
+
+    def test_msa_slice_allows_wide_full_view_column_requests_up_to_2048(self):
+        wide_cols = 800
+        headers = ["sp|W0001|WIDE_1", "sp|W0002|WIDE_2"]
+        seqs = ["A" * wide_cols, "K" * wide_cols]
+        viewer = _FakeViewer(headers, seqs)
+        st, idx = dca_backend.handle_dca_msa_index(
+            viewer, _req("POST", dca_backend.MSA_INDEX_ROUTE, payload={})
+        )
+        self.assertEqual(st, 200)
+        st_s, sl = dca_backend.handle_dca_msa_slice(
+            viewer,
+            _req(
+                "GET",
+                dca_backend.MSA_SLICE_ROUTE,
+                query=f"token={idx['token']}&row_start=0&row_count=2&col_start=0&col_count=1024",
+            ),
+        )
+        self.assertEqual(st_s, 200)
+        self.assertEqual(sl["col_count"], wide_cols)
+        self.assertEqual(len(sl["rows"][0]["seq"]), wide_cols)
 
 
 class ComputeResultPairCsvAndCancelTests(unittest.TestCase):

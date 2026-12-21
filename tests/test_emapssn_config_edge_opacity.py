@@ -28,7 +28,7 @@ from desktop.Viewer_Edges import SCORE_ALPHA_MAX, SCORE_ALPHA_MIN  # noqa: E402
 from tests.config_gui_loader import (  # noqa: E402
     choose_layout, directory_globals, directory_settings, load_config_namespace, open_config_window,
 )
-from tests.theme_fixture import apply_theme_for_class  # noqa: E402
+from tests.theme_fixture import apply_theme_for_class, destroy_widget  # noqa: E402
 
 SLIDER_KEYS = ("TEXT_SIZE", "NODE_SIZE", "EDGE_WIDTH", "NODE_BOUNDARY_WIDTH", "EDGE_ALPHA")
 
@@ -63,8 +63,7 @@ class EdgeOpacityConfigTests(unittest.TestCase):
         window.show()
         window.tabs.setCurrentIndex(2)
         self.flush()
-        self.addCleanup(self.flush)
-        self.addCleanup(window.close)
+        self.addCleanup(destroy_widget, window, self.app)
         return window
 
     def flush(self):

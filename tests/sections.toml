@@ -134,8 +134,8 @@ modules = [
 ]
 
 [sections.plugins]
-description = "Agent and metadata pages and backends, the esmfold command, worker and backend, Biohub and ESMC APIs"
-seconds = 120
+description = "Agent, metadata, DCA, ESMFold and Tree backends/commands, co-evolution/phylo engines, Biohub and ESMC APIs"
+seconds = 140
 modules = [
     "test_agent_backend",
     "test_agent_composer",
@@ -144,14 +144,19 @@ modules = [
     "test_biohub_api",
     "test_biohub_token_dialog",
     "test_database_metadata",
+    "test_dca_backend",
+    "test_dca_command",
+    "test_direct_coupling",
     "test_esmc_6b_api",
     "test_esmfold_backend",
     "test_esmfold_command",
     "test_esmfold_worker",
     "test_meta_backend",
+    "test_phylo_evolution",
     "test_residue_data",
     "test_tree_backend",
     "test_tree_command",
+    "test_tree_evo_backend",
     "test_tree_snapshot",
     "test_tree_upload",
     "test_vendored_assets",
@@ -386,8 +391,8 @@ modules = [
 ]
 
 [sections.config]
-description = "Config window: profiles, cache dropdown, inputs, launch, tips, responsive layout"
-seconds = 240
+description = "Config window: profiles, cache dropdown, inputs, launch, live layout log, tips, responsive layout"
+seconds = 180
 modules = [
     "test_color_picker",
     "test_combo_popup",
@@ -405,6 +410,7 @@ modules = [
     "test_emapssn_config_statistics",
     "test_emapssn_config_tip_status_lock",
     "test_emapssn_config_workspace_cache",
+    "test_layout_run_panel",
     "test_statistics_report",
     "test_tip_panel_config_window",
     "test_tip_panel_widget",

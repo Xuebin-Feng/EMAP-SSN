@@ -14,6 +14,7 @@ in a child process that has WebGL, and skips where there is none.
 Not collected by unittest; import with ``from tests.esmfold_page_harness import ...``.
 """
 
+import atexit
 import json
 import os
 import tempfile
@@ -28,9 +29,141 @@ SRC = ROOT / "src"
 # web_page_harness sets the offscreen platform and the GPU flag before Qt WebEngine starts Chromium.
 from tests.web_page_harness import ConsolePage, http_get, page_headers  # noqa: E402, F401
 
-from PySide6.QtCore import QUrl  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer, QUrl  # noqa: E402
 from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
+
+
+_DEFAULT_SIZE = (1300, 800)
+_SHARED_VIEW = None
+_SHARED_CONSOLE = None
+_SHUTDOWN_REGISTERED = False
+
+
+def _run_js_now(view, source, timeout=1.0):
+    """Run ``source`` on ``view`` via an event-driven QEventLoop; return ``(ok, value)``."""
+    result = []
+    loop = QEventLoop()
+
+    def _on_result(value):
+        result.append(value)
+        if loop.isRunning():
+            loop.quit()
+
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
+    view.page().runJavaScript(source, _on_result)
+    if not result:
+        timer.start(int(timeout * 1000))
+        loop.exec()
+    timer.stop()
+    return (True, result[0]) if result else (False, None)
+
+
+def _clear_page_storage(view, app, timeout=1.0):
+    """Clear localStorage and sessionStorage while still on a test's HTTP origin."""
+    if view.url().scheme() not in ("http", "https"):
+        return
+    try:
+        _run_js_now(
+            view,
+            "(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} return 1; })()",
+            timeout=timeout,
+        )
+    except Exception:
+        pass
+    app.processEvents()
+
+
+def _navigate_blank(view, app, timeout=3.0):
+    """Navigate ``view`` to ``about:blank`` and await ``loadFinished`` via QEventLoop."""
+    if view.url().toString() == "about:blank":
+        app.processEvents()
+        return
+    loop = QEventLoop()
+    done = []
+
+    def _on_finished(ok):
+        done.append(ok)
+        if loop.isRunning():
+            loop.quit()
+
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
+    view.loadFinished.connect(_on_finished)
+    try:
+        view.setUrl(QUrl("about:blank"))
+        if not done:
+            timer.start(int(timeout * 1000))
+            loop.exec()
+    finally:
+        timer.stop()
+        try:
+            view.loadFinished.disconnect(_on_finished)
+        except (RuntimeError, TypeError):
+            pass
+    app.processEvents()
+
+
+def _shutdown_shared_view():
+    """Cleanly tear down the process-wide QWebEngineView before Qt/Chromium exits."""
+    global _SHARED_VIEW, _SHARED_CONSOLE
+    view, console = _SHARED_VIEW, _SHARED_CONSOLE
+    _SHARED_VIEW = None
+    _SHARED_CONSOLE = None
+    if view is None:
+        return
+    app = QApplication.instance()
+    if app is None:
+        return
+    try:
+        _navigate_blank(view, app, timeout=2.0)
+    except Exception:
+        pass
+    try:
+        view.setPage(None)
+    except Exception:
+        pass
+    try:
+        view.close()
+    except Exception:
+        pass
+    if console is not None:
+        try:
+            console.deleteLater()
+        except Exception:
+            pass
+    try:
+        view.deleteLater()
+    except Exception:
+        pass
+    try:
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+    except Exception:
+        pass
+
+
+def _get_shared_view():
+    """Lazily create and reuse one process-wide QWebEngineView + ConsolePage."""
+    global _SHARED_VIEW, _SHARED_CONSOLE, _SHUTDOWN_REGISTERED
+    app = QApplication.instance() or QApplication([])
+    if _SHARED_VIEW is None:
+        view = QWebEngineView()
+        console = ConsolePage(view)
+        view.setPage(console)
+        view.resize(*_DEFAULT_SIZE)
+        view.show()
+        _SHARED_VIEW = view
+        _SHARED_CONSOLE = console
+        if not _SHUTDOWN_REGISTERED:
+            atexit.register(_shutdown_shared_view)
+            _SHUTDOWN_REGISTERED = True
+    return app, _SHARED_VIEW, _SHARED_CONSOLE
 
 
 # What the page's console says when a save it had in flight is aborted by the navigation that leaves the page.
@@ -123,17 +256,19 @@ class FoldViewPageMixin:
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.view = QWebEngineView()
-        cls.console = ConsolePage(cls.view)
-        cls.view.setPage(cls.console)
-        cls.view.resize(1300, 800)
-        cls.view.show()
+        cls.app, cls.view, cls.console = _get_shared_view()
+        cls.view.setZoomFactor(1.0)
+        cls.view.resize(*_DEFAULT_SIZE)
+        cls.console.messages.clear()
 
     @classmethod
     def tearDownClass(cls):
-        cls.view.close()
-        cls.view.deleteLater()
-        cls.app.processEvents()
+        _clear_page_storage(cls.view, cls.app)
+        _navigate_blank(cls.view, cls.app)
+        cls.view.setZoomFactor(1.0)
+        cls.view.resize(*_DEFAULT_SIZE)
+        cls.console.messages.clear()
+        super().tearDownClass()
 
     def setUp(self):
         super().setUp()
@@ -145,14 +280,24 @@ class FoldViewPageMixin:
         self.viewer.handle_web_action = self.handle_action
 
     def tearDown(self):
-        self.view.setUrl(QUrl("about:blank"))
-        self.pump(0.3)
+        _clear_page_storage(self.view, self.app)
+        _navigate_blank(self.view, self.app)
+        self.view.setZoomFactor(1.0)
+        self.console.messages.clear()
+        super().tearDown()
+
+    def reset_blank(self):
+        """Navigate the shared view back to about:blank and await loadFinished."""
+        _navigate_blank(self.view, self.app)
 
     def pump(self, seconds):
         deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
+        while True:
             self.app.processEvents()
-            time.sleep(0.005)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(0.005, remaining))
 
     def handle_action(self, data):
         """The Viewer's side of the page's session handshake and its saves."""
@@ -169,14 +314,9 @@ class FoldViewPageMixin:
                 queue.put(event)
 
     def js(self, source, timeout=20):
-        result = []
-        self.view.page().runJavaScript(source, lambda value: result.append(value))
-        deadline = time.monotonic() + timeout
-        while not result and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(0.005)
-        self.assertTrue(result, source)
-        return result[0]
+        ok, value = _run_js_now(self.view, source, timeout=timeout)
+        self.assertTrue(ok, source)
+        return value
 
     def script(self, body, timeout=60):
         """The JSON result of the async JavaScript `body`, which may await."""
@@ -188,7 +328,7 @@ class FoldViewPageMixin:
             if value:
                 self.assertFalse(value.startswith("ERROR"), value)
                 return json.loads(value)
-            self.pump(0.05)
+            self.pump(0.008)
         self.fail("Timed out: " + body)
 
     def console_errors(self):
@@ -219,12 +359,28 @@ class FoldViewPageMixin:
     def load_page(self, path="/esmfold.html"):
         self.navigation_began = len(self.console.messages)
         loaded = []
-        self.view.loadFinished.connect(loaded.append)
-        self.view.load(QUrl(f"http://127.0.0.1:{self.server.server_address[1]}{path}"))
-        deadline = time.monotonic() + 30
-        while not loaded and time.monotonic() < deadline:
-            self.pump(0.02)
-        self.view.loadFinished.disconnect(loaded.append)
+        loop = QEventLoop()
+
+        def _on_finished(ok):
+            loaded.append(ok)
+            if loop.isRunning():
+                loop.quit()
+
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        self.view.loadFinished.connect(_on_finished)
+        try:
+            self.view.load(QUrl(f"http://127.0.0.1:{self.server.server_address[1]}{path}"))
+            if not loaded:
+                timer.start(30_000)
+                loop.exec()
+        finally:
+            timer.stop()
+            try:
+                self.view.loadFinished.disconnect(_on_finished)
+            except (RuntimeError, TypeError):
+                pass
         self.assertEqual(loaded, [True])
         self.forget_aborted_saves()
 
@@ -232,8 +388,8 @@ class FoldViewPageMixin:
         self.load_page()
         # Mol* is up and the page has had its session answer.
         self.script("""
-            for (let i = 0; i < 600 && !(typeof plugin !== 'undefined' && plugin && !isRestoring); i++) {
-                await new Promise(resolve => setTimeout(resolve, 100));
+            for (let i = 0; i < 6000 && !(typeof plugin !== 'undefined' && plugin && !isRestoring); i++) {
+                await new Promise(resolve => setTimeout(resolve, 10));
             }
             if (isRestoring) throw new Error('the page never finished restoring');
             return 1;
@@ -255,7 +411,7 @@ class FoldViewPageMixin:
         while time.monotonic() < deadline:
             if self.script("await structureQueue; return loadedStructures().length") > before:
                 break
-            self.pump(0.1)
+            self.pump(0.01)
         else:
             self.fail(f"{name} was not loaded")
         listed = """
@@ -267,7 +423,7 @@ class FoldViewPageMixin:
         while time.monotonic() < deadline:
             if self.script(listed):
                 return
-            self.pump(0.05)
+            self.pump(0.01)
         self.fail(f"{name} was loaded, but the Structures card did not list it")
 
 

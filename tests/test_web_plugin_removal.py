@@ -5,7 +5,7 @@
 """Each bundled web plugin can be removed on its own without breaking the Viewer or the others.
 
 Mirrors tests/test_command_removal.py for the standalone web-plugin packages
-under src/web_ui/<id>/. For every bundled plugin (agent, esmfold, meta, tree),
+under src/web_ui/<id>/. For every bundled plugin (agent, dca, esmfold, meta, tree),
 a clean child process imports the web layer and MainViewer against an isolated
 copy of src/web_ui/ with that single plugin directory deleted, and verifies:
 
@@ -23,6 +23,7 @@ copy of src/web_ui/ with that single plugin directory deleted, and verifies:
   ImportError.
 """
 
+import concurrent.futures
 from contextlib import redirect_stdout
 import http.client
 import io
@@ -331,7 +332,7 @@ def _run_probe(removed_id: str, real_src_str: str):
 
 
 class WebPluginRemovalTests(unittest.TestCase):
-    """Removing any single bundled web plugin leaves the Viewer and remaining 3 plugins healthy."""
+    """Removing any single bundled web plugin leaves the Viewer and remaining 4 plugins healthy."""
 
     @classmethod
     def setUpClass(cls):
@@ -342,8 +343,8 @@ class WebPluginRemovalTests(unittest.TestCase):
         descriptors, diagnostics = discover_web_plugins(str(SRC_DIR / "web_ui"))
         assert not diagnostics, diagnostics
         cls.plugin_ids = [d.plugin_id for d in descriptors]
-        cls.reports = {}
-        for plugin_id in cls.plugin_ids:
+
+        def _run_one(plugin_id):
             proc = subprocess.run(
                 [sys.executable, str(Path(__file__).resolve()), "--probe", plugin_id, str(SRC_DIR)],
                 capture_output=True,
@@ -358,9 +359,14 @@ class WebPluginRemovalTests(unittest.TestCase):
                     f"STDERR:\n{proc.stderr}\nSTDOUT:\n{proc.stdout[-3000:]}"
                 )
             lines = proc.stdout.strip().splitlines()
-            cls.reports[plugin_id] = json.loads(lines[-1])
+            return plugin_id, json.loads(lines[-1])
 
-    def test_all_four_bundled_web_plugins_are_tested(self):
+        cls.reports = {}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(5, len(cls.plugin_ids)))) as pool:
+            for plugin_id, report in pool.map(_run_one, cls.plugin_ids):
+                cls.reports[plugin_id] = report
+
+    def test_all_five_bundled_web_plugins_are_tested(self):
         self.assertEqual(self.plugin_ids, ["agent", "dca", "esmfold", "meta", "tree"])
 
     def test_removing_any_plugin_leaves_discovery_registration_and_serving_clean(self):

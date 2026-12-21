@@ -11,6 +11,7 @@ link the shared files and stay self-contained: nothing from src/ but the font a
 translation draws in, nothing online. The pages are the English ones in docs/ and the
 translations in the language folders, src/resources/languages/<code>/docs/.
 """
+import atexit
 import os
 from pathlib import Path
 import re
@@ -25,7 +26,7 @@ for folder in (SRC, SRC / "resources" / "languages", ROOT / "docs" / "assets"):
     if str(folder) not in sys.path:
         sys.path.insert(0, str(folder))
 
-from PySide6.QtCore import QUrl  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QTimer, QUrl  # noqa: E402
 from PySide6.QtWebEngineWidgets import QWebEngineView  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -408,29 +409,107 @@ class ScriptTests(unittest.TestCase):
         self.assertNotIn("Light Mode", source)
 
 
+_DOCS_VIEW = None
+_DOCS_SHUTDOWN_REGISTERED = False
+
+
+def _navigate_blank(view, app, timeout=2.0):
+    if view.url().toString() == "about:blank":
+        app.processEvents()
+        return
+    loop = QEventLoop()
+    done = []
+
+    def _on_finished(ok):
+        done.append(ok)
+        if loop.isRunning():
+            loop.quit()
+
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
+    view.loadFinished.connect(_on_finished)
+    try:
+        view.setUrl(QUrl("about:blank"))
+        if not done:
+            timer.start(int(timeout * 1000))
+            loop.exec()
+    finally:
+        timer.stop()
+        try:
+            view.loadFinished.disconnect(_on_finished)
+        except (RuntimeError, TypeError):
+            pass
+    app.processEvents()
+
+
+def _shutdown_docs_view():
+    global _DOCS_VIEW
+    view = _DOCS_VIEW
+    _DOCS_VIEW = None
+    if view is None:
+        return
+    app = QApplication.instance()
+    if app is None:
+        return
+    try:
+        _navigate_blank(view, app, timeout=2.0)
+    except Exception:
+        pass
+    try:
+        view.setPage(None)
+    except Exception:
+        pass
+    try:
+        view.close()
+        view.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+    except Exception:
+        pass
+
+
 class BrowserTests(unittest.TestCase):
     """Each page in Qt WebEngine: the theme, the sidebar and the narrow layout."""
 
     @classmethod
     def setUpClass(cls):
+        global _DOCS_VIEW, _DOCS_SHUTDOWN_REGISTERED
         cls.app = QApplication.instance() or QApplication([])
-        cls.view = QWebEngineView()
+        if _DOCS_VIEW is None:
+            _DOCS_VIEW = QWebEngineView()
+            _DOCS_VIEW.resize(1000, 700)
+            _DOCS_VIEW.show()
+            if not _DOCS_SHUTDOWN_REGISTERED:
+                atexit.register(_shutdown_docs_view)
+                _DOCS_SHUTDOWN_REGISTERED = True
+        cls.view = _DOCS_VIEW
         cls.view.resize(1000, 700)
-        cls.view.show()
 
     @classmethod
     def tearDownClass(cls):
-        cls.view.close()
-        cls.view.deleteLater()
-        cls.app.processEvents()
+        _navigate_blank(cls.view, cls.app)
+        cls.view.resize(1000, 700)
 
     def js(self, source):
         result = []
-        self.view.page().runJavaScript(source, lambda value: result.append(value))
-        deadline = time.monotonic() + 8
-        while not result and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(0.005)
+        loop = QEventLoop()
+
+        def _on_result(value):
+            result.append(value)
+            if loop.isRunning():
+                loop.quit()
+
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        self.view.page().runJavaScript(source, _on_result)
+        if not result:
+            timer.start(8000)
+            loop.exec()
+        timer.stop()
         self.assertTrue(result, source)
         return result[0]
 
@@ -439,19 +518,34 @@ class BrowserTests(unittest.TestCase):
         while time.monotonic() < deadline:
             if self.js(expression):
                 return
-            time.sleep(0.03)
+            self.app.processEvents()
+            time.sleep(0.008)
         self.fail("Timed out: " + expression)
 
     def load(self, action):
         loaded = []
-        callback = loaded.append
-        self.view.loadFinished.connect(callback)
-        action()
-        deadline = time.monotonic() + 15
-        while not loaded and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(0.01)
-        self.view.loadFinished.disconnect(callback)
+        loop = QEventLoop()
+
+        def _on_finished(ok):
+            loaded.append(ok)
+            if loop.isRunning():
+                loop.quit()
+
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        self.view.loadFinished.connect(_on_finished)
+        try:
+            action()
+            if not loaded:
+                timer.start(15_000)
+                loop.exec()
+        finally:
+            timer.stop()
+            try:
+                self.view.loadFinished.disconnect(_on_finished)
+            except (RuntimeError, TypeError):
+                pass
         self.assertEqual(loaded, [True])
 
     def open(self, name, width=1000):
@@ -487,12 +581,20 @@ class BrowserTests(unittest.TestCase):
                 self.assertEqual(self.js("document.documentElement.getAttribute('data-theme')"), other)
 
     def test_a_phone_has_no_horizontal_scroll(self):
+        self.addCleanup(self.view.resize, 1000, 700)
         for name in PAGES:
+            self.open(name, 320)
             for width in (320, 390, 768):
                 with self.subTest(page=name, width=width):
-                    self.open(name, width)
+                    self.view.resize(width, 700)
+                    self.wait_for(f"window.innerWidth === {width}")
+                    self.app.processEvents()
                     self.assertLessEqual(
-                        self.js("document.documentElement.scrollWidth - document.documentElement.clientWidth"), 0
+                        self.js(
+                            "(() => { void document.documentElement.offsetWidth; "
+                            "return document.documentElement.scrollWidth - document.documentElement.clientWidth; })()"
+                        ),
+                        0,
                     )
 
     def test_a_phone_has_a_sidebar_drawer(self):

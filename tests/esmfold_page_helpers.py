@@ -345,5 +345,4 @@ class LongNameTestCase(ResidueTestCase):
         return self.script("return overflowing(%s)" % json.dumps(selector))
 
     def reset_page(self):
-        self.view.setUrl(QUrl("about:blank"))
-        self.pump(0.3)
+        self.reset_blank()

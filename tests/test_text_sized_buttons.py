@@ -37,7 +37,7 @@ from desktop.Desktop_App import (
     configure_qt_application_fonts,
     fit_buttons_to_text,
 )
-from tests.theme_fixture import apply_theme_for_class  # noqa: E402
+from tests.theme_fixture import apply_theme_for_class, destroy_widget, flush_qt_widgets  # noqa: E402
 from desktop.Studio_Theme import (
     SWITCH_HEIGHT,
     SWITCH_LABEL_GAP,
@@ -75,6 +75,9 @@ class TextSizedTestCase(unittest.TestCase):
         configure_qt_application_fonts(cls.app)
         # Measured as shipped: the window theme's padding and borders count.
         apply_theme_for_class(cls, cls.app)
+
+    def setUp(self):
+        self.addCleanup(flush_qt_widgets, self.app)
 
     def assert_text_shows_whole(self, button):
         """The room the button's style leaves for its text holds all of it."""
@@ -243,8 +246,8 @@ class ConfigWindowTests(TextSizedTestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.window.close()
-        flush(cls.app)
+        destroy_widget(cls.window, cls.app)
+        cls.window = None
         cls.temp_directory.cleanup()
 
     def test_switches_fit_both_texts(self):
@@ -276,20 +279,49 @@ class ConfigWindowTests(TextSizedTestCase):
 
 
 class ToolsWindowTests(TextSizedTestCase):
+    @classmethod
+    def setUpClass(cls):
+        import json
+        import EMAPSSN_Tools
+        from tools.tool_helpers.Tool_Pipeline import DEFAULT_DIRECTORY_PATHS
+
+        super().setUpClass()
+        cls._temp_dir = tempfile.TemporaryDirectory()
+        root = Path(cls._temp_dir.name)
+        document = {
+            "DIRECTORIES": {
+                key: str(root / relative_path)
+                for key, relative_path in DEFAULT_DIRECTORY_PATHS.items()
+            }
+        }
+        (root / "tools_settings.json").write_text(json.dumps(document, indent=4), encoding="utf-8")
+        cls._root_patch = patch.object(EMAPSSN_Tools, "_PROJECT_ROOT", str(root))
+        cls._browser_patch = patch("EMAPSSN_Tools.ResponsiveTextBrowser", QTextBrowser)
+        cls._root_patch.start()
+        cls._browser_patch.start()
+        cls.window = EMAPSSN_Tools.ToolsGUI()
+        cls.window.resize(1800, 1000)
+        cls.window.show()
+        flush(cls.app)
+
+    @classmethod
+    def tearDownClass(cls):
+        destroy_widget(cls.window, cls.app)
+        cls.window = None
+        cls._browser_patch.stop()
+        cls._root_patch.stop()
+        cls._temp_dir.cleanup()
+
     def open_tools_window(self, **replacements):
         """A Tools window built while EMAPSSN_Tools uses ``replacements``."""
         import contextlib
         import EMAPSSN_Tools
-        from tests.tools_gui_fixtures import isolated_tools_project
 
-        isolated_tools_project(self)
         with contextlib.ExitStack() as stack:
-            stack.enter_context(patch("EMAPSSN_Tools.ResponsiveTextBrowser", QTextBrowser))
             for name, replacement in replacements.items():
                 stack.enter_context(patch.object(EMAPSSN_Tools, name, replacement))
             window = EMAPSSN_Tools.ToolsGUI()
-        self.addCleanup(window.deleteLater)
-        self.addCleanup(window.close)
+        self.addCleanup(destroy_widget, window, self.app)
         window.resize(1800, 1000)
         window.show()
         flush(self.app)
@@ -340,15 +372,15 @@ class ToolsWindowTests(TextSizedTestCase):
         return starts.pop(), max(action_widths)
 
     def test_switches_fit_both_texts(self):
-        self.assert_switches_fit_both_texts(self.open_tools_window())
+        self.assert_switches_fit_both_texts(self.window)
 
     def test_cards_split_into_left_and_right_sections_on_every_tab(self):
-        self.assert_cards_share_one_section_edge(self.open_tools_window())
+        self.assert_cards_share_one_section_edge(self.window)
 
     def test_longer_button_texts_widen_every_left_section(self):
         """Header button texts about twice as long, as a translation may make
         them, push every card's title and fields right, on every tab."""
-        english_start, _ = self.assert_cards_share_one_section_edge(self.open_tools_window())
+        english_start, _ = self.assert_cards_share_one_section_edge(self.window)
 
         class LongerButton(QPushButton):
             def __init__(self, text="", *args, **kwargs):

@@ -9,6 +9,7 @@ reads or matches the displayed text fails here rather than after a real
 translation ships.
 """
 
+import json
 import os
 from pathlib import Path
 import sys
@@ -21,9 +22,90 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from tests.config_cache_fixtures import stop_cache_hash_workers
 from tests.config_gui_loader import load_config_namespace, open_config_window
+from tests.theme_fixture import destroy_widget, flush_qt_widgets
 from tests.tools_gui_fixtures import isolated_tools_project, open_tools_window
 from utilities.Similarity_Matrices import SIMILARITY_MATRICES
+
+
+def _snapshot_combo(combo):
+    from PySide6.QtWidgets import QComboBox
+    from desktop.Desktop_App import NAME_ITEM_ROLE
+
+    is_qcombo = isinstance(combo, QComboBox)
+    return (
+        combo.currentIndex(),
+        combo.isEnabled(),
+        [
+            (
+                combo.itemText(i),
+                combo.itemData(i),
+                combo.itemData(i, NAME_ITEM_ROLE) if is_qcombo else None,
+            )
+            for i in range(combo.count())
+        ],
+    )
+
+
+def _restore_combo(combo, snap):
+    from PySide6.QtWidgets import QComboBox
+    from desktop.Desktop_App import NAME_ITEM_ROLE
+
+    is_qcombo = isinstance(combo, QComboBox)
+    current_index, enabled, items = snap
+    cur_items = [
+        (
+            combo.itemText(i),
+            combo.itemData(i),
+            combo.itemData(i, NAME_ITEM_ROLE) if is_qcombo else None,
+        )
+        for i in range(combo.count())
+    ]
+    if cur_items != items or combo.currentIndex() != current_index:
+        combo.blockSignals(True)
+        try:
+            combo.clear()
+            for text, data, is_name in items:
+                combo.addItem(text, data)
+                if is_qcombo and is_name is not None:
+                    combo.setItemData(combo.count() - 1, is_name, NAME_ITEM_ROLE)
+            combo.setCurrentIndex(current_index)
+        finally:
+            combo.blockSignals(False)
+    if combo.isEnabled() != enabled:
+        combo.setEnabled(enabled)
+
+
+def _build_shared_tools_window(cls):
+    from PySide6.QtWidgets import QTextBrowser
+    import EMAPSSN_Tools
+    from tools.tool_helpers.Tool_Pipeline import DEFAULT_DIRECTORY_PATHS
+
+    cls._temp_dir = tempfile.TemporaryDirectory()
+    root = Path(cls._temp_dir.name)
+    document = {
+        "DIRECTORIES": {
+            key: str(root / relative_path)
+            for key, relative_path in DEFAULT_DIRECTORY_PATHS.items()
+        }
+    }
+    (root / "tools_settings.json").write_text(json.dumps(document, indent=4), encoding="utf-8")
+    cls._patches = [
+        mock.patch.object(EMAPSSN_Tools, "_PROJECT_ROOT", str(root)),
+        mock.patch.object(EMAPSSN_Tools, "ResponsiveTextBrowser", QTextBrowser),
+    ]
+    for patcher in cls._patches:
+        patcher.start()
+    cls.window = EMAPSSN_Tools.ToolsGUI()
+
+
+def _teardown_shared_tools_window(cls):
+    destroy_widget(cls.window, cls.app)
+    cls.window = None
+    for patcher in reversed(cls._patches):
+        patcher.stop()
+    cls._temp_dir.cleanup()
 
 
 def pseudo_translate(combo):
@@ -52,6 +134,7 @@ class ComboHelperTests(unittest.TestCase):
         )
 
         combo = QComboBox()
+        self.addCleanup(destroy_widget, combo, self.app)
         add_combo_options(combo, ["global", "local"], ["Global", "Lokal"])
         self.assertTrue(combo.property("persistItemData"))
         self.assertEqual(combo.itemText(1), "Lokal")
@@ -78,17 +161,45 @@ class ConfigDropdownValueTests(unittest.TestCase):
         )
         cls.combo_value = staticmethod(cls.namespace["combo_value"])
         cls.select_combo_value = staticmethod(cls.namespace["select_combo_value"])
+        cls._directory = tempfile.TemporaryDirectory()
+        cls.window = open_config_window(cls.gui_class, cls._directory.name)
+        stop_cache_hash_workers(cls.window)
+        cls._initial_combos = {
+            "score": _snapshot_combo(cls.window.cb_score_mode),
+            "norm": _snapshot_combo(cls.window.cb_norm_mode),
+            "geometry": _snapshot_combo(cls.window.inputs["PACKING_GEOMETRY"]),
+            "cache": _snapshot_combo(cls.window.cb_cache_file),
+            "visual_profile": _snapshot_combo(cls.window.profile_selectors["visual_effects"]),
+        }
+        cls._initial_cache_launch = cls.window._cache_launch_allowed
+        cls._initial_profile_prev = dict(cls.window._profile_previous_selection)
+
+    @classmethod
+    def tearDownClass(cls):
+        destroy_widget(cls.window, cls.app)
+        cls.window = None
+        cls._directory.cleanup()
 
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        self.window = open_config_window(self.gui_class, directory.name)
-        self.addCleanup(self.close_window)
+        self.window = self.__class__.window
+        self._reset_window_state()
+        self.addCleanup(self._reset_window_state)
 
-    def close_window(self):
-        self.window.close()
-        self.window.deleteLater()
-        self.app.processEvents()
+    def _reset_window_state(self):
+        cls = self.__class__
+        w = self.window
+        _restore_combo(w.cb_score_mode, cls._initial_combos["score"])
+        _restore_combo(w.cb_norm_mode, cls._initial_combos["norm"])
+        _restore_combo(w.inputs["PACKING_GEOMETRY"], cls._initial_combos["geometry"])
+        _restore_combo(w.cb_cache_file, cls._initial_combos["cache"])
+        _restore_combo(w.profile_selectors["visual_effects"], cls._initial_combos["visual_profile"])
+        w._cache_launch_allowed = cls._initial_cache_launch
+        w._profile_previous_selection.clear()
+        w._profile_previous_selection.update(cls._initial_profile_prev)
+        w.profile_content_widgets["visual_effects"].setEnabled(True)
+        w.line_new_cache.clear()
+        w._toggle_new_cache_input()
+        flush_qt_widgets(self.app)
 
     def test_relabelled_modes_save_their_values(self):
         window = self.window
@@ -182,9 +293,39 @@ class ToolsDropdownValueTests(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
 
         cls.app = QApplication.instance() or QApplication([])
+        _build_shared_tools_window(cls)
+        cls._dropdown_snaps = [
+            (entry["widget"], _snapshot_combo(entry["widget"]))
+            for data in cls.window.script_data.values()
+            for entry in data["inputs"].values()
+            if entry["type"] == "dropdown"
+        ]
+        msa_path = next(p for p in cls.window.script_data if Path(p).name == "Embedding_MSA.py")
+        msa_inputs = cls.window.script_data[msa_path]["inputs"]
+        cls._msa_net_snap = (
+            msa_inputs["INPUT_NETWORK"]["widget"].combo,
+            _snapshot_combo(msa_inputs["INPUT_NETWORK"]["widget"].combo),
+        )
+        cls._msa_bootstrap = msa_inputs["BOOTSTRAP_TREE"]["widget"]
+        cls._msa_bootstrap_state = (cls._msa_bootstrap.isEnabled(), cls._msa_bootstrap.isChecked())
+
+    @classmethod
+    def tearDownClass(cls):
+        _teardown_shared_tools_window(cls)
 
     def setUp(self):
-        self.window = open_tools_window(self, show=False)
+        self.window = self.__class__.window
+        self.addCleanup(self._reset_window_state)
+
+    def _reset_window_state(self):
+        cls = self.__class__
+        _restore_combo(*cls._msa_net_snap)
+        for combo, snap in cls._dropdown_snaps:
+            _restore_combo(combo, snap)
+        enabled, checked = cls._msa_bootstrap_state
+        cls._msa_bootstrap.setEnabled(enabled)
+        cls._msa_bootstrap.setChecked(checked)
+        flush_qt_widgets(self.app)
 
     def test_relabelled_dropdowns_collect_the_same_settings(self):
         checked = 0
@@ -305,6 +446,7 @@ class ToolsDropdownValueTests(unittest.TestCase):
         from desktop.Desktop_App import combo_value
 
         # Embedding_SSEARCH has no network to read, so its dropdown shows the saved value at once.
+        self.addCleanup(flush_qt_widgets, self.app)
         window = open_tools_window(
             self, sections={"Embedding_SSEARCH.py": {"NORM_MODE": "average_sequence"}}, show=False
         )
@@ -401,8 +543,32 @@ class ToolsOptionLabelTests(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
 
         cls.app = QApplication.instance() or QApplication([])
+        _build_shared_tools_window(cls)
+        cls._combo_indices = {
+            (script, setting): cls.window.script_data[cls.script(cls.window, script)]["inputs"][setting]["widget"].currentIndex()
+            for script, setting, _, _ in cls.CHANGED
+        }
+        for script in ("Embedding_PWA.py", "Embedding_SSEARCH.py"):
+            cls._combo_indices[(script, "SIMILARITY_MATRIX")] = (
+                cls.window.script_data[cls.script(cls.window, script)]["inputs"]["SIMILARITY_MATRIX"]["widget"].currentIndex()
+            )
+
+    @classmethod
+    def tearDownClass(cls):
+        _teardown_shared_tools_window(cls)
+
+    def setUp(self):
+        self.addCleanup(self._reset_window_state)
+
+    def _reset_window_state(self):
+        for (script, setting), orig_idx in self.__class__._combo_indices.items():
+            combo = self.combo(self.window, script, setting)
+            if combo.currentIndex() != orig_idx:
+                combo.setCurrentIndex(orig_idx)
+        flush_qt_widgets(self.app)
 
     def open_tools(self, sections=None):
+        self.addCleanup(flush_qt_widgets, self.app)
         root = isolated_tools_project(self, sections)
         return open_tools_window(self, show=False, isolate=False), root
 
@@ -422,7 +588,7 @@ class ToolsOptionLabelTests(unittest.TestCase):
     def test_each_dropdown_offers_its_options_in_words_over_the_stored_values(self):
         from desktop.Desktop_App import NAME_ITEM_ROLE
 
-        window, _ = self.open_tools()
+        window = self.window
         for script, setting, labels, complete in self.CHANGED:
             with self.subTest(script=script, setting=setting):
                 combo = self.combo(window, script, setting)
@@ -443,7 +609,7 @@ class ToolsOptionLabelTests(unittest.TestCase):
     def test_pairwise_alignment_offers_the_blast_matrices_as_names_defaulting_to_blosum62(self):
         from desktop.Desktop_App import NAME_ITEM_ROLE, select_combo_value
 
-        window, _ = self.open_tools()
+        window = self.window
         names = ["BLOSUM45", "BLOSUM50", "BLOSUM62", "BLOSUM80", "BLOSUM90", "PAM30", "PAM70", "PAM250"]
         combo = self.combo(window, "Embedding_PWA.py", "SIMILARITY_MATRIX")
         blast = self.combo(window, "Align_Substitution_Matrix.py", "MATRIX")
@@ -461,7 +627,7 @@ class ToolsOptionLabelTests(unittest.TestCase):
     def test_database_search_offers_the_same_matrices_as_names_defaulting_to_blosum62(self):
         from desktop.Desktop_App import NAME_ITEM_ROLE, select_combo_value
 
-        window, _ = self.open_tools()
+        window = self.window
         combo = self.combo(window, "Embedding_SSEARCH.py", "SIMILARITY_MATRIX")
         pairwise = self.combo(window, "Embedding_PWA.py", "SIMILARITY_MATRIX")
         self.assertEqual(stored_values(combo), stored_values(pairwise))
@@ -480,7 +646,7 @@ class ToolsOptionLabelTests(unittest.TestCase):
     def test_models_without_separate_terms_are_names_no_language_translates(self):
         from desktop.Desktop_App import NAME_ITEM_ROLE
 
-        window, _ = self.open_tools()
+        window = self.window
         combo = self.combo(window, "Generate_Embeddings.py", "MODEL_NAME")
         for index, value in enumerate(stored_values(combo)):
             with self.subTest(model=value):
@@ -492,7 +658,7 @@ class ToolsOptionLabelTests(unittest.TestCase):
         from desktop.Desktop_App import select_combo_value
         from tools.tool_helpers.Model_Plugins import find_model_plugin
 
-        window, _ = self.open_tools()
+        window = self.window
         for script, setting, labels, _complete in self.CHANGED:
             path = self.script(window, script)
             combo = self.combo(window, script, setting)
@@ -516,7 +682,7 @@ class ToolsOptionLabelTests(unittest.TestCase):
         from PySide6.QtWidgets import QComboBox
         from EMAPSSN_Tools import NoScrollComboBox
 
-        window, _ = self.open_tools()
+        window = self.window
         old_texts = {
             ("Generate_Embeddings.py", "SAVING_MODE"): ["float32", "float16"],
             ("Parse_BLAST_Output.py", "BLAST_LAYOUT"): [
@@ -569,7 +735,7 @@ class ToolsOptionLabelTests(unittest.TestCase):
     def test_a_label_is_not_a_value(self):
         from desktop.Desktop_App import select_combo_value
 
-        window, _ = self.open_tools()
+        window = self.window
         combo = self.combo(window, "Generate_Embeddings.py", "MODEL_NAME")
         self.assertFalse(select_combo_value(combo, "ESM-2 650M"))
         combo = self.combo(window, "Generate_Embeddings.py", "SAVING_MODE")
@@ -578,7 +744,7 @@ class ToolsOptionLabelTests(unittest.TestCase):
     def test_tips_name_the_options_and_defaults_as_the_dropdowns_do(self):
         from desktop.Tip_Panel import resolve
 
-        window, _ = self.open_tools()
+        window = self.window
         for script, setting, labels, _complete in self.CHANGED:
             combo = self.combo(window, script, setting)
             entry = window.tip_db[combo]

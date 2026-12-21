@@ -18,7 +18,7 @@ from tests.tip_panel_fixtures import (  # noqa: E402
     plain_text,
 )
 from PySide6.QtCore import QEvent  # noqa: E402
-from PySide6.QtWidgets import QLabel, QSpinBox  # noqa: E402
+from PySide6.QtWidgets import QLabel, QSpinBox, QTextBrowser  # noqa: E402
 
 from desktop.Desktop_App import NAME_ITEM_ROLE  # noqa: E402
 from desktop.Studio_Theme import status_color  # noqa: E402
@@ -30,32 +30,141 @@ from desktop.Tip_Panel import (  # noqa: E402
     tip_plain,
 )
 from tests.consistency_report import mark_colour  # noqa: E402
+from tests.theme_fixture import destroy_widget, flush_qt_widgets  # noqa: E402
 from tests.tools_gui_fixtures import open_tools_window  # noqa: E402
 
 
-class ToolsWindowTipTests(WithApplication):
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
+def _snapshot_combo(combo):
+    return (
+        combo.currentIndex(),
+        [
+            (combo.itemText(i), combo.itemData(i), combo.itemData(i, NAME_ITEM_ROLE))
+            for i in range(combo.count())
+        ],
+    )
 
+
+def _restore_combo(combo, snap):
+    current_index, items = snap
+    current_items = [
+        (combo.itemText(i), combo.itemData(i), combo.itemData(i, NAME_ITEM_ROLE))
+        for i in range(combo.count())
+    ]
+    if current_items == items and combo.currentIndex() == current_index:
+        return
+    combo.blockSignals(True)
+    try:
+        combo.clear()
+        for text, data, is_name in items:
+            combo.addItem(text, data)
+            if is_name is not None:
+                combo.setItemData(combo.count() - 1, is_name, NAME_ITEM_ROLE)
+        combo.setCurrentIndex(current_index)
+    finally:
+        combo.blockSignals(False)
+
+
+class ToolsWindowTipTests(WithApplication):
     FREE_ROOM = 12 * 1024 ** 3
 
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        import json
         import EMAPSSN_Tools
+        from tools.tool_helpers.Tool_Pipeline import DEFAULT_DIRECTORY_PATHS
 
-        self.tools = EMAPSSN_Tools
-        # The free room on a drive moves between two readings: the window's tooltips are made when it is built and
-        # the tests read the live notes again later, so every reading in this class sees one fixed value.
-        self.window = open_tools_window(
-            self, show=False, free_bytes=mock.Mock(return_value=self.FREE_ROOM)
-        )
-        self.panel = self.window.tip_panel
+        super().setUpClass()
+        cls.tools = EMAPSSN_Tools
+        cls._temp_dir = tempfile.TemporaryDirectory()
+        root = pathlib.Path(cls._temp_dir.name)
+        document = {
+            "DIRECTORIES": {
+                key: str(root / relative_path)
+                for key, relative_path in DEFAULT_DIRECTORY_PATHS.items()
+            }
+        }
+        (root / "tools_settings.json").write_text(json.dumps(document, indent=4), encoding="utf-8")
+        cls._patches = [
+            mock.patch.object(EMAPSSN_Tools, "_PROJECT_ROOT", str(root)),
+            mock.patch.object(EMAPSSN_Tools, "ResponsiveTextBrowser", QTextBrowser),
+            # The free room on a drive moves between two readings: pin one fixed value across the class.
+            mock.patch.object(EMAPSSN_Tools, "free_bytes", mock.Mock(return_value=cls.FREE_ROOM)),
+        ]
+        for patcher in cls._patches:
+            patcher.start()
+        cls.window = EMAPSSN_Tools.ToolsGUI()
+        cls.panel = cls.window.tip_panel
+        cls._initial_dir_texts = {k: f.text() for k, f in cls.window.dir_inputs.items()}
+        cls._initial_exec_combo = _snapshot_combo(cls._widget_of(cls.window, "Align_Similarity_Matrix.py", "EXECUTION_MODE"))
+        exec_w = cls._widget_of(cls.window, "Align_Similarity_Matrix.py", "EXECUTION_MODE")
+        cls._initial_exec_tooltip = (exec_w.toolTip(), exec_w.property("registeredTooltip"))
+        cls._initial_prec_combo = _snapshot_combo(cls._widget_of(cls.window, "Align_Similarity_Matrix.py", "ACCELERATOR_PRECISION"))
+        cls._initial_device_combos = {
+            script: _snapshot_combo(cls._widget_of(cls.window, script, "DEVICE_SELECTION"))
+            for script in cls.DEVICE_FIELDS
+        }
+        msa_net = cls._widget_of(cls.window, "Embedding_MSA.py", "INPUT_NETWORK").combo
+        cls._initial_msa_net = _snapshot_combo(msa_net)
+        cls._initial_msa_widgets = {}
+        for var in ("SHOW_REGRESSION_PLOT", "ALIGNMENT_SCORE", "NORMALIZATION_MODE"):
+            w = cls._widget_of(cls.window, "Embedding_MSA.py", var)
+            cls._initial_msa_widgets[var] = (
+                w.isEnabled(),
+                w.toolTip(),
+                w.property("registeredTooltip"),
+                cls.window.tip_db[w],
+            )
 
-    def widget(self, script, variable):
-        for path, data in self.window.script_data.items():
+    @classmethod
+    def tearDownClass(cls):
+        destroy_widget(cls.window, cls.app)
+        cls.window = None
+        cls.panel = None
+        for patcher in reversed(cls._patches):
+            patcher.stop()
+        cls._temp_dir.cleanup()
+
+    @staticmethod
+    def _widget_of(window, script, variable):
+        for path, data in window.script_data.items():
             if os.path.basename(path) == script:
                 return data["inputs"][variable]["widget"]
         raise KeyError((script, variable))
+
+    def setUp(self):
+        self.tools = self.__class__.tools
+        self.window = self.__class__.window
+        self.panel = self.__class__.panel
+        self.addCleanup(self._reset_window_state)
+
+    def _reset_window_state(self):
+        cls = self.__class__
+        for key, text in cls._initial_dir_texts.items():
+            field = self.window.dir_inputs[key]
+            if field.text() != text:
+                field.setText(text)
+        exec_w = self.widget("Align_Similarity_Matrix.py", "EXECUTION_MODE")
+        _restore_combo(exec_w, cls._initial_exec_combo)
+        if exec_w.toolTip() != cls._initial_exec_tooltip[0]:
+            exec_w.setToolTip(cls._initial_exec_tooltip[0])
+        exec_w.setProperty("registeredTooltip", cls._initial_exec_tooltip[1])
+        _restore_combo(self.widget("Align_Similarity_Matrix.py", "ACCELERATOR_PRECISION"), cls._initial_prec_combo)
+        for script, snap in cls._initial_device_combos.items():
+            _restore_combo(self.widget(script, "DEVICE_SELECTION"), snap)
+        _restore_combo(self.widget("Embedding_MSA.py", "INPUT_NETWORK").combo, cls._initial_msa_net)
+        for var, (enabled, tip_text, reg_tip, db_entry) in cls._initial_msa_widgets.items():
+            w = self.widget("Embedding_MSA.py", var)
+            w.setEnabled(enabled)
+            w.setToolTip(tip_text)
+            w.setProperty("registeredTooltip", reg_tip)
+            self.window.tip_db[w] = db_entry
+        if self.window.isVisible():
+            self.window.hide()
+        self.panel.setTip("")
+        flush_qt_widgets(self.app)
+
+    def widget(self, script, variable):
+        return self._widget_of(self.window, script, variable)
 
     def enter(self, widget):
         self.app.sendEvent(widget, QEvent(QEvent.Type.Enter))
@@ -284,14 +393,18 @@ class ToolsWindowTipTests(WithApplication):
                 self.assertIn(key, chips(self.shown()))
 
     def test_a_tool_setting_without_a_tip_of_its_own_still_shows_its_title_default_and_key(self):
-        entry = self.tools.tool_tip_entry(None, "SOME_SETTING", QLabel("Some Setting:"), QSpinBox(), 4)
+        lbl1, spin1 = QLabel("Some Setting:"), QSpinBox()
+        lbl2, spin2 = QLabel("L:"), QSpinBox()
+        for w in (lbl1, spin1, lbl2, spin2):
+            self.addCleanup(w.deleteLater)
+        entry = self.tools.tool_tip_entry(None, "SOME_SETTING", lbl1, spin1, 4)
         self.assertIsInstance(entry, FieldTip)
         self.assertEqual(entry.tip.summary, "")
         self.assertEqual(
             re.sub(r"\s+", " ", plain_text(tip_html(entry))), "Some Setting Default 4 Range 0 – 99 Setting SOME_SETTING"
         )
         # A plain-text tip stays as it was.
-        self.assertEqual(self.tools.tool_tip_entry("Plain.", "K", QLabel("L:"), QSpinBox()), "Plain.")
+        self.assertEqual(self.tools.tool_tip_entry("Plain.", "K", lbl2, spin2), "Plain.")
 
     def test_a_message_about_a_fields_state_is_a_note_on_its_tip_and_goes_with_the_state(self):
         from types import SimpleNamespace

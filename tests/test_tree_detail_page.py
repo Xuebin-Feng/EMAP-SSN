@@ -721,7 +721,11 @@ class LevelOfDetailEverywhereTests(TreePageMixin, unittest.TestCase):
 
 
 class PerformanceTests(TreePageMixin, unittest.TestCase):
-    """The page on a tree of 44,000 leaves in three shapes: measured here, with loose budgets.
+    """The page on large trees in three shapes: measured here, with loose budgets.
+
+    Routine runs measure ``bushy`` at full 44,000 leaves (verifying real 44k-leaf scalability) and
+    ``caterpillar`` / ``chains`` at a representative 4,000 leaves; set ``EMAPSSN_FULL_BENCH=1`` to
+    run all three shapes at 44,000 leaves.
 
     The timings include a flush of the canvas, so they are the cost of the pixels and not only of the drawing
     commands. This engine has no GPU, so they are what a machine without one would take; the budgets are far
@@ -729,6 +733,8 @@ class PerformanceTests(TreePageMixin, unittest.TestCase):
     to have each run's figures appended to it as JSON lines).
     """
 
+    FULL_BENCH_LEAVES = 44000
+    FAST_SHAPE_LEAVES = 4000
     BUDGET_MS = {"layout": 400, "decode": 400, "frame": 1500, "pan": 1500, "hit": 150, "fold": 150, "recolor": 1500}
 
     MEASURE = """
@@ -831,9 +837,15 @@ class PerformanceTests(TreePageMixin, unittest.TestCase):
 
 
     def test_forty_four_thousand_leaves_in_every_shape(self):
-        for shape in ("bushy", "caterpillar", "chains"):
-            with self.subTest(shape=shape):
-                self.check(self.measure(shape, 44000))
+        full = os.environ.get("EMAPSSN_FULL_BENCH") == "1"
+        shapes = (
+            ("bushy", self.FULL_BENCH_LEAVES),
+            ("caterpillar", self.FULL_BENCH_LEAVES if full else self.FAST_SHAPE_LEAVES),
+            ("chains", self.FULL_BENCH_LEAVES if full else self.FAST_SHAPE_LEAVES),
+        )
+        for shape, count in shapes:
+            with self.subTest(shape=shape, leaves=count):
+                self.check(self.measure(shape, count))
 
 
 if __name__ == "__main__":

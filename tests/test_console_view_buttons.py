@@ -27,6 +27,7 @@ if str(SRC) not in sys.path:
 from PySide6.QtCore import Qt, QTimer  # noqa: E402
 from PySide6.QtGui import QCloseEvent, QHideEvent  # noqa: E402
 from PySide6.QtWidgets import QDialog, QMainWindow, QMessageBox, QPushButton, QWidget  # noqa: E402
+import shiboken6  # noqa: E402
 
 from desktop import Console_View, Desktop_App  # noqa: E402
 from desktop.Console_View import ButtonRegistry, ConsoleWindow, dark_tokens, show_console  # noqa: E402
@@ -34,6 +35,7 @@ from desktop.Studio_Theme import TOKENS  # noqa: E402
 from tests.console_view_fixtures import (  # noqa: E402
     QRect_of, THREE_BUTTONS, WindowCase, flush, header_widgets, icon_colour, wait_for,
 )
+from tests.theme_fixture import flush_qt_widgets  # noqa: E402
 from utilities import Console_Capture  # noqa: E402
 
 
@@ -104,6 +106,7 @@ class ButtonRowTests(WindowCase):
 
     def setUp(self):
         super().setUp()
+        self.addCleanup(flush_qt_widgets, self.app)
         self.registry = ButtonRegistry()
         self.clicked = []
 
@@ -370,6 +373,10 @@ class ButtonRowTests(WindowCase):
 
 
 class EntryPointTests(WindowCase):
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(flush_qt_widgets, self.app)
+
     def tearDown(self):
         Console_View._window = None
 
@@ -431,6 +438,7 @@ class OwnerWindowTests(WindowCase):
 
     def setUp(self):
         super().setUp()
+        self.addCleanup(flush_qt_widgets, self.app)
         self.owner = QMainWindow()
         self.owner.setWindowTitle("EMAP-SSN Viewer")
         self.owner.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
@@ -491,7 +499,9 @@ class OwnerWindowTests(WindowCase):
         self.assertTrue(console.isVisible())
         self.owner.showNormal()
         # The event of any other window changes nothing either.
-        self.assertFalse(console.eventFilter(QWidget(), QHideEvent()))
+        other_window = QWidget()
+        self.addCleanup(other_window.deleteLater)
+        self.assertFalse(console.eventFilter(other_window, QHideEvent()))
         self.assertTrue(console.isVisible())
         self.assertFalse(console.eventFilter(self.owner, QHideEvent()))
         self.assertFalse(console.isVisible())
@@ -546,11 +556,14 @@ class OwnerWindowTests(WindowCase):
         open_dialogs, left_open = [], []
 
         def visible_dialogs():
+            if not shiboken6.isValid(console):
+                return []
             return [dialog for dialog in console.findChildren(QDialog) if dialog.isVisible()]
 
         def close_the_window():
             open_dialogs.extend(visible_dialogs())
-            self.owner.close()
+            if shiboken6.isValid(self.owner):
+                self.owner.close()
 
         def give_up():  # a dialog that the window's closing left open would hold Save here for ever
             for dialog in visible_dialogs():
@@ -558,9 +571,21 @@ class OwnerWindowTests(WindowCase):
                 dialog.reject()
 
         # Save waits in the dialog's own event loop, as it does while the person chooses a file.
-        QTimer.singleShot(200, close_the_window)
-        QTimer.singleShot(5000, give_up)
-        saved = console.save_text()
+        close_timer = QTimer()
+        close_timer.setSingleShot(True)
+        close_timer.timeout.connect(close_the_window)
+        give_up_timer = QTimer()
+        give_up_timer.setSingleShot(True)
+        give_up_timer.timeout.connect(give_up)
+        close_timer.start(200)
+        give_up_timer.start(5000)
+        try:
+            saved = console.save_text()
+        finally:
+            close_timer.stop()
+            give_up_timer.stop()
+            close_timer.deleteLater()
+            give_up_timer.deleteLater()
         self.assertEqual(len(open_dialogs), 1)
         self.assertEqual(left_open, [])
         self.assertIsNone(saved)
@@ -736,6 +761,7 @@ class ViewerEntryPointTests(WindowCase):
 
     def setUp(self):
         super().setUp()
+        self.addCleanup(flush_qt_widgets, self.app)
         import EMAPSSN_Viewer
 
         self.module = EMAPSSN_Viewer
@@ -801,11 +827,18 @@ class ViewerEntryPointTests(WindowCase):
         viewer = self.viewer
         with mock.patch.object(Console_Capture, "_capture", self.recorder):
             result = viewer.open_console_window()
-            self.addCleanup(lambda: Console_View._window and Console_View._window.deleteLater())
+            first = Console_View._window
+            if first is not None:
+                self.addCleanup(first.deleteLater)
+                self.addCleanup(first.close)
         self.assertEqual(result, "opened")
         # Started with --console, nothing is kept, and the Console opens all the same: for its buttons.
         with mock.patch.object(Console_Capture, "_capture", None):
             self.assertEqual(viewer.open_console_window(), "opened")
+            second = Console_View._window
+            if second is not None and second is not first:
+                self.addCleanup(second.deleteLater)
+                self.addCleanup(second.close)
         viewer.headless = True
         self.assertEqual(viewer.open_console_window(), "no_window")
 

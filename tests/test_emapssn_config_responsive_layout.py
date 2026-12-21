@@ -14,8 +14,9 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from tests.config_cache_fixtures import stop_cache_hash_workers
 from tests.config_gui_loader import choose_layout, load_config_namespace, open_config_window
-from tests.theme_fixture import apply_theme_for_class
+from tests.theme_fixture import apply_theme_for_class, destroy_widget, flush_qt_widgets
 
 
 class ResponsiveConfigTests(unittest.TestCase):
@@ -27,18 +28,106 @@ class ResponsiveConfigTests(unittest.TestCase):
         cls.app = cls.namespace["QApplication"].instance() or cls.namespace["QApplication"]([])
         cls.namespace["configure_qt_application_fonts"](cls.app)
         apply_theme_for_class(cls, cls.app)
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.window = open_config_window(cls.gui_class, cls.directory.name)
+        stop_cache_hash_workers(cls.window)
+        cls.window.show()
+        for _ in range(4):
+            cls.app.processEvents()
+        cls._initial_size = cls.window.size()
+        cls._initial_main_split = list(cls.window.main_split.sizes())
+        cls._initial_left_split = list(cls.window.left_split.sizes())
+        cl = cls.window.cb_cache_file
+        cls._initial_cache = (
+            cl.currentIndex(),
+            cl.isEnabled(),
+            [(cl.itemText(i), cl.itemData(i)) for i in range(cl.count())],
+        )
+        cls._initial_file_combos = {
+            key: (cls.window.inputs[key].count(), cls.window.inputs[key].currentIndex())
+            for key in ("NODE_FASTA_FILE", "MSA_FILE", "INPUT_HDF5")
+        }
+        cls._initial_text_color = cls.window.inputs["TEXT_COLOR"].text()
+        cls._initial_node_size = cls.window.inputs["NODE_SIZE"].value()
+        cls._initial_umap_k = cls.window.spin_umap_k.value()
+        cls._initial_umap_md = cls.window.spin_umap_md.value()
+        cls._initial_pacmap_k = cls.window.spin_pacmap_k.value()
+        cls._initial_cache_meta = cls.window.lbl_cache_section_meta.text()
+
+    @classmethod
+    def tearDownClass(cls):
+        destroy_widget(cls.window, cls.app)
+        cls.window = None
+        cls.directory.cleanup()
 
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
-        self.addCleanup(self.directory.cleanup)
-        self.window = open_config_window(self.gui_class, self.directory.name)
-        self.window.show()
-        self.flush()
+        self.window = self.__class__.window
+        self._reset_window_state()
+        self.addCleanup(self._reset_window_state)
 
-    def tearDown(self):
-        self.window.close()
-        self.window.deleteLater()
+    def _reset_window_state(self):
+        cls = self.__class__
+        window = self.window
+        window.tabs.setCurrentIndex(0)
+        for key, selector in window.profile_selectors.items():
+            if selector.currentText() != "(custom)":
+                selector.setCurrentText("(custom)")
+            if window.profile_name_inputs[key].text():
+                window.profile_name_inputs[key].clear()
+        choose_layout(window, "ssn")
+        window._set_edge_filter_mode("similarity_threshold")
+        window.spin_thresh.setOptionalValue(None)
+        window.spin_top.setOptionalValue(None)
+        window.spin_umap_k.setValue(cls._initial_umap_k)
+        window.spin_umap_md.setValue(cls._initial_umap_md)
+        window.spin_pacmap_k.setValue(cls._initial_pacmap_k)
+        if window.line_ref.text():
+            window.line_ref.clear()
+        window.spin_alignment_offset.setValue(0)
+        if window.inputs["TEXT_COLOR"].text() != cls._initial_text_color:
+            window.inputs["TEXT_COLOR"].setText(cls._initial_text_color)
+        if window.inputs["NODE_SIZE"].value() != cls._initial_node_size:
+            window.inputs["NODE_SIZE"].setValue(cls._initial_node_size)
+        for key, (orig_count, orig_idx) in cls._initial_file_combos.items():
+            combo = window.inputs[key]
+            combo.blockSignals(True)
+            while combo.count() > orig_count:
+                combo.removeItem(combo.count() - 1)
+            combo.setCurrentIndex(orig_idx)
+            combo.blockSignals(False)
+        cl = window.cb_cache_file
+        cur_cache = [(cl.itemText(i), cl.itemData(i)) for i in range(cl.count())]
+        if (
+            cur_cache != cls._initial_cache[2]
+            or cl.currentIndex() != cls._initial_cache[0]
+            or cl.isEnabled() != cls._initial_cache[1]
+        ):
+            cl.blockSignals(True)
+            cl.clear()
+            for text, data in cls._initial_cache[2]:
+                cl.addItem(text, data)
+            cl.setEnabled(cls._initial_cache[1])
+            cl.setCurrentIndex(cls._initial_cache[0])
+            cl.blockSignals(False)
+        window._toggle_new_cache_input()
+        if window.line_new_cache.text():
+            window.line_new_cache.clear()
+        if window.stat_display.toPlainText():
+            window.stat_display.clear()
+        if window.lbl_cache_section_meta.text() != cls._initial_cache_meta:
+            window._update_cache_section_meta(cls._initial_cache_meta, "subtle")
+        if window.size() != cls._initial_size:
+            window.resize(cls._initial_size)
+        if list(window.main_split.sizes()) != cls._initial_main_split:
+            window.main_split.setSizes(cls._initial_main_split)
+        if list(window.left_split.sizes()) != cls._initial_left_split:
+            window.left_split.setSizes(cls._initial_left_split)
+        for scroll in window.findChildren(self.namespace["QScrollArea"]):
+            scroll.horizontalScrollBar().setValue(0)
+            scroll.verticalScrollBar().setValue(0)
+        window.activateWindow()
         self.flush()
+        flush_qt_widgets(self.app)
 
     def flush(self):
         for _ in range(4):
@@ -65,7 +154,10 @@ class ResponsiveConfigTests(unittest.TestCase):
             return max(self.natural_width(label.widget(i)) for i in range(label.count()))
         probe = self.namespace["QLabel"](label.text())
         probe.setFont(label.font())
-        return probe.sizeHint().width()
+        try:
+            return probe.sizeHint().width()
+        finally:
+            probe.deleteLater()
 
     def assert_fields_follow_the_label_column(self, window):
         """Each label at a tab's left edge shows its whole text, and its field starts
@@ -180,6 +272,11 @@ class ResponsiveConfigTests(unittest.TestCase):
         selector = self.window.profile_selectors["directories"]
         name = self.window.profile_name_inputs["directories"]
         folder = self.window.profile_folder_buttons["directories"]
+        orig_sel_min, orig_name_min = selector.minimumWidth(), name.minimumWidth()
+        self.addCleanup(lambda: (
+            selector.setMinimumWidth(orig_sel_min),
+            name.setMinimumWidth(orig_name_min),
+        ))
         # Explicit wider editor minima exercise the second-row case.
         selector.setMinimumWidth(180)
         name.setMinimumWidth(180)
@@ -270,7 +367,9 @@ class ResponsiveConfigTests(unittest.TestCase):
         self.assertEqual(self.window.tabs.currentWidget().horizontalScrollBar().maximum(), 0)
 
     def test_long_file_names_listed_at_launch_do_not_widen_the_window(self):
-        folder = Path(self.directory.name) / "inputs" / "Networks_EValues"
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        folder = Path(temp.name) / "inputs" / "Networks_EValues"
         folder.mkdir(parents=True)
         name = "A_long_network_filename_" * 6 + "network.h5"
         (folder / name).touch()
@@ -285,7 +384,7 @@ class ResponsiveConfigTests(unittest.TestCase):
             listed.extend(window.cb_hdf5.itemText(i) for i in range(window.cb_hdf5.count()))
 
         with patch.object(self.gui_class, "create_inputs_tab", create_inputs_tab):
-            window = self.open_window_with()
+            window = self.open_window_with(folder=temp.name)
         self.assertEqual(listed, ["", name])
         # As narrow as the (empty) sequence set list.
         self.assertEqual(window.cb_hdf5.minimumSizeHint().width(),
@@ -830,13 +929,8 @@ class ResponsiveConfigTests(unittest.TestCase):
                 return_value={**directory_settings(folder.name), **saved},
             ):
                 win = self.gui_class()
-            self.addCleanup(win.deleteLater)
-            self.addCleanup(win.close)
-            win._cache_hash_request_id += 1
-            for worker in win._cache_hash_workers.values():
-                worker.requestInterruption()
-                worker.wait()
-            win._cache_hash_workers.clear()
+            self.addCleanup(destroy_widget, win, self.app)
+            stop_cache_hash_workers(win)
             return win
 
         # Startup / backward-compatibility loading rules.
@@ -1043,11 +1137,12 @@ class ResponsiveConfigTests(unittest.TestCase):
             positions = [(button.y(), button.x()) for button in buttons]
             self.assertEqual(positions, sorted(positions))
             self.assertEqual(len({button.y() for button in buttons}) > 1, width == 300)
-        container.close()
-        container.deleteLater()
+        destroy_widget(container, self.app)
 
     def test_explicit_minimum_retains_horizontal_scroll_fallback(self):
         self.window.tabs.setCurrentIndex(0)
+        orig_min = self.window.line_ref.minimumWidth()
+        self.addCleanup(lambda: (self.window.line_ref.setMinimumWidth(orig_min), self.window.line_ref.updateGeometry()))
         self.window.line_ref.setMinimumWidth(700)
         self.resize_panel(600)
         self.assertGreater(self.window.tabs.currentWidget().horizontalScrollBar().maximum(), 0)
@@ -1066,12 +1161,12 @@ class ResponsiveConfigTests(unittest.TestCase):
             with self.subTest(width=width):
                 self.assertGreater(self.assert_fields_follow_the_label_column(window), 30)
 
-    def open_window_with(self, **classes):
+    def open_window_with(self, *, folder=None, **classes):
         """A window built while the module uses ``classes`` in place of its own."""
         with patch.dict(self.namespace, classes):
-            window = open_config_window(self.gui_class, self.directory.name)
-        self.addCleanup(window.deleteLater)
-        self.addCleanup(window.close)
+            window = open_config_window(self.gui_class, self.directory.name if folder is None else folder)
+        stop_cache_hash_workers(window)
+        self.addCleanup(destroy_widget, window, self.app)
         window.show()
         self.flush()
         return window
@@ -1234,8 +1329,7 @@ class WrappedPlaceholderTests(unittest.TestCase):
             self.app.processEvents()
 
     def show(self, widget, width):
-        self.addCleanup(widget.deleteLater)
-        self.addCleanup(widget.close)
+        self.addCleanup(destroy_widget, widget, self.app)
         widget.resize(width, 200)
         widget.show()
         self.flush()
@@ -1318,6 +1412,9 @@ class ResponsiveColumnsLayoutTests(unittest.TestCase):
 
         cls.app = QApplication.instance() or QApplication([])
 
+    def setUp(self):
+        self.addCleanup(flush_qt_widgets, self.app)
+
     def test_columns_split_evenly_then_stack_and_say_so(self):
         from PySide6.QtCore import QRect
         from PySide6.QtWidgets import QWidget
@@ -1361,6 +1458,9 @@ class StackedLabelWidthTests(unittest.TestCase):
         from PySide6.QtWidgets import QApplication
 
         cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.addCleanup(flush_qt_widgets, self.app)
 
     def row(self, texts, **options):
         from PySide6.QtWidgets import QLabel, QLineEdit, QWidget

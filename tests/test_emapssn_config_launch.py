@@ -223,10 +223,32 @@ class ViewerLauncherWatchTests(unittest.TestCase):
             time.sleep(0.01)
         process.wait.assert_called_once_with()
 
-    def test_the_layout_generator_handoff_keeps_its_terminal_on_every_platform(self):
-        # A layout generation is a job: its output is the point, so it keeps a terminal.
+    def test_the_layout_generator_handoff_runs_embedded_when_given_a_runner_and_keeps_terminal_fallback(self):
+        # Config passes its embedded LayoutRunController so no terminal opens on any platform.
         for platform in ("win32", "linux", "darwin"):
-            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
+            runner = mock.Mock(name="runner")
+            runner.start.return_value = object()
+            with self.subTest(mode="embedded", platform=platform), tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
+                EMAPSSN_Config, "launch_in_terminal"
+            ) as terminal, mock.patch.object(EMAPSSN_Config, "launch_viewer_session") as session:
+                result = EMAPSSN_Config._handoff_to_layout_generator(
+                    temp_dir,
+                    "settings.json",
+                    {"SSN_TARGET_CACHE_MODE": "new"},
+                    platform_name=platform,
+                    executable="/python",
+                    runner=runner,
+                    expected_cache_path="out.h5",
+                    viewer_snapshot="snap.json",
+                )
+            self.assertIs(result, runner.start.return_value)
+            runner.start.assert_called_once()
+            terminal.assert_not_called()
+            session.assert_not_called()
+
+        # Without a runner (standalone helper call), the terminal contract stays available.
+        for platform in ("win32", "linux", "darwin"):
+            with self.subTest(mode="terminal_fallback", platform=platform), tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
                 EMAPSSN_Config, "launch_in_terminal", return_value=object()
             ) as terminal, mock.patch.object(EMAPSSN_Config, "launch_viewer_session") as session:
                 EMAPSSN_Config._handoff_to_layout_generator(
@@ -542,6 +564,7 @@ class OffscreenConfigIntegrationTests(unittest.TestCase):
                     assert not critical.called, critical.call_args
                     close.assert_not_called()
                     generator_handoff.assert_called_once()
+                    assert generator_handoff.call_args.kwargs["runner"] is window._layout_runner
                     launch_env = generator_handoff.call_args.args[2]
                     assert launch_env["SSN_TARGET_CACHE_MODE"] == "new"
                     assert launch_env["SSN_TARGET_CACHE_PATH"] == "compatible-layout/launch-test.h5"
@@ -552,6 +575,22 @@ class OffscreenConfigIntegrationTests(unittest.TestCase):
                     layout_snapshot = pathlib.Path(generator_handoff.call_args.args[1])
                     assert layout_snapshot.name.startswith("ssn_layout_"), layout_snapshot
                     layout_snapshot.unlink()
+
+                # Unmocked _handoff_to_layout_generator delegates straight to window._layout_runner (no terminal).
+                with mock.patch.object(window, "save_settings", return_value=True), mock.patch.object(
+                    window._layout_runner, "start", return_value=object()
+                ) as runner_start, mock.patch.dict(
+                    method_globals, {{"launch_in_terminal": mock.Mock(side_effect=AssertionError("terminal opened"))}}
+                ), mock.patch.object(QMessageBox, "critical") as critical:
+                    window.save_and_run()
+                    assert not critical.called, critical.call_args
+                    runner_start.assert_called_once()
+                    snap = pathlib.Path(runner_start.call_args.kwargs["viewer_snapshot"])
+                    if snap.exists():
+                        snap.unlink()
+                    lsnap = pathlib.Path(runner_start.call_args.args[1])
+                    if lsnap.exists():
+                        lsnap.unlink()
 
                 failed_generator_handoff = mock.Mock(side_effect=OSError("exec failed"))
                 with mock.patch.object(window, "save_settings", return_value=True), mock.patch.dict(

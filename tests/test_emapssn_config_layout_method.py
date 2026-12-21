@@ -27,7 +27,7 @@ if str(SRC) not in sys.path:
 from tests.config_gui_loader import (
     choose_layout, directory_globals, directory_settings, load_config_namespace, open_config_window,
 )
-from tests.theme_fixture import apply_theme_for_class
+from tests.theme_fixture import apply_theme_for_class, destroy_widget
 
 # What each choice means as the two saved settings: (UMAP_MODE, LAYOUT_METHOD).
 SAVED_AS = {"ssn": (False, None), "umap": (True, "umap"), "pacmap": (True, "pacmap")}
@@ -61,8 +61,7 @@ class LayoutMethodTests(unittest.TestCase):
         window.resize(1300, 900)
         window.show()
         self.app.processEvents()
-        self.addCleanup(self.app.processEvents)
-        self.addCleanup(window.close)
+        self.addCleanup(destroy_widget, window, self.app)
         return window
 
     def page(self, window, label_stack):
@@ -458,8 +457,7 @@ class ChineseLayoutMethodTests(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.temp.cleanup)
         cls.window = open_config_window(cls.namespace["ConfigGUI"], cls.temp.name)
-        cls.addClassCleanup(cls.app.processEvents)
-        cls.addClassCleanup(cls.window.close)
+        cls.addClassCleanup(destroy_widget, cls.window, cls.app)
         cls.window._cache_hash_request_id += 1
         for worker in cls.window._cache_hash_workers.values():
             worker.requestInterruption()

@@ -24,6 +24,7 @@ if str(SRC) not in sys.path:
 from desktop.Desktop_App import combo_value, select_combo_value  # noqa: E402
 from desktop.Viewer_State import decode_document  # noqa: E402
 from tests.config_gui_loader import choose_layout, load_config_namespace, open_config_window  # noqa: E402
+from tests.theme_fixture import destroy_widget  # noqa: E402
 
 _NAMESPACE = None
 _WINDOW = None
@@ -45,9 +46,7 @@ def _close_window(window):
     for worker in window._cache_hash_workers.values():
         worker.requestInterruption()
         worker.wait(10000)
-    window.close()
-    window.deleteLater()
-    _APP.processEvents()
+    destroy_widget(window, _APP)
 
 
 def tearDownModule():

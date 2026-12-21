@@ -130,7 +130,7 @@ class DcaCommandTests(unittest.TestCase):
         fake.open_page.assert_not_called()
         fake.add_console_button.assert_called_once()
         self.assertEqual(fake.add_console_button.call_args.kwargs["name"], "dcaStudioBtn")
-        self.assertEqual(fake.add_console_button.call_args.kwargs["icon"], "dna")
+        self.assertEqual(fake.add_console_button.call_args.kwargs["icon"], "layout-grid")
         self.assertEqual(fake.sidebar_buttons_to_persist, ["dca"])
         failed.assert_not_called()
         self.assertEqual(str(succeeded.call_args.args[1]), "Registered MSA & DCA Studio.")

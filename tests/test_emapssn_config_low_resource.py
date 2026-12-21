@@ -41,7 +41,7 @@ from desktop.Viewer_State import (  # noqa: E402
     migrate_low_resource_mode,
 )
 from tests.config_gui_loader import choose_layout  # noqa: E402
-from tests.theme_fixture import apply_theme_for_class  # noqa: E402
+from tests.theme_fixture import apply_theme_for_class, destroy_widget, flush_qt_widgets  # noqa: E402
 
 # Every key of the Visual Effects tab's profile, as the desktop Config has them.
 WINDOW_VISUAL_DEFAULTS = {**VISUAL_PROFILE_DEFAULTS, **DESKTOP_VISUAL_PROFILE_DEFAULTS}
@@ -142,8 +142,7 @@ class SectionGeometry:
             worker.requestInterruption()
             worker.wait()
         window._cache_hash_workers.clear()
-        self.addCleanup(window.deleteLater)
-        self.addCleanup(window.close)
+        self.addCleanup(destroy_widget, window, self.app)
         window.show()
         window.tabs.setCurrentIndex(2)
         window.resize(window.minimumSizeHint().width(), 1500)
@@ -478,8 +477,8 @@ class ConfigSectionTests(SectionGeometry, unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.window.close()
-        cls.app.processEvents()
+        destroy_widget(cls.window, cls.app)
+        cls.window = None
         cls.temp.cleanup()
 
     def assert_label_texts(self):
@@ -712,9 +711,7 @@ class ConfigSectionTests(SectionGeometry, unittest.TestCase):
                 self.assertFalse(window.inputs["LOW_RESOURCE_DRAWING"].isChecked())
                 self.assertTrue(window.inputs["UMAP_NEIGHBORS"].isEnabled())
             finally:
-                window.close()
-                window.deleteLater()
-                self.app.processEvents()
+                destroy_widget(window, self.app)
 
 
 class ChineseConfigSectionTests(SectionGeometry, unittest.TestCase):
@@ -740,8 +737,7 @@ class ChineseConfigSectionTests(SectionGeometry, unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.temp.cleanup)
         cls.window = open_config_window(cls.namespace["ConfigGUI"], cls.temp.name)
-        cls.addClassCleanup(cls.app.processEvents)
-        cls.addClassCleanup(cls.window.close)
+        cls.addClassCleanup(destroy_widget, cls.window, cls.app)
         cls.window._cache_hash_request_id += 1
         for worker in cls.window._cache_hash_workers.values():
             worker.requestInterruption()
@@ -766,6 +762,9 @@ class AdaptiveSwitchGridLayoutTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.addCleanup(flush_qt_widgets, self.app)
 
     def _build_host(self, widths, *, control_width=50, control_height=28,
                     spacing=24, column_spacing=24, row_spacing=12):

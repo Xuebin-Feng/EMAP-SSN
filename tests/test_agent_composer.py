@@ -3,6 +3,7 @@
 Run separately from suites that create a QCoreApplication. Set
 AGENT_UI_SCREENSHOTS to a directory to save the responsive-layout checks.
 """
+import atexit
 import base64
 import json
 import os
@@ -20,7 +21,7 @@ import unittest
 # so the page's setHTML path is tested beside its own sanitiser.
 os.environ.setdefault('QTWEBENGINE_CHROMIUM_FLAGS', '--disable-gpu --enable-blink-features=SanitizerAPI')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, Qt, QTimer, QUrl
 from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
 from PySide6.QtWebEngineCore import QWebEngineScript
@@ -64,10 +65,85 @@ class FixtureHandler(WebServerHandler):
         self.serve_file(str(file), MIME_TYPES[file.suffix])
 
 
+_AGENT_VIEW = None
+_AGENT_SHUTDOWN_REGISTERED = False
+
+
+def _navigate_blank(view, app, timeout=2.0):
+    if view.url().toString() == 'about:blank':
+        app.processEvents()
+        return
+    loop = QEventLoop()
+    done = []
+
+    def _on_finished(ok):
+        done.append(ok)
+        if loop.isRunning():
+            loop.quit()
+
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
+    view.loadFinished.connect(_on_finished)
+    try:
+        view.setUrl(QUrl('about:blank'))
+        if not done:
+            timer.start(int(timeout * 1000))
+            loop.exec()
+    finally:
+        timer.stop()
+        try:
+            view.loadFinished.disconnect(_on_finished)
+        except (RuntimeError, TypeError):
+            pass
+    app.processEvents()
+
+
+def _shutdown_agent_view():
+    global _AGENT_VIEW
+    view = _AGENT_VIEW
+    _AGENT_VIEW = None
+    if view is None:
+        return
+    app = QApplication.instance()
+    if app is None:
+        return
+    try:
+        _navigate_blank(view, app, timeout=2.0)
+    except Exception:
+        pass
+    try:
+        view.setPage(None)
+    except Exception:
+        pass
+    try:
+        view.close()
+        view.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+    except Exception:
+        pass
+
+
+def _get_agent_view():
+    global _AGENT_VIEW, _AGENT_SHUTDOWN_REGISTERED
+    app = QApplication.instance() or QApplication([])
+    if _AGENT_VIEW is None:
+        _AGENT_VIEW = QWebEngineView()
+        _AGENT_VIEW.resize(1000, 800)
+        _AGENT_VIEW.show()
+        if not _AGENT_SHUTDOWN_REGISTERED:
+            atexit.register(_shutdown_agent_view)
+            _AGENT_SHUTDOWN_REGISTERED = True
+    return app, _AGENT_VIEW
+
+
 class ComposerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app, cls.view = _get_agent_view()
         cls.actions = []
         cls.server = ThreadingHTTPServer(('127.0.0.1', 0), FixtureHandler)
         cls.server.viewer = SimpleNamespace(communicator=SimpleNamespace(handle_action=cls.actions.append))
@@ -76,33 +152,41 @@ class ComposerTests(unittest.TestCase):
         registry = WebPluginRegistry(cls.server.viewer)
         agent_backend.register_backend(registry, cls.server.viewer)
         cls.server.api_routes = registry.api_routes
-        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
         cls.thread.start()
-        cls.view = QWebEngineView()
-        script = QWebEngineScript()
-        script.setInjectionPoint(QWebEngineScript.DocumentCreation)
-        script.setWorldId(QWebEngineScript.MainWorld)
-        script.setSourceCode('window.EventSource = class { close() {} };')
-        cls.view.page().scripts().insert(script)
+        cls._init_script = QWebEngineScript()
+        cls._init_script.setInjectionPoint(QWebEngineScript.DocumentCreation)
+        cls._init_script.setWorldId(QWebEngineScript.MainWorld)
+        cls._init_script.setSourceCode('window.EventSource = class { close() {} };')
+        cls.view.page().scripts().insert(cls._init_script)
         cls.view.resize(1000, 800)
-        cls.view.show()
 
     @classmethod
     def tearDownClass(cls):
-        cls.view.close()
-        cls.view.deleteLater()
-        cls.app.processEvents()
+        _navigate_blank(cls.view, cls.app)
+        cls.view.page().scripts().remove(cls._init_script)
+        cls.view.resize(1000, 800)
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join()
 
     def js(self, source):
         result = []
-        self.view.page().runJavaScript(source, lambda value: result.append(value))
-        deadline = time.monotonic() + 5
-        while not result and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(.005)
+        loop = QEventLoop()
+
+        def _on_result(value):
+            result.append(value)
+            if loop.isRunning():
+                loop.quit()
+
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        self.view.page().runJavaScript(source, _on_result)
+        if not result:
+            timer.start(5000)
+            loop.exec()
+        timer.stop()
         self.assertTrue(result, source)
         return result[0]
 
@@ -112,9 +196,17 @@ class ComposerTests(unittest.TestCase):
             if self.js(source):
                 return
             self.app.processEvents()
-            time.sleep(.02)
+            time.sleep(.008)
         detail = self.js("document.getElementById('attachment-notice')?.textContent || ''")
         self.fail('Timed out: ' + source + '; ' + str(detail))
+
+    def settle_frames(self, ms=40):
+        """Await two animation frames plus a brief settle window for any pending microtask/error handler."""
+        self.js(
+            "window.__settled = false; "
+            f"requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {{ window.__settled = true; }}, {int(ms)}))); 1"
+        )
+        self.wait_for('window.__settled === true')
 
     def setUp(self):
         self.actions.clear()
@@ -122,14 +214,28 @@ class ComposerTests(unittest.TestCase):
 
     def open_page(self):
         loaded = []
-        callback = lambda ok: loaded.append(ok)
-        self.view.loadFinished.connect(callback)
-        self.view.load(QUrl(f'http://127.0.0.1:{self.server.server_port}/agent'))
-        deadline = time.monotonic() + 10
-        while not loaded and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(.01)
-        self.view.loadFinished.disconnect(callback)
+        loop = QEventLoop()
+
+        def _on_finished(ok):
+            loaded.append(ok)
+            if loop.isRunning():
+                loop.quit()
+
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        self.view.loadFinished.connect(_on_finished)
+        try:
+            self.view.load(QUrl(f'http://127.0.0.1:{self.server.server_port}/agent'))
+            if not loaded:
+                timer.start(10_000)
+                loop.exec()
+        finally:
+            timer.stop()
+            try:
+                self.view.loadFinished.disconnect(_on_finished)
+            except (RuntimeError, TypeError):
+                pass
         self.assertEqual(loaded, [True])
         self.wait_for("typeof modelCards !== 'undefined' && modelCards.length === 1 && document.getElementById('capture-viewer-btn').onclick !== null")
         self.js("updateLLMState({llm_loaded:true, llm_model_name:'Test vision model'}, true)")
@@ -194,7 +300,8 @@ class ComposerTests(unittest.TestCase):
         self.js("document.getElementById('clear-chat-btn').click()")
         self.assertIn('will be lost', self.js("document.getElementById('clear-chat-dialog').open && document.getElementById('clear-chat-text').textContent"))
         self.js("document.querySelector('#clear-chat-dialog button[value=cancel]').click()")
-        QTest.qWait(100)  # The dialog's close event comes in a task of its own.
+        self.wait_for("!document.getElementById('clear-chat-dialog').open")
+        self.settle_frames(10)
         self.assertEqual(self.js('pendingAttachments.length'), 1)
         self.js("document.getElementById('clear-chat-btn').click(); document.querySelector('#clear-chat-dialog button[value=clear]').click()")
         self.wait_for('pendingAttachments.length === 0')
@@ -223,7 +330,10 @@ class ComposerTests(unittest.TestCase):
         for width in (1000, 390):
             self.view.resize(width, 800)
             self.wait_for(f'window.innerWidth === {width}')
-            QTest.qWait(250)  # Allow Chromium's compositor to present the new size.
+            if os.environ.get('AGENT_UI_SCREENSHOTS'):
+                QTest.qWait(150)  # Allow Chromium's compositor to present the new size.
+            else:
+                self.settle_frames(0)
             self.assertTrue(self.js("document.getElementById('chat-composer').getBoundingClientRect().right <= innerWidth"))
             self.assertTrue(self.js("document.getElementById('chat-send-btn').getBoundingClientRect().right <= innerWidth"))
             self.assertTrue(self.js("document.getElementById('chat-send-btn').getBoundingClientRect().bottom <= innerHeight"))
@@ -297,7 +407,7 @@ class ComposerTests(unittest.TestCase):
         wide = json.loads(self.js(box))
         self.view.resize(390, 800)
         self.wait_for('window.innerWidth === 390')
-        QTest.qWait(250)  # Allow Chromium's compositor to present the new size.
+        self.wait_for(f"Math.round(document.getElementById('chat-input-field').getBoundingClientRect().height) > {wide['height']}")
         narrow = json.loads(self.js(box))
         self.assertTrue(wide['fits'] and narrow['fits'])
         self.assertGreater(narrow['height'], wide['height'])
@@ -366,7 +476,7 @@ class ComposerTests(unittest.TestCase):
                     self.js("document.getElementById('chat-log').replaceChildren(); window.pwned = undefined")
                     FixtureHandler.requested.clear()
                     self.js(run((event % json.dumps(explanation)) + ', true'))
-                    QTest.qWait(300)  # A rendered <img onerror> would fire once its load fails.
+                    self.settle_frames(40)  # A rendered <img onerror> would fire once its load fails.
                     result = json.loads(self.js(report))
                     self.assertEqual(result['handlers'], [])
                     self.assertLessEqual(set(result['schemes']), {'http:', 'https:', 'data:'})
@@ -450,7 +560,7 @@ class ComposerTests(unittest.TestCase):
                 self.js("document.getElementById('chat-log').replaceChildren(); window.pwned = undefined")
                 FixtureHandler.requested.clear()
                 result = json.loads(self.js(run(report)))
-                QTest.qWait(300)  # A rendered <img onerror> would fire once its load fails.
+                self.settle_frames(40)  # A rendered <img onerror> would fire once its load fails.
                 self.assertTrue(self.js('window.pwned === undefined'))
                 self.assertFalse([path for path in FixtureHandler.requested if path.lstrip('/').startswith(unfetched)],
                                  FixtureHandler.requested)
@@ -483,7 +593,7 @@ class ComposerTests(unittest.TestCase):
     def test_the_pages_own_messages_hold_text_as_text(self):
         hostile = '<img src="x.png" onerror="window.pwned = 1"> & <b>bold</b>'
         self.js(f"appendSystemMsg({json.dumps(hostile)}); appendErrorMsg({json.dumps(hostile)}); setAgentThinking({json.dumps(hostile)})")
-        QTest.qWait(300)
+        self.settle_frames(40)
         report = json.loads(self.js("""JSON.stringify({
             system: document.querySelector('#chat-log .msg-system').textContent,
             error: document.querySelector('#chat-log .msg-error').textContent,
@@ -588,6 +698,9 @@ class ComposerTests(unittest.TestCase):
 
     def press(self, key, modifier=Qt.NoModifier):
         """A key pressed on the page, delivered as Qt delivers the user's."""
+        if not self.js('Boolean(window.__painted)'):
+            self.js('window.__painted = false; requestAnimationFrame(() => requestAnimationFrame(() => { window.__painted = true; })); 1')
+            self.wait_for('window.__painted === true')
         QTest.keyClick(self.view.focusProxy(), key, modifier)
         QTest.qWait(50)
 
@@ -778,7 +891,7 @@ class ComposerTests(unittest.TestCase):
         self.assertEqual(json.loads(self.js(state)), {'open': False, 'modal': False, 'active': 'clear-chat-btn', 'kept': 1})
         open_dialog()
         self.press(Qt.Key_Return)
-        QTest.qWait(100)  # The dialog's close event comes in a task of its own.
+        self.wait_for("!document.getElementById('clear-chat-dialog').open && document.activeElement.id === 'clear-chat-btn'")
         self.assertEqual(json.loads(self.js(state)), {'open': False, 'modal': False, 'active': 'clear-chat-btn', 'kept': 1})
         self.assertNotIn('clear_history', [action['action'] for action in self.actions])
         # Its own Clear Chat clears.
@@ -808,7 +921,7 @@ class ComposerTests(unittest.TestCase):
         # The history a page draws as it opens is not announced.
         self.js("handleServerEvent({type:'init', data:{llm_loaded:true, llm_model_name:'m', "
                 "llm_history:[{role:'user', content:'q'}, {role:'assistant', explanation:'Old answer'}]}})")
-        QTest.qWait(300)
+        self.settle_frames(40)
         self.assertEqual(self.js(f'{announcer}.textContent'), '')
         # A reply is, in a few words and not read whole.
         self.js("handleServerEvent({type:'agent_response', explanation:'A long answer'})")
@@ -868,36 +981,35 @@ class ModelCardPageTests(unittest.TestCase):
     DEFAULT_NAMES = ['Ollama (Local)', 'LM Studio (Local)', 'Llama.cpp (Local)']
     js = ComposerTests.js
     wait_for = ComposerTests.wait_for
+    settle_frames = ComposerTests.settle_frames
 
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
+        cls.app, cls.view = _get_agent_view()
         cls.server = ThreadingHTTPServer(('127.0.0.1', 0), ModelCardFixtureHandler)
         cls.server.viewer = SimpleNamespace(communicator=SimpleNamespace(handle_action=lambda data: None))
-        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, kwargs={'poll_interval': 0.05}, daemon=True)
         cls.thread.start()
-        cls.view = QWebEngineView()
         # Actions are recorded as the page sends them, so a save made while the
         # page loads is already listed once its controls are set up.
-        script = QWebEngineScript()
-        script.setInjectionPoint(QWebEngineScript.DocumentCreation)
-        script.setWorldId(QWebEngineScript.MainWorld)
-        script.setSourceCode(
+        cls._init_script = QWebEngineScript()
+        cls._init_script.setInjectionPoint(QWebEngineScript.DocumentCreation)
+        cls._init_script.setWorldId(QWebEngineScript.MainWorld)
+        cls._init_script.setSourceCode(
             'window.EventSource = class { close() {} };'
             'window.sentActions = [];'
             '(() => { const pageFetch = window.fetch; window.fetch = (url, options) => {'
             ' if (url === "/api/action") sentActions.push(JSON.parse(options.body));'
             ' return pageFetch(url, options); }; })();'
         )
-        cls.view.page().scripts().insert(script)
+        cls.view.page().scripts().insert(cls._init_script)
         cls.view.resize(1000, 800)
-        cls.view.show()
 
     @classmethod
     def tearDownClass(cls):
-        cls.view.close()
-        cls.view.deleteLater()
-        cls.app.processEvents()
+        _navigate_blank(cls.view, cls.app)
+        cls.view.page().scripts().remove(cls._init_script)
+        cls.view.resize(1000, 800)
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join()
@@ -905,14 +1017,28 @@ class ModelCardPageTests(unittest.TestCase):
     def open_page(self, model_card):
         ModelCardFixtureHandler.model_card = model_card
         loaded = []
-        callback = lambda ok: loaded.append(ok)
-        self.view.loadFinished.connect(callback)
-        self.view.load(QUrl(f'http://127.0.0.1:{self.server.server_port}/agent'))
-        deadline = time.monotonic() + 10
-        while not loaded and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(.01)
-        self.view.loadFinished.disconnect(callback)
+        loop = QEventLoop()
+
+        def _on_finished(ok):
+            loaded.append(ok)
+            if loop.isRunning():
+                loop.quit()
+
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        self.view.loadFinished.connect(_on_finished)
+        try:
+            self.view.load(QUrl(f'http://127.0.0.1:{self.server.server_port}/agent'))
+            if not loaded:
+                timer.start(10_000)
+                loop.exec()
+        finally:
+            timer.stop()
+            try:
+                self.view.loadFinished.disconnect(_on_finished)
+            except (RuntimeError, TypeError):
+                pass
         self.assertEqual(loaded, [True])
         # The controls are set up once loadModelCards has finished.
         self.wait_for("document.getElementById('capture-viewer-btn').onclick !== null")
@@ -1565,7 +1691,7 @@ class ModelCardPageTests(unittest.TestCase):
         event = {'type': 'agent_accepted', 'query': shown, 'attachments': [{'name': 'a.png', 'data_url': 'data:image/png;base64,' + png},
                                                                           {'name': 'bad', 'data_url': 'https://example.org/x.png'}]}
         self.js(f'handleServerEvent({json.dumps(event)})')
-        QTest.qWait(200)
+        self.settle_frames(40)
         [entry] = [entry for entry in self.log() if entry[0] == 'msg-user']
         self.assertEqual(entry[1], shown)
         self.assertEqual(entry[2], 1)  # The picture; a link that is not an image the page was sent is not shown.
@@ -1683,8 +1809,13 @@ class ModelCardPageTests(unittest.TestCase):
 
     def test_the_copy_button_says_how_the_copy_went_and_goes_back(self):
         self.open_page(json.dumps({'cards': [{'id': 'a', 'name': 'Alpha'}]}).encode())
-        self.js("window.copyResult = 'resolve'; navigator.clipboard.writeText = () => copyResult === 'resolve' ? Promise.resolve() : Promise.reject(new Error('denied'));"
-                "appendAgentMsg('Done', 'select 1', null, '', ''); true")
+        # Scale the 1.5 s reset timer down by 10x (150 ms) while exercising real setTimeout/clearTimeout cancellation.
+        self.js(
+            "(() => { const realSetTimeout = window.setTimeout.bind(window); "
+            "window.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms >= 1000 ? Math.round(ms / 10) : ms, ...rest); })();"
+            "window.copyResult = 'resolve'; navigator.clipboard.writeText = () => copyResult === 'resolve' ? Promise.resolve() : Promise.reject(new Error('denied'));"
+            "appendAgentMsg('Done', 'select 1', null, '', ''); true"
+        )
         button = "document.querySelector('.copy-btn')"
         state = f"JSON.stringify([{button}.textContent.trim(), {button}.getAttribute('aria-label'), {button}.classList.contains('is-copied')])"
         self.assertEqual(json.loads(self.js(state)), ['Copy', 'Copy commands', False])
@@ -1693,9 +1824,9 @@ class ModelCardPageTests(unittest.TestCase):
         self.assertEqual(json.loads(self.js(state)), ['Copied!', 'Copied!', True])
         self.wait_for("document.getElementById('chat-announcer').textContent === 'Copied!'")
         # A second click while it says Copied! must not make that the label it goes back to.
-        QTest.qWait(900)
+        QTest.qWait(90)
         self.js(f'{button}.click(); true')
-        QTest.qWait(900)  # past the first click's 1.5 s, inside the second's
+        QTest.qWait(90)  # past the first click's scaled 150 ms, inside the second's
         self.assertEqual(self.js(f'{button}.textContent.trim()'), 'Copied!')
         self.wait_for(f"{button}.textContent.trim() === 'Copy'")
         self.assertEqual(json.loads(self.js(state)), ['Copy', 'Copy commands', False])

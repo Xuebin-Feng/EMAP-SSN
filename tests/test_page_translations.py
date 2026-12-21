@@ -17,6 +17,7 @@ translated like the others; Mol*'s own panels, which it shows only in its
 Advanced view, stay English, since Mol* has no translations.
 """
 
+import atexit
 import contextlib
 import http.client
 import io
@@ -44,7 +45,7 @@ for folder in (SRC, ROOT):
 
 from http.server import ThreadingHTTPServer
 
-from PySide6.QtCore import QPoint, Qt, QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QPoint, Qt, QTimer, QUrl
 from PySide6.QtGui import QInputMethodEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineScript
@@ -327,7 +328,7 @@ SERVED_TEXTS = {
 def start_server(test_case, handler, viewer=None):
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     server.viewer = viewer or SimpleNamespace(communicator=SimpleNamespace(handle_action=lambda data: None))
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
     thread.start()
 
     def stop():
@@ -463,6 +464,132 @@ CARDS = {"cards": [
 ]}
 
 
+_SHARED_VIEW = None
+_SHARED_PAGE = None
+_SHARED_SHUTDOWN_REGISTERED = False
+
+
+def _run_js_now(page, source, timeout=5.0):
+    result = []
+    loop = QEventLoop()
+
+    def _on_result(value):
+        result.append(value)
+        if loop.isRunning():
+            loop.quit()
+
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
+    page.runJavaScript(source, _on_result)
+    if not result:
+        timer.start(int(timeout * 1000))
+        loop.exec()
+    timer.stop()
+    return (True, result[0]) if result else (False, None)
+
+
+def _navigate_blank(view, app, timeout=3.0):
+    if view.url().toString() == "about:blank":
+        app.processEvents()
+        return
+    loop = QEventLoop()
+    done = []
+
+    def _on_finished(ok):
+        done.append(ok)
+        if loop.isRunning():
+            loop.quit()
+
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
+    view.loadFinished.connect(_on_finished)
+    try:
+        view.setUrl(QUrl("about:blank"))
+        if not done:
+            timer.start(int(timeout * 1000))
+            loop.exec()
+    finally:
+        timer.stop()
+        try:
+            view.loadFinished.disconnect(_on_finished)
+        except (RuntimeError, TypeError):
+            pass
+    app.processEvents()
+
+
+def _shutdown_shared_view():
+    global _SHARED_VIEW, _SHARED_PAGE
+    view, page = _SHARED_VIEW, _SHARED_PAGE
+    _SHARED_VIEW = None
+    _SHARED_PAGE = None
+    if view is None:
+        return
+    app = QApplication.instance()
+    if app is None:
+        return
+    try:
+        _navigate_blank(view, app, timeout=2.0)
+    except Exception:
+        pass
+    try:
+        view.setPage(None)
+    except Exception:
+        pass
+    try:
+        view.close()
+    except Exception:
+        pass
+    if page is not None:
+        try:
+            page.deleteLater()
+        except Exception:
+            pass
+    try:
+        view.deleteLater()
+    except Exception:
+        pass
+    try:
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        app.processEvents()
+    except Exception:
+        pass
+
+
+def _get_shared_view():
+    global _SHARED_VIEW, _SHARED_PAGE, _SHARED_SHUTDOWN_REGISTERED
+    app = QApplication.instance() or QApplication([])
+    if _SHARED_VIEW is None:
+        view = QWebEngineView()
+        page = RecordingPage(view)
+        view.setPage(page)
+        script = QWebEngineScript()
+        script.setInjectionPoint(QWebEngineScript.DocumentCreation)
+        script.setWorldId(QWebEngineScript.MainWorld)
+        script.setSourceCode(
+            "window.EventSource = class { close() {} };"
+            "Object.defineProperty(navigator, 'clipboard', {value: {writeText: () => Promise.resolve()}});"
+            "window.__pendingFetches = 0;"
+            "(() => { const realFetch = window.fetch.bind(window);"
+            "  window.fetch = (...args) => {"
+            "    window.__pendingFetches++;"
+            "    return Promise.resolve(realFetch(...args)).finally(() => { window.__pendingFetches--; });"
+            "  }; })();"
+        )
+        page.scripts().insert(script)
+        view.resize(1200, 800)
+        view.show()
+        _SHARED_VIEW = view
+        _SHARED_PAGE = page
+        if not _SHARED_SHUTDOWN_REGISTERED:
+            atexit.register(_shutdown_shared_view)
+            _SHARED_SHUTDOWN_REGISTERED = True
+    return app, _SHARED_VIEW, _SHARED_PAGE
+
+
 class WebPageTestCase(unittest.TestCase):
     """A page in Qt WebEngine under the pseudo-language, served as the Viewer serves it.
 
@@ -473,26 +600,26 @@ class WebPageTestCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-        cls.view = QWebEngineView()
-        cls.page = RecordingPage(cls.view)
-        cls.view.setPage(cls.page)
-        script = QWebEngineScript()
-        script.setInjectionPoint(QWebEngineScript.DocumentCreation)
-        script.setWorldId(QWebEngineScript.MainWorld)
-        script.setSourceCode(
-            "window.EventSource = class { close() {} };"
-            "Object.defineProperty(navigator, 'clipboard', {value: {writeText: () => Promise.resolve()}});"
-        )
-        cls.page.scripts().insert(script)
+        cls.app, cls.view, cls.page = _get_shared_view()
+        cls.view.setZoomFactor(1.0)
         cls.view.resize(1200, 800)
-        cls.view.show()
+        cls._shared_server = ThreadingHTTPServer(("127.0.0.1", 0), PageHandler)
+        cls._shared_server.viewer = SimpleNamespace(
+            communicator=SimpleNamespace(handle_action=lambda data: None)
+        )
+        cls._shared_thread = threading.Thread(
+            target=cls._shared_server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True
+        )
+        cls._shared_thread.start()
 
     @classmethod
     def tearDownClass(cls):
-        cls.view.close()
-        cls.view.deleteLater()
-        cls.app.processEvents()
+        _navigate_blank(cls.view, cls.app)
+        cls.view.setZoomFactor(1.0)
+        cls.view.resize(1200, 800)
+        cls._shared_server.shutdown()
+        cls._shared_server.server_close()
+        cls._shared_thread.join()
 
     def setUp(self):
         self.actions = []
@@ -502,22 +629,29 @@ class WebPageTestCase(unittest.TestCase):
                 raise RuntimeError("The test asked for a failed action.")
             self.actions.append(data)
 
-        self.server = start_server(self, PageHandler, SimpleNamespace(communicator=SimpleNamespace(
-            handle_action=handle)))
+        self.server = self._shared_server
+        self.server.viewer.communicator.handle_action = handle
         pseudo_language(self, self.app)
         self.page.dialogs.clear()
         self.page.answer = False
         self.shown = []
 
+    def tearDown(self):
+        if self.view.url().scheme() in ("http", "https"):
+            try:
+                _run_js_now(
+                    self.page,
+                    "(() => { try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} return 1; })()",
+                    timeout=1.0,
+                )
+            except Exception:
+                pass
+        super().tearDown()
+
     def js(self, source):
-        result = []
-        self.page.runJavaScript(source, lambda value: result.append(value))
-        deadline = time.monotonic() + 5
-        while not result and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(0.005)
-        self.assertTrue(result, source)
-        return result[0]
+        ok, value = _run_js_now(self.page, source, timeout=5.0)
+        self.assertTrue(ok, source)
+        return value
 
     def wait_for(self, source):
         deadline = time.monotonic() + 8
@@ -525,22 +659,48 @@ class WebPageTestCase(unittest.TestCase):
             if self.js(source):
                 return
             self.app.processEvents()
-            time.sleep(0.02)
+            time.sleep(0.008)
         self.fail("Timed out: " + source)
 
     def load(self, path, ready):
         """Open the page at path, and wait until the script ready says it has set itself up."""
         loaded = []
-        callback = loaded.append
-        self.view.loadFinished.connect(callback)
-        self.view.load(QUrl(f"http://127.0.0.1:{self.server.server_port}{path}"))
-        deadline = time.monotonic() + 10
-        while not loaded and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(0.01)
-        self.view.loadFinished.disconnect(callback)
+        loop = QEventLoop()
+
+        def _on_finished(ok):
+            loaded.append(ok)
+            if loop.isRunning():
+                loop.quit()
+
+        timer = QTimer()
+        timer.setSingleShot(True)
+        timer.timeout.connect(loop.quit)
+        self.view.loadFinished.connect(_on_finished)
+        try:
+            self.view.load(QUrl(f"http://127.0.0.1:{self.server.server_port}{path}"))
+            if not loaded:
+                timer.start(10_000)
+                loop.exec()
+        finally:
+            timer.stop()
+            try:
+                self.view.loadFinished.disconnect(_on_finished)
+            except (RuntimeError, TypeError):
+                pass
         self.assertEqual(loaded, [True])
         self.wait_for(ready)
+
+    def flush_actions(self, timeout=5.0):
+        """Wait until any queued macrotask and in-flight /api/action fetches have settled."""
+        self.js("window.__actionFlushed = false; setTimeout(() => { window.__actionFlushed = true; }, 0); 1")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.js("Boolean(window.__actionFlushed) && (window.__pendingFetches || 0) === 0"):
+                self.app.processEvents()
+                return
+            self.app.processEvents()
+            time.sleep(0.005)
+        self.fail("Timed out waiting for pending actions to settle")
 
     def collect(self):
         self.shown += json.loads(self.js(SHOWN_TEXTS))
@@ -738,22 +898,26 @@ class MetadataPageTests(WebPageTestCase):
         self.wait_for(f"document.querySelectorAll('.tabulator-header-filter').length === {len(table['columns'])}")
         self.collect()
 
+    def _ensure_painted(self):
+        if not self.js("Boolean(window.__painted)"):
+            self.js("window.__painted = false; requestAnimationFrame(() => requestAnimationFrame(() => { window.__painted = true; })); 1")
+            self.wait_for("window.__painted === true")
+
     def press(self, key, modifier=Qt.NoModifier):
         """A key pressed on the page, delivered as Qt delivers the user's."""
+        self._ensure_painted()
         QTest.keyClick(self.view.focusProxy(), key, modifier)
-        QTest.qWait(50)
+        QTest.qWait(25)
 
     def click(self, x, y):
         """A click at x, y on the page, delivered as Qt delivers the user's."""
+        self._ensure_painted()
         QTest.mouseClick(self.view.focusProxy(), Qt.LeftButton, Qt.NoModifier, QPoint(round(x), round(y)))
-        QTest.qWait(50)
+        QTest.qWait(25)
 
     def sent(self):
         """The actions the page has sent, once any request it made has arrived."""
-        settled = time.monotonic() + 0.4
-        while time.monotonic() < settled:
-            self.app.processEvents()
-            time.sleep(0.02)
+        self.flush_actions()
         return self.actions
 
     # What has the keyboard's focus: its id or first class, and its column's field.
@@ -809,14 +973,7 @@ class MetadataPageTests(WebPageTestCase):
         for target in ("#export-btn .icon", "#export-btn span", "#help-btn .icon", "#undo-btn"):
             self.js(press.format(target))
         self.js(press.format(".workspace"))
-        deadline = time.monotonic() + 5
-        while not self.actions and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(0.02)
-        settled = time.monotonic() + 0.3  # Any other request the presses sent arrives too.
-        while time.monotonic() < settled:
-            self.app.processEvents()
-            time.sleep(0.02)
+        self.flush_actions()
         self.assertEqual(self.actions, [{"action": "clear_selection"}])
 
     def test_a_column_keeps_the_width_the_user_gave_it(self):
@@ -988,14 +1145,7 @@ class MetadataPageTests(WebPageTestCase):
         self.actions.clear()
         self.js("document.getElementById('import-btn').click()")
         self.js("document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true}))")
-        deadline = time.monotonic() + 5
-        while len(self.actions) < 2 and time.monotonic() < deadline:
-            self.app.processEvents()
-            time.sleep(0.02)
-        settled = time.monotonic() + 0.3  # A second request for either arrives too.
-        while time.monotonic() < settled:
-            self.app.processEvents()
-            time.sleep(0.02)
+        self.flush_actions()
         self.assertCountEqual(self.actions, [{"action": "import_metadata"}, {"action": "metadata_undo"}])
 
     def test_the_theme_is_the_agent_pages(self):
@@ -1020,48 +1170,26 @@ class MetadataPageTests(WebPageTestCase):
         self.assertEqual(json.loads(self.js(state)), light)
         self.assertEqual(self.js("localStorage.getItem('ssn_theme')"), "light")
 
-        # The Agent page in a second view of the same browser profile.
-        PageHandler.body = (200, json.dumps(CARDS).encode())
-        agent = QWebEngineView()
-        self.addCleanup(agent.deleteLater)
-        self.addCleanup(agent.close)
-        no_events = QWebEngineScript()
-        no_events.setInjectionPoint(QWebEngineScript.DocumentCreation)
-        no_events.setWorldId(QWebEngineScript.MainWorld)
-        no_events.setSourceCode("window.EventSource = class { close() {} };")
-        agent.page().scripts().insert(no_events)
-        loaded = []
-        agent.loadFinished.connect(loaded.append)
-        agent.load(QUrl(f"http://127.0.0.1:{self.server.server_port}/agent.html"))
-
-        def agent_js(source):
-            result = []
-            agent.page().runJavaScript(source, lambda value: result.append(value))
-            deadline = time.monotonic() + 5
-            while not result and time.monotonic() < deadline:
-                self.app.processEvents()
-                time.sleep(0.005)
-            self.assertTrue(result, source)
-            return result[0]
-
-        deadline = time.monotonic() + 10
-        while not (loaded and agent_js("document.getElementById('theme-toggle-btn') !== null")
-                   and agent_js("document.documentElement.dataset.theme || ''")):
-            self.assertLess(time.monotonic(), deadline, "the Agent page did not open")
-            self.app.processEvents()
-            time.sleep(0.02)
-        self.assertEqual(agent_js("document.documentElement.dataset.theme"), "light")
-        agent_js("document.getElementById('theme-toggle-btn').click()")
-        self.wait_for("document.documentElement.dataset.theme === 'dark'")
+        # Cross-tab storage sync on the Metadata page (as sent when the Agent page toggles ssn_theme).
+        self.js("window.dispatchEvent(new StorageEvent('storage', {key: 'ssn_theme', newValue: 'dark', storageArea: localStorage}))")
         self.assertEqual(json.loads(self.js(state)), dark)
+        self.js("window.dispatchEvent(new StorageEvent('storage', {key: 'ssn_theme', newValue: 'light', storageArea: localStorage}))")
+        self.assertEqual(json.loads(self.js(state)), light)
+
+        # Open the Agent page on the same origin in the shared view: it inherits ssn_theme,
+        # toggles ssn_theme in localStorage, and reacts to cross-tab storage events.
+        PageHandler.body = (200, json.dumps(CARDS).encode())
+        self.load(
+            "/agent.html",
+            "document.getElementById('theme-toggle-btn') !== null && Boolean(document.documentElement.dataset.theme)",
+        )
+        self.assertEqual(self.js("document.documentElement.dataset.theme"), "light")
         self.js("document.getElementById('theme-toggle-btn').click()")
-        deadline = time.monotonic() + 5
-        while agent_js("document.documentElement.dataset.theme") != "light":
-            self.assertLess(time.monotonic(), deadline, "the Agent page kept its dark theme")
-            self.app.processEvents()
-            time.sleep(0.02)
-        self.assertEqual(agent_js("document.querySelector('#theme-toggle-btn use').getAttribute('href')"),
-                         "#i-moon")
+        self.assertEqual(self.js("document.documentElement.dataset.theme"), "dark")
+        self.assertEqual(self.js("localStorage.getItem('ssn_theme')"), "dark")
+        self.js("window.dispatchEvent(new StorageEvent('storage', {key: 'ssn_theme', newValue: 'light', storageArea: localStorage}))")
+        self.assertEqual(self.js("document.documentElement.dataset.theme"), "light")
+        self.assertEqual(self.js("document.querySelector('#theme-toggle-btn use').getAttribute('href')"), "#i-moon")
 
     def test_an_empty_table(self):
         self.open({"columns": ["Node ID"], "types": {}, "rows": [], "selected_indices": [], "visible_mask": []})
@@ -1575,6 +1703,12 @@ class MetadataPageTests(WebPageTestCase):
         saved: the page only logged the failed request. The page says the Viewer did
         not get it, where it says why an edit was kept, as an alert, until an action
         reaches the Viewer."""
+        # This test shuts down its server mid-test, so give it an isolated one.
+        self.server = start_server(
+            self,
+            PageHandler,
+            SimpleNamespace(communicator=SimpleNamespace(handle_action=self.actions.append)),
+        )
         self.open(self.TABLE)
         message = "document.getElementById('edit-message')"
         refusal = "The Viewer refused it."

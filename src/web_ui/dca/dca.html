@@ -202,6 +202,7 @@
             border-bottom: 1px solid var(--border-color);
             padding: 6px 20px;
             min-height: 52px;
+            box-sizing: border-box;
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -227,24 +228,6 @@
             color: var(--text-primary);
         }
         header h1 .icon { width: 18px; height: 18px; color: var(--accent); }
-        .msa-summary-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            min-height: 24px;
-            max-width: 340px;
-            padding: 0 10px;
-            border-radius: 9999px;
-            background: var(--bg-muted);
-            border: 1px solid var(--border-color);
-            color: var(--text-secondary);
-            font-size: 11.5px;
-            font-variant-numeric: tabular-nums;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .msa-summary-pill[hidden] { display: none; }
         .header-actions {
             display: flex;
             align-items: center;
@@ -332,11 +315,17 @@
         .btn-sm .icon { width: 14px; height: 14px; }
         .btn-icon { width: 30px; padding: 0; }
         .btn-icon.btn-sm { width: 26px; padding: 0; }
-        .btn[aria-pressed="true"] {
+        .btn[aria-pressed="true"],
+        .btn-icon[aria-expanded="true"] {
             background-color: var(--accent-soft);
             border-color: var(--accent);
             color: var(--accent);
             font-weight: 600;
+        }
+        .btn-ghost.btn-icon[aria-expanded="true"] {
+            background-color: var(--bg-muted);
+            border-color: transparent;
+            color: var(--text-primary);
         }
         .btn[hidden] { display: none; }
 
@@ -482,14 +471,14 @@
             min-width: 0;
         }
         .pane-header {
-            padding: 6px 12px 6px 14px;
-            min-height: 38px;
+            padding: 8px 14px 8px 16px;
+            min-height: 44px;
             border-bottom: 1px solid var(--border-color);
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
-            gap: 6px 10px;
+            gap: 8px 12px;
             flex-shrink: 0;
             background: var(--bg-card);
         }
@@ -510,13 +499,18 @@
             display: flex;
             align-items: center;
             flex-wrap: wrap;
-            gap: 5px;
+            gap: 8px;
         }
+        .pane-header .btn-sm { min-height: 28px; }
+        .pane-header .btn-icon.btn-sm { width: 28px; min-height: 28px; padding: 0; }
+        .pane-header .select-sm,
+        .pane-header .input-sm,
+        .pane-header .search-mini input { min-height: 28px; }
         #heatmap-card .pane-toolbar .btn-sm:not(.btn-icon) { padding: 0 7px; }
-        #min-sep-input { width: 46px; }
+        #min-sep-input { width: 48px; }
         .pane-toolbar .sep {
             width: 1px;
-            height: 18px;
+            height: 20px;
             background: var(--border-color);
             margin: 0 2px;
         }
@@ -814,6 +808,78 @@
             display: flex;
             justify-content: flex-end;
             gap: 8px;
+        }
+
+        /* Alignment Details Popover (Tree-View-style Studio card) */
+        .popover.details-card {
+            width: 390px;
+            max-width: calc(100vw - 32px);
+            max-height: calc(100vh - 80px);
+            overflow: auto;
+            padding: 14px 16px;
+            z-index: 40;
+        }
+        .popover.details-card:focus { outline: 2px solid transparent; }
+        .popover.details-card:focus-visible { box-shadow: var(--shadow-dialog), 0 0 0 2px var(--accent); }
+        .details-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        .details-head h3 {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        .details-dl {
+            margin: 0;
+            display: grid;
+            grid-template-columns: max-content 1fr;
+            gap: 5px 14px;
+            font-size: 12px;
+            align-items: baseline;
+            font-variant-numeric: tabular-nums;
+        }
+        .details-dl dt {
+            color: var(--text-subtle);
+            white-space: nowrap;
+        }
+        .details-dl dd {
+            margin: 0;
+            color: var(--text-soft);
+            overflow-wrap: anywhere;
+            min-width: 0;
+        }
+        .details-file-row {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            max-width: 100%;
+            min-width: 0;
+        }
+        .details-file-name {
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            color: var(--text-primary);
+            overflow-wrap: anywhere;
+        }
+        .details-copy-btn {
+            flex-shrink: 0;
+            width: 22px;
+            min-height: 22px;
+            padding: 0;
+        }
+        .details-copy-btn .icon { width: 13px; height: 13px; }
+        .details-group-title {
+            margin: 12px 0 6px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border-color);
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-secondary);
         }
 
         /* Right stacked column: Top Pairs + Pair Inspector */
@@ -1120,9 +1186,9 @@
     </script>
 </head>
 <body>
-    <!-- Icons from Lucide 1.47.0, ISC license: see src/resources/icons/lucide/LICENSE. -->
+    <!-- Icons from Lucide 1.47.0, ISC licence: see src/resources/icons/lucide/LICENSE. -->
     <svg class="icon-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
-        <symbol id="i-dna" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 16 1.5 1.5"/><path d="m14 8-1.5-1.5"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/><path d="m16.5 10.5 1 1"/><path d="m17 6-2.891-2.891"/><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="m20 9 .891.891"/><path d="M3.109 14.109 4 15"/><path d="m6.5 12.5 1 1"/><path d="m7 18 2.891 2.891"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/></symbol>
+        <symbol id="i-layout-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
         <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol>
         <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
         <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
@@ -1136,6 +1202,9 @@
         <symbol id="i-sliders-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
         <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
         <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+        <symbol id="i-maximize" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+        <symbol id="i-zoom-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/></symbol>
         <symbol id="i-triangle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
         <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
         <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
@@ -1149,10 +1218,9 @@
     <header>
         <div class="header-brand">
             <h1>
-                <svg class="icon" aria-hidden="true"><use href="#i-dna"/></svg>
+                <svg class="icon" aria-hidden="true"><use href="#i-layout-grid"/></svg>
                 <span data-i18n>MSA &amp; DCA Studio</span>
             </h1>
-            <span class="msa-summary-pill" id="msa-summary-pill" hidden translate="no"></span>
         </div>
         <div class="header-actions">
             <label class="field" for="subset-a-select">
@@ -1184,6 +1252,21 @@
                 <span data-i18n>Cancel</span>
             </button>
 
+            <div class="popover-anchor">
+                <button type="button" class="btn btn-icon" id="msa-info-btn" title="Alignment details" aria-label="Alignment details" aria-expanded="false" aria-controls="msa-info-card" disabled>
+                    <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+                </button>
+                <div class="popover details-card" id="msa-info-card" tabindex="-1" role="region" aria-labelledby="msa-info-title">
+                    <div class="details-head">
+                        <h3 id="msa-info-title" data-i18n>Alignment Details</h3>
+                        <button type="button" class="btn btn-ghost btn-icon btn-sm" id="msa-info-close" title="Close" aria-label="Close">
+                            <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+                        </button>
+                    </div>
+                    <div id="msa-info-body"></div>
+                </div>
+            </div>
+
             <button type="button" class="btn btn-ghost" id="theme-toggle-btn">
                 <svg class="icon" id="theme-toggle-icon" aria-hidden="true"><use href="#i-moon"/></svg>
                 <span id="theme-toggle-label" data-i18n>Dark Mode</span>
@@ -1196,7 +1279,7 @@
 
     <div class="empty-overlay" id="empty-overlay">
         <div class="empty-card">
-            <div class="empty-icon" id="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-dna"/></svg></div>
+            <div class="empty-icon" id="empty-icon"><svg class="icon" aria-hidden="true"><use href="#i-layout-grid"/></svg></div>
             <h2 id="empty-title" data-i18n>Loading alignment state...</h2>
             <p id="empty-body" data-i18n>Connecting to the EMAP-SSN Viewer to inspect the loaded Multiple Sequence Alignment.</p>
             <div class="actions">
@@ -1240,9 +1323,12 @@
                         </select>
                     </label>
                     <div class="segmented" role="group" aria-label="Alignment zoom level">
-                        <button type="button" class="btn btn-sm" id="msa-zoom-compact" data-zoom="compact" aria-pressed="false"><span data-i18n>Compact</span></button>
-                        <button type="button" class="btn btn-sm" id="msa-zoom-standard" data-zoom="standard" aria-pressed="true"><span data-i18n>Standard</span></button>
-                        <button type="button" class="btn btn-sm" id="msa-zoom-wide" data-zoom="wide" aria-pressed="false"><span data-i18n>Wide</span></button>
+                        <button type="button" class="btn btn-sm btn-icon" id="msa-zoom-full" data-zoom="full" aria-pressed="false" title="Fit full alignment" aria-label="Fit full alignment">
+                            <svg class="icon" aria-hidden="true"><use href="#i-maximize"/></svg>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-icon" id="msa-zoom-in" data-zoom="zoomed" aria-pressed="true" title="Zoomed in (residue view)" aria-label="Zoomed in (residue view)">
+                            <svg class="icon" aria-hidden="true"><use href="#i-zoom-in"/></svg>
+                        </button>
                     </div>
                     <span class="sep" aria-hidden="true"></span>
                     <div class="search-mini" id="msa-search-box">

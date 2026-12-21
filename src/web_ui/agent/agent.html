@@ -192,13 +192,14 @@
         header {
             background-color: var(--bg-card);
             border-bottom: 1px solid var(--border-color);
-            padding: 0 20px;
+            padding: 6px 20px;
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
             gap: 0 12px;
             min-height: 52px;
+            box-sizing: border-box;
             flex-shrink: 0;
         }
 
@@ -211,7 +212,7 @@
             font-weight: 600;
             color: var(--text-primary);
         }
-        header h1 .icon { width: 18px; height: 18px; color: var(--text-secondary); }
+        header h1 .icon { width: 18px; height: 18px; color: var(--accent); }
 
         .header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 

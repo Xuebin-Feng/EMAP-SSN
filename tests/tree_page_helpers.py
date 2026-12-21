@@ -111,8 +111,8 @@ SETTLED = """
         try {
             const answers = () => performance.getEntriesByType('resource').filter((e) => e.name.includes('/api/tree/colors')).length;
             for (let rounds = 0; answers() === 0; rounds++) {
-                if (rounds > 400) throw new Error('The colours never came');
-                await new Promise((resolve) => setTimeout(resolve, 25));
+                if (rounds > 1000) throw new Error('The colours never came');
+                await new Promise((resolve) => setTimeout(resolve, 10));
             }
             let done = false;
             for (let rounds = 0; !done; rounds++) {

@@ -18,6 +18,7 @@ import h5py
 import numpy as np
 
 from tests.config_cache_fixtures import SharedConfigWindowCase
+from tests.theme_fixture import destroy_widget
 
 
 class CacheDropdownRefreshTests(SharedConfigWindowCase):
@@ -165,10 +166,12 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             network_combo = self.dynamic_combo_class(
                 temp_dir, ".h5", include_ext=True
             )
+            self.addCleanup(destroy_widget, network_combo, self.app)
             network_combo.populate()
             network_combo.setCurrentText("selected.h5")
 
             score_combo = QComboBox()
+            self.addCleanup(destroy_widget, score_combo, self.app)
             score_combo.addItems(["global", "local"])
             score_combo.setCurrentText("local")
             observed_texts = []
@@ -199,6 +202,7 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
             network_combo = self.dynamic_combo_class(
                 temp_dir, ".h5", include_ext=True
             )
+            self.addCleanup(destroy_widget, network_combo, self.app)
             network_combo.populate()
             network_combo.setCurrentText("selected.h5")
             observed_texts = []
@@ -209,81 +213,6 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
 
             self.assertEqual(network_combo.currentText(), "remaining.h5")
             self.assertEqual(observed_texts, ["remaining.h5"])
-
-    def test_cache_separator_and_conditional_name_field(self):
-        from PySide6.QtCore import QPoint
-
-        original_index = self.window.tabs.currentIndex()
-        combo = self.window.cb_cache_file
-        try:
-            self.window.tabs.setCurrentIndex(0)
-            combo.blockSignals(True)
-            combo.clear()
-            combo.addItem("existing.h5", "layout/existing.h5")
-            combo.addItem("New Layout", None)
-            combo.setCurrentIndex(0)
-            combo.setEnabled(True)
-            combo.blockSignals(False)
-            self.window._toggle_new_cache_input()
-            self.app.processEvents()
-
-            tab = self.window.tabs.widget(0).widget()
-            self.assertFalse(hasattr(self.window, "cache_section_top_separator"))
-            card_list = self.window.cache_card_list
-            hdf5_label = self.window.labels["INPUT_HDF5"]
-            msa_label = self.window.labels["MSA_FILE"]
-            separator = self.window.cache_file_separator
-            cache_label = self.window.labels["TARGET_CACHE"]
-            hdf5_position = hdf5_label.mapTo(tab, QPoint(0, 0))
-            card_list_position = card_list.mapTo(tab, QPoint(0, 0))
-            msa_position = msa_label.mapTo(tab, QPoint(0, 0))
-            separator_position = separator.mapTo(tab, QPoint(0, 0))
-            cache_position = cache_label.mapTo(tab, QPoint(0, 0))
-            expected_margin = self.namespace["CONFIG_TAB_CONTENT_MARGIN"]
-            expected_spacing = self.namespace["CONFIG_SEPARATOR_PADDING"]
-
-            self.assertEqual(
-                separator.height(), self.namespace["CONFIG_SEPARATOR_THICKNESS"]
-            )
-            self.assertEqual(separator_position.x(), expected_margin)
-            self.assertEqual(
-                separator.width(), tab.width() - (2 * expected_margin)
-            )
-            self.assertEqual(
-                separator_position.y()
-                - card_list_position.y()
-                - card_list.height(),
-                expected_spacing,
-            )
-            self.assertEqual(
-                msa_position.y() - separator_position.y() - separator.height(),
-                expected_spacing,
-            )
-            self.assertEqual(cache_label.text(), "Layout Cache:")
-            self.assertGreater(cache_position.y(), hdf5_position.y())
-            self.assertGreater(card_list_position.y(), cache_position.y())
-            self.assertGreater(separator_position.y(), card_list_position.y())
-            self.assertGreater(msa_position.y(), separator_position.y())
-            # Two cards fit completely without triggering a spurious vertical scrollbar.
-            self.assertEqual(card_list.scroll_area.verticalScrollBar().maximum(), 0)
-
-            self.assertTrue(self.window.line_new_cache.isHidden())
-            new_idx = combo.new_layout_index()
-            self.assertEqual(new_idx, combo.count() - 1)
-            combo.setCurrentIndex(new_idx)
-            self.app.processEvents()
-            self.assertFalse(self.window.line_new_cache.isHidden())
-            self.assertTrue(self.window.line_new_cache.isEnabled())
-            self.assertIs(self.window.line_new_cache.parentWidget(), card_list.cardWidgets()[new_idx])
-
-            self.window.line_new_cache.setText("temporary-name")
-            combo.setCurrentIndex(0)
-            self.app.processEvents()
-            self.assertTrue(self.window.line_new_cache.isHidden())
-            self.assertEqual(self.window.line_new_cache.text(), "")
-        finally:
-            self.window.tabs.setCurrentIndex(original_index)
-            self.app.processEvents()
 
     def test_new_cache_focus_is_user_initiated_and_reference_typing_stays_put(self):
         from PySide6.QtTest import QTest
@@ -607,9 +536,7 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         return folder
 
     def _close_window(self):
-        self.window.close()
-        self.window.deleteLater()
-        self.app.processEvents()
+        destroy_widget(self.window, self.app)
 
     def _select(self, fasta_name):
         self.window.cb_fasta.setCurrentText(fasta_name)

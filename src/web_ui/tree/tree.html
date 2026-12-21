@@ -148,14 +148,14 @@
         header {
             background-color: var(--bg-card);
             border-bottom: 1px solid var(--border-color);
-            padding: 0 16px 0 20px;
+            padding: 6px 20px;
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
             gap: 0 16px;
-            padding-block: 6px;
-            min-height: 56px;
+            min-height: 52px;
+            box-sizing: border-box;
             flex-shrink: 0;
         }
         header h1 {
@@ -167,7 +167,7 @@
             gap: 8px;
             white-space: nowrap;
         }
-        header h1 .icon { width: 18px; height: 18px; color: var(--text-secondary); }
+        header h1 .icon { width: 18px; height: 18px; color: var(--accent); }
         .header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
         .status-badge {

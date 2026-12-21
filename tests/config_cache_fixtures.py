@@ -75,6 +75,8 @@ class SharedConfigWindowCase(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.window.close()
-        cls.app.processEvents()
+        from tests.theme_fixture import destroy_widget
+
+        destroy_widget(cls.window, cls.app)
+        cls.window = None
         cls.temp_directory.cleanup()

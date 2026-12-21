@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+import shiboken6
 
 import Cache_Manifest as cache_manifest
 from desktop.Desktop_App import translate
@@ -2911,7 +2912,11 @@ class _AdaptiveCacheCardsLayout(QLayout):
         parent = self.parentWidget()
         if parent is not None and self._last_height != height:
             self._last_height = height
-            QTimer.singleShot(0, parent.updateGeometry)
+            QTimer.singleShot(
+                0,
+                parent,
+                lambda p=parent: p.updateGeometry() if shiboken6.isValid(p) else None,
+            )
 
 
 class _CardsHostWidget(QWidget):
