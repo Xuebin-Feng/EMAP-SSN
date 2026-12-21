@@ -852,21 +852,20 @@
         }
         .evo-head h2 .icon { color: var(--accent); }
         .evo-top {
-            padding: 10px 12px;
+            padding: 0;
             border-bottom: 1px solid var(--border-color);
             display: flex;
             flex-direction: column;
-            gap: 10px;
             flex-shrink: 0;
         }
         .evo-card {
-            padding: 9px 10px;
-            border: 1px solid var(--border-color);
-            border-radius: var(--radius);
-            background-color: var(--bg-inset);
+            padding: 10px 12px;
             display: flex;
             flex-direction: column;
             gap: 7px;
+        }
+        .evo-card + .evo-card {
+            border-top: 1px solid var(--border-color);
         }
         .evo-card-head {
             display: flex;
@@ -1002,7 +1001,8 @@
         .evo-table-wrap {
             border: 1px solid var(--border-color);
             border-radius: var(--radius);
-            overflow: hidden;
+            overflow-x: auto;
+            overflow-y: hidden;
             background-color: var(--bg-card);
         }
         .evo-table {
@@ -1078,7 +1078,18 @@
         .evo-state-bar { height: 6px; border-radius: 9999px; background-color: var(--bg-muted); overflow: hidden; }
         .evo-state-bar-fill { height: 100%; border-radius: 9999px; }
         .evo-state-count { font-size: 11px; color: var(--text-subtle); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-        .evo-group-title { font-size: 11px; font-weight: 600; color: var(--text-secondary); margin: 4px 0 0; }
+        #evo-branches-content, #evo-coev-content, #evo-site-content {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .evo-group-title {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin: 6px 0 0;
+        }
+        .evo-group-title:first-child { margin-top: 2px; }
         .evo-empty { padding: 14px 10px; text-align: center; font-size: 12px; color: var(--text-subtle); border: 1px dashed var(--border-color); border-radius: var(--radius); line-height: 1.5; }
 
         /* Windows High Contrast drops box-shadows and backgrounds: what they say is said again with system colours. */
