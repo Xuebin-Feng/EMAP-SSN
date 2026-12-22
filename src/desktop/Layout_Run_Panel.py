@@ -29,6 +29,7 @@ from PySide6.QtCore import (
     QObject,
     QProcess,
     QProcessEnvironment,
+    QRect,
     QRectF,
     QSize,
     Qt,
@@ -38,6 +39,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QFont,
+    QIcon,
     QPainter,
     QTextBlockUserData,
     QTextCharFormat,
@@ -52,6 +54,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QStackedWidget,
+    QStyle,
+    QStyleOptionButton,
     QVBoxLayout,
     QWidget,
 )
@@ -71,7 +75,25 @@ from utilities.Terminal_Colors import strip_ansi
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 MAX_LOG_LINES = 5000
-HEADER_HEIGHT = 30
+# Shared top-row geometry between LayoutRunPanel's header bar and ViewLogPill on tip_panel.
+# Inside LayoutRunPanel's 1px outer border and header_frame's 1px bottom border, the 40px
+# interior vertically centers 28px controls at y=7..35 (center_y=21.0), matching the Tips
+# card's top title row and clearing line 2 cleanly while keeping toggle clicks in place.
+HEADER_HEIGHT = 41
+HEADER_BUTTON_HEIGHT = 28
+HEADER_ICON_BUTTON_SIZE = 28
+HEADER_ICON_SIZE = 16
+HEADER_STOP_ICON_SIZE = 14
+HEADER_STATUS_ICON_SIZE = 18  # 1px inner pad -> 16px glyph matching Studio HINT_ICON_SIZE
+HEADER_FONT_SIZE = 13
+HEADER_LEFT_MARGIN = 13       # 1px panel border + 13px + 1px icon pad = x=15 (matches tip icon)
+HEADER_RIGHT_GAP = 8          # Distance from card right outer edge to Return / ViewLogPill
+HEADER_RIGHT_MARGIN = HEADER_RIGHT_GAP - 1  # Subtract 1px panel border
+HEADER_BUTTON_TOP = 1 + (HEADER_HEIGHT - 1 - HEADER_BUTTON_HEIGHT) // 2
+HEADER_CONTROL_RADIUS = 7
+PILL_ICON_TEXT_GAP = 7
+PILL_PAD_X = 8
+PILL_SCROLLBAR_RIGHT_GAP = 18
 COPY_FEEDBACK_MS = 1500
 NOTICE_DURATION_MS = 5000
 
@@ -374,13 +396,13 @@ class _LineKindData(QTextBlockUserData):
 
 
 class _StatusIndicator(QWidget):
-    """Compact 14px status indicator: animated spinner while running, semantic Lucide icon otherwise."""
+    """Status indicator: animated spinner while running, semantic 16px Lucide icon otherwise."""
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self._state = "idle"
         self._angle = 0
-        self.setFixedSize(16, 16)
+        self.setFixedSize(HEADER_STATUS_ICON_SIZE, HEADER_STATUS_ICON_SIZE)
         self._timer = QTimer(self)
         self._timer.setInterval(80)
         self._timer.timeout.connect(self._tick)
@@ -458,11 +480,18 @@ class _ElidedStatusLabel(QLabel):
         self._full_text = str(text)
         self._apply_elide()
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._apply_elide()
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._apply_elide()
 
     def _apply_elide(self) -> None:
+        if not self.isVisible():
+            super().setText(self._full_text)
+            return
         available = self.contentsRect().width()
         if available <= 4:
             super().setText(self._full_text)
@@ -545,12 +574,13 @@ class LayoutLogView(QPlainTextEdit):
         t = TOKENS
         self._formats = self._build_formats()
         bg = t["field"] if is_dark() else t["surface"]
+        inner_r = max(0, t["radius_card"] - 1)
         self.setStyleSheet(
             f"QPlainTextEdit#layoutRunLogView {{"
             f" background: {bg}; color: {t['text_soft']};"
-            f" border: none; border-bottom-left-radius: {max(0, t['radius'] - 1)}px;"
-            f" border-bottom-right-radius: {max(0, t['radius'] - 1)}px;"
-            f" padding: 2px 4px 4px 6px;"
+            f" border: none; border-bottom-left-radius: {inner_r}px;"
+            f" border-bottom-right-radius: {inner_r}px;"
+            f" padding: 4px 6px 4px 10px;"
             f" selection-background-color: {t['accent_soft']};"
             f" selection-color: {t['text']};"
             f"}}\n"
@@ -629,12 +659,12 @@ class LayoutRunPanel(QFrame):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # Compact 30px top header bar
+        # Top header bar aligned with the Tips card's top row & ViewLogPill
         self.header_frame = QFrame(self)
         self.header_frame.setObjectName("layoutRunHeader")
         self.header_frame.setFixedHeight(HEADER_HEIGHT)
         header = QHBoxLayout(self.header_frame)
-        header.setContentsMargins(10, 0, 6, 0)
+        header.setContentsMargins(HEADER_LEFT_MARGIN, 0, HEADER_RIGHT_MARGIN, 0)
         header.setSpacing(6)
 
         self.status_icon = _StatusIndicator(self.header_frame)
@@ -647,8 +677,8 @@ class LayoutRunPanel(QFrame):
         self.btn_stop.setObjectName("layoutRunStopButton")
         self.btn_stop.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_stop.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_stop.setIconSize(QSize(12, 12))
-        self.btn_stop.setFixedHeight(22)
+        self.btn_stop.setIconSize(QSize(HEADER_STOP_ICON_SIZE, HEADER_STOP_ICON_SIZE))
+        self.btn_stop.setFixedHeight(HEADER_BUTTON_HEIGHT)
         self.btn_stop.setToolTip(translate("Config", "Stop Layout Generation"))
         self.btn_stop.setAccessibleName(translate("Config", "Stop Layout Generation"))
         self.btn_stop.clicked.connect(self.stop_requested.emit)
@@ -659,8 +689,8 @@ class LayoutRunPanel(QFrame):
         self.btn_copy.setObjectName("layoutRunCopyButton")
         self.btn_copy.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_copy.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_copy.setIconSize(QSize(13, 13))
-        self.btn_copy.setFixedSize(24, 22)
+        self.btn_copy.setIconSize(QSize(HEADER_ICON_SIZE, HEADER_ICON_SIZE))
+        self.btn_copy.setFixedSize(HEADER_ICON_BUTTON_SIZE, HEADER_BUTTON_HEIGHT)
         self.btn_copy.setToolTip(translate("Config", "Copy Log"))
         self.btn_copy.setAccessibleName(translate("Config", "Copy Log"))
         self.btn_copy.clicked.connect(self.copy_log)
@@ -669,13 +699,14 @@ class LayoutRunPanel(QFrame):
         self.btn_tips.setObjectName("layoutRunTipsButton")
         self.btn_tips.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_tips.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_tips.setIconSize(QSize(13, 13))
-        self.btn_tips.setFixedSize(24, 22)
+        self.btn_tips.setIconSize(QSize(HEADER_ICON_SIZE, HEADER_ICON_SIZE))
+        self.btn_tips.setFixedSize(HEADER_ICON_BUTTON_SIZE, HEADER_BUTTON_HEIGHT)
         self.btn_tips.setToolTip(translate("Config", "Return to previous panel"))
         self.btn_tips.setAccessibleName(translate("Config", "Return to previous panel"))
         self.btn_tips.clicked.connect(self.tips_requested.emit)
 
         header.addWidget(self.status_icon, 0, Qt.AlignmentFlag.AlignVCenter)
+        header.addSpacing(2)
         header.addWidget(self.status_label, 1, Qt.AlignmentFlag.AlignVCenter)
         header.addWidget(self.btn_stop, 0, Qt.AlignmentFlag.AlignVCenter)
         header.addWidget(self.btn_copy, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -686,7 +717,7 @@ class LayoutRunPanel(QFrame):
         self.notice_bar = QFrame(self)
         self.notice_bar.setObjectName("layoutRunNoticeBar")
         notice_layout = QHBoxLayout(self.notice_bar)
-        notice_layout.setContentsMargins(10, 4, 8, 4)
+        notice_layout.setContentsMargins(14, 5, 10, 5)
         notice_layout.setSpacing(6)
         self.notice_label = _ElidedStatusLabel("", self.notice_bar)
         self.notice_label.setObjectName("layoutRunNoticeLabel")
@@ -723,7 +754,7 @@ class LayoutRunPanel(QFrame):
         """Reset log and enter running state for a new layout generation job."""
         self.hide_notice()
         self.log_view.clear_log()
-        self.set_state("running", status_text or translate("Config", "Generating layout…"))
+        self.set_state("running", status_text or translate("Config", "Generating Layout…"))
 
     def set_status_text(self, text: str) -> None:
         self.status_label.setText(str(text))
@@ -792,8 +823,13 @@ class LayoutRunPanel(QFrame):
         else:
             label_color = t["text"]
         self.status_label.setStyleSheet(
-            f"QLabel#layoutRunStatusLabel {{ color: {label_color}; font-weight: 600; background: transparent; }}"
+            f"QLabel#layoutRunStatusLabel {{"
+            f" color: {label_color}; font-weight: 600; font-size: {HEADER_FONT_SIZE}px;"
+            f" background: transparent;"
+            f"}}"
         )
+        self.status_label.ensurePolished()
+        self.status_label._apply_elide()
 
     def _apply_notice_style(self) -> None:
         t = TOKENS
@@ -818,12 +854,15 @@ class LayoutRunPanel(QFrame):
         """Restyle card, header, buttons, notice bar, and log viewport from live Studio_Theme.TOKENS."""
         t = TOKENS
         dark = is_dark()
-        radius = t["radius"]
+        radius = t["radius_card"]
         inner_r = max(0, radius - 1)
         danger_bg = _rgba(t["danger"], 0.15 if dark else 0.09)
         danger_hover = _rgba(t["danger"], 0.24 if dark else 0.16)
         danger_border = _rgba(t["danger"], 0.36 if dark else 0.28)
         bg = t["field"] if dark else t["surface"]
+
+        icon_btn_inner_w = max(0, HEADER_ICON_BUTTON_SIZE - 2)
+        btn_inner_h = max(0, HEADER_BUTTON_HEIGHT - 2)
 
         self.setStyleSheet(
             f"QFrame#layoutRunPanel {{"
@@ -835,8 +874,9 @@ class LayoutRunPanel(QFrame):
             f"}}\n"
             f"QPushButton#layoutRunCopyButton, QPushButton#layoutRunTipsButton {{"
             f" background: transparent; color: {t['text_muted']};"
-            f" border: 1px solid transparent; border-radius: 6px;"
-            f" padding: 0px; min-height: 20px; font-weight: 400;"
+            f" border: 1px solid transparent; border-radius: {HEADER_CONTROL_RADIUS}px;"
+            f" padding: 0px; min-width: {icon_btn_inner_w}px; max-width: {icon_btn_inner_w}px;"
+            f" min-height: {btn_inner_h}px; max-height: {btn_inner_h}px; font-weight: 400;"
             f"}}\n"
             f"QPushButton#layoutRunCopyButton:hover, QPushButton#layoutRunTipsButton:hover {{"
             f" background: {t['tint_hover']}; color: {t['text']}; border-color: {t['border']};"
@@ -846,8 +886,9 @@ class LayoutRunPanel(QFrame):
             f"}}\n"
             f"QPushButton#layoutRunStopButton {{"
             f" background: {danger_bg}; color: {t['danger']};"
-            f" border: 1px solid {danger_border}; border-radius: 6px;"
-            f" padding: 0px 7px; min-height: 20px; font-weight: 600;"
+            f" border: 1px solid {danger_border}; border-radius: {HEADER_CONTROL_RADIUS}px;"
+            f" padding: 0px 10px; min-height: {btn_inner_h}px; max-height: {btn_inner_h}px;"
+            f" font-weight: 600; font-size: {HEADER_FONT_SIZE}px;"
             f"}}\n"
             f"QPushButton#layoutRunStopButton:hover {{"
             f" background: {danger_hover}; border-color: {t['danger']};"
@@ -871,7 +912,12 @@ class LayoutRunPanel(QFrame):
 
 
 class ViewLogPill(QPushButton):
-    """Borderless 1-click status trigger on ``tip_panel`` to return to the embedded Layout Log."""
+    """Borderless 1-click status trigger on ``tip_panel`` to return to the embedded Layout Log.
+
+    Matches ``LayoutRunPanel``'s top-right Return button in height, vertical position,
+    right-edge alignment, and icon size so toggling between Tips and Layout Log feels
+    anchored in place, with explicit spacing between the terminal icon and status text.
+    """
 
     def __init__(self, tip_panel: QWidget):
         super().__init__(translate("Config", "View Layout Log"), tip_panel)
@@ -879,14 +925,20 @@ class ViewLogPill(QPushButton):
         self._state = "idle"
         self._icon_name = "square-terminal"
         self._icon_token = "text_subtle"
+        self._fg_color = TOKENS["text_muted"]
         self.setObjectName("viewLayoutLogPill")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setIconSize(QSize(13, 13))
+        self.setIconSize(QSize(HEADER_ICON_SIZE, HEADER_ICON_SIZE))
+        self.setFixedHeight(HEADER_BUTTON_HEIGHT)
         self.setToolTip(translate("Config", "Show the live layout generation log"))
         self.setAccessibleName(translate("Config", "View Layout Log"))
         self.hide()
         tip_panel.installEventFilter(self)
+        vbar = tip_panel.verticalScrollBar() if hasattr(tip_panel, "verticalScrollBar") else None
+        if vbar is not None:
+            vbar.installEventFilter(self)
+        self._vbar = vbar
         self.refresh_theme()
 
     @property
@@ -901,23 +953,74 @@ class ViewLogPill(QPushButton):
     def icon_token(self) -> str:
         return self._icon_token
 
+    def icon_rect(self) -> QRect:
+        """Rectangle where the terminal icon is painted, in local widget coordinates."""
+        if self.icon().isNull():
+            return QRect()
+        icon_size = self.iconSize()
+        iy = (self.height() - icon_size.height()) // 2
+        return QRect(PILL_PAD_X, iy, icon_size.width(), icon_size.height())
+
+    def text_rect(self) -> QRect:
+        """Rectangle where the status text is painted, in local widget coordinates."""
+        icon_w = self.iconSize().width() if not self.icon().isNull() else 0
+        gap = PILL_ICON_TEXT_GAP if (icon_w and self.text()) else 0
+        tx = PILL_PAD_X + icon_w + gap
+        return QRect(tx, 0, max(0, self.width() - tx - PILL_PAD_X + 2), self.height())
+
+    def sizeHint(self) -> QSize:
+        self.ensurePolished()
+        text = self.text()
+        text_w = self.fontMetrics().horizontalAdvance(text) if text else 0
+        icon_w = self.iconSize().width() if not self.icon().isNull() else 0
+        gap = PILL_ICON_TEXT_GAP if (icon_w and text) else 0
+        width = 2 * PILL_PAD_X + icon_w + gap + text_w
+        return QSize(max(HEADER_ICON_BUTTON_SIZE, width), HEADER_BUTTON_HEIGHT)
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        option.text = ""
+        option.icon = QIcon()
+        self.style().drawControl(
+            QStyle.ControlElement.CE_PushButtonBevel, option, painter, self
+        )
+        icon_box = self.icon_rect()
+        if not self.icon().isNull() and icon_box.isValid():
+            mode = QIcon.Mode.Normal if self.isEnabled() else QIcon.Mode.Disabled
+            self.icon().paint(painter, icon_box, Qt.AlignmentFlag.AlignCenter, mode)
+        text = self.text()
+        if text:
+            painter.setFont(self.font())
+            painter.setPen(QColor(self._fg_color))
+            painter.drawText(
+                self.text_rect(),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                text,
+            )
+        painter.end()
+
     def set_run_state(self, state: str, *, show_if_active: bool = True) -> None:
         """Update trigger appearance & short status text for ``state``; hides when state is 'idle'."""
         self._state = state
         if state == "running":
             self.setText(translate("Config", "Generating…"))
         elif state == "success":
-            self.setText(translate("Config", "Layout ready"))
+            self.setText(translate("Config", "Layout Ready"))
         elif state in ("danger", "failed", "error"):
-            self.setText(translate("Config", "Layout failed"))
+            self.setText(translate("Config", "Layout Failed"))
         elif state in ("warning", "cancelled"):
-            self.setText(translate("Config", "Layout stopped"))
+            self.setText(translate("Config", "Layout Stopped"))
         else:
             self.setText(translate("Config", "View Layout Log"))
             self.hide()
             return
         self.refresh_theme()
-        self.adjustSize()
         self.reposition()
         if show_if_active:
             self.show()
@@ -927,11 +1030,15 @@ class ViewLogPill(QPushButton):
         panel = self._tip_panel
         if panel is None:
             return
-        self.adjustSize()
-        vbar = panel.verticalScrollBar() if hasattr(panel, "verticalScrollBar") else None
-        right_margin = 18 if (vbar is not None and vbar.isVisible()) else 8
+        self.resize(self.sizeHint())
+        vbar = self._vbar
+        right_margin = (
+            PILL_SCROLLBAR_RIGHT_GAP
+            if (vbar is not None and vbar.isVisible())
+            else HEADER_RIGHT_GAP
+        )
         x = max(44, panel.width() - self.width() - right_margin)
-        self.move(x, 11)
+        self.move(x, HEADER_BUTTON_TOP)
         self.raise_()
 
     def eventFilter(self, watched, event) -> bool:
@@ -939,6 +1046,12 @@ class ViewLogPill(QPushButton):
             QEvent.Type.Resize,
             QEvent.Type.Show,
             QEvent.Type.LayoutRequest,
+        ):
+            if self.isVisible():
+                self.reposition()
+        elif watched is self._vbar and event.type() in (
+            QEvent.Type.Show,
+            QEvent.Type.Hide,
         ):
             if self.isVisible():
                 self.reposition()
@@ -966,18 +1079,24 @@ class ViewLogPill(QPushButton):
 
         hover_bg = _rgba(fg, 0.14 if dark else 0.09)
         pressed_bg = _rgba(fg, 0.22 if dark else 0.15)
+        self._fg_color = fg
         self._icon_name = "square-terminal"
         self._icon_token = icon_token
         self.setIcon(studio_icon(self._icon_name, color_token=icon_token))
         self.setStyleSheet(
             f"QPushButton#viewLayoutLogPill {{"
             f" background: transparent; color: {fg};"
-            f" border: none; border-radius: 6px;"
-            f" padding: 2px 6px; min-height: 18px; font-weight: 600; font-size: 12px;"
+            f" border: none; border-radius: {HEADER_CONTROL_RADIUS}px;"
+            f" padding: 0px {PILL_PAD_X}px; min-height: {HEADER_BUTTON_HEIGHT}px;"
+            f" max-height: {HEADER_BUTTON_HEIGHT}px;"
+            f" font-weight: 600; font-size: {HEADER_FONT_SIZE}px;"
             f"}}\n"
             f"QPushButton#viewLayoutLogPill:hover {{ background: {hover_bg}; }}\n"
             f"QPushButton#viewLayoutLogPill:pressed {{ background: {pressed_bg}; }}"
         )
+        if self.isVisible():
+            self.reposition()
+        self.update()
 
 
 class BottomInfoStack(QStackedWidget):
@@ -1175,7 +1294,7 @@ class LayoutRunController(QObject):
         process.finished.connect(self._on_finished)
         process.errorOccurred.connect(self._on_error)
 
-        initial_status = job_label or translate("Config", "Generating layout…")
+        initial_status = job_label or translate("Config", "Generating Layout…")
         self._state = "running"
         self._process = process
         if self._panel is not None:
@@ -1245,7 +1364,7 @@ class LayoutRunController(QObject):
         message = translate("Config", "Failed to start layout generator: {error}").format(error=detail)
         self._unlink_quietly(self._layout_settings_path)
         self._unlink_quietly(self._context.get("viewer_snapshot"))
-        failed_label = translate("Config", "Layout failed")
+        failed_label = translate("Config", "Layout Failed")
         if self._panel is not None:
             self._panel.append_line(message, kind=ERROR)
             self._panel.set_state("danger", failed_label)
@@ -1266,7 +1385,7 @@ class LayoutRunController(QObject):
         if self._cancel_requested:
             self._state = "cancelled"
             self._unlink_quietly(ctx.get("viewer_snapshot"))
-            cancelled_label = translate("Config", "Layout stopped")
+            cancelled_label = translate("Config", "Layout Stopped")
             if self._panel is not None:
                 self._panel.append_line(
                     translate("Config", "Layout generation stopped by user."), kind=WARNING
@@ -1279,7 +1398,7 @@ class LayoutRunController(QObject):
         if exit_status == QProcess.ExitStatus.NormalExit and int(exit_code) == 0:
             self._state = "success"
             published = self._saved_cache_path or str(ctx.get("expected_cache_path") or "")
-            ready_label = translate("Config", "Layout ready")
+            ready_label = translate("Config", "Layout Ready")
             if self._panel is not None:
                 self._panel.set_state("success", ready_label)
             self.status_changed.emit("success", ready_label)
@@ -1288,7 +1407,7 @@ class LayoutRunController(QObject):
 
         self._state = "failed"
         self._unlink_quietly(ctx.get("viewer_snapshot"))
-        failed_label = translate("Config", "Layout failed")
+        failed_label = translate("Config", "Layout Failed")
         if self._panel is not None:
             self._panel.append_line(
                 translate("Config", "Layout generator exited with code {code}.").format(code=int(exit_code)),
@@ -1302,11 +1421,25 @@ class LayoutRunController(QObject):
 __all__ = [
     "BottomInfoStack",
     "CREATE_NO_WINDOW",
+    "HEADER_BUTTON_HEIGHT",
+    "HEADER_BUTTON_TOP",
+    "HEADER_CONTROL_RADIUS",
+    "HEADER_FONT_SIZE",
     "HEADER_HEIGHT",
+    "HEADER_ICON_BUTTON_SIZE",
+    "HEADER_ICON_SIZE",
+    "HEADER_LEFT_MARGIN",
+    "HEADER_RIGHT_GAP",
+    "HEADER_RIGHT_MARGIN",
+    "HEADER_STATUS_ICON_SIZE",
+    "HEADER_STOP_ICON_SIZE",
     "LayoutLogView",
     "LayoutRunController",
     "LayoutRunPanel",
     "MAX_LOG_LINES",
+    "PILL_ICON_TEXT_GAP",
+    "PILL_PAD_X",
+    "PILL_SCROLLBAR_RIGHT_GAP",
     "SUCCESS",
     "ViewLogPill",
     "enrich_cache_session_config",

@@ -1583,7 +1583,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">（缓存已保存）</translation>
     </message>
     <message>
-        <location line="+3106"/>
+        <location line="+2588"/>
+        <source>Viewer Launch Failed</source>
+        <translation type="unfinished">查看器启动失败</translation>
+    </message>
+    <message>
+        <location line="+518"/>
         <source>Lights up in the active theme color and opens the matched workspace folder when it exists on disk; otherwise opens the parent Saved Layouts folder.</source>
         <translation type="unfinished">当匹配的工作区文件夹在磁盘上存在时，以当前主题色高亮显示并打开该文件夹；否则打开上级已保存布局文件夹。</translation>
     </message>
@@ -2198,12 +2203,11 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">无法启动 EMAPSSN_Viewer.py：{error}</translation>
     </message>
     <message>
-        <location line="+6"/>
         <source>Viewer launch failed</source>
-        <translation type="unfinished">查看器启动失败</translation>
+        <translation type="obsolete">查看器启动失败</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+21"/>
         <source>Layout Generation Running</source>
         <translation type="unfinished">布局生成正在运行</translation>
     </message>
@@ -3911,7 +3915,7 @@ Command-line usage:
         <translation type="unfinished">{window}启动错误</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Layout_Run_Panel.py" line="+146"/>
+        <location filename="../../../desktop/Layout_Run_Panel.py" line="+168"/>
         <source>Layout saved</source>
         <translation type="unfinished">布局已保存</translation>
     </message>
@@ -4031,43 +4035,44 @@ Command-line usage:
         <translation type="unfinished">错误：{detail}</translation>
     </message>
     <message>
-        <location line="+422"/>
+        <location line="+423"/>
         <location line="+1"/>
         <source>Return to previous panel</source>
         <translation type="unfinished">返回上一面板</translation>
     </message>
     <message>
-        <location line="+233"/>
+        <location line="+52"/>
+        <location line="+540"/>
+        <source>Generating Layout…</source>
+        <translation type="unfinished">正在生成布局…</translation>
+    </message>
+    <message>
+        <location line="-285"/>
         <source>Generating…</source>
         <translation type="unfinished">正在生成…</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+336"/>
-        <location line="+43"/>
         <source>Layout failed</source>
-        <translation type="unfinished">布局失败</translation>
+        <translation type="obsolete">布局失败</translation>
     </message>
     <message>
-        <location line="-377"/>
-        <location line="+355"/>
         <source>Layout stopped</source>
-        <translation type="unfinished">布局已停止</translation>
+        <translation type="obsolete">布局已停止</translation>
     </message>
     <message>
-        <location line="-73"/>
+        <location line="+303"/>
         <source>Stopping…</source>
         <translation type="unfinished">正在停止…</translation>
     </message>
     <message>
-        <location line="-532"/>
+        <location line="-621"/>
         <location line="+1"/>
-        <location line="+117"/>
+        <location line="+118"/>
         <source>Copy Log</source>
         <translation type="unfinished">复制日志</translation>
     </message>
     <message>
-        <location line="-136"/>
+        <location line="-137"/>
         <source>Stop</source>
         <translation type="unfinished">停止</translation>
     </message>
@@ -4083,30 +4088,47 @@ Command-line usage:
         <translation type="unfinished">停止布局生成</translation>
     </message>
     <message>
-        <location line="+73"/>
-        <location line="+452"/>
         <source>Generating layout…</source>
-        <translation type="unfinished">正在生成布局…</translation>
+        <translation type="obsolete">正在生成布局…</translation>
     </message>
     <message>
-        <location line="-403"/>
+        <location line="+123"/>
         <source>Copied</source>
         <translation type="unfinished">已复制</translation>
     </message>
     <message>
-        <location line="+102"/>
-        <location line="+10"/>
-        <location line="+29"/>
+        <location line="+117"/>
+        <location line="+12"/>
+        <location line="+85"/>
         <source>View Layout Log</source>
         <translation type="unfinished">查看布局日志</translation>
     </message>
     <message>
-        <location line="-30"/>
+        <location line="-86"/>
         <source>Show the live layout generation log</source>
         <translation type="unfinished">显示实时布局生成日志</translation>
     </message>
     <message>
-        <location line="+221"/>
+        <location line="+80"/>
+        <location line="+387"/>
+        <source>Layout Ready</source>
+        <translation type="unfinished">布局就绪</translation>
+    </message>
+    <message>
+        <location line="-385"/>
+        <location line="+351"/>
+        <location line="+43"/>
+        <source>Layout Failed</source>
+        <translation type="unfinished">布局失败</translation>
+    </message>
+    <message>
+        <location line="-392"/>
+        <location line="+370"/>
+        <source>Layout Stopped</source>
+        <translation type="unfinished">布局已停止</translation>
+    </message>
+    <message>
+        <location line="-162"/>
         <location filename="../../../EMAPSSN_Config.py" line="-162"/>
         <source>A layout generation is already running. Stop it before starting another.</source>
         <translation type="unfinished">已有布局生成任务正在运行。请先停止当前任务，再启动新任务。</translation>
@@ -4122,13 +4144,11 @@ Command-line usage:
         <translation type="unfinished">布局生成已由用户停止。</translation>
     </message>
     <message>
-        <location line="-362"/>
-        <location line="+372"/>
         <source>Layout ready</source>
-        <translation type="unfinished">布局就绪</translation>
+        <translation type="obsolete">布局就绪</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+22"/>
         <source>Layout generator exited with code {code}.</source>
         <translation type="unfinished">布局生成器已退出，退出码为 {code}。</translation>
     </message>

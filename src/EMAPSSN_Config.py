@@ -2881,7 +2881,7 @@ if __name__ == "__main__":
                         kind="error",
                     )
                     self.layout_run_panel.set_state(
-                        "danger", translate("Config", "Viewer launch failed")
+                        "danger", translate("Config", "Viewer Launch Failed")
                     )
                 if hasattr(self, "btn_view_layout_log") and not self._is_showing_layout_log():
                     self.btn_view_layout_log.set_run_state("danger", show_if_active=True)
@@ -2960,7 +2960,9 @@ if __name__ == "__main__":
             clear_tip = getattr(self, "_clear_active_cache_tip", None)
             if callable(clear_tip):
                 clear_tip()
-            self._show_tip_panel()
+            show_tip = getattr(self, "_show_tip_panel", None)
+            if callable(show_tip):
+                show_tip()
             self.tip_panel.setStatus("info", translate("Config", "Running Consistency Check..."))
             from PySide6.QtWidgets import QApplication
             QApplication.processEvents()
@@ -3082,7 +3084,9 @@ if __name__ == "__main__":
                 return rendered
 
             self.tip_panel.setReportBuilder(_build_cache_tip, "info")
-            self._show_tip_panel()
+            show_tip = getattr(self, "_show_tip_panel", None)
+            if callable(show_tip):
+                show_tip()
             return True
 
         def _show_new_layout_tip(self):
@@ -5708,7 +5712,9 @@ if __name__ == "__main__":
             self._statistics_percent = -1
             self._statistics_status_html = None
             self._update_statistics_button()
-            self._show_tip_panel()
+            show_tip = getattr(self, "_show_tip_panel", None)
+            if callable(show_tip):
+                show_tip()
             self._show_statistics_progress(0.0)
             worker = StatisticsWorker(request_id, hdf5_path, fasta_path, score_mode, norm_mode)
             self._statistics_workers[request_id] = worker
@@ -7062,7 +7068,9 @@ if __name__ == "__main__":
                     return
 
         def save_only(self):
-            self._show_tip_panel()
+            show_tip = getattr(self, "_show_tip_panel", None)
+            if callable(show_tip):
+                show_tip()
             self.save_settings()
 
     existing_qt_application = QApplication.instance()

@@ -36,12 +36,21 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QToolTip  # noqa: E402
 
 import Cache_Manifest as cache_manifest  # noqa: E402
 from desktop import Studio_Theme  # noqa: E402
+from desktop.Desktop_App import clipped_button_text  # noqa: E402
 from desktop.Layout_Run_Panel import (  # noqa: E402
     BottomInfoStack,
     CREATE_NO_WINDOW,
+    HEADER_BUTTON_HEIGHT,
+    HEADER_HEIGHT,
+    HEADER_ICON_BUTTON_SIZE,
+    HEADER_ICON_SIZE,
+    HEADER_RIGHT_GAP,
+    HEADER_STATUS_ICON_SIZE,
     LayoutLogView,
     LayoutRunController,
     LayoutRunPanel,
+    PILL_ICON_TEXT_GAP,
+    PILL_SCROLLBAR_RIGHT_GAP,
     SUCCESS,
     ViewLogPill,
     _no_window,
@@ -303,7 +312,7 @@ class LayoutRunPanelWidgetTests(unittest.TestCase):
         self.assertFalse(panel.btn_stop.isVisible())
         self.assertFalse(panel.btn_stop.isEnabled())
 
-        panel.start_run("Generating layout…")
+        panel.start_run("Generating Layout…")
         panel.append_lines([
             ("Step 0500/2000: RMSD = 0.05000", False),
             ("Warning: boundary contact", False),
@@ -359,7 +368,7 @@ class LayoutRunPanelWidgetTests(unittest.TestCase):
         self.assertEqual(dark_error_color, Studio_Theme.TOKENS["danger"])
 
         # Finishing hides Stop button.
-        panel.set_state("success", "Layout ready")
+        panel.set_state("success", "Layout Ready")
         self.assertFalse(panel.btn_stop.isVisible())
         self.assertFalse(panel.btn_stop.isEnabled())
 
@@ -377,9 +386,9 @@ class LayoutRunPanelWidgetTests(unittest.TestCase):
 
         for state, expected_text, expected_token in (
             ("running", "Generating…", "accent"),
-            ("success", "Layout ready", "success"),
-            ("failed", "Layout failed", "danger"),
-            ("cancelled", "Layout stopped", "warning"),
+            ("success", "Layout Ready", "success"),
+            ("failed", "Layout Failed", "danger"),
+            ("cancelled", "Layout Stopped", "warning"),
         ):
             pill.set_run_state(state, show_if_active=True)
             self.assertFalse(pill.isHidden())
@@ -397,6 +406,87 @@ class LayoutRunPanelWidgetTests(unittest.TestCase):
         self.assertTrue(stack.showing_log())
         stack.show_tips()
         self.assertFalse(stack.showing_log())
+
+    def test_header_and_view_log_pill_exact_size_padding_and_toggle_alignment(self):
+        tip = SpacedTipLabel("Helpful tip.")
+        Studio_Theme.add_hint_icon(tip)
+        run_panel = LayoutRunPanel()
+        stack = BottomInfoStack(tip, run_panel)
+        pill = ViewLogPill(tip)
+        self.addCleanup(stack.deleteLater)
+
+        stack.resize(640, 174)
+        stack.show()
+        self.app.processEvents()
+
+        # Enlarged header bar and matching 28px/16px controls.
+        self.assertEqual(run_panel.header_frame.height(), HEADER_HEIGHT)
+        self.assertEqual(run_panel.status_icon.size().width(), HEADER_STATUS_ICON_SIZE)
+        self.assertEqual(run_panel.status_icon.size().height(), HEADER_STATUS_ICON_SIZE)
+        self.assertEqual(
+            (run_panel.btn_copy.width(), run_panel.btn_copy.height()),
+            (HEADER_ICON_BUTTON_SIZE, HEADER_BUTTON_HEIGHT),
+        )
+        self.assertEqual(
+            (run_panel.btn_tips.width(), run_panel.btn_tips.height()),
+            (HEADER_ICON_BUTTON_SIZE, HEADER_BUTTON_HEIGHT),
+        )
+        self.assertEqual(
+            (run_panel.btn_copy.iconSize().width(), run_panel.btn_copy.iconSize().height()),
+            (HEADER_ICON_SIZE, HEADER_ICON_SIZE),
+        )
+        self.assertEqual(run_panel.btn_tips.iconSize(), run_panel.btn_copy.iconSize())
+
+        # Tips page: ViewLogPill has explicit visible spacing between terminal icon and text.
+        pill.set_run_state("success", show_if_active=True)
+        self.app.processEvents()
+        self.assertEqual(pill.text(), "Layout Ready")
+        self.assertEqual(pill.height(), HEADER_BUTTON_HEIGHT)
+        self.assertEqual(pill.iconSize(), run_panel.btn_tips.iconSize())
+        icon_box = pill.icon_rect()
+        text_box = pill.text_rect()
+        self.assertEqual(text_box.left() - (icon_box.x() + icon_box.width()), PILL_ICON_TEXT_GAP)
+        self.assertGreaterEqual(PILL_ICON_TEXT_GAP, 6)
+        self.assertEqual(clipped_button_text(pill), 0)
+
+        pill_tl = pill.mapTo(stack, QPoint(0, 0))
+        pill_right = pill_tl.x() + pill.width()
+        pill_bottom = pill_tl.y() + pill.height()
+
+        # Switch to Log page: Return button sits at the exact same vertical & right-edge position.
+        stack.show_log()
+        run_panel.start_run()
+        self.app.processEvents()
+        self.assertEqual(run_panel.status_label.full_text(), "Generating Layout…")
+        self.assertEqual(run_panel.btn_stop.height(), HEADER_BUTTON_HEIGHT)
+        self.assertEqual(clipped_button_text(run_panel.btn_stop), 0)
+
+        tips_tl = run_panel.btn_tips.mapTo(stack, QPoint(0, 0))
+        tips_right = tips_tl.x() + run_panel.btn_tips.width()
+        tips_bottom = tips_tl.y() + run_panel.btn_tips.height()
+        copy_tl = run_panel.btn_copy.mapTo(stack, QPoint(0, 0))
+        stop_tl = run_panel.btn_stop.mapTo(stack, QPoint(0, 0))
+
+        self.assertEqual(pill_tl.y(), tips_tl.y())
+        self.assertEqual(pill_bottom, tips_bottom)
+        self.assertEqual(pill.height(), run_panel.btn_tips.height())
+        self.assertEqual(pill_right, tips_right)
+        self.assertEqual(stack.width() - tips_right, HEADER_RIGHT_GAP)
+        self.assertEqual(copy_tl.y(), tips_tl.y())
+        self.assertEqual(stop_tl.y(), tips_tl.y())
+
+        # When tip_panel shows a vertical scrollbar, ViewLogPill clears it while keeping exact y & height.
+        stack.show_tips()
+        tip.setText("\n".join(f"Line {i}" for i in range(40)))
+        self.app.processEvents()
+        self.assertTrue(tip.verticalScrollBar().isVisible())
+        scroll_pill_tl = pill.mapTo(stack, QPoint(0, 0))
+        self.assertEqual(scroll_pill_tl.y(), tips_tl.y())
+        self.assertEqual(pill.height(), run_panel.btn_tips.height())
+        self.assertEqual(
+            stack.width() - (scroll_pill_tl.x() + pill.width()),
+            PILL_SCROLLBAR_RIGHT_GAP,
+        )
 
 
 class LayoutRunControllerProcessTests(unittest.TestCase):
@@ -448,7 +538,7 @@ class LayoutRunControllerProcessTests(unittest.TestCase):
             self.assertFalse(layout_snap.exists())
             self.assertEqual(controller.state, "success")
             self.assertFalse(controller.is_running())
-            self.assertEqual(panel.status_label.full_text(), "Layout ready")
+            self.assertEqual(panel.status_label.full_text(), "Layout Ready")
             self.assertIn("Step 500/2000 · RMSD 0.01234", [text for _k, text in statuses])
             self.assertIn("Warning: minor boundary notice", panel.log_view.plain_log_text())
 
@@ -486,7 +576,7 @@ class LayoutRunControllerProcessTests(unittest.TestCase):
             self.assertEqual(saved_path, "")
             self.assertEqual(controller.state, "failed")
             self.assertEqual(panel.state, "danger")
-            self.assertEqual(panel.status_label.full_text(), "Layout failed")
+            self.assertEqual(panel.status_label.full_text(), "Layout Failed")
             self.assertIn("Error: synthetic failure", panel.log_view.plain_log_text())
             self.assertFalse(layout_snap.exists())
             self.assertFalse(viewer_snap.exists())
@@ -545,7 +635,7 @@ class LayoutRunControllerProcessTests(unittest.TestCase):
             self.assertEqual(saved_path, "")
             self.assertEqual(controller.state, "cancelled")
             self.assertEqual(panel.state, "warning")
-            self.assertEqual(panel.status_label.full_text(), "Layout stopped")
+            self.assertEqual(panel.status_label.full_text(), "Layout Stopped")
             self.assertFalse(controller.is_running())
             self.assertFalse(layout_snap.exists())
             self.assertFalse(viewer_snap.exists())
@@ -709,7 +799,20 @@ class DesktopConfigEmbeddedLayoutLogTests(unittest.TestCase):
 
             self.assertEqual(window._layout_runner.state, "success")
             self.assertEqual(window.layout_run_panel.state, "success")
-            self.assertEqual(window.layout_run_panel.status_label.full_text(), "Layout ready")
+            self.assertEqual(window.layout_run_panel.status_label.full_text(), "Layout Ready")
+            # Verify in-place toggle alignment inside Desktop ConfigGUI.
+            log_tips_tl = window.layout_run_panel.btn_tips.mapTo(window.bottom_info_stack, QPoint(0, 0))
+            log_tips_right = log_tips_tl.x() + window.layout_run_panel.btn_tips.width()
+            window.layout_run_panel.btn_tips.click()
+            self.app.processEvents()
+            self.assertTrue(window.btn_view_layout_log.isVisible())
+            self.assertEqual(window.btn_view_layout_log.text(), "Layout Ready")
+            pill_tl = window.btn_view_layout_log.mapTo(window.bottom_info_stack, QPoint(0, 0))
+            self.assertEqual(pill_tl.y(), log_tips_tl.y())
+            self.assertEqual(window.btn_view_layout_log.height(), window.layout_run_panel.btn_tips.height())
+            self.assertEqual(window.btn_view_layout_log.iconSize(), window.layout_run_panel.btn_tips.iconSize())
+            if not window.tip_panel.verticalScrollBar().isVisible():
+                self.assertEqual(pill_tl.x() + window.btn_view_layout_log.width(), log_tips_right)
             _cwd, _env, kw = viewer_calls[0]
             snap_path = Path(kw["settings_path"])
             self.assertTrue(snap_path.is_file())
@@ -751,7 +854,7 @@ class DesktopConfigEmbeddedLayoutLogTests(unittest.TestCase):
             viewer_handoff.assert_not_called()
             self.assertTrue(window.bottom_info_stack.showing_log())
             self.assertEqual(window.layout_run_panel.state, "danger")
-            self.assertEqual(window.layout_run_panel.status_label.full_text(), "Layout failed")
+            self.assertEqual(window.layout_run_panel.status_label.full_text(), "Layout Failed")
             self.assertIn("Error: broken graph", window.layout_run_panel.log_view.plain_log_text())
 
     def test_close_confirmation_guards_running_layout_and_stops_on_confirm(self):

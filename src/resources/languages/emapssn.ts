@@ -871,7 +871,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Generating layout…</source>
+        <source>Generating Layout…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -891,15 +891,15 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Layout ready</source>
+        <source>Layout Ready</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Layout failed</source>
+        <source>Layout Failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Layout stopped</source>
+        <source>Layout Stopped</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1366,7 +1366,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Viewer launch failed</source>
+        <source>Viewer Launch Failed</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
