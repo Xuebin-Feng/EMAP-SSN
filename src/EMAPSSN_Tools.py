@@ -598,20 +598,6 @@ def network_embeddings_warning(network_model, given_name, given_model, own_name,
     return None
 
 
-def isotonic_regression_switch_state(network_info, is_blast, default_tip=None):
-    """Return the enabled state and explanatory tooltip for the isotonic regression plot switch."""
-    enabled, note = isotonic_regression_switch_note(network_info, is_blast)
-    if not enabled:
-        return False, note
-    fallback = translate(
-        "Tools",
-        "Show Isotonic Regression Plot: Displays a diagnostic chart of the imputation fit for sparse networks.\n"
-        "Shows the isotonic fit of normalized network scores on length-adjusted pooled-embedding similarity, "
-        "with the calibration pairs and their held-out check when Calibrated Imputation is on.",
-    )
-    return True, " ".join([note, default_tip or fallback])
-
-
 def isotonic_regression_switch_note(network_info, is_blast):
     """Return the enabled state of the isotonic regression plot switch and what its tip says of the network."""
     if is_blast:

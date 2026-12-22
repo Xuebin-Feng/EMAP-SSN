@@ -27,11 +27,11 @@ from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from desktop import Console_View, Desktop_App  # noqa: E402
 from desktop.Console_View import (  # noqa: E402
-    ERROR, WARNING, ButtonRegistry, ConsoleWindow, dark_tokens, show_console,
+    ERROR, WARNING, ButtonRegistry, ConsoleWindow, show_console,
 )
 from desktop.Studio_Theme import TOKENS  # noqa: E402
 from tests.console_view_fixtures import (  # noqa: E402
-    QRect_of, THREE_BUTTONS, WindowCase, flush, fragments, header_widgets, wait_for,
+    QRect_of, THREE_BUTTONS, WindowCase, dark_tokens, flush, fragments, header_widgets, wait_for,
 )
 from utilities import Console_Capture  # noqa: E402
 from utilities.Console_Capture import Recorder  # noqa: E402

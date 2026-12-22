@@ -66,7 +66,13 @@ from desktop.Desktop_App import translate
 from desktop.Node_Colors import NOISE_COLOR, declare_categories, key_state
 from desktop.Viewer_Selection_Gesture import PHASES as GESTURE_PHASES, selection_gesture_of
 from utilities import Alignment_Profiles, Phylo_Evolution
-from utilities.Direct_Coupling import PAIR_STATE_PALETTE, RESIDUE_COLORS, STANDARD_AAS, hex_to_rgba
+from utilities.Direct_Coupling import (
+    PAIR_STATE_PALETTE,
+    RESIDUE_COLORS,
+    STANDARD_AAS,
+    extract_csr_uint8_block,
+    hex_to_rgba,
+)
 from utilities.Job_Cancellation import JobCancelled, JobHandle, bound_to, raise_if_cancelled
 from utilities.Localization import Message, display_text
 from utilities.Guide_Tree_File import (
@@ -3580,11 +3586,26 @@ def handle_tree_evo_state(viewer, _request=None):
 def _extract_raw_submatrix(matrix, rows: np.ndarray, cols: list[int] | np.ndarray) -> np.ndarray:
     rows_arr = np.asarray(rows, dtype=np.intp)
     cols_arr = np.asarray(cols, dtype=np.intp)
-    if rows_arr.size == 0 or cols_arr.size == 0:
-        return np.zeros((rows_arr.size, cols_arr.size), dtype=np.uint8)
+    n_rows = int(rows_arr.size)
+    n_cols = int(cols_arr.size)
+    if n_rows == 0 or n_cols == 0:
+        return np.zeros((n_rows, n_cols), dtype=np.uint8)
     if sparse.issparse(matrix):
+        if getattr(matrix, "format", None) == "csr" and getattr(matrix, "has_canonical_format", False):
+            fast = extract_csr_uint8_block(
+                matrix.indptr,
+                matrix.indices,
+                matrix.data,
+                int(matrix.shape[0]),
+                int(matrix.shape[1]),
+                rows_arr,
+                cols_arr,
+                has_sorted_indices=bool(getattr(matrix, "has_sorted_indices", False)),
+            )
+            if fast is not None:
+                return fast
         sub = matrix[rows_arr]
-        if sub.shape[1] != cols_arr.size or not np.array_equal(cols_arr, np.arange(sub.shape[1])):
+        if sub.shape[1] != n_cols or not np.array_equal(cols_arr, np.arange(sub.shape[1])):
             sub = sub[:, cols_arr]
         return np.asarray(sub.toarray(), dtype=np.uint8)
     return np.asarray(matrix[np.ix_(rows_arr, cols_arr)], dtype=np.uint8)

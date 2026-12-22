@@ -519,8 +519,11 @@ def _cap_total_repulsion(repulsion, max_total):
     return repulsion
 
 
-def _active_springs(edges, active):
-    edges = np.asarray(edges, dtype=np.int64).reshape(-1, 2)
+_INT32_MAX = (1 << 31) - 1
+
+
+def _active_springs(edges, active, *, dtype=np.int64):
+    edges = np.asarray(edges, dtype=dtype).reshape(-1, 2)
     if not len(edges):
         return edges
     return edges[active[edges[:, 0]] & active[edges[:, 1]]]
@@ -1580,10 +1583,18 @@ class KernelSprings:
         self.node_count = int(node_count)
         self._build_ranked = bool(build_ranked)
         if self._build_ranked:
-            pairs_np = np.asarray(edges, dtype=np.int64).reshape(-1, 2)
-            pairs = torch.as_tensor(pairs_np, dtype=torch.long, device=kernels.device)
-            self.spring_count = int(pairs.shape[0])
+            edges_raw = np.asarray(edges).reshape(-1, 2)
+            self.spring_count = int(edges_raw.shape[0])
+            use_int32 = (
+                self.node_count <= _INT32_MAX and self.spring_count <= _INT32_MAX
+            )
+            pair_np_dtype = np.int32 if use_int32 else np.int64
+            pair_torch_dtype = torch.int32 if use_int32 else torch.long
             if self.spring_count > 0:
+                pairs_np = np.asarray(edges_raw, dtype=pair_np_dtype)
+                pairs = torch.as_tensor(
+                    pairs_np, dtype=pair_torch_dtype, device=kernels.device
+                )
                 rows = pairs.reshape(-1)
                 columns = pairs.flip(1).reshape(-1)
                 ranks = torch.arange(
@@ -1591,7 +1602,11 @@ class KernelSprings:
                 ).repeat_interleave(2)
                 del pairs
                 order = torch.argsort(rows, stable=True)
-                self.col = columns[order].to(torch.int32).contiguous()
+                self.col = (
+                    columns[order].contiguous()
+                    if use_int32
+                    else columns[order].to(torch.int32).contiguous()
+                )
                 self.col_rank = ranks[order].contiguous()
                 del columns, ranks, order
                 self.col_buf = self.col
@@ -1604,7 +1619,6 @@ class KernelSprings:
                 )
                 del rows
             else:
-                del pairs
                 self.col = torch.empty(0, dtype=torch.int32, device=kernels.device)
                 self.col_rank = torch.empty(0, dtype=torch.int32, device=kernels.device)
                 self.col_buf = torch.zeros(1, dtype=torch.int32, device=kernels.device)
@@ -1618,8 +1632,12 @@ class KernelSprings:
                 else max(0, min(int(active_edge_limit), self.spring_count))
             )
         else:
+            use_int32 = self.node_count <= _INT32_MAX
+            pair_np_dtype = np.int32 if use_int32 else np.int64
+            pair_torch_dtype = torch.int32 if use_int32 else torch.long
             pairs = torch.as_tensor(
-                _active_springs(edges, np.asarray(active, dtype=bool)),
+                _active_springs(edges, np.asarray(active, dtype=bool), dtype=pair_np_dtype),
+                dtype=pair_torch_dtype,
                 device=kernels.device,
             )
             self.spring_count = int(pairs.shape[0])
@@ -1627,7 +1645,11 @@ class KernelSprings:
             columns = torch.cat((pairs[:, 1], pairs[:, 0]))
             del pairs
             order = torch.argsort(rows, stable=True)
-            self.col = columns[order].to(torch.int32).contiguous()
+            self.col = (
+                columns[order].contiguous()
+                if use_int32
+                else columns[order].to(torch.int32).contiguous()
+            )
             del columns, order
             self.col_buf = self.col if self.col.numel() else torch.zeros(
                 1, dtype=torch.int32, device=kernels.device

@@ -302,10 +302,6 @@ def resolve_label_target(cluster_labels, group_labels, target):
     ], separator="\n"))
 
 
-def _validate_label_target(cluster_labels, group_labels, target):
-    return resolve_label_target(cluster_labels, group_labels, target)
-
-
 def _validate_aa_target(alignment, target_aa, target_pos_label):
     predicate = (
         f"{target_aa}({target_pos_label})"
@@ -887,26 +883,79 @@ def evaluate_metadata_mask(full_headers, metadata, target):
         # Optional quotes delimit the value for wildcard patterns too:
         # {Organism="*coli"} is the pattern *coli, not "*coli" with its quotes.
         t_val = val_str.lower().strip('"\'')
+        if op not in ('==', '=', '!='):
+            return mask
 
-        if op in ('==', '='):
-            if '*' in t_val or '?' in t_val:
-                for i, v in enumerate(prop_vals):
-                    if fnmatch.fnmatch(str(v).lower(), t_val):
-                        mask[i] = True
+        n_vals = len(prop_vals)
+        if n_vals == 0:
+            return mask
+
+        vals_seq = prop_vals.tolist() if isinstance(prop_vals, np.ndarray) else prop_vals
+        want_match = op in ('==', '=')
+
+        if '*' in t_val or '?' in t_val:
+            # Match fnmatch.fnmatch(str(v).lower(), t_val) identically on Windows & POSIX
+            # by applying os.path.normcase to the pattern once and precompiling the regex.
+            pat_match = re.compile(fnmatch.translate(os.path.normcase(t_val))).match
+            if os.path.normcase("/") != "/":
+                normcase = os.path.normcase
+                if want_match:
+                    result = np.fromiter(
+                        (
+                            (
+                                pat_match(s.replace("/", "\\") if "/" in s else s) is not None
+                                if (s := str(v).lower()).isascii()
+                                else pat_match(normcase(s)) is not None
+                            )
+                            for v in vals_seq
+                        ),
+                        dtype=bool,
+                        count=n_vals,
+                    )
+                else:
+                    result = np.fromiter(
+                        (
+                            (
+                                pat_match(s.replace("/", "\\") if "/" in s else s) is None
+                                if (s := str(v).lower()).isascii()
+                                else pat_match(normcase(s)) is None
+                            )
+                            for v in vals_seq
+                        ),
+                        dtype=bool,
+                        count=n_vals,
+                    )
             else:
-                for i, v in enumerate(prop_vals):
-                    if t_val in str(v).lower():
-                        mask[i] = True
-        elif op == '!=':
-            if '*' in t_val or '?' in t_val:
-                for i, v in enumerate(prop_vals):
-                    if not fnmatch.fnmatch(str(v).lower(), t_val):
-                        mask[i] = True
+                if want_match:
+                    result = np.fromiter(
+                        (pat_match(str(v).lower()) is not None for v in vals_seq),
+                        dtype=bool,
+                        count=n_vals,
+                    )
+                else:
+                    result = np.fromiter(
+                        (pat_match(str(v).lower()) is None for v in vals_seq),
+                        dtype=bool,
+                        count=n_vals,
+                    )
+        else:
+            if want_match:
+                result = np.fromiter(
+                    (t_val in str(v).lower() for v in vals_seq),
+                    dtype=bool,
+                    count=n_vals,
+                )
             else:
-                for i, v in enumerate(prop_vals):
-                    if t_val not in str(v).lower():
-                        mask[i] = True
-                        
+                result = np.fromiter(
+                    (t_val not in str(v).lower() for v in vals_seq),
+                    dtype=bool,
+                    count=n_vals,
+                )
+
+        if n_vals == len(full_headers):
+            return result
+        mask[:n_vals] = result
+
     return mask
 
 def _validate_metadata_syntax(target):

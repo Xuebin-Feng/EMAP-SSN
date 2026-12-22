@@ -13,9 +13,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import contextlib
 import numpy as np
 import math
 from collections import deque
+from collections.abc import Mapping
 
 try:
     import numba
@@ -691,10 +693,30 @@ if HAS_TORCH:
             return [self.step(start_step + k) for k in range(count)]
 
         @torch.inference_mode()
-        def snapshot_state(self):
-            """Cheap device-side state snapshot for exact rollback after batched stops."""
+        def snapshot_state(self, out=None):
+            """Cheap device-side state snapshot for exact rollback after batched stops.
+
+            When ``out`` is a previously returned snapshot tuple whose device buffers
+            match the current tensor shapes, overwrites them in place via ``.copy_()``
+            instead of allocating fresh tensors every batch.
+            """
+            use_skip = self._stepper is not None and self._repulsion.use_skip
+            if out is not None:
+                pos_snap, vel_snap, rep_state = out
+                pos_snap.copy_(self.pos)
+                vel_snap.copy_(self.vel)
+                if use_skip:
+                    if rep_state is not None and rep_state[1].shape == self._repulsion.run_node.shape:
+                        run_node_snap = rep_state[1]
+                        run_node_snap.copy_(self._repulsion.run_node)
+                    else:
+                        run_node_snap = self._repulsion.run_node.clone()
+                    rep_state = (self._repulsion._steps_since_sort, run_node_snap)
+                else:
+                    rep_state = None
+                return pos_snap, vel_snap, rep_state
             rep_state = None
-            if self._stepper is not None and self._repulsion.use_skip:
+            if use_skip:
                 rep_state = (
                     self._repulsion._steps_since_sort,
                     self._repulsion.run_node.clone(),
@@ -1066,12 +1088,49 @@ def pack_components_to_grid(pos, edges, n_nodes, grid_size, padding, packing_geo
     labels = np.empty(n_nodes, dtype=np.int64)
     local_index = np.empty(n_nodes, dtype=np.int64)
     for c_id, comp in enumerate(components):
-        labels[comp] = c_id
-        local_index[comp] = np.arange(len(comp))
+        if len(comp) == 1:
+            node = comp[0]
+            labels[node] = c_id
+            local_index[node] = 0
+        else:
+            labels[comp] = c_id
+            local_index[comp] = np.arange(len(comp))
     edge_order, edge_bounds = _stable_group_order(labels[edges[:, 0]], len(components))
 
     footprints = []
+    singleton_footprint = None
+    empty_local_edges = np.zeros((0, 2), dtype=np.int64)
     for c_id, idx in enumerate(components):
+        if len(idx) == 1:
+            if singleton_footprint is None:
+                comp_pos = pos[idx]
+                min_x = np.min(comp_pos[:, 0])
+                max_y = np.max(comp_pos[:, 1])
+                shifted_pos = comp_pos - [min_x, max_y]
+                mask = _component_footprint(shifted_pos, empty_local_edges, cell, reach)
+                cell_rows, cell_cols = np.nonzero(mask)
+                singleton_footprint = (
+                    shifted_pos,
+                    mask.shape[0],
+                    mask.shape[1],
+                    cell_rows,
+                    cell_cols,
+                    (mask.shape, mask.tobytes()),
+                    len(cell_rows),
+                )
+            shifted_pos, rows, cols, cell_rows, cell_cols, shape_key, area = singleton_footprint
+            footprints.append({
+                'indices': idx,
+                'shifted_pos': shifted_pos,
+                'rows': rows,
+                'cols': cols,
+                'cell_rows': cell_rows,
+                'cell_cols': cell_cols,
+                'shape_key': shape_key,
+                'area': area,
+                'num_nodes': 1,
+            })
+            continue
         comp_pos = pos[idx]
         # Use a top-left origin so that x runs along columns and -y down rows.
         min_x = np.min(comp_pos[:, 0])
@@ -1428,12 +1487,49 @@ def pack_components_to_voxels(pos, edges, n_nodes, grid_size, padding, packing_g
     labels = np.empty(n_nodes, dtype=np.int64)
     local_index = np.empty(n_nodes, dtype=np.int64)
     for c_id, comp in enumerate(components):
-        labels[comp] = c_id
-        local_index[comp] = np.arange(len(comp))
+        if len(comp) == 1:
+            node = comp[0]
+            labels[node] = c_id
+            local_index[node] = 0
+        else:
+            labels[comp] = c_id
+            local_index[comp] = np.arange(len(comp))
     edge_order, edge_bounds = _stable_group_order(labels[edges[:, 0]], len(components))
 
     footprints = []
+    singleton_footprint = None
+    empty_local_edges = np.zeros((0, 2), dtype=np.int64)
     for c_id, idx in enumerate(components):
+        if len(idx) == 1:
+            if singleton_footprint is None:
+                comp_pos = pos[idx]
+                shifted_pos = comp_pos - np.min(comp_pos, axis=0)
+                mask = _component_footprint_3d(
+                    shifted_pos, empty_local_edges, cell, reach, radius
+                )
+                cell_x, cell_y, cell_z = (axis.astype(np.int32) for axis in np.nonzero(mask))
+                singleton_footprint = (
+                    shifted_pos,
+                    mask.shape,
+                    cell_x,
+                    cell_y,
+                    cell_z,
+                    (mask.shape, mask.tobytes()),
+                    len(cell_x),
+                )
+            shifted_pos, dims, cell_x, cell_y, cell_z, shape_key, volume = singleton_footprint
+            footprints.append({
+                'indices': idx,
+                'shifted_pos': shifted_pos,
+                'dims': dims,
+                'cell_x': cell_x,
+                'cell_y': cell_y,
+                'cell_z': cell_z,
+                'shape_key': shape_key,
+                'volume': volume,
+                'num_nodes': 1,
+            })
+            continue
         comp_pos = pos[idx]
         shifted_pos = comp_pos - np.min(comp_pos, axis=0)
         members = edge_order[edge_bounds[c_id]:edge_bounds[c_id + 1]]
@@ -1754,6 +1850,7 @@ def _run_layout_stage(
             active_mask=active_mask, device=candidate.device,
         )
 
+    snap_buf = None
     try:
         rmsd_window = params.get('RMSD_WINDOW', 50)
         max_steps = params.get('MAX_STEPS', 2000)
@@ -1761,8 +1858,14 @@ def _run_layout_stage(
         percentage_threshold = params.get('PERCENTAGE_DROP_THRESHOLD', 0.0)
         minimum_observation_steps = max_steps / 4.0
         trend_window = 10
+        history_min_len = rmsd_window + trend_window
         rmsd_buffer = deque(maxlen=rmsd_window)
+        rmsd_sum = 0.0
+        rmsd_sum_steps = 0
         average_history = []
+        current_trend_sum = 0.0
+        old_trend_sum = 0.0
+        trend_sum_steps = 0
         average_rmsd = None
 
         use_batched_gpu = (
@@ -1770,84 +1873,168 @@ def _run_layout_stage(
             and hasattr(simulation, "step_batch")
             and hasattr(simulation, "snapshot_state")
         )
+        use_fast_cpu = (
+            candidate.is_cpu
+            and hasattr(simulation, "_run_one_step")
+            and hasattr(simulation, "threads")
+        )
         batch_span = 20 if (
             use_batched_gpu and getattr(simulation._repulsion, "use_skip", False)
         ) else 32
 
         stopped = False
         step = 0
-        while step < max_steps:
-            if use_batched_gpu:
-                k_run = min(batch_span, max_steps - step)
-                can_stop_in_batch = (len(rmsd_buffer) + k_run >= rmsd_window)
-                snap = simulation.snapshot_state() if (can_stop_in_batch and k_run > 1) else None
-                batch_rmsds = simulation.step_batch(step, k_run)
-            else:
-                k_run = 1
-                snap = None
-                batch_rmsds = [simulation.step(step)]
+        thread_scope = (
+            Numba_Threads.limited_threads(simulation.threads)
+            if use_fast_cpu
+            else contextlib.nullcontext()
+        )
+        with thread_scope:
+            cpu_n_threads = (
+                (numba.config.NUMBA_NUM_THREADS if NUMBA_AVAILABLE else 1)
+                if use_fast_cpu
+                else 1
+            )
+            while step < max_steps:
+                if use_batched_gpu:
+                    k_run = min(batch_span, max_steps - step)
+                    can_stop_in_batch = (len(rmsd_buffer) + k_run >= rmsd_window)
+                    if can_stop_in_batch and k_run > 1:
+                        snap = snap_buf = simulation.snapshot_state(snap_buf)
+                    else:
+                        snap = None
+                    batch_rmsds = simulation.step_batch(step, k_run)
+                elif use_fast_cpu:
+                    k_run = 1
+                    snap = None
+                    batch_rmsds = (simulation._run_one_step(cpu_n_threads),)
+                else:
+                    k_run = 1
+                    snap = None
+                    batch_rmsds = (simulation.step(step),)
 
-            stop_offset = None
-            for offset, rmsd in enumerate(batch_rmsds):
-                cur_step = step + offset
-                rmsd_buffer.append(rmsd)
-                average_rmsd = float(np.mean(rmsd_buffer))
-
-                if cur_step > 0 and cur_step % 500 == 0:
-                    print(
-                        f"    - Step {cur_step:04d}/{max_steps}: "
-                        f"RMSD = {average_rmsd:.5f}"
-                    )
-
-                if len(rmsd_buffer) == rmsd_window:
-                    average_history.append(average_rmsd)
-                    if average_rmsd < rmsd_threshold:
-                        print(
-                            f"    - Converged at Step {cur_step} "
-                            f"(RMSD: {average_rmsd:.5f})"
-                        )
-                        stop_offset = offset
-                        break
-
+                stop_offset = None
+                for offset, rmsd in enumerate(batch_rmsds):
+                    cur_step = step + offset
+                    rmsd_val = float(rmsd)
+                    buf_len = len(rmsd_buffer)
+                    if buf_len == rmsd_window:
+                        rmsd_sum += rmsd_val - rmsd_buffer[0]
+                    else:
+                        rmsd_sum += rmsd_val
+                        buf_len += 1
+                    rmsd_buffer.append(rmsd_val)
+                    rmsd_sum_steps += 1
                     if (
-                        percentage_threshold > 0.0
-                        and len(average_history) >= (rmsd_window + trend_window)
-                        and cur_step > minimum_observation_steps
+                        rmsd_sum_steps >= 256
+                        or not math.isfinite(rmsd_sum)
+                        or rmsd_sum <= 0.0
                     ):
-                        current_trend = np.mean(average_history[-trend_window:])
-                        old_trend = np.mean(
-                            average_history[
-                                -(rmsd_window + trend_window):-rmsd_window
-                            ]
-                        )
-                        if old_trend > 0:
-                            percentage_drop = (
-                                (old_trend - current_trend) / old_trend
-                            ) * 100.0
-                            if percentage_drop < -_RISING_RMSD_PERCENT:
-                                print(
-                                    f"    - Not settling at Step {cur_step}: RMSD rose "
-                                    f"{-percentage_drop:.3f}% over the last "
-                                    f"{rmsd_window} steps (RMSD: {average_rmsd:.5f})"
-                                )
-                                stop_offset = offset
-                                break
-                            if percentage_drop < percentage_threshold:
-                                print(
-                                    f"    - Plateau Reached at Step {cur_step} "
-                                    f"(Drop: {percentage_drop:.3f}% < "
-                                    f"{percentage_threshold}%)"
-                                )
-                                stop_offset = offset
-                                break
+                        rmsd_sum = sum(rmsd_buffer)
+                        rmsd_sum_steps = 0
+                    average_rmsd = rmsd_sum / buf_len
 
-            if stop_offset is not None:
-                if snap is not None and stop_offset < k_run - 1:
-                    simulation.restore_state(snap)
-                    simulation.step_batch(step, stop_offset + 1)
-                stopped = True
-                break
-            step += k_run
+                    if cur_step > 0 and cur_step % 500 == 0:
+                        print(
+                            f"    - Step {cur_step:04d}/{max_steps}: "
+                            f"RMSD = {average_rmsd:.5f}"
+                        )
+
+                    if buf_len == rmsd_window:
+                        # Re-verify against exact np.mean when within floating-point noise of threshold.
+                        if abs(average_rmsd - rmsd_threshold) <= abs(rmsd_threshold) * 1e-11 + 1e-15:
+                            average_rmsd = float(np.mean(rmsd_buffer))
+                            rmsd_sum = average_rmsd * rmsd_window
+                            rmsd_sum_steps = 0
+                        if average_rmsd < rmsd_threshold:
+                            print(
+                                f"    - Converged at Step {cur_step} "
+                                f"(RMSD: {average_rmsd:.5f})"
+                            )
+                            stop_offset = offset
+                            break
+
+                        if percentage_threshold > 0.0:
+                            hist_len = len(average_history)
+                            if hist_len >= trend_window:
+                                current_trend_sum += (
+                                    average_rmsd - average_history[hist_len - trend_window]
+                                )
+                            else:
+                                current_trend_sum += average_rmsd
+                            if hist_len >= history_min_len:
+                                old_trend_sum += (
+                                    average_history[hist_len - rmsd_window]
+                                    - average_history[hist_len - history_min_len]
+                                )
+                            elif hist_len >= rmsd_window:
+                                old_trend_sum += average_history[hist_len - rmsd_window]
+                            average_history.append(average_rmsd)
+                            hist_len += 1
+                            trend_sum_steps += 1
+
+                            if (
+                                hist_len >= history_min_len
+                                and cur_step > minimum_observation_steps
+                            ):
+                                if (
+                                    trend_sum_steps >= 256
+                                    or not math.isfinite(current_trend_sum)
+                                    or not math.isfinite(old_trend_sum)
+                                    or current_trend_sum <= 0.0
+                                    or old_trend_sum <= 0.0
+                                ):
+                                    current_trend_sum = sum(average_history[-trend_window:])
+                                    old_trend_sum = sum(
+                                        average_history[-history_min_len:-rmsd_window]
+                                    )
+                                    trend_sum_steps = 0
+                                current_trend = current_trend_sum / trend_window
+                                old_trend = old_trend_sum / trend_window
+                                if old_trend > 0:
+                                    percentage_drop = (
+                                        (old_trend - current_trend) / old_trend
+                                    ) * 100.0
+                                    if (
+                                        abs(percentage_drop - (-_RISING_RMSD_PERCENT)) < 1e-6
+                                        or abs(percentage_drop - percentage_threshold) < 1e-6
+                                    ):
+                                        current_trend = float(
+                                            np.mean(average_history[-trend_window:])
+                                        )
+                                        old_trend = float(
+                                            np.mean(
+                                                average_history[-history_min_len:-rmsd_window]
+                                            )
+                                        )
+                                        if old_trend > 0:
+                                            percentage_drop = (
+                                                (old_trend - current_trend) / old_trend
+                                            ) * 100.0
+                                    if percentage_drop < -_RISING_RMSD_PERCENT:
+                                        print(
+                                            f"    - Not settling at Step {cur_step}: RMSD rose "
+                                            f"{-percentage_drop:.3f}% over the last "
+                                            f"{rmsd_window} steps (RMSD: {average_rmsd:.5f})"
+                                        )
+                                        stop_offset = offset
+                                        break
+                                    if percentage_drop < percentage_threshold:
+                                        print(
+                                            f"    - Plateau Reached at Step {cur_step} "
+                                            f"(Drop: {percentage_drop:.3f}% < "
+                                            f"{percentage_threshold}%)"
+                                        )
+                                        stop_offset = offset
+                                        break
+
+                if stop_offset is not None:
+                    if snap is not None and stop_offset < k_run - 1:
+                        simulation.restore_state(snap)
+                        simulation.step_batch(step, stop_offset + 1)
+                    stopped = True
+                    break
+                step += k_run
 
         if not stopped and average_rmsd is not None:
             print(
@@ -1859,15 +2046,71 @@ def _run_layout_stage(
         _report_boundary_contact(final_positions, box_limits, active_mask)
         return final_positions
     finally:
+        snap = None
+        snap_buf = None
         del simulation
         Hardware_Utils.release_device_cache(candidate)
+
+
+class _CastScoreMapping(Mapping):
+    """Lazy per-component dtype view matching np.column_stack((edges, scores)) promotion."""
+
+    __slots__ = ("_scores", "_dtype")
+
+    def __init__(self, scores, dtype):
+        self._scores = scores
+        self._dtype = np.dtype(dtype)
+
+    def __getitem__(self, key):
+        return np.asarray(self._scores[key], dtype=self._dtype)
+
+    def __iter__(self):
+        return iter(self._scores)
+
+    def __len__(self):
+        return len(self._scores)
+
+
+def _unpack_connectivity(connectivity):
+    """Unpack either an (E, 3) array or a split (edges [E, 2], scores [E]) 2-tuple.
+
+    Returns ``(edges [int32], edge_scores, score_cast_dtype)``. When given a split
+    tuple, ``score_cast_dtype`` is ``np.result_type(edges.dtype, edge_scores.dtype)``
+    so per-component spectral initialization sees the exact same score dtype that
+    ``np.column_stack((edges, edge_scores))`` previously produced without allocating
+    an ``(E, 3)`` float64 matrix.
+    """
+    if isinstance(connectivity, tuple) and len(connectivity) == 2:
+        raw_edges, raw_scores = connectivity
+        edges_arr = np.asarray(raw_edges)
+        scores_arr = np.asarray(raw_scores)
+        if edges_arr.ndim == 2 and edges_arr.shape[1] == 2 and scores_arr.ndim == 1:
+            if edges_arr.shape[0] != scores_arr.shape[0]:
+                raise ValueError(
+                    f"edges ({edges_arr.shape[0]}) and scores ({scores_arr.shape[0]}) "
+                    "must have the same length."
+                )
+            score_cast_dtype = (
+                np.result_type(edges_arr.dtype, scores_arr.dtype)
+                if edges_arr.shape[0]
+                else None
+            )
+            return (
+                edges_arr.astype(np.int32, copy=False),
+                scores_arr,
+                score_cast_dtype,
+            )
+
+    conn = np.asarray(connectivity)
+    return conn[:, :2].astype(np.int32), conn[:, 2], None
 
 
 def calculate_layout(connectivity, n_nodes, params):
     """
     Main layout generation pipeline.
     
-    connectivity: N x 3 NumPy array representing [Source_Index, Target_Index, Score]
+    connectivity: N x 3 NumPy array representing [Source_Index, Target_Index, Score],
+        or a 2-tuple ``(edges [E, 2], edge_scores [E])`` to avoid float64 promotion.
     n_nodes: Total number of nodes in the network
     params: Dictionary containing physics and execution parameters
     
@@ -1879,8 +2122,7 @@ def calculate_layout(connectivity, n_nodes, params):
     dimensions = _resolve_dimensions(params)
     layout_seed = _resolve_seed(params)
     
-    edges = connectivity[:, :2].astype(np.int32)
-    edge_scores = connectivity[:, 2]
+    edges, edge_scores, score_cast_dtype = _unpack_connectivity(connectivity)
     
     # Initialize basic grid positioning to start
     base_box = np.sqrt(n_nodes) * 2.5 + 5.0
@@ -1939,6 +2181,11 @@ def calculate_layout(connectivity, n_nodes, params):
         comp_edges[c_idx] = edges[members]
         comp_scores[c_idx] = edge_scores[members]
     del edge_order
+    comp_scores_view = (
+        _CastScoreMapping(comp_scores, score_cast_dtype)
+        if score_cast_dtype is not None and edge_scores.dtype != score_cast_dtype
+        else comp_scores
+    )
 
     device_rankings = Layout_Hardware.manual_layout_rankings(
         jobs, device_selection
@@ -1963,7 +2210,7 @@ def calculate_layout(connectivity, n_nodes, params):
             representative_indices,
             node_to_comp_idx,
             comp_edges,
-            comp_scores,
+            comp_scores_view,
             params,
             job_generators=job_generators,
         )
@@ -2012,7 +2259,7 @@ def calculate_layout(connectivity, n_nodes, params):
                 batch_comps,
                 node_to_comp_idx,
                 comp_edges,
-                comp_scores,
+                comp_scores_view,
                 params,
                 rng=job_rng,
             )
@@ -2133,3 +2380,6 @@ def calculate_layout(connectivity, n_nodes, params):
     )
     
     return final_pos, final_box_limit
+
+
+calculate_layout._accepts_edge_tuple = True

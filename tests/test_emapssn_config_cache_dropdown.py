@@ -74,23 +74,17 @@ class CacheDropdownRefreshTests(SharedConfigWindowCase):
 
     def test_incompatible_canonical_folder_uses_manifest_suffix(self):
         cache_manifest = self.namespace["cache_manifest"]
-        current_compatibility = cache_manifest.build_compatibility(
+        current_compatibility = cache_manifest.build_workspace_compatibility(
             "a" * 64,
             "b" * 64,
-            "alignment",
-            alignment_score="global",
-            normalization="alignment_length",
-            top_edge_percent=5.0,
+            umap_mode=False,
         )
-        incompatible_compatibility = cache_manifest.build_compatibility(
+        incompatible_compatibility = cache_manifest.build_workspace_compatibility(
             "c" * 64,
             "b" * 64,
-            "alignment",
-            alignment_score="global",
-            normalization="alignment_length",
-            top_edge_percent=5.0,
+            umap_mode=False,
         )
-        incompatible_manifest = cache_manifest.build_manifest(
+        incompatible_manifest = cache_manifest.build_workspace_manifest(
             {"basename": "set.fasta", "size_bytes": 1, "sha256": "c" * 64},
             {"basename": "network.h5", "size_bytes": 1, "sha256": "b" * 64},
             incompatible_compatibility,
@@ -523,15 +517,16 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
         """Write a layout folder whose manifest matches this FASTA with the network."""
         sequence = self.cache_manifest.fingerprint_file(self.work / fasta_name)
         network = self.cache_manifest.fingerprint_file(self.work / "network.h5")
-        compatibility = self.cache_manifest.build_compatibility(
+        settings = self.window._cache_setting_values()
+        compatibility = self.cache_manifest.build_workspace_compatibility(
             sequence["sha256"],
             network["sha256"],
-            "blast",
-            **self.window._cache_setting_values(),
+            umap_mode=settings["umap_mode"],
+            layout_method=settings["layout_method"],
         )
         folder = layouts / (folder_name or f"{pathlib.Path(fasta_name).stem}_layout")
         self.cache_manifest.write_manifest_atomic(
-            folder, self.cache_manifest.build_manifest(sequence, network, compatibility)
+            folder, self.cache_manifest.build_workspace_manifest(sequence, network, compatibility)
         )
         return folder
 

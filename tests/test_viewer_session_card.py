@@ -452,10 +452,10 @@ class CardVariantsAndTabsTests(ViewerSessionCardTestCase):
             self.assertEqual(card.session_tab.method_badge.text(), badge)
             self.assertFalse(card.set_active_tab("physics"))
 
-    def test_controls_card_delegates_with_controller_and_preserves_legacy_without(self):
-        legacy = ControlsCard("x", shipped_actions(), parent=self.host, session=lambda: self.info)
-        self.addCleanup(legacy.close)
-        self.assertIs(type(legacy), ControlsCard)
+    def test_controls_card_always_delegates_to_session_card(self):
+        default_card = ControlsCard("x", shipped_actions(), parent=self.host, session=lambda: self.info)
+        self.addCleanup(default_card.close)
+        self.assertIsInstance(default_card, SSNSessionCard)
 
         tabbed = ControlsCard(
             "x",
@@ -466,6 +466,16 @@ class CardVariantsAndTabsTests(ViewerSessionCardTestCase):
         )
         self.addCleanup(tabbed.close)
         self.assertIsInstance(tabbed, SSNSessionCard)
+
+        manifold = ControlsCard(
+            "x",
+            shipped_actions(manifold=True),
+            parent=self.host,
+            session=lambda: self.info,
+            session_controller=FakeSessionController(mode="umap"),
+        )
+        self.addCleanup(manifold.close)
+        self.assertIsInstance(manifold, ManifoldSessionCard)
 
     def test_list_of_commands_moved_from_header_into_info_tab(self):
         ctrl = FakeSessionController(mode="ssn")

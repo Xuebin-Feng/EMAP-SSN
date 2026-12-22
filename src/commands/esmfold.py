@@ -195,10 +195,6 @@ def _structure_viewer_address(viewer):
         return None
 
 
-def _environment_is_headless():
-    return os.environ.get('SSN_VIEWER_HEADLESS') == '1' or os.environ.get('QT_QPA_PLATFORM') == 'offscreen'
-
-
 def _discard_worker_input(path):
     try:
         os.unlink(path)

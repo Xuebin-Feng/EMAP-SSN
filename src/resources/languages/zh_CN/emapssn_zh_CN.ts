@@ -827,23 +827,23 @@
     </message>
     <message>
         <location line="+34"/>
-        <location line="+5657"/>
+        <location line="+5640"/>
         <source>Visual Effects</source>
         <translation type="unfinished">视觉效果</translation>
     </message>
     <message>
-        <location line="-5658"/>
+        <location line="-5641"/>
         <source>Simulation &amp; Physics</source>
         <translation type="unfinished">模拟与物理</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+6286"/>
+        <location line="+6269"/>
         <source>Directories</source>
         <translation type="unfinished">目录</translation>
     </message>
     <message>
-        <location line="-6264"/>
+        <location line="-6247"/>
         <source>(custom)</source>
         <translation type="unfinished">（自定义）</translation>
     </message>
@@ -884,7 +884,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
 {summary}</translation>
     </message>
     <message>
-        <location line="+792"/>
+        <location line="+780"/>
         <location line="+20"/>
         <location line="+50"/>
         <source>Missing examples: {examples}</source>
@@ -933,12 +933,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5177"/>
+        <location line="+5172"/>
         <source>Export Layout Settings</source>
         <translation type="unfinished">导出布局设置</translation>
     </message>
     <message>
-        <location line="-5174"/>
+        <location line="-5169"/>
         <source>Export a generation-only JSON file for the selected new layout cache.</source>
         <translation type="unfinished">为所选的新布局缓存导出仅用于生成布局的 JSON 文件。</translation>
     </message>
@@ -973,7 +973,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
         <translation type="unfinished">打开此选项卡的已保存配置文件夹</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Session_Card.py" line="+2085"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+2082"/>
         <location line="+747"/>
         <location filename="../../../EMAPSSN_Config.py" line="+6"/>
         <source>Saved Config:</source>
@@ -981,12 +981,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location filename="../../../EMAPSSN_Config.py" line="+238"/>
-        <location line="+3819"/>
+        <location line="+3814"/>
         <source>Unavailable saved device [{device}]</source>
         <translation type="unfinished">不可用的已保存设备 [{device}]</translation>
     </message>
     <message>
-        <location line="-3563"/>
+        <location line="-3558"/>
         <source>this tab does not provide a default profile</source>
         <translation type="unfinished">此选项卡不提供默认配置方案</translation>
     </message>
@@ -1578,12 +1578,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">正在检查输入文件…</translation>
     </message>
     <message>
-        <location line="-4500"/>
+        <location line="-4488"/>
         <source>(cache saved)</source>
         <translation type="unfinished">（缓存已保存）</translation>
     </message>
     <message>
-        <location line="+3118"/>
+        <location line="+3106"/>
         <source>Lights up in the active theme color and opens the matched workspace folder when it exists on disk; otherwise opens the parent Saved Layouts folder.</source>
         <translation type="unfinished">当匹配的工作区文件夹在磁盘上存在时，以当前主题色高亮显示并打开该文件夹；否则打开上级已保存布局文件夹。</translation>
     </message>
@@ -1609,12 +1609,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     </message>
     <message>
         <location line="+1411"/>
-        <location line="+1553"/>
+        <location line="+1548"/>
         <source>Open Folder</source>
         <translation type="unfinished">打开文件夹</translation>
     </message>
     <message>
-        <location line="-1492"/>
+        <location line="-1487"/>
         <source>Sequence Set / Subset (.fasta):</source>
         <translation type="unfinished">序列集/子集（.fasta）：</translation>
     </message>
@@ -1656,19 +1656,19 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     </message>
     <message>
         <location line="-299"/>
-        <location filename="../../../EMAPSSN_Config.py" line="+731"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+726"/>
         <source>Pick color</source>
         <translation type="unfinished">选择颜色</translation>
     </message>
     <message>
-        <location line="-854"/>
+        <location line="-851"/>
         <location filename="../../../EMAPSSN_Config.py" line="-35"/>
         <source>Default Node Color:</source>
         <translation type="unfinished">默认节点颜色：</translation>
     </message>
     <message>
         <location line="+179"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-1963"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1958"/>
         <location line="+1230"/>
         <source>Global (Needleman-Wunsch)</source>
         <comment>alignment score mode</comment>
@@ -1683,7 +1683,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">局部（Smith-Waterman）</translation>
     </message>
     <message>
-        <location line="+983"/>
+        <location line="+980"/>
         <location filename="../../../EMAPSSN_Config.py" line="+57"/>
         <source>Min Occupancy %:</source>
         <translation type="unfinished">最低占有率 %：</translation>
@@ -1728,7 +1728,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">保留高分边 %：</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="+82"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+77"/>
         <source>Compute Network Statistics</source>
         <translation type="unfinished">计算网络统计</translation>
     </message>
@@ -1785,7 +1785,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">正在计算网络统计…对于大型 HDF5 网络，这可能需要一点时间。</translation>
     </message>
     <message numerus="yes">
-        <location line="-3856"/>
+        <location line="-3851"/>
         <source>FASTA file is NOT a strict subset of the network file. The network lacks %n sequence(s).</source>
         <translation type="unfinished">
             <numerusform>FASTA 文件不是网络文件的真子集。网络中缺少 %n 条序列。</numerusform>
@@ -1796,12 +1796,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">开启“改用流形布局绘图”时，节点无法拖动，因此只有选择框适用。</translation>
     </message>
     <message>
-        <location line="+4137"/>
+        <location line="+4132"/>
         <source>Warning: No valid edges were found in the selected FASTA subset.</source>
         <translation type="unfinished">警告：在所选 FASTA 子集中未找到有效的边。</translation>
     </message>
     <message>
-        <location line="-4735"/>
+        <location line="-4730"/>
         <source>Metric: Log10(E-Value)</source>
         <translation type="unfinished">指标：Log10(期望值)</translation>
     </message>
@@ -1827,7 +1827,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     </message>
     <message>
         <location line="-118"/>
-        <location filename="../../../desktop/Viewer_Session_Card.py" line="-1622"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-1619"/>
         <location filename="../../../EMAPSSN_Config.py" line="-51"/>
         <source>Alignment Length</source>
         <comment>normalization</comment>
@@ -1838,7 +1838,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">无缩放和侧边栏动画：</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-682"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-670"/>
         <source>Update Colors After Mouse Release:</source>
         <translation type="unfinished">松开鼠标后再更新颜色：</translation>
     </message>
@@ -1855,7 +1855,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     <message>
         <location filename="../../../desktop/Cache_Cards.py" line="+1"/>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="+1"/>
-        <location filename="../../../EMAPSSN_Config.py" line="+681"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+669"/>
         <source>Shorter Sequence</source>
         <comment>normalization</comment>
         <translation type="unfinished">较短序列长度</translation>
@@ -1978,7 +1978,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">布局方法为 SSN 时，清空“保留高分边 %”即可使用“相似性阈值”。</translation>
     </message>
     <message>
-        <location line="+602"/>
+        <location line="+597"/>
         <source>Network statistics computed successfully.</source>
         <translation type="unfinished">网络统计计算完成。</translation>
     </message>
@@ -2076,7 +2076,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">选择颜色</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-5612"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5595"/>
         <source>No Zoom Animation:</source>
         <translation type="unfinished">无缩放动画：</translation>
     </message>
@@ -2090,7 +2090,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">（从缓存加载）</translation>
     </message>
     <message>
-        <location line="+696"/>
+        <location line="+684"/>
         <source>Metric: EFI alignment score</source>
         <translation type="unfinished">指标：EFI 比对得分</translation>
     </message>
@@ -3418,7 +3418,7 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">PaCMAP 最近邻数：</translation>
     </message>
     <message>
-        <location line="+1586"/>
+        <location line="+1581"/>
         <source>Layout settings can only be exported for New Layout.</source>
         <translation type="unfinished">仅在选择“新建布局”时才能导出布局设置。</translation>
     </message>
@@ -3449,8 +3449,8 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="obsolete">低资源模式：</translation>
     </message>
     <message>
-        <location line="-1762"/>
-        <location line="+2151"/>
+        <location line="-1757"/>
+        <location line="+2146"/>
         <source>Auto Benchmark</source>
         <translation type="unfinished">自动基准测试</translation>
     </message>
@@ -3485,22 +3485,22 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">步长：</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Session_Card.py" line="+665"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="+662"/>
         <location line="+1406"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-2232"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-2227"/>
         <location line="+6"/>
-        <location line="+2006"/>
+        <location line="+2001"/>
         <location line="+227"/>
         <source>Auto ON</source>
         <translation type="unfinished">自动</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-5937"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5920"/>
         <source>Database Metadata Directory:</source>
         <translation type="unfinished">数据库元数据目录：</translation>
     </message>
     <message>
-        <location line="+3161"/>
+        <location line="+3149"/>
         <source>Minimum similarity score threshold (identity fraction, normalized score, -Log10 E-Value or EFI alignment score) to retain an edge.</source>
         <translation type="unfinished">保留一条边所需的最低相似性得分阈值（一致性比例、归一化得分、-Log10 期望值或 EFI 比对得分）。</translation>
     </message>
@@ -3683,22 +3683,22 @@ Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace fol
         <translation type="unfinished">当“布局方法”为 SSN 时，在“相似性阈值”和“保留高分边 %”之间切换 SSN 边过滤方式。</translation>
     </message>
     <message>
-        <location line="+145"/>
+        <location line="+140"/>
         <source>Inputs &amp;&amp; Layout</source>
         <translation type="unfinished">输入与布局</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Session_Card.py" line="-1813"/>
+        <location filename="../../../desktop/Viewer_Session_Card.py" line="-1810"/>
         <location filename="../../../EMAPSSN_Config.py" line="+416"/>
         <source>Background Color:</source>
         <translation type="unfinished">背景颜色：</translation>
     </message>
     <message>
-        <location line="+672"/>
+        <location line="+669"/>
         <location line="+1406"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-1915"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1910"/>
         <location line="+6"/>
-        <location line="+2006"/>
+        <location line="+2001"/>
         <location line="+227"/>
         <source>Auto OFF</source>
         <translation type="unfinished">自动</translation>
@@ -3860,8 +3860,8 @@ Command-line usage:
         <translation type="unfinished">缓存选择错误</translation>
     </message>
     <message>
-        <location line="-4032"/>
-        <location line="+4087"/>
+        <location line="-4027"/>
+        <location line="+4082"/>
         <location line="+87"/>
         <source>Viewer Launch Error</source>
         <translation type="unfinished">查看器启动错误</translation>
@@ -3898,8 +3898,8 @@ Command-line usage:
 {error}</translation>
     </message>
     <message>
-        <location line="-4153"/>
-        <location line="+4174"/>
+        <location line="-4148"/>
+        <location line="+4169"/>
         <source>Failed to launch EMAPSSN_Viewer.py:
 {error}</source>
         <translation type="unfinished">无法启动 EMAPSSN_Viewer.py：
@@ -4136,7 +4136,7 @@ Command-line usage:
 <context>
     <name>Console</name>
     <message>
-        <location filename="../../../desktop/Console_View.py" line="+499"/>
+        <location filename="../../../desktop/Console_View.py" line="+494"/>
         <location line="+87"/>
         <location line="+493"/>
         <location line="+41"/>
@@ -6994,7 +6994,7 @@ Command-line usage:
         <translation type="unfinished">当前 SSN 中不存在分组“{group}”。</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+12"/>
         <source>Alignment position &apos;{position}&apos; in predicate &apos;{predicate}&apos; is not a valid integer or insertion-position label.</source>
         <translation type="unfinished">条件“{predicate}”中的比对位置“{position}”不是有效的整数或插入位置标签。</translation>
     </message>
@@ -7021,18 +7021,18 @@ Command-line usage:
     </message>
     <message>
         <location line="+6"/>
-        <location line="+547"/>
+        <location line="+600"/>
         <source>Invalid metadata predicate &apos;{{{predicate}}}&apos;. Use &apos;{{PropertyOperatorValue}}&apos;, for example &apos;{{Length&gt;500}}&apos;.</source>
         <translation type="unfinished">无效的元数据条件“{{{predicate}}}”。请使用 &apos;{{PropertyOperatorValue}}&apos; 的形式，例如 &apos;{{Length&gt;500}}&apos;。</translation>
     </message>
     <message>
-        <location line="-538"/>
-        <location line="+544"/>
+        <location line="-591"/>
+        <location line="+597"/>
         <source>Metadata predicate &apos;{{{predicate}}}&apos; is missing a comparison value.</source>
         <translation type="unfinished">元数据条件“{{{predicate}}}”缺少比较值。</translation>
     </message>
     <message>
-        <location line="-534"/>
+        <location line="-587"/>
         <source>Metadata property &apos;{property}&apos; does not exist in the current SSN.</source>
         <translation type="unfinished">当前 SSN 中不存在元数据属性“{property}”。</translation>
     </message>
@@ -7084,7 +7084,7 @@ Command-line usage:
         <translation type="unfinished">选择文件“{file}”不是 UTF-8 文本。</translation>
     </message>
     <message>
-        <location line="+269"/>
+        <location line="+322"/>
         <source>Invalid Boolean expression &apos;{expression}&apos;. Ensure operators and parentheses are complete and do not place spaces inside individual predicates.</source>
         <translation type="unfinished">无效的布尔表达式“{expression}”。请确保运算符和括号完整，且单个条件内部不要有空格。</translation>
     </message>
@@ -7206,7 +7206,7 @@ Command-line usage:
         <location line="+127"/>
         <location filename="../../../commands/distribution.py" line="+125"/>
         <location filename="../../../commands/esmfold.py" line="+167"/>
-        <location line="+587"/>
+        <location line="+583"/>
         <location line="+172"/>
         <location line="+89"/>
         <location line="+87"/>
@@ -9043,9 +9043,9 @@ Command-line usage:
     </message>
     <message>
         <location line="+46"/>
-        <location filename="../../../web_ui/dca/dca_backend.py" line="+1873"/>
+        <location filename="../../../web_ui/dca/dca_backend.py" line="+1885"/>
         <location line="+172"/>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="+4567"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+4588"/>
         <location line="+81"/>
         <source>Gap</source>
         <translation type="unfinished">空位</translation>
@@ -9943,7 +9943,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">SSN 应用程序故障</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-6512"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-6495"/>
         <source>Enter a profile name.</source>
         <translation type="unfinished">请输入配置方案名称。</translation>
     </message>
@@ -9985,7 +9985,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">得分分布（{mode}）</translation>
     </message>
     <message>
-        <location line="+1676"/>
+        <location line="+1664"/>
         <source>the JSON root must be an object</source>
         <translation type="unfinished">JSON 的根必须是对象</translation>
     </message>
@@ -10045,12 +10045,12 @@ The whole output is in {log}.</source>
         <translation type="unfinished">{key} 的颜色值无效：{value}</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+2223"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+2224"/>
         <source>Cmd: {command}</source>
         <translation type="unfinished">命令：{command}</translation>
     </message>
     <message>
-        <location line="+1069"/>
+        <location line="+1071"/>
         <source>Undo successful.</source>
         <translation type="unfinished">已撤销。</translation>
     </message>
@@ -10072,12 +10072,12 @@ The whole output is in {log}.</source>
         <translation type="unfinished">没有可重做的操作。</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Viewer.py" line="+1067"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="+1085"/>
         <source>Continued: type the rest and press Enter.</source>
         <translation type="unfinished">已续行：请输入其余部分，然后按 Enter。</translation>
     </message>
     <message>
-        <location line="+351"/>
+        <location line="+352"/>
         <source>Copied: {node}</source>
         <translation type="unfinished">已复制：{node}</translation>
     </message>
@@ -10125,7 +10125,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">智能体界面</translation>
     </message>
     <message>
-        <location line="+800"/>
+        <location line="+796"/>
         <source>This Viewer instance&apos;s web server is unavailable.</source>
         <translation type="unfinished">此查看器实例的 Web 服务器不可用。</translation>
     </message>
@@ -10147,7 +10147,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="-636"/>
+        <location line="-632"/>
         <source>Clicked: {node}</source>
         <translation type="unfinished">已点击：{node}</translation>
     </message>
@@ -10164,7 +10164,7 @@ The whole output is in {log}.</source>
         </translation>
     </message>
     <message>
-        <location line="+638"/>
+        <location line="+634"/>
         <source>Selection cleared.</source>
         <translation type="unfinished">已取消选中所有节点。</translation>
     </message>
@@ -11773,7 +11773,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">Leiden 的边权重必须是有限数。</translation>
     </message>
     <message>
-        <location filename="../../../Alignment_Manager.py" line="+284"/>
+        <location filename="../../../Alignment_Manager.py" line="+288"/>
         <source>Sparse HDF5 is missing required object &apos;{path}&apos;.</source>
         <translation type="unfinished">稀疏 HDF5 缺少必需对象“{path}”。</translation>
     </message>
@@ -11848,7 +11848,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">稀疏 HDF5 含有超出矩阵形状的列索引。</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+21"/>
         <source>Sparse HDF5 row {row} contains duplicate column indices.</source>
         <translation type="unfinished">稀疏 HDF5 第 {row} 行含有重复的列索引。</translation>
     </message>
@@ -11883,7 +11883,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">稀疏 HDF5 的 int_to_aa 含有无效的 JSON：{error}。</translation>
     </message>
     <message>
-        <location line="+298"/>
+        <location line="+426"/>
         <location line="+24"/>
         <source>MSA rejected: {error}</source>
         <translation type="unfinished">MSA 被拒绝：{error}</translation>
@@ -11976,7 +11976,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">序列数</translation>
     </message>
     <message>
-        <location filename="../../../tools/Embedding_MSA.py" line="+2505"/>
+        <location filename="../../../tools/Embedding_MSA.py" line="+2650"/>
         <source>Isotonic Regression Fit</source>
         <translation type="unfinished">保序回归拟合</translation>
     </message>
@@ -12801,7 +12801,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">树视图界面</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="-3462"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-3477"/>
         <location line="+4"/>
         <source>Root split position must be a number.</source>
         <translation type="unfinished">定根切分位置必须为数值。</translation>
@@ -12907,7 +12907,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">外群节点必须是当前树中的非根节点索引。</translation>
     </message>
     <message>
-        <location line="+182"/>
+        <location line="+197"/>
         <source>Summarizing branch substitutions...</source>
         <translation type="unfinished">正在汇总分支替换…</translation>
     </message>
@@ -13392,7 +13392,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">树视图</translation>
     </message>
     <message>
-        <location filename="../../../utilities/Direct_Coupling.py" line="+128"/>
+        <location filename="../../../utilities/Direct_Coupling.py" line="+139"/>
         <source>Invalid position label &apos;{value}&apos; in position range.</source>
         <translation type="unfinished">位点范围中的位点标签“{value}”无效。</translation>
     </message>
@@ -13438,19 +13438,18 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">无效的位点范围项“{token}”。请使用类似“1-280”或“10-120, 150-240”的格式。</translation>
     </message>
     <message>
-        <location line="+89"/>
-        <location line="+391"/>
+        <location line="+834"/>
         <source>Encoded alignment must be a 2-D array.</source>
         <translation type="unfinished">编码后的比对必须为二维数组。</translation>
     </message>
     <message>
-        <location line="-303"/>
-        <location line="+380"/>
+        <location line="-687"/>
+        <location line="+764"/>
         <source>Accumulating weighted pair frequencies...</source>
         <translation type="unfinished">正在累计加权残基对频率…</translation>
     </message>
     <message>
-        <location line="-287"/>
+        <location line="-497"/>
         <source>Inverting covariance matrix...</source>
         <translation type="unfinished">正在求协方差矩阵的逆…</translation>
     </message>
@@ -13460,13 +13459,13 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">正在计算零和 Frobenius 范数与 APC 校正…</translation>
     </message>
     <message>
-        <location line="+109"/>
-        <location line="+70"/>
+        <location line="+233"/>
+        <location line="+71"/>
         <source>Computing 21-state Mutual Information and APC...</source>
         <translation type="unfinished">正在计算 21 状态互信息（MI）与 APC 校正…</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+113"/>
         <location filename="../../../web_ui/dca/dca_backend.py" line="-907"/>
         <source>Unsupported coupling method &apos;{method}&apos;. Expected &apos;mfdca&apos; or &apos;mi&apos;.</source>
         <translation type="unfinished">不支持的耦合方法“{method}”。应为“mfdca”或“mi”。</translation>
@@ -13525,8 +13524,8 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">耦合矩阵计算完成。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/dca/dca_backend.py" line="-1017"/>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="-1919"/>
+        <location filename="../../../web_ui/dca/dca_backend.py" line="-1028"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-1934"/>
         <source>Invalid JSON request body: {error}</source>
         <translation type="unfinished">无效的 JSON 请求体：{error}</translation>
     </message>
@@ -13538,31 +13537,31 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+24"/>
-        <location line="+834"/>
+        <location line="+845"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+16"/>
-        <location line="+1438"/>
+        <location line="+1453"/>
         <source>Missing required query parameter &apos;{name}&apos;.</source>
         <translation type="unfinished">缺少必需的查询参数“{name}”。</translation>
     </message>
     <message>
-        <location line="-828"/>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="-1433"/>
+        <location line="-839"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-1448"/>
         <source>Query parameter &apos;{name}&apos; must be an integer.</source>
         <translation type="unfinished">查询参数“{name}”必须为整数。</translation>
     </message>
     <message>
-        <location line="+437"/>
-        <location line="+455"/>
+        <location line="+452"/>
+        <location line="+451"/>
         <location line="+115"/>
         <location line="+597"/>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="+907"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+922"/>
         <location line="+746"/>
         <location line="+71"/>
         <source>No alignment is currently loaded in the Viewer.</source>
         <translation type="unfinished">查看器当前未加载比对。</translation>
     </message>
     <message>
-        <location line="-1044"/>
+        <location line="-1040"/>
         <source>focus_pair must be a two-element list of column indices.</source>
         <translation type="unfinished">focus_pair 必须是包含两个列索引的列表。</translation>
     </message>
@@ -13582,7 +13581,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">不支持的排序模式 sort_mode “{mode}”。可选值：cluster、selection、reference、pair、input。</translation>
     </message>
     <message>
-        <location line="+111"/>
+        <location line="+107"/>
         <source>MSA index token expired or not found. Reload the alignment view.</source>
         <translation type="unfinished">MSA 索引令牌已过期或不存在，请重新加载比对视图。</translation>
     </message>
@@ -13604,7 +13603,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location line="+48"/>
         <location line="+4"/>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="-1711"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-1726"/>
         <location line="+4"/>
         <source>Parameter &apos;{name}&apos; must be a number.</source>
         <translation type="unfinished">参数“{name}”必须为数值。</translation>
@@ -13617,14 +13616,14 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+31"/>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="+871"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+886"/>
         <source>Minimum occupancy must be between 0.0 and 1.0 (or 0 to 100%).</source>
         <translation type="unfinished">最低占有率必须介于 0.0 与 1.0（或 0 至 100%）之间。</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+4"/>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="-862"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-877"/>
         <location line="+5"/>
         <source>Parameter &apos;{name}&apos; must be an integer.</source>
         <translation type="unfinished">参数“{name}”必须为整数。</translation>
@@ -13713,7 +13712,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+204"/>
         <location line="+127"/>
         <location line="+46"/>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="+1623"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="+1638"/>
         <location line="+72"/>
         <source>Requested column index is out of alignment bounds.</source>
         <translation type="unfinished">请求的列索引超出比对范围。</translation>
@@ -13797,7 +13796,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">MSA 与 DCA 工作室</translation>
     </message>
     <message>
-        <location filename="../../../utilities/Phylo_Evolution.py" line="+194"/>
+        <location filename="../../../utilities/Phylo_Evolution.py" line="+208"/>
         <source>Unsupported ML substitution model &apos;{model}&apos;. Choose lg, wag, or jtt.</source>
         <translation type="unfinished">不支持的 ML 替换模型“{model}”。请选择 lg、wag 或 jtt。</translation>
     </message>
@@ -13822,13 +13821,13 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">不支持的树数组表示形式。</translation>
     </message>
     <message>
-        <location line="+71"/>
-        <location line="+1500"/>
+        <location line="+127"/>
+        <location line="+2009"/>
         <source>Node index {node} is out of range for a tree of {count} nodes.</source>
         <translation type="unfinished">节点索引 {node} 超出包含 {count} 个节点的树的范围。</translation>
     </message>
     <message>
-        <location line="-1496"/>
+        <location line="-2005"/>
         <location line="+236"/>
         <location line="+369"/>
         <source>Leaf label count ({labels}) does not match tree leaf count ({leaves}).</source>
@@ -13836,12 +13835,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="-539"/>
-        <location line="+1098"/>
+        <location line="+1561"/>
         <source>Branch length array length does not match parent array.</source>
         <translation type="unfinished">分支长度数组的长度与父节点数组不匹配。</translation>
     </message>
     <message>
-        <location line="-1095"/>
+        <location line="-1558"/>
         <source>Support array length does not match parent array.</source>
         <translation type="unfinished">支持度数组的长度与父节点数组不匹配。</translation>
     </message>
@@ -13882,12 +13881,12 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     </message>
     <message>
         <location line="+309"/>
-        <location line="+1198"/>
+        <location line="+1766"/>
         <source>leaf_nodes must be a non-empty 1D integer array.</source>
         <translation type="unfinished">leaf_nodes 必须为非空的一维整数数组。</translation>
     </message>
     <message>
-        <location line="-1196"/>
+        <location line="-1764"/>
         <source>leaf_nodes contains an out-of-range node index.</source>
         <translation type="unfinished">leaf_nodes 包含超出范围的节点索引。</translation>
     </message>
@@ -13897,29 +13896,31 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">leaf_aa_matrix 的行数（{rows}）必须与 leaf_nodes 数量（{leaves}）一致。</translation>
     </message>
     <message>
-        <location line="+59"/>
-        <location line="+46"/>
+        <location line="+473"/>
+        <location line="+91"/>
         <source>Running bottom-up Fitch parsimony pass...</source>
         <translation type="unfinished">正在执行自底向上 Fitch 简约法扫描…</translation>
     </message>
     <message>
-        <location line="+29"/>
-        <location line="+16"/>
+        <location line="-52"/>
+        <location line="+81"/>
+        <location line="+15"/>
         <source>Resolving ancestral states top-down...</source>
         <translation type="unfinished">正在自顶向下解析祖先状态…</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+36"/>
         <source>Fitch parsimony ancestral state reconstruction complete.</source>
         <translation type="unfinished">Fitch 简约法祖先状态重建完成。</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+87"/>
         <source>Running marginal ML ancestral state reconstruction...</source>
         <translation type="unfinished">正在运行边际最大似然（ML）祖先状态重建…</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+20"/>
+        <location line="+40"/>
         <source>Reconstructing ancestral states (ML)...</source>
         <translation type="unfinished">正在重建祖先状态（ML）…</translation>
     </message>
@@ -13929,7 +13930,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="unfinished">ML 祖先状态重建完成。</translation>
     </message>
     <message>
-        <location line="+496"/>
+        <location line="+555"/>
         <source>Site index {site} is out of range.</source>
         <translation type="unfinished">位点索引 {site} 超出范围。</translation>
     </message>
@@ -15397,7 +15398,7 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <translation type="obsolete">在 UPGMA 下启用“噪声扰动树”后才能更改此设置。</translation>
     </message>
     <message>
-        <location line="+148"/>
+        <location line="+134"/>
         <source>Isotonic regression plots are unavailable for BLAST networks.</source>
         <translation type="unfinished">BLAST 网络不提供保序回归图。</translation>
     </message>
@@ -16093,7 +16094,7 @@ Outputs the query sequence followed by ranked matching sequences.</source>
         <translation type="unfinished">覆盖原文件：</translation>
     </message>
     <message>
-        <location line="-2179"/>
+        <location line="-2165"/>
         <source>Global (Needleman-Wunsch)</source>
         <comment>alignment mode</comment>
         <translation type="unfinished">全局（Needleman-Wunsch）</translation>
@@ -16204,14 +16205,13 @@ Outputs the query sequence followed by ranked matching sequences.</source>
         <translation type="unfinished">此项留空时由 Embedding 数据库 {name}（模型 {model}）负责，但网络是用 {network} 生成的：请在此选择网络的 embedding。</translation>
     </message>
     <message>
-        <location line="+12"/>
         <source>Show Isotonic Regression Plot: Displays a diagnostic chart of the imputation fit for sparse networks.
 Shows the isotonic fit of normalized network scores on length-adjusted pooled-embedding similarity, with the calibration pairs and their held-out check when Calibrated Imputation is on.</source>
-        <translation type="unfinished">显示保序回归图：为稀疏网络显示插补拟合的诊断图。
+        <translation type="obsolete">显示保序回归图：为稀疏网络显示插补拟合的诊断图。
 展示归一化网络得分对经长度校正的池化 embedding 相似度的保序拟合；开启校准插补时，还会显示校准序列对及其留出检验结果。</translation>
     </message>
     <message numerus="yes">
-        <location line="+729"/>
+        <location line="+727"/>
         <source>This computer has %n logical CPU(s).</source>
         <translation type="unfinished">
             <numerusform>这台计算机有 %n 个逻辑 CPU。</numerusform>
@@ -17811,7 +17811,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="unfinished">比特得分列：</translation>
     </message>
     <message>
-        <location line="-2834"/>
+        <location line="-2820"/>
         <source>FASTA files (*.fasta *.fa *.faa *.fna *.fas *.fsa);;All files (*)</source>
         <translation type="unfinished">FASTA 文件 (*.fasta *.fa *.faa *.fna *.fas *.fsa);;所有文件 (*)</translation>
     </message>
@@ -17845,7 +17845,7 @@ Shows the isotonic fit of normalized network scores on length-adjusted pooled-em
         <translation type="obsolete">支持本地的 ESM-2/ESM-C/ProtBERT/ProtT5/ProstT5/Ankh 和远程 API 模型（如需要 API 密钥的 `ESM C 6B`）。</translation>
     </message>
     <message>
-        <location line="+1509"/>
+        <location line="+1495"/>
         <source>The sequences the new embedding file holds.</source>
         <translation type="unfinished">新 embedding 文件所包含的序列。</translation>
     </message>
@@ -18985,7 +18985,7 @@ The file was left unchanged and the tool was not started. Correct the file, or d
 {error}</translation>
     </message>
     <message>
-        <location line="-5822"/>
+        <location line="-5808"/>
         <source>Embedding Multiple Sequence Alignment</source>
         <translation type="unfinished">Embedding 多序列比对</translation>
     </message>
@@ -19108,7 +19108,7 @@ The file was left unchanged and the tool was not started. Correct the file, or d
         <translation type="obsolete">插补的序列对参与每棵重复树，并在最终矩阵中替换为各重复树平均的树距离。</translation>
     </message>
     <message>
-        <location line="+504"/>
+        <location line="+490"/>
         <source>EMAP-SSN Tools could not load QtWebEngine, which renders the documentation panel.
 
   {error}
@@ -22836,7 +22836,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+619"/>
-        <location filename="../../../EMAPSSN_Viewer.py" line="-3838"/>
+        <location filename="../../../EMAPSSN_Viewer.py" line="-3855"/>
         <source>Mouse and keyboard controls</source>
         <translation type="unfinished">鼠标和键盘操作</translation>
     </message>
@@ -22901,13 +22901,13 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+30"/>
-        <location line="+4809"/>
+        <location line="+4838"/>
         <source>Top percentage of all possible node pairs to display (from {top}% down to 0%). Type a percentage, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">显示所有可能节点对中得分最高的前百分之几的边（从 {top}% 降至 0%）。可输入百分比，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
     <message>
-        <location line="-4800"/>
-        <location line="+4812"/>
+        <location line="-4829"/>
+        <location line="+4841"/>
         <source>Minimum edge score to display. Type a threshold, or use the arrows or the mouse wheel over the box.</source>
         <translation type="unfinished">显示的最低边得分阈值。可输入阈值，也可在此框上使用箭头或鼠标滚轮。</translation>
     </message>
@@ -22916,7 +22916,7 @@ Fedora / RHEL：
         <translation type="obsolete">{zoom}%</translation>
     </message>
     <message>
-        <location line="-4710"/>
+        <location line="-4739"/>
         <source>Zoom</source>
         <translation type="unfinished">缩放</translation>
     </message>
@@ -22933,7 +22933,7 @@ Fedora / RHEL：
         <translation type="obsolete">视图宽度：{width}</translation>
     </message>
     <message>
-        <location line="+3060"/>
+        <location line="+3081"/>
         <source>Hidden Nodes: {count}</source>
         <translation type="unfinished">隐藏节点：{count}</translation>
     </message>
@@ -23035,7 +23035,7 @@ Fedora / RHEL：
         <translation type="unfinished">使用 Biohub 折叠需要你的 Biohub API 令牌。它会被保存供以后的折叠使用，且不会再次显示。</translation>
     </message>
     <message>
-        <location filename="../../../web_ui/tree/tree_backend.py" line="-2965"/>
+        <location filename="../../../web_ui/tree/tree_backend.py" line="-2980"/>
         <source>Tree View does not know a saved tree called {name}.</source>
         <translation type="unfinished">树视图不存在名为 {name} 的已保存树。</translation>
     </message>
@@ -23057,7 +23057,7 @@ Fedora / RHEL：
         <translation type="unfinished">树视图需要指定一棵树的名称。</translation>
     </message>
     <message>
-        <location line="+2888"/>
+        <location line="+2903"/>
         <source>Tree View</source>
         <translation type="unfinished">树视图</translation>
     </message>
@@ -23147,7 +23147,7 @@ Fedora / RHEL：
 <context>
     <name>ViewerControls</name>
     <message>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+143"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+131"/>
         <source>Sequence Set:</source>
         <translation type="unfinished">序列集：</translation>
     </message>
@@ -23193,12 +23193,12 @@ Fedora / RHEL：
         <translation type="unfinished">无</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+782"/>
+        <location filename="../../../desktop/Viewer_Widgets.py" line="+121"/>
         <source>Close</source>
         <translation type="unfinished">关闭</translation>
     </message>
     <message>
-        <location line="+730"/>
+        <location line="+660"/>
         <source>Apply</source>
         <translation type="unfinished">应用</translation>
     </message>
@@ -23209,18 +23209,16 @@ Fedora / RHEL：
     </message>
     <message>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="+2439"/>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="-1340"/>
         <source>Session</source>
         <translation type="unfinished">会话</translation>
     </message>
     <message>
         <location line="-2519"/>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+128"/>
         <source>Nodes:</source>
         <translation type="unfinished">节点：</translation>
     </message>
     <message>
-        <location line="-1060"/>
+        <location line="-1057"/>
         <source>Fewer Edges Drawn While Moving:</source>
         <translation type="unfinished">移动时减少绘制的边：</translation>
     </message>
@@ -23265,8 +23263,7 @@ Fedora / RHEL：
         <translation type="unfinished">阻尼系数：</translation>
     </message>
     <message>
-        <location line="+1042"/>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+1"/>
+        <location line="+1039"/>
         <source>Edges:</source>
         <translation type="unfinished">边：</translation>
     </message>
@@ -23425,7 +23422,6 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="-218"/>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+137"/>
         <source>List of commands</source>
         <translation type="unfinished">命令列表</translation>
     </message>
@@ -23439,13 +23435,11 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="-1527"/>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+55"/>
         <source>{total} ({visible} visible)</source>
         <translation type="unfinished">{total}（可见 {visible}）</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+3"/>
         <source>{total} ({shown} shown)</source>
         <translation type="unfinished">{total}（显示 {shown}）</translation>
     </message>
@@ -23504,13 +23498,11 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+301"/>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+101"/>
         <source>Open the list of commands in your web browser</source>
         <translation type="unfinished">在网页浏览器中打开命令列表</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../../../desktop/Viewer_Widgets.py" line="+2"/>
         <source>The list of commands is not installed: docs/list_of_commands.html is missing.</source>
         <translation type="unfinished">未安装命令列表：缺少 docs/list_of_commands.html。</translation>
     </message>

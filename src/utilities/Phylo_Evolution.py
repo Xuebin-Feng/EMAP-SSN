@@ -39,6 +39,7 @@ import numpy as np
 from scipy.stats import gamma as _scipy_gamma
 from scipy.stats import poisson as _scipy_poisson
 
+from utilities import Numba_Threads
 from utilities.Direct_Coupling import (
     AA_TO_STD_INDEX,
     NOISE_HEX,
@@ -49,6 +50,19 @@ from utilities.Direct_Coupling import (
 )
 from utilities.Job_Cancellation import raise_if_cancelled
 from utilities.Localization import Message
+
+try:
+    import numba as _numba
+    from numba import njit as _njit, prange as _prange
+
+    _NUMBA_AVAILABLE = True
+except ImportError:
+    _numba = None
+    _njit = None
+    _prange = range
+    _NUMBA_AVAILABLE = False
+
+_COEV_TILE_BYTES = 64 * 1024 * 1024
 
 
 # =====================================================================
@@ -349,6 +363,62 @@ def _children_lists(parent: np.ndarray) -> list[list[int]]:
     for u in range(n - 1):
         children[int(parent[u])].append(u)
     return children
+
+
+def _children_csr(parent: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Build CSR child adjacency ``(offsets, nodes)`` in node-index order for Numba kernels."""
+    n = int(parent.size)
+    counts = np.bincount(parent[:-1], minlength=n).astype(np.int32, copy=False)
+    offsets = np.empty(n + 1, dtype=np.int32)
+    offsets[0] = 0
+    np.cumsum(counts, out=offsets[1:])
+    child_nodes = np.argsort(parent[:-1], kind="stable").astype(np.int32, copy=False)
+    return offsets, child_nodes
+
+
+def _top_k_indices(limit: int, keys: list[tuple[np.ndarray, bool]]) -> np.ndarray:
+    """Return exact indices of the top ``limit`` items under lexicographic ``keys``.
+
+    Each entry in ``keys`` is ``(values_1d, descending)``. Uses O(N) ``np.partition``
+    per key so tie-breaking (including score saturation at ``_MAX_SCORE``) is 100%
+    identical to sorting all candidates in Python before slicing ``[:limit]``.
+    """
+    n_total = int(keys[0][0].size)
+    if n_total <= limit:
+        return np.arange(n_total, dtype=np.intp)
+
+    selected_parts: list[np.ndarray] = []
+    cand = np.arange(n_total, dtype=np.intp)
+    remaining = limit
+
+    for vals_all, descending in keys:
+        if remaining <= 0 or cand.size <= remaining:
+            if cand.size:
+                selected_parts.append(cand)
+            remaining = 0
+            break
+        vals = vals_all[cand]
+        if descending:
+            thresh = np.partition(vals, vals.size - remaining)[vals.size - remaining]
+            strict = vals > thresh
+            tied = vals == thresh
+        else:
+            thresh = np.partition(vals, remaining - 1)[remaining - 1]
+            strict = vals < thresh
+            tied = vals == thresh
+
+        strict_idx = cand[strict]
+        if strict_idx.size:
+            selected_parts.append(strict_idx)
+            remaining -= int(strict_idx.size)
+        cand = cand[tied]
+        if remaining <= 0:
+            break
+
+    if remaining > 0 and cand.size:
+        selected_parts.append(cand[:remaining])
+
+    return np.concatenate(selected_parts) if selected_parts else np.empty(0, dtype=np.intp)
 
 
 def _subtree_leaf_counts(parent: np.ndarray, leaf_nodes: np.ndarray) -> np.ndarray:
@@ -1359,6 +1429,420 @@ def _pick_modal_state_from_mask(
     return best_state
 
 
+if _NUMBA_AVAILABLE:
+
+    @_njit(parallel=True, cache=True)
+    def _parsimony_asr_batch_nb(
+        parent: np.ndarray,
+        child_offsets: np.ndarray,
+        child_nodes: np.ndarray,
+        is_leaf: np.ndarray,
+        leaves: np.ndarray,
+        aa_t: np.ndarray,
+        col_counts_t: np.ndarray,
+        n_states: int,
+        ignore_gaps: bool,
+        out_states_t: np.ndarray,
+        out_ambig_t: np.ndarray,
+        out_steps: np.ndarray,
+        n_workers: int,
+    ) -> None:
+        c_len = aa_t.shape[0]
+        n = parent.shape[0]
+        n_leaves = leaves.shape[0]
+        wildcard = np.uint32((1 << n_states) - 1)
+        gap_bit = np.uint32(1 << 20)
+
+        for wid in _prange(n_workers):
+            s_start = (wid * c_len) // n_workers
+            s_end = ((wid + 1) * c_len) // n_workers
+            if s_start >= s_end:
+                continue
+            u_masks = np.empty(n, dtype=np.uint32)
+            u_states = np.empty(n, dtype=np.int8)
+
+            for s in range(s_start, s_end):
+                for u in range(n):
+                    u_masks[u] = wildcard
+                    u_states[u] = np.int8(-1)
+
+                if ignore_gaps:
+                    for i in range(n_leaves):
+                        val = aa_t[s, i]
+                        if 0 <= val < 20:
+                            u_masks[leaves[i]] = np.uint32(1) << np.uint32(val)
+                        else:
+                            u_masks[leaves[i]] = wildcard
+                else:
+                    for i in range(n_leaves):
+                        val = aa_t[s, i]
+                        if 0 <= val < 20:
+                            u_masks[leaves[i]] = np.uint32(1) << np.uint32(val)
+                        elif val == -1 or val == 20:
+                            u_masks[leaves[i]] = gap_bit
+                        else:
+                            u_masks[leaves[i]] = wildcard
+
+                # Bottom-up post-order pass (0 .. n-1).
+                steps = np.int32(0)
+                for u in range(n):
+                    off = child_offsets[u]
+                    off_end = child_offsets[u + 1]
+                    k = off_end - off
+                    if k == 0:
+                        continue
+                    if k == 2:
+                        m1 = u_masks[child_nodes[off]]
+                        m2 = u_masks[child_nodes[off + 1]]
+                        inter = m1 & m2
+                        if inter != np.uint32(0):
+                            u_masks[u] = inter
+                        else:
+                            u_masks[u] = m1 | m2
+                            steps += np.int32(1)
+                    elif k == 1:
+                        u_masks[u] = u_masks[child_nodes[off]]
+                    else:
+                        max_c = 0
+                        u_m = np.uint32(0)
+                        for a in range(n_states):
+                            bit = np.uint32(1) << np.uint32(a)
+                            cnt = 0
+                            for ci in range(off, off_end):
+                                if (u_masks[child_nodes[ci]] & bit) != np.uint32(0):
+                                    cnt += 1
+                            if cnt > max_c:
+                                max_c = cnt
+                                u_m = bit
+                            elif cnt == max_c:
+                                u_m |= bit
+                        u_masks[u] = u_m
+                        steps += np.int32(k - max_c)
+                out_steps[s] = steps
+
+                # Ambiguity flags: internal node with >1 state in its Fitch mask.
+                for u in range(n):
+                    m = u_masks[u]
+                    out_ambig_t[s, u] = (
+                        (not is_leaf[u])
+                        and (m != np.uint32(0))
+                        and ((m & (m - np.uint32(1))) != np.uint32(0))
+                    )
+
+                # Top-down pre-order pass (n-1 down to 0).
+                root = n - 1
+                tm = u_masks[root]
+                best_st = np.int8(-1)
+                best_fr = np.int32(-1)
+                a = 0
+                while tm != np.uint32(0) and a < n_states:
+                    if (tm & np.uint32(1)) != np.uint32(0):
+                        fr = col_counts_t[s, a]
+                        if fr > best_fr:
+                            best_fr = fr
+                            best_st = np.int8(a)
+                    tm >>= np.uint32(1)
+                    a += 1
+                u_states[root] = best_st
+
+                for u in range(n - 2, -1, -1):
+                    if is_leaf[u]:
+                        continue
+                    p_st = u_states[parent[u]]
+                    um = u_masks[u]
+                    if p_st >= 0 and (um & (np.uint32(1) << np.uint32(p_st))) != np.uint32(0):
+                        u_states[u] = p_st
+                    else:
+                        best_st = np.int8(-1)
+                        best_fr = np.int32(-1)
+                        a = 0
+                        tm = um
+                        while tm != np.uint32(0) and a < n_states:
+                            if (tm & np.uint32(1)) != np.uint32(0):
+                                fr = col_counts_t[s, a]
+                                if fr > best_fr:
+                                    best_fr = fr
+                                    best_st = np.int8(a)
+                            tm >>= np.uint32(1)
+                            a += 1
+                        u_states[u] = best_st
+
+                for u in range(n):
+                    out_states_t[s, u] = u_states[u]
+
+    @_njit(parallel=True, cache=True)
+    def _ml_asr_batch_nb(
+        child_offsets: np.ndarray,
+        child_nodes: np.ndarray,
+        is_leaf: np.ndarray,
+        int_pos: np.ndarray,
+        leaves: np.ndarray,
+        aa_t: np.ndarray,
+        p_all: np.ndarray,
+        pi: np.ndarray,
+        n_internal: int,
+        out_states_t: np.ndarray,
+        out_support_t: np.ndarray,
+        n_workers: int,
+    ) -> None:
+        c_len = aa_t.shape[0]
+        n = is_leaf.shape[0]
+        n_leaves = leaves.shape[0]
+        n_cats = p_all.shape[0]
+
+        max_deg = 2
+        for u in range(n):
+            deg = child_offsets[u + 1] - child_offsets[u]
+            if deg > max_deg:
+                max_deg = deg
+
+        for wid in _prange(n_workers):
+            s_start = (wid * c_len) // n_workers
+            s_end = ((wid + 1) * c_len) // n_workers
+            if s_start >= s_end:
+                continue
+
+            node_aa = np.empty(n, dtype=np.int8)
+            l_up = np.empty((n, 20), dtype=np.float64)
+            m_up = np.empty((n - 1, 20), dtype=np.float64)
+            log_scale = np.empty(n, dtype=np.float64)
+            u_down = np.empty((n_internal, 20), dtype=np.float64)
+            post_per_cat = np.empty((n_cats, n_internal, 20), dtype=np.float64)
+            site_loglik = np.empty(n_cats, dtype=np.float64)
+            cat_weights = np.empty(n_cats, dtype=np.float64)
+            w_tmp = np.empty(20, dtype=np.float64)
+            prefix = np.empty((max_deg, 20), dtype=np.float64)
+            suffix = np.empty(20, dtype=np.float64)
+
+            for s in range(s_start, s_end):
+                for u in range(n):
+                    node_aa[u] = np.int8(-1)
+                has_any_obs = False
+                for i in range(n_leaves):
+                    val = aa_t[s, i]
+                    if 0 <= val < 20:
+                        node_aa[leaves[i]] = val
+                        has_any_obs = True
+                    else:
+                        node_aa[leaves[i]] = np.int8(-1)
+
+                if not has_any_obs:
+                    for ip in range(n_internal):
+                        out_states_t[s, ip] = np.int8(-1)
+                        out_support_t[s, ip] = np.float32(0.0)
+                    continue
+
+                for g in range(n_cats):
+                    # Upward post-order pass (0 .. n-1).
+                    for u in range(n):
+                        off = child_offsets[u]
+                        off_end = child_offsets[u + 1]
+                        k = off_end - off
+                        if k == 0:
+                            log_scale[u] = 0.0
+                            if u < n - 1:
+                                obs = node_aa[u]
+                                if obs >= 0:
+                                    for a in range(20):
+                                        m_up[u, a] = p_all[g, u, a, obs]
+                                else:
+                                    for a in range(20):
+                                        acc = 0.0
+                                        for b in range(20):
+                                            acc += p_all[g, u, a, b]
+                                        m_up[u, a] = acc
+                        else:
+                            c0 = child_nodes[off]
+                            log_acc = log_scale[c0]
+                            for a in range(20):
+                                l_up[u, a] = m_up[c0, a]
+                            for ci in range(off + 1, off_end):
+                                cn = child_nodes[ci]
+                                log_acc += log_scale[cn]
+                                for a in range(20):
+                                    l_up[u, a] *= m_up[cn, a]
+                            mx = l_up[u, 0]
+                            for a in range(1, 20):
+                                v = l_up[u, a]
+                                if v > mx:
+                                    mx = v
+                            if mx > 0.0:
+                                for a in range(20):
+                                    l_up[u, a] /= mx
+                                log_scale[u] = log_acc + math.log(mx)
+                            else:
+                                log_scale[u] = log_acc
+
+                            if u < n - 1:
+                                for a in range(20):
+                                    acc = 0.0
+                                    for b in range(20):
+                                        acc += p_all[g, u, a, b] * l_up[u, b]
+                                    m_up[u, a] = acc
+
+                    # Root site log-likelihood.
+                    root = n - 1
+                    root_lik = 0.0
+                    for a in range(20):
+                        root_lik += l_up[root, a] * pi[a]
+                    if root_lik <= 0.0:
+                        root_lik = 1e-300
+                    site_loglik[g] = math.log(root_lik) + log_scale[root]
+
+                    # Downward pre-order pass (n-1 down to 0).
+                    root_ip = int_pos[root]
+                    if root_ip >= 0:
+                        for a in range(20):
+                            u_down[root_ip, a] = pi[a]
+
+                    for p in range(n - 1, -1, -1):
+                        if is_leaf[p]:
+                            continue
+                        ip = int_pos[p]
+                        denom = 0.0
+                        for a in range(20):
+                            jv = u_down[ip, a] * l_up[p, a]
+                            post_per_cat[g, ip, a] = jv
+                            denom += jv
+                        if denom > 0.0:
+                            for a in range(20):
+                                post_per_cat[g, ip, a] /= denom
+
+                        off = child_offsets[p]
+                        off_end = child_offsets[p + 1]
+                        k = off_end - off
+                        if k == 2:
+                            c0 = child_nodes[off]
+                            c1 = child_nodes[off + 1]
+                            if not is_leaf[c0]:
+                                ic0 = int_pos[c0]
+                                for a in range(20):
+                                    w_tmp[a] = u_down[ip, a] * m_up[c1, a]
+                                for b in range(20):
+                                    u_down[ic0, b] = 0.0
+                                for a in range(20):
+                                    wa = w_tmp[a]
+                                    for b in range(20):
+                                        u_down[ic0, b] += wa * p_all[g, c0, a, b]
+                                mx = u_down[ic0, 0]
+                                for b in range(1, 20):
+                                    if u_down[ic0, b] > mx:
+                                        mx = u_down[ic0, b]
+                                if mx > 0.0:
+                                    for b in range(20):
+                                        u_down[ic0, b] /= mx
+                            if not is_leaf[c1]:
+                                ic1 = int_pos[c1]
+                                for a in range(20):
+                                    w_tmp[a] = u_down[ip, a] * m_up[c0, a]
+                                for b in range(20):
+                                    u_down[ic1, b] = 0.0
+                                for a in range(20):
+                                    wa = w_tmp[a]
+                                    for b in range(20):
+                                        u_down[ic1, b] += wa * p_all[g, c1, a, b]
+                                mx = u_down[ic1, 0]
+                                for b in range(1, 20):
+                                    if u_down[ic1, b] > mx:
+                                        mx = u_down[ic1, b]
+                                if mx > 0.0:
+                                    for b in range(20):
+                                        u_down[ic1, b] /= mx
+                        elif k == 1:
+                            c0 = child_nodes[off]
+                            if not is_leaf[c0]:
+                                ic0 = int_pos[c0]
+                                for b in range(20):
+                                    u_down[ic0, b] = 0.0
+                                for a in range(20):
+                                    wa = u_down[ip, a]
+                                    for b in range(20):
+                                        u_down[ic0, b] += wa * p_all[g, c0, a, b]
+                                mx = u_down[ic0, 0]
+                                for b in range(1, 20):
+                                    if u_down[ic0, b] > mx:
+                                        mx = u_down[ic0, b]
+                                if mx > 0.0:
+                                    for b in range(20):
+                                        u_down[ic0, b] /= mx
+                        else:
+                            for a in range(20):
+                                prefix[0, a] = 1.0
+                            for idx_c in range(1, k):
+                                prev_c = child_nodes[off + idx_c - 1]
+                                mx = 0.0
+                                for a in range(20):
+                                    v = prefix[idx_c - 1, a] * m_up[prev_c, a]
+                                    prefix[idx_c, a] = v
+                                    if v > mx:
+                                        mx = v
+                                if mx > 0.0:
+                                    for a in range(20):
+                                        prefix[idx_c, a] /= mx
+
+                            for a in range(20):
+                                suffix[a] = 1.0
+                            for idx_c in range(k - 1, -1, -1):
+                                cn = child_nodes[off + idx_c]
+                                if not is_leaf[cn]:
+                                    icn = int_pos[cn]
+                                    for a in range(20):
+                                        w_tmp[a] = u_down[ip, a] * prefix[idx_c, a] * suffix[a]
+                                    for b in range(20):
+                                        u_down[icn, b] = 0.0
+                                    for a in range(20):
+                                        wa = w_tmp[a]
+                                        for b in range(20):
+                                            u_down[icn, b] += wa * p_all[g, cn, a, b]
+                                    mx = u_down[icn, 0]
+                                    for b in range(1, 20):
+                                        if u_down[icn, b] > mx:
+                                            mx = u_down[icn, b]
+                                    if mx > 0.0:
+                                        for b in range(20):
+                                            u_down[icn, b] /= mx
+                                if idx_c > 0:
+                                    mx = 0.0
+                                    for a in range(20):
+                                        v = suffix[a] * m_up[cn, a]
+                                        suffix[a] = v
+                                        if v > mx:
+                                            mx = v
+                                    if mx > 0.0:
+                                        for a in range(20):
+                                            suffix[a] /= mx
+
+                # Combine Gamma categories weighted by posterior category probability.
+                max_ll = site_loglik[0]
+                for g in range(1, n_cats):
+                    if site_loglik[g] > max_ll:
+                        max_ll = site_loglik[g]
+                w_sum = 0.0
+                for g in range(n_cats):
+                    cw = math.exp(site_loglik[g] - max_ll)
+                    cat_weights[g] = cw
+                    w_sum += cw
+                for g in range(n_cats):
+                    cat_weights[g] /= w_sum
+
+                for ip in range(n_internal):
+                    best_a = 0
+                    best_p = -1.0
+                    for a in range(20):
+                        comb = 0.0
+                        for g in range(n_cats):
+                            comb += cat_weights[g] * post_per_cat[g, ip, a]
+                        if comb > best_p:
+                            best_p = comb
+                            best_a = a
+                    if best_p < 0.0:
+                        best_p = 0.0
+                    elif best_p > 1.0:
+                        best_p = 1.0
+                    out_states_t[s, ip] = np.int8(best_a)
+                    out_support_t[s, ip] = np.float32(best_p)
+
+
 def run_parsimony_asr(
     parent,
     leaf_nodes,
@@ -1397,7 +1881,6 @@ def run_parsimony_asr(
     n_states = 20 if ignore_gaps else 21
     wildcard = np.uint32((1 << n_states) - 1)
 
-    masks = np.full((n, L), wildcard, dtype=np.uint32)
     _, all_tree_leaves = _child_counts_and_leaves(parent_arr)
     is_leaf = np.zeros(n, dtype=bool)
     is_leaf[all_tree_leaves] = True
@@ -1405,20 +1888,6 @@ def run_parsimony_asr(
 
     # Encode leaf masks & compute per-column state frequencies for deterministic modal tie-breaking.
     valid_aa = (aa >= 0) & (aa < 20)
-    if ignore_gaps:
-        leaf_masks = np.where(
-            valid_aa,
-            np.uint32(1) << np.where(valid_aa, aa.astype(np.uint32), np.uint32(0)),
-            wildcard,
-        )
-    else:
-        is_gap = (aa == -1) | (aa == 20)
-        leaf_masks = np.where(
-            valid_aa,
-            np.uint32(1) << np.where(valid_aa, aa.astype(np.uint32), np.uint32(0)),
-            np.where(is_gap, np.uint32(1 << 20), wildcard),
-        )
-    masks[leaves] = leaf_masks
 
     # Track columns with zero valid observations (all missing/gap when ignore_gaps=True, or all unaligned).
     col_counts = np.zeros((n_states, L), dtype=np.int32)
@@ -1428,70 +1897,134 @@ def run_parsimony_asr(
         col_counts[20] = np.count_nonzero((aa == -1) | (aa == 20), axis=0)
     empty_cols = col_counts.sum(axis=0) == 0
 
-    children = _children_lists(parent_arr)
     site_steps = np.zeros(L, dtype=np.int32)
-
-    # Bottom-up post-order pass (0 .. n-1).
-    check_interval = max(64, n // 25)
-    for u in range(n):
-        if (u & 63) == 0:
-            raise_if_cancelled()
-            if callable(progress_cb) and u % check_interval == 0:
-                pct = 5 + int(45.0 * u / max(1, n))
-                progress_cb("parsimony_up", pct, Message("Running bottom-up Fitch parsimony pass..."))
-        ch = children[u]
-        k = len(ch)
-        if k == 0:
-            continue
-        if k == 2:
-            m1 = masks[ch[0]]
-            m2 = masks[ch[1]]
-            inter = m1 & m2
-            has_inter = inter != 0
-            masks[u] = np.where(has_inter, inter, m1 | m2)
-            site_steps += (~has_inter).astype(np.int32)
-        elif k == 1:
-            masks[u] = masks[ch[0]]
-        else:
-            # Exact unweighted generalized Fitch for multifurcations (k >= 3).
-            child_m = masks[ch]  # (k, L)
-            counts = np.zeros((n_states, L), dtype=np.int32)
-            for a in range(n_states):
-                counts[a] = np.count_nonzero(child_m & np.uint32(1 << a), axis=0)
-            max_c = counts.max(axis=0)
-            site_steps += (k - max_c)
-            u_mask = np.zeros(L, dtype=np.uint32)
-            for a in range(n_states):
-                u_mask |= np.where(counts[a] == max_c, np.uint32(1 << a), np.uint32(0))
-            masks[u] = u_mask
-
-    raise_if_cancelled()
-    if callable(progress_cb):
-        progress_cb("parsimony_down", 55, Message("Resolving ancestral states top-down..."))
-
     states_raw = np.full((n, L), -1, dtype=np.int8)
-    # Ambiguous iff internal node's Fitch set contains >1 state (popcount > 1).
-    multi_bit = (masks != 0) & ((masks & (masks - np.uint32(1))) != 0)
-    ambiguous = multi_bit & (~is_leaf[:, None])
+    ambiguous = np.zeros((n, L), dtype=bool)
 
-    # Top-down pre-order pass (n-1 down to 0).
-    root = n - 1
-    states_raw[root] = _pick_modal_state_from_mask(masks[root], col_counts, n_states)
+    if _NUMBA_AVAILABLE:
+        child_offsets, child_nodes = _children_csr(parent_arr)
+        col_counts_t = np.ascontiguousarray(col_counts.T)
+        n_threads = Numba_Threads.default_thread_count()
+        batch_cols = max(1, min(L, max(n_threads * 4, 32), max(1, 32_000_000 // max(1, n * 2))))
 
-    for u in range(n - 2, -1, -1):
-        if (u & 63) == 0:
-            raise_if_cancelled()
-            if callable(progress_cb) and u % check_interval == 0:
-                pct = 55 + int(40.0 * (n - 1 - u) / max(1, n))
-                progress_cb("parsimony_down", pct, Message("Resolving ancestral states top-down..."))
-        if is_leaf[u]:
-            continue
-        p = int(parent_arr[u])
-        p_state = states_raw[p]
-        u_mask = masks[u]
-        p_in_mask = (p_state >= 0) & ((u_mask & (np.uint32(1) << np.maximum(p_state, 0).astype(np.uint32))) != 0)
-        fallback = _pick_modal_state_from_mask(u_mask, col_counts, n_states)
-        states_raw[u] = np.where(p_in_mask, p_state, fallback)
+        with Numba_Threads.limited_threads(n_threads):
+            active_threads = int(_numba.get_num_threads())
+            for c_start in range(0, L, batch_cols):
+                raise_if_cancelled()
+                c_end = min(L, c_start + batch_cols)
+                c_len = c_end - c_start
+                if callable(progress_cb) and c_start > 0:
+                    pct = 5 + int(90.0 * c_start / max(1, L))
+                    progress_cb("parsimony_down", pct, Message("Resolving ancestral states top-down..."))
+
+                aa_batch_t = np.ascontiguousarray(aa[:, c_start:c_end].T)
+                out_states_t = np.empty((c_len, n), dtype=np.int8)
+                out_ambig_t = np.empty((c_len, n), dtype=bool)
+                out_steps = np.empty(c_len, dtype=np.int32)
+                n_workers = max(1, min(c_len, active_threads))
+
+                _parsimony_asr_batch_nb(
+                    parent_arr,
+                    child_offsets,
+                    child_nodes,
+                    is_leaf,
+                    leaves,
+                    aa_batch_t,
+                    col_counts_t[c_start:c_end],
+                    n_states,
+                    bool(ignore_gaps),
+                    out_states_t,
+                    out_ambig_t,
+                    out_steps,
+                    n_workers,
+                )
+                states_raw[:, c_start:c_end] = out_states_t.T
+                ambiguous[:, c_start:c_end] = out_ambig_t.T
+                site_steps[c_start:c_end] = out_steps
+    else:
+        masks = np.full((n, L), wildcard, dtype=np.uint32)
+        if ignore_gaps:
+            leaf_masks = np.where(
+                valid_aa,
+                np.uint32(1) << np.where(valid_aa, aa.astype(np.uint32), np.uint32(0)),
+                wildcard,
+            )
+        else:
+            is_gap = (aa == -1) | (aa == 20)
+            leaf_masks = np.where(
+                valid_aa,
+                np.uint32(1) << np.where(valid_aa, aa.astype(np.uint32), np.uint32(0)),
+                np.where(is_gap, np.uint32(1 << 20), wildcard),
+            )
+        masks[leaves] = leaf_masks
+
+        children = _children_lists(parent_arr)
+
+        # Bottom-up post-order pass (0 .. n-1).
+        check_interval = max(64, n // 25)
+        for u in range(n):
+            if (u & 63) == 0:
+                raise_if_cancelled()
+                if callable(progress_cb) and u % check_interval == 0:
+                    pct = 5 + int(45.0 * u / max(1, n))
+                    progress_cb("parsimony_up", pct, Message("Running bottom-up Fitch parsimony pass..."))
+            ch = children[u]
+            k = len(ch)
+            if k == 0:
+                continue
+            if k == 2:
+                m1 = masks[ch[0]]
+                m2 = masks[ch[1]]
+                inter = m1 & m2
+                has_inter = inter != 0
+                masks[u] = np.where(has_inter, inter, m1 | m2)
+                site_steps += (~has_inter).astype(np.int32)
+            elif k == 1:
+                masks[u] = masks[ch[0]]
+            else:
+                # Exact unweighted generalized Fitch for multifurcations (k >= 3).
+                child_m = masks[ch]  # (k, L)
+                counts = np.zeros((n_states, L), dtype=np.int32)
+                for a in range(n_states):
+                    counts[a] = np.count_nonzero(child_m & np.uint32(1 << a), axis=0)
+                max_c = counts.max(axis=0)
+                site_steps += (k - max_c)
+                u_mask = np.zeros(L, dtype=np.uint32)
+                for a in range(n_states):
+                    u_mask |= np.where(counts[a] == max_c, np.uint32(1 << a), np.uint32(0))
+                masks[u] = u_mask
+
+        raise_if_cancelled()
+        if callable(progress_cb):
+            progress_cb("parsimony_down", 55, Message("Resolving ancestral states top-down..."))
+
+        # Ambiguous iff internal node's Fitch set contains >1 state (popcount > 1).
+        multi_bit = (masks != 0) & ((masks & (masks - np.uint32(1))) != 0)
+        ambiguous = multi_bit & (~is_leaf[:, None])
+
+        # Top-down pre-order pass (n-1 down to 0).
+        root = n - 1
+        states_raw[root] = _pick_modal_state_from_mask(masks[root], col_counts, n_states)
+
+        for u in range(n - 2, -1, -1):
+            if (u & 63) == 0:
+                raise_if_cancelled()
+                if callable(progress_cb) and u % check_interval == 0:
+                    pct = 55 + int(40.0 * (n - 1 - u) / max(1, n))
+                    progress_cb("parsimony_down", pct, Message("Resolving ancestral states top-down..."))
+            if is_leaf[u]:
+                continue
+            p = int(parent_arr[u])
+            p_state = states_raw[p]
+            u_mask = masks[u]
+            p_in_mask = (p_state >= 0) & ((u_mask & (np.uint32(1) << np.maximum(p_state, 0).astype(np.uint32))) != 0)
+            if bool(np.all(p_in_mask)):
+                states_raw[u] = p_state
+            else:
+                row_states = p_state.copy()
+                need = np.flatnonzero(~p_in_mask)
+                row_states[need] = _pick_modal_state_from_mask(u_mask[need], col_counts[:, need], n_states)
+                states_raw[u] = row_states
 
     # Set observed leaf states directly (keep gapped/unaligned leaves as -1 so they never create bogus transitions).
     leaf_states = np.where(valid_aa, aa, np.int8(-1)).astype(np.int8, copy=False)
@@ -1576,10 +2109,10 @@ def run_ml_asr(
 
     # Precompute transition matrices P_g[u] for every non-root node u and rate category g.
     # Shape: (n_cats, n - 1, 20, 20).
-    p_all = [_transition_matrices(model_info, branch_t * r_g) for r_g in rates]
-    p_all_t = [np.ascontiguousarray(p_g.transpose(0, 2, 1)) for p_g in p_all]
+    p_all_arr = np.empty((n_cats, n - 1, 20, 20), dtype=np.float64)
+    for g, r_g in enumerate(rates):
+        p_all_arr[g] = _transition_matrices(model_info, branch_t * r_g)
 
-    children = _children_lists(parent_arr)
     _, all_tree_leaves = _child_counts_and_leaves(parent_arr)
     is_leaf = np.zeros(n, dtype=bool)
     is_leaf[all_tree_leaves] = True
@@ -1600,144 +2133,190 @@ def run_ml_asr(
     states[leaves] = leaf_states
     support[leaves] = np.where(valid_aa, np.float32(1.0), np.float32(0.0))
 
-    # Adaptive chunk size targeting <= ~64 MB peak working memory even on 10,000+ leaf trees.
-    denom = max(1, n * 20 * max(2, n_cats))
-    chunk_size = max(1, min(64, int(8_000_000 // denom)))
-    eye20 = np.eye(20, dtype=np.float64)
-
     if callable(progress_cb):
         progress_cb("ml_asr", 2, Message("Running marginal ML ancestral state reconstruction..."))
 
-    for c_start in range(0, L, chunk_size):
-        raise_if_cancelled()
-        c_end = min(L, c_start + chunk_size)
-        c_len = c_end - c_start
+    if n_internal > 0 and _NUMBA_AVAILABLE:
+        child_offsets, child_nodes = _children_csr(parent_arr)
+        pi_arr = np.ascontiguousarray(pi, dtype=np.float64)
+        n_threads = Numba_Threads.default_thread_count()
+        per_worker_bytes = max(1, (2 * n + n_internal * (1 + n_cats)) * 20 * 8)
+        max_workers_mem = max(1, 512_000_000 // per_worker_bytes)
+        max_batch_mem = max(1, 32_000_000 // max(1, n_internal * 5))
+        nb_batch = max(1, min(L, max_batch_mem, max(n_threads * 4, 32)))
 
-        if callable(progress_cb):
-            pct = 2 + int(94.0 * c_start / max(1, L))
-            progress_cb("ml_asr", pct, Message("Reconstructing ancestral states (ML)..."))
+        with Numba_Threads.limited_threads(n_threads):
+            active_threads = int(_numba.get_num_threads())
+            for c_start in range(0, L, nb_batch):
+                raise_if_cancelled()
+                c_end = min(L, c_start + nb_batch)
+                c_len = c_end - c_start
 
-        aa_chunk = aa[:, c_start:c_end]
-        valid_chunk = valid_aa[:, c_start:c_end]
+                if callable(progress_cb):
+                    pct = 2 + int(94.0 * c_start / max(1, L))
+                    progress_cb("ml_asr", pct, Message("Reconstructing ancestral states (ML)..."))
 
-        # Build leaf conditional likelihoods once per chunk: shape (n_leaves, c_len, 20).
-        leaf_lik = np.ones((leaves.size, c_len, 20), dtype=np.float64)
-        obs_rows, obs_cols = np.nonzero(valid_chunk)
-        if obs_rows.size:
-            leaf_lik[obs_rows, obs_cols, :] = eye20[aa_chunk[obs_rows, obs_cols]]
+                aa_batch_t = np.ascontiguousarray(aa[:, c_start:c_end].T)
+                out_states_t = np.empty((c_len, n_internal), dtype=np.int8)
+                out_support_t = np.empty((c_len, n_internal), dtype=np.float32)
+                n_workers = max(1, min(c_len, active_threads, max_workers_mem))
 
-        # Store per-category site log-likelihoods (n_cats, c_len) and per-category internal posteriors.
-        site_loglik = np.empty((n_cats, c_len), dtype=np.float64)
-        post_per_cat = np.empty((n_cats, n_internal, c_len, 20), dtype=np.float64)
+                _ml_asr_batch_nb(
+                    child_offsets,
+                    child_nodes,
+                    is_leaf,
+                    int_pos,
+                    leaves,
+                    aa_batch_t,
+                    p_all_arr,
+                    pi_arr,
+                    n_internal,
+                    out_states_t,
+                    out_support_t,
+                    n_workers,
+                )
+                states[internal_nodes, c_start:c_end] = out_states_t.T
+                support[internal_nodes, c_start:c_end] = out_support_t.T
+    elif n_internal > 0:
+        p_all = [p_all_arr[g] for g in range(n_cats)]
+        p_all_t = [np.ascontiguousarray(p_g.transpose(0, 2, 1)) for p_g in p_all]
+        children = _children_lists(parent_arr)
 
-        for g in range(n_cats):
+        # Adaptive chunk size targeting <= ~64 MB peak working memory even on 10,000+ leaf trees.
+        denom = max(1, n * 20 * max(2, n_cats))
+        chunk_size = max(1, min(64, int(8_000_000 // denom)))
+        eye20 = np.eye(20, dtype=np.float64)
+
+        for c_start in range(0, L, chunk_size):
             raise_if_cancelled()
-            p_g = p_all[g]
-            p_g_t = p_all_t[g]
+            c_end = min(L, c_start + chunk_size)
+            c_len = c_end - c_start
 
-            # L_up[u]: (c_len, 20), M_up[u]: message to parent (c_len, 20) for u < n - 1.
-            l_up = np.ones((n, c_len, 20), dtype=np.float64)
-            m_up = np.empty((n - 1, c_len, 20), dtype=np.float64)
-            log_scale = np.zeros((n, c_len), dtype=np.float64)
+            if callable(progress_cb):
+                pct = 2 + int(94.0 * c_start / max(1, L))
+                progress_cb("ml_asr", pct, Message("Reconstructing ancestral states (ML)..."))
 
-            l_up[leaves] = leaf_lik
+            aa_chunk = aa[:, c_start:c_end]
+            valid_chunk = valid_aa[:, c_start:c_end]
 
-            # Upward post-order pass (0 .. n-1).
-            for u in range(n):
-                ch = children[u]
-                if ch:
-                    prod = m_up[ch[0]].copy()
-                    log_acc = log_scale[ch[0]].copy()
-                    for c_node in ch[1:]:
-                        prod *= m_up[c_node]
-                        log_acc += log_scale[c_node]
-                    # Per-site max rescaling prevents underflow on deep trees.
-                    max_val = prod.max(axis=1)
-                    safe_max = np.where(max_val > 0.0, max_val, 1.0)
-                    prod /= safe_max[:, None]
-                    l_up[u] = prod
-                    log_scale[u] = log_acc + np.log(safe_max)
+            # Build leaf conditional likelihoods once per chunk: shape (n_leaves, c_len, 20).
+            leaf_lik = np.ones((leaves.size, c_len, 20), dtype=np.float64)
+            obs_rows, obs_cols = np.nonzero(valid_chunk)
+            if obs_rows.size:
+                leaf_lik[obs_rows, obs_cols, :] = eye20[aa_chunk[obs_rows, obs_cols]]
 
-                if u < n - 1:
-                    # M_u[s, a] = sum_b P_u[a, b] * L_u[s, b] = (L_u @ P_u^T)[s, a].
-                    m_up[u] = l_up[u] @ p_g_t[u]
+            # Store per-category site log-likelihoods (n_cats, c_len) and per-category internal posteriors.
+            site_loglik = np.empty((n_cats, c_len), dtype=np.float64)
+            post_per_cat = np.empty((n_cats, n_internal, c_len, 20), dtype=np.float64)
 
-            # Root site log-likelihood for rate category g.
-            root_lik = l_up[n - 1] @ pi  # (c_len,)
-            safe_root = np.where(root_lik > 0.0, root_lik, 1e-300)
-            site_loglik[g] = np.log(safe_root) + log_scale[n - 1]
+            for g in range(n_cats):
+                raise_if_cancelled()
+                p_g = p_all[g]
+                p_g_t = p_all_t[g]
 
-            # Downward pre-order pass (n-1 down to 0) computing outside likelihoods U[u] (including root prior pi).
-            u_down: dict[int, np.ndarray] = {n - 1: np.broadcast_to(pi, (c_len, 20)).copy()}
+                # L_up[u]: (c_len, 20), M_up[u]: message to parent (c_len, 20) for u < n - 1.
+                l_up = np.ones((n, c_len, 20), dtype=np.float64)
+                m_up = np.empty((n - 1, c_len, 20), dtype=np.float64)
+                log_scale = np.zeros((n, c_len), dtype=np.float64)
 
-            for p in range(n - 1, -1, -1):
-                if is_leaf[p]:
-                    continue
-                u_p = u_down.pop(p)
-                # Marginal posterior at internal node p under rate category g.
-                joint = u_p * l_up[p]
-                denom_p = joint.sum(axis=1, keepdims=True)
-                safe_denom = np.where(denom_p > 0.0, denom_p, 1.0)
-                post_per_cat[g, int_pos[p]] = joint / safe_denom
+                l_up[leaves] = leaf_lik
 
-                ch = children[p]
-                k = len(ch)
-                if k == 2:
-                    c0, c1 = ch[0], ch[1]
-                    if not is_leaf[c0]:
-                        w0 = u_p * m_up[c1]
-                        out0 = w0 @ p_g[c0]
-                        mx0 = out0.max(axis=1, keepdims=True)
-                        out0 /= np.where(mx0 > 0.0, mx0, 1.0)
-                        u_down[c0] = out0
-                    if not is_leaf[c1]:
-                        w1 = u_p * m_up[c0]
-                        out1 = w1 @ p_g[c1]
-                        mx1 = out1.max(axis=1, keepdims=True)
-                        out1 /= np.where(mx1 > 0.0, mx1, 1.0)
-                        u_down[c1] = out1
-                elif k == 1:
-                    c0 = ch[0]
-                    if not is_leaf[c0]:
-                        out0 = u_p @ p_g[c0]
-                        mx0 = out0.max(axis=1, keepdims=True)
-                        out0 /= np.where(mx0 > 0.0, mx0, 1.0)
-                        u_down[c0] = out0
-                else:
-                    # Exact O(k) prefix-suffix product avoids division by zero on polytomies.
-                    prefix = [None] * k
-                    prefix[0] = np.ones((c_len, 20), dtype=np.float64)
-                    for idx_c in range(1, k):
-                        prefix[idx_c] = prefix[idx_c - 1] * m_up[ch[idx_c - 1]]
-                        mx = prefix[idx_c].max(axis=1, keepdims=True)
-                        prefix[idx_c] /= np.where(mx > 0.0, mx, 1.0)
+                # Upward post-order pass (0 .. n-1).
+                for u in range(n):
+                    ch = children[u]
+                    if ch:
+                        prod = m_up[ch[0]].copy()
+                        log_acc = log_scale[ch[0]].copy()
+                        for c_node in ch[1:]:
+                            prod *= m_up[c_node]
+                            log_acc += log_scale[c_node]
+                        # Per-site max rescaling prevents underflow on deep trees.
+                        max_val = prod.max(axis=1)
+                        safe_max = np.where(max_val > 0.0, max_val, 1.0)
+                        prod /= safe_max[:, None]
+                        l_up[u] = prod
+                        log_scale[u] = log_acc + np.log(safe_max)
 
-                    suffix = np.ones((c_len, 20), dtype=np.float64)
-                    for idx_c in range(k - 1, -1, -1):
-                        c_node = ch[idx_c]
-                        if not is_leaf[c_node]:
-                            w_c = u_p * prefix[idx_c] * suffix
-                            out_c = w_c @ p_g[c_node]
-                            mx_c = out_c.max(axis=1, keepdims=True)
-                            out_c /= np.where(mx_c > 0.0, mx_c, 1.0)
-                            u_down[c_node] = out_c
-                        if idx_c > 0:
-                            suffix = suffix * m_up[c_node]
-                            mx_s = suffix.max(axis=1, keepdims=True)
-                            suffix /= np.where(mx_s > 0.0, mx_s, 1.0)
+                    if u < n - 1:
+                        # M_u[s, a] = sum_b P_u[a, b] * L_u[s, b] = (L_u @ P_u^T)[s, a].
+                        m_up[u] = l_up[u] @ p_g_t[u]
 
-        # Combine Gamma categories weighted by posterior category probability P(r_g | data_s).
-        max_ll = site_loglik.max(axis=0, keepdims=True)
-        cat_weights = np.exp(site_loglik - max_ll)
-        cat_weights /= np.sum(cat_weights, axis=0, keepdims=True)  # (n_cats, c_len)
+                # Root site log-likelihood for rate category g.
+                root_lik = l_up[n - 1] @ pi  # (c_len,)
+                safe_root = np.where(root_lik > 0.0, root_lik, 1e-300)
+                site_loglik[g] = np.log(safe_root) + log_scale[n - 1]
 
-        # Weighted sum across categories: (n_internal, c_len, 20).
-        combined = np.einsum("gc,gnca->nca", cat_weights, post_per_cat)
-        best_aa = np.argmax(combined, axis=2).astype(np.int8)
-        best_pp = np.max(combined, axis=2).astype(np.float32)
+                # Downward pre-order pass (n-1 down to 0) computing outside likelihoods U[u] (including root prior pi).
+                u_down: dict[int, np.ndarray] = {n - 1: np.broadcast_to(pi, (c_len, 20)).copy()}
 
-        states[internal_nodes, c_start:c_end] = best_aa
-        support[internal_nodes, c_start:c_end] = np.clip(best_pp, 0.0, 1.0)
+                for p in range(n - 1, -1, -1):
+                    if is_leaf[p]:
+                        continue
+                    u_p = u_down.pop(p)
+                    # Marginal posterior at internal node p under rate category g.
+                    joint = u_p * l_up[p]
+                    denom_p = joint.sum(axis=1, keepdims=True)
+                    safe_denom = np.where(denom_p > 0.0, denom_p, 1.0)
+                    post_per_cat[g, int_pos[p]] = joint / safe_denom
+
+                    ch = children[p]
+                    k = len(ch)
+                    if k == 2:
+                        c0, c1 = ch[0], ch[1]
+                        if not is_leaf[c0]:
+                            w0 = u_p * m_up[c1]
+                            out0 = w0 @ p_g[c0]
+                            mx0 = out0.max(axis=1, keepdims=True)
+                            out0 /= np.where(mx0 > 0.0, mx0, 1.0)
+                            u_down[c0] = out0
+                        if not is_leaf[c1]:
+                            w1 = u_p * m_up[c0]
+                            out1 = w1 @ p_g[c1]
+                            mx1 = out1.max(axis=1, keepdims=True)
+                            out1 /= np.where(mx1 > 0.0, mx1, 1.0)
+                            u_down[c1] = out1
+                    elif k == 1:
+                        c0 = ch[0]
+                        if not is_leaf[c0]:
+                            out0 = u_p @ p_g[c0]
+                            mx0 = out0.max(axis=1, keepdims=True)
+                            out0 /= np.where(mx0 > 0.0, mx0, 1.0)
+                            u_down[c0] = out0
+                    else:
+                        # Exact O(k) prefix-suffix product avoids division by zero on polytomies.
+                        prefix = [None] * k
+                        prefix[0] = np.ones((c_len, 20), dtype=np.float64)
+                        for idx_c in range(1, k):
+                            prefix[idx_c] = prefix[idx_c - 1] * m_up[ch[idx_c - 1]]
+                            mx = prefix[idx_c].max(axis=1, keepdims=True)
+                            prefix[idx_c] /= np.where(mx > 0.0, mx, 1.0)
+
+                        suffix = np.ones((c_len, 20), dtype=np.float64)
+                        for idx_c in range(k - 1, -1, -1):
+                            c_node = ch[idx_c]
+                            if not is_leaf[c_node]:
+                                w_c = u_p * prefix[idx_c] * suffix
+                                out_c = w_c @ p_g[c_node]
+                                mx_c = out_c.max(axis=1, keepdims=True)
+                                out_c /= np.where(mx_c > 0.0, mx_c, 1.0)
+                                u_down[c_node] = out_c
+                            if idx_c > 0:
+                                suffix = suffix * m_up[c_node]
+                                mx_s = suffix.max(axis=1, keepdims=True)
+                                suffix /= np.where(mx_s > 0.0, mx_s, 1.0)
+
+            # Combine Gamma categories weighted by posterior category probability P(r_g | data_s).
+            max_ll = site_loglik.max(axis=0, keepdims=True)
+            cat_weights = np.exp(site_loglik - max_ll)
+            cat_weights /= np.sum(cat_weights, axis=0, keepdims=True)  # (n_cats, c_len)
+
+            # Weighted sum across categories: (n_internal, c_len, 20).
+            combined = np.einsum("gc,gnca->nca", cat_weights, post_per_cat)
+            best_aa = np.argmax(combined, axis=2).astype(np.int8)
+            best_pp = np.max(combined, axis=2).astype(np.float32)
+
+            states[internal_nodes, c_start:c_end] = best_aa
+            support[internal_nodes, c_start:c_end] = np.clip(best_pp, 0.0, 1.0)
 
     if bool(np.any(empty_cols)):
         states[:, empty_cols] = -1
@@ -2045,17 +2624,36 @@ def compute_coevolution(
 
     e_var = e_full[:, var_idx]  # (N, L_var) bool
     gemm_dtype = np.float64 if l_var <= 3000 else np.float32
-    e_f = e_var.astype(gemm_dtype)
     r_var = r_all[var_idx].astype(np.float64)
     w_b = branch_sub / total_subs
+    elem_bytes = np.dtype(gemm_dtype).itemsize
+    tile_rows = max(64, min(n, _COEV_TILE_BYTES // max(1, l_var * elem_bytes)))
 
     # -----------------------------------------------------------------
     # 1. Simultaneous Same-Branch Co-Evolution
     # -----------------------------------------------------------------
     raise_if_cancelled()
-    obs_mat = np.rint(e_f.T @ e_f).astype(np.int32)
-    p_branch = np.minimum(1.0, w_b[:, None] * r_var[None, :]).astype(gemm_dtype)
-    mu_mat = (p_branch.T @ p_branch).astype(np.float64)
+    if tile_rows >= n:
+        e_f = e_var.astype(gemm_dtype)
+        obs_mat = np.rint(e_f.T @ e_f).astype(np.int32)
+        p_branch = np.minimum(1.0, w_b[:, None] * r_var[None, :]).astype(gemm_dtype)
+        mu_mat = (p_branch.T @ p_branch).astype(np.float64)
+        del p_branch
+    else:
+        e_f = None
+        obs_acc = np.zeros((l_var, l_var), dtype=gemm_dtype)
+        mu_mat = np.zeros((l_var, l_var), dtype=np.float64)
+        for r0 in range(0, n, tile_rows):
+            raise_if_cancelled()
+            r1 = min(n, r0 + tile_rows)
+            e_tile = e_var[r0:r1].astype(gemm_dtype)
+            obs_acc += e_tile.T @ e_tile
+            del e_tile
+            p_tile = np.minimum(1.0, w_b[r0:r1, None] * r_var[None, :]).astype(gemm_dtype)
+            mu_mat += p_tile.T @ p_tile
+            del p_tile
+        obs_mat = np.rint(obs_acc).astype(np.int32)
+        del obs_acc
 
     var_cols = col_idx_arr[var_idx]
     ii, jj = np.triu_indices(l_var, k=1)
@@ -2070,14 +2668,25 @@ def compute_coevolution(
         obs_k = obs_u[keep_idx]
         mu_k = mu_u[keep_idx]
         scores_k, pvals_k = _poisson_scores_and_pvalues(obs_k, mu_k)
-        for pos in range(int(keep_idx.size)):
-            k_idx = int(keep_idx[pos])
+        ii_k = ii[keep_idx]
+        jj_k = jj[keep_idx]
+        top_pos = _top_k_indices(
+            limit,
+            [
+                (scores_k, True),
+                (obs_k, True),
+                (mu_k, False),
+                (ii_k, False),
+                (jj_k, False),
+            ],
+        )
+        for pos in top_pos.tolist():
             same_candidates.append((
                 float(scores_k[pos]),
                 int(obs_k[pos]),
                 float(mu_k[pos]),
-                int(ii[k_idx]),
-                int(jj[k_idx]),
+                int(ii_k[pos]),
+                int(jj_k[pos]),
                 float(pvals_k[pos]),
             ))
 
@@ -2134,17 +2743,36 @@ def compute_coevolution(
     coev_ordered: list[dict[str, Any]] = []
     if is_rooted:
         raise_if_cancelled()
-        desc_mut = np.zeros((n, l_var), dtype=np.int32)
+        desc_mut = np.zeros((n, l_var), dtype=bool)
         sub_weight = np.zeros(n, dtype=np.float64)
         for u in range(n - 1):
             p = int(parent_arr[u])
-            desc_mut[p] += desc_mut[u] + e_var[u]
+            desc_mut[p] |= desc_mut[u]
+            desc_mut[p] |= e_var[u]
             sub_weight[p] += sub_weight[u] + w_b[u]
 
-        d_ind = (desc_mut > 0).astype(gemm_dtype)
-        f_mat = np.rint(e_f.T @ d_ind).astype(np.int32)
-        q_prob = (-np.expm1(-sub_weight[:, None] * r_var[None, :])).astype(gemm_dtype)
-        mu_ord = (e_f.T @ q_prob).astype(np.float64)
+        if tile_rows >= n and e_f is not None:
+            d_ind = desc_mut.astype(gemm_dtype)
+            f_mat = np.rint(e_f.T @ d_ind).astype(np.int32)
+            del d_ind
+            q_prob = (-np.expm1(-sub_weight[:, None] * r_var[None, :])).astype(gemm_dtype)
+            mu_ord = (e_f.T @ q_prob).astype(np.float64)
+            del q_prob
+        else:
+            f_acc = np.zeros((l_var, l_var), dtype=gemm_dtype)
+            mu_ord = np.zeros((l_var, l_var), dtype=np.float64)
+            for r0 in range(0, n, tile_rows):
+                raise_if_cancelled()
+                r1 = min(n, r0 + tile_rows)
+                e_tile = e_var[r0:r1].astype(gemm_dtype)
+                d_tile = desc_mut[r0:r1].astype(gemm_dtype)
+                f_acc += e_tile.T @ d_tile
+                del d_tile
+                q_tile = (-np.expm1(-sub_weight[r0:r1, None] * r_var[None, :])).astype(gemm_dtype)
+                mu_ord += e_tile.T @ q_tile
+                del q_tile, e_tile
+            f_mat = np.rint(f_acc).astype(np.int32)
+            del f_acc
 
         sep_mat = np.abs(var_cols[:, None] - var_cols[None, :])
         keep_ord = (sep_mat >= min_sep) & (f_mat >= 2) & (f_mat > mu_ord) & (f_mat > f_mat.T)
@@ -2155,15 +2783,25 @@ def compute_coevolution(
         if ord_rows.size:
             f_ij_arr = f_mat[ord_rows, ord_cols]
             f_ji_arr = f_mat[ord_cols, ord_rows]
+            f_diff_arr = f_ij_arr - f_ji_arr
             m_ij_arr = mu_ord[ord_rows, ord_cols]
             scores_o, pvals_o = _poisson_scores_and_pvalues(f_ij_arr, m_ij_arr)
-            for pos in range(int(ord_rows.size)):
-                f_ij = int(f_ij_arr[pos])
-                f_ji = int(f_ji_arr[pos])
+            top_ord_pos = _top_k_indices(
+                limit,
+                [
+                    (scores_o, True),
+                    (f_diff_arr, True),
+                    (f_ij_arr, True),
+                    (m_ij_arr, False),
+                    (ord_rows, False),
+                    (ord_cols, False),
+                ],
+            )
+            for pos in top_ord_pos.tolist():
                 ord_candidates.append((
                     float(scores_o[pos]),
-                    f_ij - f_ji,
-                    f_ij,
+                    int(f_diff_arr[pos]),
+                    int(f_ij_arr[pos]),
                     float(m_ij_arr[pos]),
                     int(ord_rows[pos]),
                     int(ord_cols[pos]),
@@ -2178,7 +2816,7 @@ def compute_coevolution(
         for rank, (score, _diff, f_ij, m_ij, i_v, j_v, pval) in enumerate(ord_candidates[:limit], start=1):
             orig_i = int(var_idx[i_v])
             orig_j = int(var_idx[j_v])
-            stem_nodes = np.flatnonzero(e_var[:, i_v] & (desc_mut[:, j_v] > 0)).tolist()
+            stem_nodes = np.flatnonzero(e_var[:, i_v] & desc_mut[:, j_v]).tolist()
             ej = e_var[:, j_v]
             follow_set: set[int] = set()
             ord_swaps: Counter[str] = Counter()

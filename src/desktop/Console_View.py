@@ -157,11 +157,6 @@ SHOW_TIMES_SETTING = "CONSOLE_SHOW_TIMES"
 FLUSH_MS = 50
 
 
-def dark_tokens(color=None):
-    """The window's tokens in dark mode: Studio_Theme's dark desktop shade set."""
-    return theme_tokens(color or theme_color(), high_contrast=high_contrast(), dark=True)
-
-
 def saved_show_times(settings=None):
     """Whether the user left the times shown (the default): the saved choice, or True for none or an unreadable file."""
     if settings is None:

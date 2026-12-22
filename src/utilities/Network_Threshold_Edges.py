@@ -33,6 +33,7 @@ it as it is.
 from __future__ import annotations
 
 from collections import deque
+import weakref
 
 import numpy as np
 
@@ -41,6 +42,9 @@ from utilities import Network_Score_Statistics as scan
 # The reads of the worker threads share the HDF5 library's lock, so beyond a few threads a
 # pass only gets more slices in flight (see Network_Top_Edges.DEFAULT_MAX_WORKERS).
 DEFAULT_MAX_WORKERS = 8
+
+# ScoreSources whose full i/j columns already passed check_nodes=True in cutoff_of_best_edges.
+_VALIDATED_NODE_SOURCES = weakref.WeakSet()
 
 
 def _pass_workers(workers):
@@ -91,6 +95,10 @@ def cutoff_of_best_edges(source, edge_count_for, *, workers=None):
         digits += result[2]
         dtype = result[3]
 
+    try:
+        _VALIDATED_NODE_SOURCES.add(source)
+    except TypeError:
+        pass
     requested = edge_count_for(pairs)
     if pairs == 0:
         return 0, 0.0
@@ -124,12 +132,49 @@ def edges_at_least(source, threshold, index_map, *, workers=None):
     each slice, whatever threshold is, so an unusable one (None) fails as it did.
     """
     ranges = scan.chunk_ranges(source.edge_count)
+    already_checked_nodes = False
+    try:
+        already_checked_nodes = source in _VALIDATED_NODE_SOURCES
+    except TypeError:
+        pass
+    # When scores do not depend on i/j (BLAST or alignment_length with no node subset mask),
+    # read scores first and skip reading HDF5 i/j chunks completely whenever no pair passes.
+    skip_empty_indices = (
+        isinstance(source, scan.ScoreSource)
+        and source.kept_mask is None
+        and not source.by_sequence
+    )
 
-    def pick(start, stop):
-        piece = source.read(start, stop, nodes=True, check_nodes=True)
-        wanted = piece.scores >= threshold
-        return (index_map[piece.sources[wanted]], index_map[piece.targets[wanted]],
-                piece.scores[wanted])
+    if skip_empty_indices:
+        empty_i32 = np.empty(0, dtype=np.int32)
+
+        def pick(start, stop):
+            scores = source.read(start, stop, nodes=False, check_nodes=False).scores
+            wanted = scores >= threshold
+            if not wanted.any():
+                return empty_i32, empty_i32, scores[:0]
+            sources = source._read("i", start, stop)
+            targets = source._read("j", start, stop)
+            if (
+                not already_checked_nodes
+                and source.node_count is not None
+                and len(sources)
+                and max(int(sources.max()), int(targets.max())) >= source.node_count
+            ):
+                raise IndexError("Network pair indices exceed the header count.")
+            return (
+                index_map[sources[wanted]],
+                index_map[targets[wanted]],
+                scores[wanted],
+            )
+    else:
+        def pick(start, stop):
+            piece = source.read(
+                start, stop, nodes=True, check_nodes=not already_checked_nodes
+            )
+            wanted = piece.scores >= threshold
+            return (index_map[piece.sources[wanted]], index_map[piece.targets[wanted]],
+                    piece.scores[wanted])
 
     pieces = deque(scan.run_pass(pick, ranges, workers=_pass_workers(workers)))
     if not pieces:

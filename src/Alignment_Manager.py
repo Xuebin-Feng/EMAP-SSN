@@ -36,6 +36,10 @@ from utilities.Sequence_Utils import (
 from utilities.Localization import Message
 from utilities.Terminal_Colors import AMBER, RED, print_coloured
 
+_AA_TO_INT_LUT = np.zeros(256, dtype=np.uint8)
+for _aa_char, _aa_code in AA_TO_INT.items():
+    _AA_TO_INT_LUT[ord(_aa_char)] = _aa_code
+
 
 def _source_signature(msa_file):
     """The MSA file's (size, modification time), or None when it cannot be read."""
@@ -369,15 +373,28 @@ class SparseAlignmentLoader:
                 raise MSAValidationError(Message(
                     "Sparse HDF5 contains column indices outside the matrix shape."
                 ))
-            for row_idx in range(shape[0]):
-                start = int(indptr[row_idx])
-                end = int(indptr[row_idx + 1])
-                row_indices = indices[start:end]
-                if len(row_indices) != len(np.unique(row_indices)):
-                    raise MSAValidationError(Message(
-                        "Sparse HDF5 row {row} contains duplicate column indices.",
-                        row=row_idx,
-                    ))
+            if nnz > 1:
+                non_ascending = indices[1:] <= indices[:-1]
+                if np.any(non_ascending):
+                    interior = indptr[1:-1]
+                    interior = interior[(interior > 0) & (interior < nnz)]
+                    if interior.size:
+                        non_ascending[interior - 1] = False
+                    if np.any(non_ascending):
+                        bad_positions = np.flatnonzero(non_ascending)
+                        bad_rows = np.unique(
+                            np.searchsorted(indptr, bad_positions, side="right") - 1
+                        )
+                        for row_idx in bad_rows:
+                            row_idx = int(row_idx)
+                            start = int(indptr[row_idx])
+                            end = int(indptr[row_idx + 1])
+                            row_indices = indices[start:end]
+                            if len(row_indices) != len(np.unique(row_indices)):
+                                raise MSAValidationError(Message(
+                                    "Sparse HDF5 row {row} contains duplicate column indices.",
+                                    row=row_idx,
+                                ))
 
             raw_headers = []
             for row_idx, raw_header in enumerate(headers_ds[:], start=1):
@@ -467,6 +484,8 @@ class SparseAlignmentLoader:
             self.headers = raw_headers
 
         self.n_seqs, self.n_cols = self.matrix.shape
+        self._csc = None
+        self._csc_source = None
         self.sanitization_stats = stats
         self.int_to_aa = dict(INT_TO_AA)
         self.header_map = {}
@@ -582,6 +601,14 @@ class SparseAlignmentLoader:
                 mapping[col_i] = label
         return ref_idx, mapping
 
+    def _get_csc_matrix(self):
+        """Lazily build and cache a CSC view of self.matrix, invalidating if replaced."""
+        matrix = self.matrix
+        if getattr(self, "_csc_source", None) is not matrix or getattr(self, "_csc", None) is None:
+            self._csc = matrix.tocsc()
+            self._csc_source = matrix
+        return self._csc
+
     def bulk_residue_check(self, col_idx, target_aa_char):
         """
         Efficiently checks which sequences have a specific amino acid at a specific column.
@@ -590,29 +617,35 @@ class SparseAlignmentLoader:
         if col_idx < 0 or col_idx >= self.n_cols:
             return np.zeros(self.n_seqs, dtype=bool)
 
-        # 1. Get the column vector (sparse)
-        col_vec = self.matrix[:, col_idx]
-        
-        # Convert to dense for easy comparison
-        dense_col = col_vec.toarray().flatten()
-        
-        # ---> NEW GAP INTERCEPT <---
         # In a sparse matrix, 0 represents ANY gap character
-        if target_aa_char in cfg.GAP_CHARS:
-            return (dense_col == 0)
-        
-        # 2. Find the integer code for the target AA
+        is_gap = target_aa_char in cfg.GAP_CHARS
         target_code = None
-        for code, aa in self.int_to_aa.items():
-            if aa == target_aa_char:
-                target_code = code
-                break
-        
-        if target_code is None:
-            return np.zeros(self.n_seqs, dtype=bool)
+        if not is_gap:
+            for code, aa in self.int_to_aa.items():
+                if aa == target_aa_char:
+                    target_code = code
+                    break
+            if target_code is None:
+                return np.zeros(self.n_seqs, dtype=bool)
+            if target_code == 0:
+                is_gap = True
 
-        # 3. Compare data
-        return (dense_col == target_code)
+        csc = self._get_csc_matrix()
+        start = csc.indptr[col_idx]
+        end = csc.indptr[col_idx + 1]
+        col_rows = csc.indices[start:end]
+        col_data = csc.data[start:end]
+
+        if is_gap:
+            mask = np.ones(self.n_seqs, dtype=bool)
+            if start < end:
+                mask[col_rows[col_data != 0]] = False
+            return mask
+
+        mask = np.zeros(self.n_seqs, dtype=bool)
+        if start < end:
+            mask[col_rows[col_data == target_code]] = True
+        return mask
 
     def bulk_residue_group_check(self, col_idx, target_aa_chars):
         """Which sequences have any of TARGET_AA_CHARS at a column.
@@ -623,7 +656,6 @@ class SparseAlignmentLoader:
         if col_idx < 0 or col_idx >= self.n_cols:
             return np.zeros(self.n_seqs, dtype=bool)
 
-        dense_col = self.matrix[:, col_idx].toarray().flatten()
         target_codes = []
         any_gap = False
         for target_aa_char in target_aa_chars:
@@ -633,12 +665,40 @@ class SparseAlignmentLoader:
             # The first code that stands for the character, as bulk_residue_check finds it.
             for code, aa in self.int_to_aa.items():
                 if aa == target_aa_char:
-                    target_codes.append(code)
+                    if code == 0:
+                        any_gap = True
+                    elif code not in target_codes:
+                        target_codes.append(code)
                     break
 
-        mask = np.isin(dense_col, target_codes)
+        if not any_gap and not target_codes:
+            return np.zeros(self.n_seqs, dtype=bool)
+
+        csc = self._get_csc_matrix()
+        start = csc.indptr[col_idx]
+        end = csc.indptr[col_idx + 1]
+        col_rows = csc.indices[start:end]
+        col_data = csc.data[start:end]
+
         if any_gap:
-            mask |= dense_col == 0
+            mask = np.ones(self.n_seqs, dtype=bool)
+            if start < end:
+                if target_codes:
+                    if len(target_codes) == 1:
+                        non_matching = (col_data != 0) & (col_data != target_codes[0])
+                    else:
+                        non_matching = (col_data != 0) & ~np.isin(col_data, target_codes)
+                    mask[col_rows[non_matching]] = False
+                else:
+                    mask[col_rows[col_data != 0]] = False
+            return mask
+
+        mask = np.zeros(self.n_seqs, dtype=bool)
+        if start < end:
+            if len(target_codes) == 1:
+                mask[col_rows[col_data == target_codes[0]]] = True
+            else:
+                mask[col_rows[np.isin(col_data, target_codes)]] = True
         return mask
 
 # --- Sparse In-Memory Conversion Assets ---
@@ -650,32 +710,117 @@ class InMemorySparseLoader(SparseAlignmentLoader):
 
         print(f"--- Parsing FASTA to Sparse Matrix in RAM: {fasta_path} ---")
 
-        row_ind, col_ind, data_vals = [], [], []
-        final_headers = []
         headers, sequences, stats = load_sanitized_msa_fasta(fasta_path)
         alignment_length = len(sequences[0])
-        row_idx = 0
 
-        keep_set = set(filter_headers) if filter_headers is not None else None
+        if filter_headers is not None:
+            keep_set = set(filter_headers)
+            final_headers = []
+            kept_sequences = []
+            for header, sequence in zip(headers, sequences):
+                if header in keep_set:
+                    final_headers.append(header)
+                    kept_sequences.append(sequence)
+        else:
+            final_headers = list(headers)
+            kept_sequences = sequences
 
-        for header, sequence in zip(headers, sequences):
-            if keep_set is not None and header not in keep_set:
-                continue
+        n_rows = len(kept_sequences)
+        int32_max = np.iinfo(np.int32).max
+        col_idx_dtype = np.int32 if alignment_length <= int32_max else np.int64
 
-            final_headers.append(header)
+        if n_rows == 0 or alignment_length == 0:
+            idx_dtype = np.int32 if max(n_rows, alignment_length) <= int32_max else np.int64
+            data = np.empty(0, dtype=np.uint8)
+            indices = np.empty(0, dtype=idx_dtype)
+            indptr = np.zeros(n_rows + 1, dtype=idx_dtype)
+        else:
+            chunk_rows = max(1, min(4096, 16_000_000 // alignment_length))
+            indptr_64 = np.empty(n_rows + 1, dtype=np.int64)
+            indptr_64[0] = 0
+            data_chunks = []
+            col_chunks = []
+            col_range = np.arange(alignment_length, dtype=col_idx_dtype)
 
-            for col_idx, char in enumerate(sequence):
-                if char in AA_TO_INT:
-                    row_ind.append(row_idx)
-                    col_ind.append(col_idx)
-                    data_vals.append(AA_TO_INT[char])
-            row_idx += 1
+            for start in range(0, n_rows, chunk_rows):
+                stop = min(start + chunk_rows, n_rows)
+                chunk_seqs = kept_sequences[start:stop]
+                chunk_len = stop - start
+
+                if all(len(seq) == alignment_length for seq in chunk_seqs):
+                    joined = "".join(chunk_seqs)
+                    if joined.isascii():
+                        raw = np.frombuffer(joined.encode("ascii"), dtype=np.uint8)
+                        codes = _AA_TO_INT_LUT[raw].reshape(chunk_len, alignment_length)
+                        nz = codes != 0
+                        np.cumsum(nz.sum(axis=1, dtype=np.int64), out=indptr_64[start + 1 : stop + 1])
+                        if start > 0:
+                            indptr_64[start + 1 : stop + 1] += indptr_64[start]
+                        if indptr_64[stop] > indptr_64[start]:
+                            col_chunks.append(
+                                np.broadcast_to(col_range, (chunk_len, alignment_length))[nz]
+                            )
+                            data_chunks.append(codes[nz])
+                        continue
+
+                # Fallback for ragged or non-ASCII sequences, matching the exact AA_TO_INT loop.
+                running_nnz = int(indptr_64[start])
+                for offset, seq in enumerate(chunk_seqs):
+                    seq_len = len(seq)
+                    if seq_len <= alignment_length and seq.isascii():
+                        codes = _AA_TO_INT_LUT[
+                            np.frombuffer(seq.encode("ascii"), dtype=np.uint8)
+                        ]
+                        nz_cols = np.flatnonzero(codes)
+                        if nz_cols.size:
+                            col_chunks.append(nz_cols.astype(col_idx_dtype, copy=False))
+                            data_chunks.append(codes[nz_cols])
+                            running_nnz += int(nz_cols.size)
+                    else:
+                        seq_cols = []
+                        seq_vals = []
+                        for col_idx, char in enumerate(seq):
+                            code = AA_TO_INT.get(char)
+                            if code is not None:
+                                if col_idx >= alignment_length:
+                                    raise ValueError("column index exceeds matrix dimensions")
+                                seq_cols.append(col_idx)
+                                seq_vals.append(code)
+                        if seq_cols:
+                            col_chunks.append(np.asarray(seq_cols, dtype=col_idx_dtype))
+                            data_chunks.append(np.asarray(seq_vals, dtype=np.uint8))
+                            running_nnz += len(seq_cols)
+                    indptr_64[start + offset + 1] = running_nnz
+
+            total_nnz = int(indptr_64[-1])
+            idx_dtype = (
+                np.int32
+                if max(n_rows, alignment_length, total_nnz) <= int32_max
+                else np.int64
+            )
+            indptr = indptr_64.astype(idx_dtype, copy=False)
+            data = np.empty(total_nnz, dtype=np.uint8)
+            indices = np.empty(total_nnz, dtype=idx_dtype)
+            write_pos = 0
+            for i in range(len(data_chunks)):
+                d_chunk = data_chunks[i]
+                c_chunk = col_chunks[i]
+                data_chunks[i] = None
+                col_chunks[i] = None
+                chunk_nnz = d_chunk.size
+                data[write_pos : write_pos + chunk_nnz] = d_chunk
+                indices[write_pos : write_pos + chunk_nnz] = c_chunk
+                write_pos += chunk_nnz
 
         self.matrix = sparse.csr_matrix(
-            (data_vals, (row_ind, col_ind)), 
-            shape=(row_idx, alignment_length),
-            dtype=np.uint8 
+            (data, indices, indptr),
+            shape=(n_rows, alignment_length),
+            dtype=np.uint8,
         )
+        self.matrix.has_sorted_indices = True
+        self.matrix.has_canonical_format = True
+        self._csc = None
+        self._csc_source = None
         self.headers = final_headers
         self.int_to_aa = dict(INT_TO_AA)
         self.sanitization_stats = stats
@@ -748,8 +893,3 @@ def load_alignment_with_reason(msa_path, filter_headers=None):
         reason = Message("Error loading FASTA into memory: {error}", error=e)
         print(reason)
         return None, reason
-
-
-def load_alignment_smart(msa_path, filter_headers=None):
-    """load_alignment_with_reason without the reason: the sparse loader, or None."""
-    return load_alignment_with_reason(msa_path, filter_headers)[0]

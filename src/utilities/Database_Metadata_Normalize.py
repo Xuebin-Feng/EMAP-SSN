@@ -212,18 +212,6 @@ def validate_field_groups(selected_groups: Sequence[str] | None) -> list[str]:
     return ordered
 
 
-def required_uniprot_fields(selected_groups: Sequence[str]) -> list[str]:
-    """Return the deduplicated UniProtKB REST ``fields`` list needed for ``selected_groups``."""
-    fields: list[str] = list(UNIPROT_CORE_FIELDS)
-    seen = set(fields)
-    for gid in selected_groups:
-        for field_name in UNIPROT_GROUP_EXTRA_FIELDS.get(gid, ()):
-            if field_name not in seen:
-                seen.add(field_name)
-                fields.append(field_name)
-    return fields
-
-
 def clean_semicolon_list(value: str | None) -> str:
     """Normalize semicolon-separated UniProt cross-references (strip trailing ';')."""
     if not value:

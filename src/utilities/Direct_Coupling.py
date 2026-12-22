@@ -34,8 +34,18 @@ import re
 import numpy as np
 
 from utilities import Alignment_Profiles
+from utilities import Numba_Threads
 from utilities.Job_Cancellation import raise_if_cancelled
 from utilities.Localization import Message
+
+try:
+    from numba import njit as _njit, prange as _prange
+
+    _NUMBA_AVAILABLE = True
+except ImportError:
+    _njit = None
+    _prange = range
+    _NUMBA_AVAILABLE = False
 
 
 STANDARD_AAS = Alignment_Profiles.STANDARD_AAS
@@ -79,6 +89,7 @@ _FLOAT64_DIM_THRESHOLD = 4000
 _GPU_INV_DIM_THRESHOLD = 1600
 _CHUNK_TARGET_BYTES = 64 * 1024 * 1024
 _MI_TILE_COLS = 128
+_MI_CACHE_TARGET_BYTES = 256 * 1024 * 1024
 
 _ATOM_RE_SRC = r"(?:\(\s*[+-]?\d+(?:\.\d+)?\s*\)|[+-]?\d+(?:\.\d+)?|E(?:ND)?)"
 _SINGLE_ATOM_RE = re.compile(rf"^{_ATOM_RE_SRC}$", re.IGNORECASE)
@@ -311,36 +322,6 @@ def stats_from_aa_counts(
     )
 
 
-def compute_column_stats(
-    encoded: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, list[str]]:
-    """Compute per-column occupancy, normalized conservation (0..1), and consensus residue.
-
-    ``encoded`` is an ``(M, L)`` ``int8`` array where ``0..19`` encode
-    ``STANDARD_AAS`` and ``-1`` marks gaps or non-standard symbols.
-    """
-    arr = np.asarray(encoded, dtype=np.int8)
-    if arr.ndim != 2:
-        raise ValueError(Message("Encoded alignment must be a 2-D array."))
-    n_seqs, n_cols = arr.shape
-    if n_cols == 0 or n_seqs == 0:
-        return stats_from_aa_counts(np.zeros((n_cols, 20), dtype=np.int64), n_seqs)
-
-    counts = np.zeros((n_cols, 20), dtype=np.int64)
-    chunk_rows = max(64, min(n_seqs, 4096))
-    for start in range(0, n_seqs, chunk_rows):
-        stop = min(n_seqs, start + chunk_rows)
-        sub = arr[start:stop]
-        rows_idx, cols_idx = np.nonzero(sub >= 0)
-        if rows_idx.size == 0:
-            continue
-        aa_idx = sub[rows_idx, cols_idx].astype(np.int64)
-        flat = cols_idx.astype(np.int64) * 20 + aa_idx
-        counts += np.bincount(flat, minlength=n_cols * 20).reshape(n_cols, 20)
-
-    return stats_from_aa_counts(counts, n_seqs)
-
-
 def _confidence_tier(meff_over_l: float) -> str:
     if meff_over_l >= 5.0:
         return "strong"
@@ -416,8 +397,141 @@ def _accumulate_weighted_frequencies(
     return f_i_emp, f_ij
 
 
+if _NUMBA_AVAILABLE:
+
+    @_njit(parallel=True, cache=True)
+    def _csr_extract_colmap_par_nb(
+        indptr: np.ndarray,
+        indices: np.ndarray,
+        data: np.ndarray,
+        rows: np.ndarray,
+        col_map: np.ndarray,
+        out: np.ndarray,
+    ) -> None:
+        n_rows = rows.shape[0]
+        for i in _prange(n_rows):
+            r = rows[i]
+            start = indptr[r]
+            end = indptr[r + 1]
+            for p in range(start, end):
+                mc = col_map[indices[p]]
+                if mc >= 0:
+                    out[i, mc] = data[p]
+
+    @_njit(cache=True)
+    def _csr_extract_colmap_seq_nb(
+        indptr: np.ndarray,
+        indices: np.ndarray,
+        data: np.ndarray,
+        rows: np.ndarray,
+        col_map: np.ndarray,
+        out: np.ndarray,
+    ) -> None:
+        n_rows = rows.shape[0]
+        for i in range(n_rows):
+            r = rows[i]
+            start = indptr[r]
+            end = indptr[r + 1]
+            for p in range(start, end):
+                mc = col_map[indices[p]]
+                if mc >= 0:
+                    out[i, mc] = data[p]
+
+    @_njit(cache=True)
+    def _csr_extract_bsearch_nb(
+        indptr: np.ndarray,
+        indices: np.ndarray,
+        data: np.ndarray,
+        rows: np.ndarray,
+        cols: np.ndarray,
+        out: np.ndarray,
+    ) -> None:
+        n_rows = rows.shape[0]
+        n_cols = cols.shape[0]
+        for i in range(n_rows):
+            r = rows[i]
+            start = indptr[r]
+            end = indptr[r + 1]
+            for j in range(n_cols):
+                target = cols[j]
+                lo = start
+                hi = end
+                while lo < hi:
+                    mid = (lo + hi) >> 1
+                    if indices[mid] < target:
+                        lo = mid + 1
+                    else:
+                        hi = mid
+                if lo < end and indices[lo] == target:
+                    out[i, j] = data[lo]
+
+
+def extract_csr_uint8_block(
+    indptr: np.ndarray,
+    indices: np.ndarray,
+    data: np.ndarray,
+    n_mat_rows: int,
+    n_mat_cols: int,
+    rows: np.ndarray,
+    cols: np.ndarray,
+    *,
+    has_sorted_indices: bool = False,
+) -> np.ndarray | None:
+    """Fast O(nnz) ``col_map`` / binary-search CSR extraction into dense ``uint8``.
+
+    Returns ``None`` if Numba is unavailable or if inputs require SciPy fallback
+    (out-of-bounds indices or duplicate requested columns on wide extracts).
+    """
+    if not _NUMBA_AVAILABLE:
+        return None
+    n_rows = int(rows.size)
+    n_cols = int(cols.size)
+    if n_rows == 0 or n_cols == 0:
+        return np.zeros((n_rows, n_cols), dtype=np.uint8)
+
+    rows_norm = np.where(rows < 0, rows + n_mat_rows, rows).astype(np.intp, copy=False)
+    cols_norm = np.where(cols < 0, cols + n_mat_cols, cols).astype(np.intp, copy=False)
+    if bool(np.any((rows_norm < 0) | (rows_norm >= n_mat_rows))):
+        return None
+    if bool(np.any((cols_norm < 0) | (cols_norm >= n_mat_cols))):
+        return None
+
+    data_u8 = np.asarray(data, dtype=np.uint8)
+    out = np.zeros((n_rows, n_cols), dtype=np.uint8)
+
+    if has_sorted_indices and n_cols <= 8:
+        _csr_extract_bsearch_nb(indptr, indices, data_u8, rows_norm, cols_norm, out)
+        return out
+
+    col_map = np.full(n_mat_cols, -1, dtype=np.int32)
+    col_map[cols_norm] = np.arange(n_cols, dtype=np.int32)
+    if not np.array_equal(col_map[cols_norm], np.arange(n_cols, dtype=np.int32)):
+        return None
+
+    if n_rows >= 512:
+        with Numba_Threads.limited_threads(Numba_Threads.default_thread_count()):
+            _csr_extract_colmap_par_nb(indptr, indices, data_u8, rows_norm, col_map, out)
+    else:
+        _csr_extract_colmap_seq_nb(indptr, indices, data_u8, rows_norm, col_map, out)
+    return out
+
+
+def _mirror_lower_to_upper(mat: np.ndarray) -> None:
+    """Symmetrize a square matrix in-place by copying its lower triangle to its upper triangle."""
+    n = int(mat.shape[0])
+    block = 512
+    for i0 in range(0, n, block):
+        i1 = min(n, i0 + block)
+        diag = mat[i0:i1, i0:i1]
+        bi = i1 - i0
+        for r in range(bi):
+            diag[r, r + 1 :] = diag[r + 1 :, r]
+        if i1 < n:
+            mat[i0:i1, i1:] = mat[i1:, i0:i1].T
+
+
 def _invert_covariance(cov: np.ndarray) -> np.ndarray:
-    """Invert the connected covariance matrix, preferring GPU torch when large and available."""
+    """Invert the SPD connected covariance matrix via Cholesky, with LU fallback."""
     n_dim = cov.shape[0]
     if n_dim >= _GPU_INV_DIM_THRESHOLD:
         try:
@@ -434,13 +548,35 @@ def _invert_covariance(cov: np.ndarray) -> np.ndarray:
                 device = "mps"
             if device is not None:
                 tensor = None
+                chol = None
                 inv_tensor = None
                 try:
                     tensor = torch.from_numpy(cov).to(device=device)
-                    inv_tensor = torch.linalg.inv(tensor)
+                    try:
+                        chol, info = torch.linalg.cholesky_ex(tensor)
+                        cholesky_ok = int(info.item()) == 0
+                    except Exception:
+                        chol = None
+                        try:
+                            chol = torch.linalg.cholesky(tensor)
+                            cholesky_ok = True
+                        except RuntimeError:
+                            cholesky_ok = False
+                    if cholesky_ok and chol is not None:
+                        del tensor
+                        tensor = None
+                        inv_tensor = torch.cholesky_inverse(chol)
+                        del chol
+                        chol = None
+                    else:
+                        del chol
+                        chol = None
+                        inv_tensor = torch.linalg.inv(tensor)
+                        del tensor
+                        tensor = None
                     return inv_tensor.cpu().numpy()
                 finally:
-                    del tensor, inv_tensor
+                    del tensor, chol, inv_tensor
                     if device == "cuda":
                         torch.cuda.empty_cache()
         except Exception:
@@ -448,6 +584,25 @@ def _invert_covariance(cov: np.ndarray) -> np.ndarray:
 
     try:
         from scipy import linalg as sp_linalg
+        from scipy.linalg import lapack
+
+        if cov.dtype == np.float64:
+            potrf, potri = lapack.dpotrf, lapack.dpotri
+        elif cov.dtype == np.float32:
+            potrf, potri = lapack.spotrf, lapack.spotri
+        else:
+            potrf = potri = None
+
+        if potrf is not None and potri is not None:
+            # Passing cov.T when C-contiguous avoids an internal transpose because cov is symmetric.
+            src = cov.T if cov.flags["C_CONTIGUOUS"] else cov
+            c_fac, info = potrf(src, lower=1, overwrite_a=0)
+            if info == 0:
+                inv_mat, info2 = potri(c_fac, lower=1, overwrite_c=1)
+                if info2 == 0:
+                    _mirror_lower_to_upper(inv_mat)
+                    # inv_mat is F-contiguous and symmetric, so inv_mat.T is zero-copy C-contiguous.
+                    return inv_mat.T if inv_mat.flags["F_CONTIGUOUS"] else inv_mat
 
         return sp_linalg.inv(cov, overwrite_a=True, check_finite=False)
     except Exception:
@@ -513,18 +668,33 @@ def _compute_mfdca(
     if callable(progress_cb):
         progress_cb("scoring", 85, Message("Computing zero-sum Frobenius norms and APC..."))
 
-    j_blocks = j_mat.reshape(n_cols, 20, n_cols, 20).transpose(0, 2, 1, 3)
+    # Compute exact Ising-gauge (zero-sum) Frobenius norm directly on contiguous
+    # (n_cols, 20, n_cols, 20) blocks using the orthogonal-projection variance identity:
+    #   ||J - mean_a - mean_b + mean_ab||_F^2
+    #     = sum(J^2) - (1/20) * sum(row_sum^2) - (1/20) * sum(col_sum^2) + (1/400) * total_sum^2
+    if not j_mat.flags["C_CONTIGUOUS"] and j_mat.flags["F_CONTIGUOUS"]:
+        j_mat = j_mat.T
+    j_blocks = j_mat.reshape(n_cols, 20, n_cols, 20)
     frob = np.zeros((n_cols, n_cols), dtype=np.float64)
-    block_rows = max(1, min(n_cols, 64))
+    block_rows = max(1, min(n_cols, 32))
+    inv_20 = 1.0 / 20.0
+    inv_400 = 1.0 / 400.0
     for i0 in range(0, n_cols, block_rows):
         raise_if_cancelled()
         i1 = min(n_cols, i0 + block_rows)
         sub = j_blocks[i0:i1]
-        mean_a = sub.mean(axis=2, keepdims=True)
-        mean_b = sub.mean(axis=3, keepdims=True)
-        mean_ab = sub.mean(axis=(2, 3), keepdims=True)
-        sub_zs = sub - mean_a - mean_b + mean_ab
-        frob[i0:i1] = np.sqrt(np.sum(sub_zs * sub_zs, axis=(2, 3), dtype=np.float64))
+        row_sum = np.sum(sub, axis=3, dtype=np.float64)
+        col_sum = np.sum(sub, axis=1, dtype=np.float64)
+        total_sum = np.sum(row_sum, axis=1)
+        sum_sq = np.einsum("iajb,iajb->ij", sub, sub, dtype=np.float64)
+        frob_sq = (
+            sum_sq
+            - inv_20 * np.einsum("iaj,iaj->ij", row_sum, row_sum)
+            - inv_20 * np.einsum("ijb,ijb->ij", col_sum, col_sum)
+            + inv_400 * (total_sum * total_sum)
+        )
+        np.maximum(frob_sq, 0.0, out=frob_sq)
+        frob[i0:i1] = np.sqrt(frob_sq)
 
     del j_blocks, j_mat
     return _apply_apc(frob)
@@ -600,6 +770,115 @@ def _mi_block_from_joint_20(
     return np.maximum(mi, 0.0)
 
 
+if _NUMBA_AVAILABLE:
+
+    @_njit(parallel=True, cache=True)
+    def _mi_block_from_4d_nb(
+        acc_4d: np.ndarray,
+        f_i: np.ndarray,
+        f_j: np.ndarray,
+        same_tile: bool,
+    ) -> np.ndarray:
+        """Compute exact 21-state MI directly on contiguous ``(bi, 20, bj, 20)`` joint blocks."""
+        bi = acc_4d.shape[0]
+        bj = acc_4d.shape[2]
+        out = np.zeros((bi, bj), dtype=np.float64)
+        eps = 1e-9
+
+        f_i_gap = np.empty(bi, dtype=np.float64)
+        for i in range(bi):
+            s = 0.0
+            for a in range(20):
+                s += f_i[i, a]
+            g = 1.0 - s
+            if g < 0.0:
+                g = 0.0
+            elif g > 1.0:
+                g = 1.0
+            f_i_gap[i] = g
+
+        f_j_gap = np.empty(bj, dtype=np.float64)
+        for j in range(bj):
+            s = 0.0
+            for b in range(20):
+                s += f_j[j, b]
+            g = 1.0 - s
+            if g < 0.0:
+                g = 0.0
+            elif g > 1.0:
+                g = 1.0
+            f_j_gap[j] = g
+
+        for i in _prange(bi):
+            sum_a = np.empty(20, dtype=np.float64)
+            fig = f_i_gap[i]
+            j_start = i if same_tile else 0
+            for j in range(j_start, bj):
+                fjg = f_j_gap[j]
+                for b in range(20):
+                    sum_a[b] = 0.0
+                sum_ab = 0.0
+                mi_val = 0.0
+
+                for a in range(20):
+                    fa = f_i[i, a]
+                    sb = 0.0
+                    for b in range(20):
+                        p = float(acc_4d[i, a, j, b])
+                        if p < 0.0:
+                            p = 0.0
+                        sb += p
+                        sum_a[b] += p
+                        if p > 1e-12:
+                            denom = fa * f_j[j, b]
+                            if denom > 1e-15:
+                                mi_val += p * math.log((p + eps) / (denom + eps))
+                    sum_ab += sb
+                    p_ag = fa - sb
+                    if p_ag > 1e-12:
+                        denom_ag = fa * fjg
+                        if denom_ag > 1e-15:
+                            mi_val += p_ag * math.log((p_ag + eps) / (denom_ag + eps))
+
+                for b in range(20):
+                    p_ga = f_j[j, b] - sum_a[b]
+                    if p_ga > 1e-12:
+                        denom_ga = fig * f_j[j, b]
+                        if denom_ga > 1e-15:
+                            mi_val += p_ga * math.log((p_ga + eps) / (denom_ga + eps))
+
+                p_gg = fig + fjg - 1.0 + sum_ab
+                if p_gg > 1e-12:
+                    denom_gg = fig * fjg
+                    if denom_gg > 1e-15:
+                        mi_val += p_gg * math.log((p_gg + eps) / (denom_gg + eps))
+
+                if mi_val < 0.0:
+                    mi_val = 0.0
+                out[i, j] = mi_val
+
+        if same_tile:
+            for i in range(bi):
+                for j in range(i + 1, bj):
+                    out[j, i] = out[i, j]
+
+        return out
+
+
+def _score_mi_acc_block(
+    acc_4d: np.ndarray,
+    f_i: np.ndarray,
+    f_j: np.ndarray,
+    *,
+    same_tile: bool,
+) -> np.ndarray:
+    """Compute exact 21-state MI for a contiguous ``(bi, 20, bj, 20)`` joint frequency block."""
+    if _NUMBA_AVAILABLE:
+        with Numba_Threads.limited_threads(Numba_Threads.default_thread_count()):
+            return _mi_block_from_4d_nb(acc_4d, f_i, f_j, same_tile)
+    return _mi_block_from_joint_20(acc_4d.transpose(0, 2, 1, 3), f_i, f_j)
+
+
 def _compute_mi(
     encoded: np.ndarray,
     weights: np.ndarray,
@@ -621,7 +900,11 @@ def _compute_mi(
         raise_if_cancelled()
         if callable(progress_cb):
             progress_cb("scoring", 65, Message("Computing 21-state Mutual Information and APC..."))
-        joint = f_ij.reshape(n_cols, 20, n_cols, 20).transpose(0, 2, 1, 3)
+        joint_4d = f_ij.reshape(n_cols, 20, n_cols, 20)
+        if _NUMBA_AVAILABLE:
+            mi_mat = _score_mi_acc_block(joint_4d, f_i_emp, f_i_emp, same_tile=True)
+            return _apply_apc(mi_mat)
+        joint = joint_4d.transpose(0, 2, 1, 3)
         mi_mat = np.zeros((n_cols, n_cols), dtype=np.float64)
         tile = 64
         for i0 in range(0, n_cols, tile):
@@ -635,7 +918,8 @@ def _compute_mi(
                     mi_mat[j0:j1, i0:i1] = block.T
         return _apply_apc(mi_mat)
 
-    # Tiled BLAS accumulation for wide alignments (L > 500) to bound peak RAM.
+    # Tiled BLAS accumulation for wide alignments (L > 500) to bound peak RAM while
+    # encoding each (tile, row_block) once (or per super-tile) instead of O(n_tiles) times.
     f_i_counts = np.zeros(n_cols * 20, dtype=np.float64)
     chunk_rows = max(64, min(n_seqs, 4096))
     for start in range(0, n_seqs, chunk_rows):
@@ -654,6 +938,7 @@ def _compute_mi(
     total_pairs = n_tiles * (n_tiles + 1) // 2
     done_pairs = 0
     mi_mat = np.zeros((n_cols, n_cols), dtype=np.float64)
+    m_eff_f32 = np.float32(m_eff)
 
     def _tile_one_hot(c0: int, c1: int, r0: int, r1: int) -> np.ndarray:
         width = (c1 - c0) * 20
@@ -664,33 +949,113 @@ def _compute_mi(
             mat[ri, ci.astype(np.intp) * 20 + sub[ri, ci].astype(np.intp)] = sqrt_w[r0:r1][ri]
         return mat
 
-    row_block = max(64, min(n_seqs, _CHUNK_TARGET_BYTES // max(1, tile * 20 * 4 * 2)))
-    for ti in range(n_tiles):
+    def _finalize_pair(ti: int, tj: int, acc: np.ndarray) -> None:
+        nonlocal done_pairs
         i0 = ti * tile
         i1 = min(n_cols, i0 + tile)
+        j0 = tj * tile
+        j1 = min(n_cols, j0 + tile)
         bi = i1 - i0
-        for tj in range(ti, n_tiles):
+        bj = j1 - j0
+        acc /= m_eff_f32
+        block = _score_mi_acc_block(
+            acc.reshape(bi, 20, bj, 20),
+            f_i_emp[i0:i1],
+            f_i_emp[j0:j1],
+            same_tile=(ti == tj),
+        )
+        mi_mat[i0:i1, j0:j1] = block
+        if ti != tj:
+            mi_mat[j0:j1, i0:i1] = block.T
+        done_pairs += 1
+        if callable(progress_cb):
+            frac = done_pairs / float(max(1, total_pairs))
+            progress_cb("scoring", int(25 + frac * 65), Message("Computing 21-state Mutual Information and APC..."))
+
+    tile_full_bytes = n_seqs * tile * 20 * 4
+    if n_tiles * tile_full_bytes <= _MI_CACHE_TARGET_BYTES:
+        # All tile one-hot encodings fit in budget: encode every tile exactly once.
+        x_tiles: list[np.ndarray | None] = []
+        for t in range(n_tiles):
             raise_if_cancelled()
-            j0 = tj * tile
-            j1 = min(n_cols, j0 + tile)
-            bj = j1 - j0
-            acc = np.zeros((bi * 20, bj * 20), dtype=np.float32)
-            for r0 in range(0, n_seqs, row_block):
+            c0 = t * tile
+            c1 = min(n_cols, c0 + tile)
+            x_tiles.append(_tile_one_hot(c0, c1, 0, n_seqs))
+
+        for ti in range(n_tiles):
+            xi = x_tiles[ti]
+            assert xi is not None
+            for tj in range(ti, n_tiles):
                 raise_if_cancelled()
-                r1 = min(n_seqs, r0 + row_block)
-                xi = _tile_one_hot(i0, i1, r0, r1)
-                xj = xi if ti == tj else _tile_one_hot(j0, j1, r0, r1)
-                acc += xi.T @ xj
-            acc /= np.float32(m_eff)
-            joint_block = acc.reshape(bi, 20, bj, 20).transpose(0, 2, 1, 3)
-            block = _mi_block_from_joint_20(joint_block, f_i_emp[i0:i1], f_i_emp[j0:j1])
-            mi_mat[i0:i1, j0:j1] = block
-            if ti != tj:
-                mi_mat[j0:j1, i0:i1] = block.T
-            done_pairs += 1
-            if callable(progress_cb):
-                frac = done_pairs / float(max(1, total_pairs))
-                progress_cb("scoring", int(25 + frac * 65), Message("Computing 21-state Mutual Information and APC..."))
+                xj = xi if ti == tj else x_tiles[tj]
+                assert xj is not None
+                acc = xi.T @ xj
+                _finalize_pair(ti, tj, acc)
+            x_tiles[ti] = None
+    elif tile_full_bytes <= _CHUNK_TARGET_BYTES:
+        # Single full tile fits in memory: cache a strip of ti tiles and sweep tj once per strip.
+        ti_strip = max(1, min(n_tiles, _MI_CACHE_TARGET_BYTES // max(1, tile_full_bytes)))
+        for ti0 in range(0, n_tiles, ti_strip):
+            raise_if_cancelled()
+            ti1 = min(n_tiles, ti0 + ti_strip)
+            xi_cache = [
+                _tile_one_hot(t * tile, min(n_cols, (t + 1) * tile), 0, n_seqs)
+                for t in range(ti0, ti1)
+            ]
+            for tj in range(ti0, n_tiles):
+                raise_if_cancelled()
+                if tj < ti1:
+                    xj = xi_cache[tj - ti0]
+                else:
+                    xj = _tile_one_hot(tj * tile, min(n_cols, (tj + 1) * tile), 0, n_seqs)
+                for idx_i, ti in enumerate(range(ti0, min(ti1, tj + 1))):
+                    raise_if_cancelled()
+                    acc = xi_cache[idx_i].T @ xj
+                    _finalize_pair(ti, tj, acc)
+                del xj
+            del xi_cache
+    else:
+        # Very deep & wide alignment: row-block inside 2x2 tile super-blocks so each
+        # (tile, row_block) one-hot matrix is reused across the super-block within bounded RAM.
+        row_block = max(64, min(n_seqs, _CHUNK_TARGET_BYTES // max(1, tile * 20 * 4 * 2)))
+        super_dim = 2
+        for ti0 in range(0, n_tiles, super_dim):
+            ti1 = min(n_tiles, ti0 + super_dim)
+            for tj0 in range(ti0, n_tiles, super_dim):
+                raise_if_cancelled()
+                tj1 = min(n_tiles, tj0 + super_dim)
+                pairs: list[tuple[int, int]] = [
+                    (ti, tj)
+                    for ti in range(ti0, ti1)
+                    for tj in range(max(ti, tj0), tj1)
+                ]
+                accs: dict[tuple[int, int], np.ndarray] = {}
+                for ti, tj in pairs:
+                    bi = min(n_cols, (ti + 1) * tile) - ti * tile
+                    bj = min(n_cols, (tj + 1) * tile) - tj * tile
+                    accs[(ti, tj)] = np.zeros((bi * 20, bj * 20), dtype=np.float32)
+
+                for r0 in range(0, n_seqs, row_block):
+                    raise_if_cancelled()
+                    r1 = min(n_seqs, r0 + row_block)
+                    xi_blk = {
+                        ti: _tile_one_hot(ti * tile, min(n_cols, (ti + 1) * tile), r0, r1)
+                        for ti in range(ti0, ti1)
+                    }
+                    xj_blk = {
+                        tj: (
+                            xi_blk[tj]
+                            if tj in xi_blk
+                            else _tile_one_hot(tj * tile, min(n_cols, (tj + 1) * tile), r0, r1)
+                        )
+                        for tj in range(tj0, tj1)
+                    }
+                    for ti, tj in pairs:
+                        accs[(ti, tj)] += xi_blk[ti].T @ xj_blk[tj]
+                    del xi_blk, xj_blk
+
+                for ti, tj in pairs:
+                    _finalize_pair(ti, tj, accs.pop((ti, tj)))
 
     return _apply_apc(mi_mat)
 

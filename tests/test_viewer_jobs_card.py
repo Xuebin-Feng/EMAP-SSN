@@ -580,13 +580,10 @@ class SectionOverSchedulerTests(ScheduledJobsCase):
 
 
 class CardTests(ScheduledJobsCase):
-    """The card holds the section between the files and the controls, and follows it as the card is open."""
+    """The tabbed card hosts JobsSection in its Jobs tab and follows background jobs live."""
 
     def setUp(self):
         super().setUp()
-        # Tall enough for the card whole above its button, and for the jobs these tests hold, in any font: the
-        # empty card is over 700 px high in the offscreen platform's. A card that does not fit is held to its
-        # room and scrolls, and it could not grow when a job came.
         self.host = RecordingCanvas()
         self.addCleanup(dispose, self.host)
         self.host.setGeometry(10, 0, 1000, 1600)
@@ -604,31 +601,29 @@ class CardTests(ScheduledJobsCase):
         self.scheduler.changed.connect(self.button.refresh_card_jobs)
 
     def open_card(self):
-        card = self.button.toggle_card()
+        card = self.button.open_to_tab("jobs")
         flush(self.app)
         self.assertTrue(card.isVisible())
+        self.assertEqual(card.active_tab(), "jobs")
         return card
 
     def test_a_card_opened_over_jobs_that_are_already_there_fits_them_without_scrolling(self):
-        # The rows are made before the card is styled and shown, and size themselves as they are: the card
-        # measures again once they have, or its last rows would be cut off and need a scroll bar.
         first, entered = self.hold("a")
         self.assertTrue(entered.wait(10))
         self.hold("b")
         self.hold("c", lane="folding", lane_title=Message("Folding"))
         card = self.open_card()
-        QTest.qWait(150)   # the card measures again on the event loop's next turn, long before a clock tick
+        QTest.qWait(150)
         flush(self.app)
+        self.assertEqual(len(card.jobs_section.rows), 3)
+        self.assertEqual(card.jobs_badge_count(), 3)
         self.assertEqual(card.scroll.verticalScrollBar().maximum(), 0, "nothing is left to scroll to")
         self.assertEqual(card.scroll.horizontalScrollBar().maximum(), 0)
 
     def test_a_card_measures_itself_after_the_rows_a_queued_change_made_as_it_opened(self):
-        # A job queued from another thread reaches the card as an event of the loop, in the same turns that
-        # measure the card after it opened. The rows that change makes are not shown yet then, and a measure
-        # that ran before they were shown would leave them out and the card too short for them.
         first, entered = self.hold("a")
         self.assertTrue(entered.wait(10))
-        card = self.button.toggle_card()
+        card = self.button.open_to_tab("jobs")
         later = threading.Thread(target=lambda: (self.hold("b"), self.hold("c", lane="folding", lane_title=Message("Folding"))))
         later.start()
         later.join()
@@ -636,6 +631,7 @@ class CardTests(ScheduledJobsCase):
         QTest.qWait(150)
         flush(self.app)
         self.assertEqual(len(card.jobs_section.rows), 3)
+        self.assertEqual(card.jobs_badge_count(), 3)
         self.assertEqual(card.scroll.verticalScrollBar().maximum(), 0, "nothing is left to scroll to")
 
     def test_the_open_log_link_keeps_the_height_its_text_needs_inside_the_card(self):
@@ -657,20 +653,12 @@ class CardTests(ScheduledJobsCase):
         self.assertGreaterEqual(link.height(), link.sizeHint().height(), "the link is as tall as its text and padding")
         self.assertGreaterEqual(link.minimumHeight(), link.sizeHint().height() - 1, "and may not be made shorter")
 
-    def test_the_section_sits_between_the_files_and_the_controls_each_set_off_by_a_separator(self):
+    def test_the_jobs_section_lives_in_its_dedicated_jobs_tab(self):
         card = self.open_card()
-        section = card.jobs_section
-        body = card.body
-        top = lambda widget: widget.mapTo(body, QPoint(0, 0)).y()
-        embedding = card.path_fields["embedding"]
-        self.assertLess(top(embedding), top(section.heading))
-        self.assertLess(top(section.heading), top(card.controls_heading))
-        separators = sorted(top(frame) for frame in card.findChildren(type(card._separator())) if frame.objectName() == "controlsSeparator")
-        self.assertEqual(len(separators), 2)
-        self.assertLess(top(embedding), separators[0])
-        self.assertLess(separators[0], top(section.heading))
-        self.assertLess(top(section.heading), separators[1])
-        self.assertLess(separators[1], top(card.controls_heading))
+        self.assertIsNotNone(card.jobs_tab)
+        self.assertTrue(card.jobs_tab.isAncestorOf(card.jobs_section))
+        self.assertIs(card.jobs_tab.jobs_section, card.jobs_section)
+        self.assertIn("jobs", card.tab_keys())
 
     def test_with_no_job_the_card_holds_the_muted_line_and_a_card_with_no_source_holds_no_section(self):
         card = self.open_card()
@@ -680,25 +668,29 @@ class CardTests(ScheduledJobsCase):
                                controls_title="Mouse and keyboard controls")
         plain.move(20, 1560)
         plain.show()
-        card = plain.toggle_card()
+        card = plain.open_to_tab("jobs")
         self.assertIsNone(card.jobs_section)
+        self.assertEqual(card.jobs_tab.empty_label.text(), "No background jobs.")
         card.close()
 
-    def test_the_open_card_grows_upward_as_jobs_arrive_and_shrinks_when_they_are_gone(self):
+    def test_the_open_card_keeps_stable_height_and_updates_badge_as_jobs_arrive_and_finish(self):
         card = self.open_card()
         empty_height, bottom = card.height(), card.y() + card.height()
+        self.assertEqual(card.jobs_badge_count(), 0)
         first, entered = self.hold("a")
         self.assertTrue(entered.wait(10))
         second, _ = self.hold("b")
         third, _ = self.hold("c")
         self.assertTrue(self.wait_for(lambda: len(card.jobs_section.rows) == 3))
         flush(self.app)
-        self.assertGreater(card.height(), empty_height)
+        self.assertEqual(card.jobs_badge_count(), 3)
+        self.assertEqual(card.height(), empty_height, "tabbed card height stays stable when jobs arrive")
         self.assertEqual(card.y() + card.height(), bottom, "the card stays above its button")
         self.assertGreaterEqual(card.y(), 0)
         self.gate.set()
         self.assertTrue(self.wait_for(lambda: card.jobs_section.empty.isVisible()))
         flush(self.app)
+        self.assertEqual(card.jobs_badge_count(), 0)
         self.assertEqual(card.height(), empty_height)
 
     def test_new_jobs_never_take_the_keyboard_from_the_canvas(self):

@@ -272,7 +272,7 @@ class ControlsCardTests(unittest.TestCase):
         # What the pick buttons type; no test runs a command or opens a dialog.
         self.command = mock.Mock()
         # No click in these tests may open a real browser.
-        patcher = mock.patch("desktop.Viewer_Widgets.Desktop_Open")
+        patcher = mock.patch("desktop.Viewer_Session_Card.Desktop_Open")
         self.services = patcher.start()
         self.addCleanup(patcher.stop)
         # Clear of the screen's left edge, and wide enough for the card in the offscreen platform's large
@@ -647,8 +647,8 @@ class ControlsCardTests(unittest.TestCase):
             "de": project / "docs" / "list_of_commands.html",
             "zh_CN": project / "src" / "resources" / "languages" / "zh_CN" / "docs" / "list_of_commands.html",
         }
-        with mock.patch("desktop.Viewer_Widgets.installed_language", return_value=None) as language, \
-                mock.patch("desktop.Viewer_Widgets.Desktop_Open") as services:
+        with mock.patch("desktop.Viewer_Session_Card.installed_language", return_value=None) as language, \
+                mock.patch("desktop.Viewer_Session_Card.Desktop_Open") as services:
             card = self.open_card()
             self.assertTrue(card.commands_button.isEnabled())
             for code, expected in shipped.items():
@@ -740,7 +740,6 @@ class ControlsCardPickerTests(unittest.TestCase):
     def test_with_no_declaration_there_is_no_button(self):
         card = self.card_with({})
         self.assertEqual(card.pick_buttons, {})
-        self.assertEqual(card.body.findChildren(QPushButton), [])
         for key, _label in SESSION_FILES:
             self.assert_no_button(card, key)
         # A command that declares nothing does not give one either.

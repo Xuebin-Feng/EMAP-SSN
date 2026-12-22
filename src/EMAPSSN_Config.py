@@ -639,33 +639,21 @@ def _handoff_to_layout_generator(
     session_extras=None,
     job_label=None,
 ):
-    """Launch the layout generator embedded in Config's live log panel (or in a terminal if no runner)."""
+    """Launch the layout generator embedded in Config's live log panel."""
+    if runner is None:
+        raise RuntimeError("Embedded layout runner is required to launch the layout generator.")
     executable = executable or sys.executable
     project_root = os.path.abspath(project_root)
-    if runner is not None:
-        return runner.start(
-            project_root,
-            layout_settings_path,
-            env,
-            launch_viewer=launch_viewer,
-            expected_cache_path=expected_cache_path,
-            viewer_snapshot=viewer_snapshot,
-            session_extras=session_extras,
-            executable=executable,
-            job_label=job_label,
-        )
-    generator_script = os.path.join(project_root, "src", "Layout_Cache_Generator.py")
-    argv = [executable, "-u", generator_script, layout_settings_path]
-    if launch_viewer:
-        argv.append("--launch-viewer")
-    argv.append("--delete-settings")
-    return launch_in_terminal(
-        argv,
-        cwd=project_root,
-        env=env,
-        hold=HoldMode.ON_ERROR,
-        title="EMAP-SSN Layout Generator",
-        platform_name=platform_name,
+    return runner.start(
+        project_root,
+        layout_settings_path,
+        env,
+        launch_viewer=launch_viewer,
+        expected_cache_path=expected_cache_path,
+        viewer_snapshot=viewer_snapshot,
+        session_extras=session_extras,
+        executable=executable,
+        job_label=job_label,
     )
 
 
@@ -5403,11 +5391,6 @@ if __name__ == "__main__":
             self.inputs["TOP_EDGE_PERCENT"] = self.spin_top
             self.labels["FILTER_MIN_OCCUPANCY"] = lbl_min_occ
             self.inputs["FILTER_MIN_OCCUPANCY"] = self.spin_min_occ
-
-            # Retain the previous internal attribute names for compatibility.
-            self.line_thresh = self.spin_thresh
-            self.line_top = self.spin_top
-            self.line_min_occ = self.spin_min_occ
 
             self._edge_filter_mode = (
                 EDGE_FILTER_MODE_TOP_EDGE

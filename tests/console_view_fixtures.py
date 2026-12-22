@@ -30,8 +30,14 @@ from PySide6.QtGui import QGuiApplication  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from desktop.Console_View import ConsoleWindow  # noqa: E402
+from desktop.Studio_Theme import high_contrast, theme_color, theme_tokens  # noqa: E402
 from tests.theme_fixture import apply_theme_for_class  # noqa: E402
 from utilities.Console_Capture import Recorder  # noqa: E402
+
+
+def dark_tokens(color=None):
+    """Dark Studio Theme tokens for Console window assertions."""
+    return theme_tokens(color or theme_color(), high_contrast=high_contrast(), dark=True)
 
 
 # The capture a WindowCase gives its windows, unless a test names another (None: a program that keeps no output).

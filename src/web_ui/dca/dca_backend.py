@@ -51,6 +51,7 @@ from utilities.Direct_Coupling import (
     STANDARD_AAS,
     compute_coupling_matrix,
     compute_pair_breakdown,
+    extract_csr_uint8_block,
     extract_top_pairs,
     format_pairs_csv,
     hex_to_rgba,
@@ -227,11 +228,26 @@ def _extract_raw_block(matrix, row_indices, col_indices) -> np.ndarray:
     """Extract a dense uint8 submatrix for ``(row_indices, col_indices)`` from CSR or ndarray."""
     rows = np.asarray(row_indices, dtype=np.intp)
     cols = np.asarray(col_indices, dtype=np.intp)
-    if rows.size == 0 or cols.size == 0:
-        return np.zeros((rows.size, cols.size), dtype=np.uint8)
+    n_rows = int(rows.size)
+    n_cols = int(cols.size)
+    if n_rows == 0 or n_cols == 0:
+        return np.zeros((n_rows, n_cols), dtype=np.uint8)
     if sparse.issparse(matrix):
+        if getattr(matrix, "format", None) == "csr" and getattr(matrix, "has_canonical_format", False):
+            fast = extract_csr_uint8_block(
+                matrix.indptr,
+                matrix.indices,
+                matrix.data,
+                int(matrix.shape[0]),
+                int(matrix.shape[1]),
+                rows,
+                cols,
+                has_sorted_indices=bool(getattr(matrix, "has_sorted_indices", False)),
+            )
+            if fast is not None:
+                return fast
         sub = matrix[rows]
-        if sub.shape[1] != cols.size or not np.array_equal(cols, np.arange(sub.shape[1])):
+        if sub.shape[1] != n_cols or not np.array_equal(cols, np.arange(sub.shape[1])):
             sub = sub[:, cols]
         return np.asarray(sub.toarray(), dtype=np.uint8)
     return np.asarray(matrix[np.ix_(rows, cols)], dtype=np.uint8)
@@ -947,11 +963,7 @@ def handle_dca_msa_index(viewer, request):
     col_occ, col_cons, col_consensus = stats_from_aa_counts(counts, len(aln_rows))
 
     selected_mask = snap["selected_mask"]
-    selected_rows = [
-        int(row_idx)
-        for row_idx, node_idx in enumerate(node_indices.tolist())
-        if selected_mask[node_idx]
-    ]
+    selected_rows = np.flatnonzero(selected_mask[node_indices]).tolist()
     highlighted_node = snap["highlighted_node"]
     highlighted_row = None
     if highlighted_node is not None and node_indices.size:

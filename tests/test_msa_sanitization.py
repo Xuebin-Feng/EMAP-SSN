@@ -8,9 +8,11 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 import h5py
 import numpy as np
+from scipy import sparse
 
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -96,7 +98,7 @@ class MSAFastaSanitizationTests(unittest.TestCase):
             original = Path(path).read_bytes()
             output = io.StringIO()
             with redirect_stdout(output):
-                loader = Alignment_Manager.load_alignment_smart(path)
+                loader = Alignment_Manager.load_alignment_with_reason(path)[0]
 
             self.assertEqual(Path(path).read_bytes(), original)
 
@@ -141,24 +143,34 @@ class MSAFastaSanitizationTests(unittest.TestCase):
         finally:
             set_translator(previous)
 
-    def test_load_alignment_smart_keeps_returning_only_the_alignment(self):
+    def test_load_alignment_with_reason_handles_empty_missing_and_valid_paths(self):
         with tempfile.TemporaryDirectory() as directory:
             good = os.path.join(directory, "good.fasta")
             write_fasta(good, [("one", "AC")])
             with redirect_stdout(io.StringIO()):
-                self.assertIsNone(Alignment_Manager.load_alignment_smart(""))
-                self.assertIsNone(Alignment_Manager.load_alignment_smart("none"))
+                self.assertEqual(Alignment_Manager.load_alignment_with_reason(""), (None, None))
+                self.assertEqual(Alignment_Manager.load_alignment_with_reason("none"), (None, None))
                 self.assertEqual(Alignment_Manager.load_alignment_with_reason("None"), (None, None))
-                self.assertIsNone(Alignment_Manager.load_alignment_smart(os.path.join(directory, "x.txt")))
-                self.assertIsNone(Alignment_Manager.load_alignment_smart(os.path.join(directory, "x.h5")))
-                self.assertIsNotNone(Alignment_Manager.load_alignment_smart(good))
+                loader_txt, reason_txt = Alignment_Manager.load_alignment_with_reason(
+                    os.path.join(directory, "x.txt")
+                )
+                self.assertIsNone(loader_txt)
+                self.assertIsNotNone(reason_txt)
+                loader_h5, reason_h5 = Alignment_Manager.load_alignment_with_reason(
+                    os.path.join(directory, "x.h5")
+                )
+                self.assertIsNone(loader_h5)
+                self.assertIsNotNone(reason_h5)
+                loader_good, reason_good = Alignment_Manager.load_alignment_with_reason(good)
+                self.assertIsNotNone(loader_good)
+                self.assertIsNone(reason_good)
 
     def test_header_sanitization_collision_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "collision.fasta")
             write_fasta(path, [("A?", "AC"), ("A#", "AC")])
             with redirect_stdout(io.StringIO()) as output:
-                loader = Alignment_Manager.load_alignment_smart(path)
+                loader = Alignment_Manager.load_alignment_with_reason(path)[0]
 
         self.assertIsNone(loader)
         self.assertIn("creates a duplicate header", output.getvalue())
@@ -168,10 +180,10 @@ class MSAFastaSanitizationTests(unittest.TestCase):
             path = os.path.join(directory, "filtered_invalid.fasta")
             write_fasta(path, [("kept", "AC"), ("excluded", "A")])
             with redirect_stdout(io.StringIO()) as output:
-                loader = Alignment_Manager.load_alignment_smart(
+                loader = Alignment_Manager.load_alignment_with_reason(
                     path,
                     filter_headers=["kept"],
-                )
+                )[0]
 
         self.assertIsNone(loader)
         self.assertIn("equal aligned lengths", output.getvalue())
@@ -182,7 +194,7 @@ class MSAFastaSanitizationTests(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write("AC\n>one\nAC\n")
             with redirect_stdout(io.StringIO()) as output:
-                loader = Alignment_Manager.load_alignment_smart(path)
+                loader = Alignment_Manager.load_alignment_with_reason(path)[0]
 
         self.assertIsNone(loader)
         self.assertIn("before the first header", output.getvalue())
@@ -249,7 +261,7 @@ class SparseHDF5SanitizationTests(unittest.TestCase):
                 mapping={"1": "A", "2": "C"},
             )
             with redirect_stdout(io.StringIO()) as output:
-                loader = Alignment_Manager.load_alignment_smart(path)
+                loader = Alignment_Manager.load_alignment_with_reason(path)[0]
 
         self.assertIsNone(loader)
         self.assertIn("duplicate column indices", output.getvalue())
@@ -265,7 +277,7 @@ class SparseHDF5SanitizationTests(unittest.TestCase):
                 hf.create_dataset("headers", data=np.array([b"one"]))
                 hf.create_dataset("int_to_aa", data=json.dumps({"1": "A"}))
             with redirect_stdout(io.StringIO()) as output:
-                loader = Alignment_Manager.load_alignment_smart(path)
+                loader = Alignment_Manager.load_alignment_with_reason(path)[0]
 
         self.assertIsNone(loader)
         self.assertIn("local hard link", output.getvalue())
@@ -310,7 +322,7 @@ class SparseHDF5SanitizationTests(unittest.TestCase):
             for path, expected in expected_messages:
                 with self.subTest(path=path):
                     with redirect_stdout(io.StringIO()) as output:
-                        loader = Alignment_Manager.load_alignment_smart(path)
+                        loader = Alignment_Manager.load_alignment_with_reason(path)[0]
                     self.assertIsNone(loader)
                     self.assertIn(expected, output.getvalue())
 
@@ -326,10 +338,226 @@ class SparseHDF5SanitizationTests(unittest.TestCase):
                 hf.create_dataset("headers", data=np.array([b"\xff"], dtype="S1"))
                 hf.create_dataset("int_to_aa", data=json.dumps({"1": "A"}))
             with redirect_stdout(io.StringIO()) as output:
-                loader = Alignment_Manager.load_alignment_smart(path)
+                loader = Alignment_Manager.load_alignment_with_reason(path)[0]
 
         self.assertIsNone(loader)
         self.assertIn("not valid UTF-8", output.getvalue())
+
+
+class MSAFastPathRegressionTests(unittest.TestCase):
+    def test_in_memory_sparse_loader_vectorized_lowercase_ragged_non_ascii_and_empty_filter(self):
+        from utilities.Sequence_Utils import MSASanitizationStats
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "mixed.fasta")
+            write_fasta(
+                path,
+                [
+                    ("s1", "ac-g.B"),
+                    ("s2", "A\u00e9*G?U"),
+                    ("s3", "------"),
+                ],
+            )
+            with redirect_stdout(io.StringIO()):
+                loader = Alignment_Manager.InMemorySparseLoader(path)
+                empty_filter = Alignment_Manager.InMemorySparseLoader(path, filter_headers=[])
+                miss_filter = Alignment_Manager.InMemorySparseLoader(path, filter_headers=["absent"])
+
+        self.assertTrue(loader.matrix.has_sorted_indices)
+        self.assertTrue(loader.matrix.has_canonical_format)
+        self.assertEqual([str(loader[i].seq) for i in range(len(loader))], ["AC-G-B", "AXXGXU", "------"])
+        for empty_loader in (empty_filter, miss_filter):
+            self.assertEqual(empty_loader.n_seqs, 0)
+            self.assertEqual(empty_loader.n_cols, 6)
+            self.assertEqual(empty_loader.matrix.shape, (0, 6))
+            self.assertEqual(empty_loader.matrix.nnz, 0)
+            np.testing.assert_array_equal(empty_loader.matrix.indptr, np.array([0], dtype=np.int32))
+
+        # Exercise defensive ragged/non-ASCII/lowercase fallback branches directly.
+        fake_headers = ["r_full", "r_short_lower", "r_non_ascii", "r_gaps"]
+        fake_seqs = ["AC-D", "aC", "A\u00e9-D", "----"]
+        with mock.patch.object(
+            Alignment_Manager,
+            "load_sanitized_msa_fasta",
+            return_value=(fake_headers, fake_seqs, MSASanitizationStats()),
+        ), redirect_stdout(io.StringIO()):
+            fallback_loader = Alignment_Manager.InMemorySparseLoader("virtual.fasta")
+
+        expected = np.zeros((len(fake_seqs), len(fake_seqs[0])), dtype=np.uint8)
+        for row_i, seq in enumerate(fake_seqs):
+            for col_i, ch in enumerate(seq):
+                code = AA_TO_INT.get(ch)
+                if code is not None:
+                    expected[row_i, col_i] = code
+        np.testing.assert_array_equal(fallback_loader.matrix.toarray(), expected)
+        self.assertTrue(fallback_loader.matrix.has_sorted_indices)
+        self.assertTrue(fallback_loader.matrix.has_canonical_format)
+
+        # Sequence exceeding alignment_length in fallback raises ValueError.
+        with mock.patch.object(
+            Alignment_Manager,
+            "load_sanitized_msa_fasta",
+            return_value=(["a", "b"], ["AC", "ACDE"], MSASanitizationStats()),
+        ), redirect_stdout(io.StringIO()):
+            with self.assertRaises(ValueError):
+                Alignment_Manager.InMemorySparseLoader("overflow.fasta")
+
+    def test_sparse_loader_monotonic_fast_path_and_unsorted_row_duplicates(self):
+        mapping = {str(AA_TO_INT[ch]): ch for ch in "ACDEFG"}
+        with tempfile.TemporaryDirectory() as directory:
+            # Strictly ascending per row, with empty row and inter-row index drops (fast-path).
+            mono_path = os.path.join(directory, "monotonic.h5")
+            write_sparse_h5(
+                mono_path,
+                shape=(4, 6),
+                data=[AA_TO_INT["A"], AA_TO_INT["C"], AA_TO_INT["D"], AA_TO_INT["E"], AA_TO_INT["F"], AA_TO_INT["G"]],
+                indices=[1, 4, 0, 2, 5, 0],
+                indptr=[0, 2, 2, 5, 6],
+                headers=["r0", "r1", "r2", "r3"],
+                mapping=mapping,
+            )
+            with redirect_stdout(io.StringIO()):
+                mono = Alignment_Manager.SparseAlignmentLoader(mono_path)
+            self.assertEqual(
+                [str(mono[i].seq) for i in range(4)],
+                ["-A--C-", "------", "D-E--F", "G-----"],
+            )
+
+            # Unsorted column indices within rows but NO duplicates -> valid.
+            unsorted_ok = os.path.join(directory, "unsorted_ok.h5")
+            write_sparse_h5(
+                unsorted_ok,
+                shape=(2, 5),
+                data=[AA_TO_INT["D"], AA_TO_INT["A"], AA_TO_INT["C"], AA_TO_INT["F"], AA_TO_INT["E"]],
+                indices=[3, 1, 2, 4, 0],
+                indptr=[0, 3, 5],
+                headers=["r0", "r1"],
+                mapping=mapping,
+            )
+            with redirect_stdout(io.StringIO()):
+                loader_ok = Alignment_Manager.SparseAlignmentLoader(unsorted_ok)
+            self.assertEqual([str(loader_ok[i].seq) for i in range(2)], ["-ACD-", "E---F"])
+
+            # Non-adjacent duplicate inside an unsorted row -> rejected with row number.
+            non_adj_dup = os.path.join(directory, "non_adj_dup.h5")
+            write_sparse_h5(
+                non_adj_dup,
+                shape=(2, 5),
+                data=[AA_TO_INT["A"], AA_TO_INT["C"], AA_TO_INT["D"], AA_TO_INT["E"], AA_TO_INT["F"]],
+                indices=[0, 2, 3, 1, 3],
+                indptr=[0, 2, 5],
+                headers=["r0", "r1"],
+                mapping=mapping,
+            )
+            with redirect_stdout(io.StringIO()) as out_dup:
+                bad_loader, reason = Alignment_Manager.load_alignment_with_reason(non_adj_dup)
+            self.assertIsNone(bad_loader)
+            self.assertIsNotNone(reason)
+            self.assertIn("row 1", out_dup.getvalue())
+            self.assertIn("duplicate column indices", out_dup.getvalue())
+
+            # Adjacent duplicate after empty rows -> rejected with exact row index.
+            later_dup = os.path.join(directory, "later_dup.h5")
+            write_sparse_h5(
+                later_dup,
+                shape=(4, 4),
+                data=[AA_TO_INT["A"], AA_TO_INT["C"], AA_TO_INT["D"], AA_TO_INT["E"]],
+                indices=[0, 2, 1, 1],
+                indptr=[0, 0, 2, 2, 4],
+                headers=["r0", "r1", "r2", "r3"],
+                mapping=mapping,
+            )
+            with redirect_stdout(io.StringIO()) as out_later:
+                bad_later, _ = Alignment_Manager.load_alignment_with_reason(later_dup)
+            self.assertIsNone(bad_later)
+            self.assertIn("row 3", out_later.getvalue())
+            self.assertIn("duplicate column indices", out_later.getvalue())
+
+    def test_bulk_residue_checks_csc_cache_and_invalidation_on_matrix_replace(self):
+        records = [
+            ("s0", "AC-B-"),
+            ("s1", "C--A-"),
+            ("s2", "-CD-A"),
+            ("s3", "AD-B-"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            fasta_path = os.path.join(directory, "cache.fasta")
+            write_fasta(fasta_path, records)
+            h5_path = os.path.join(directory, "cache.h5")
+            with redirect_stdout(io.StringIO()):
+                mem_loader = Alignment_Manager.InMemorySparseLoader(fasta_path)
+            write_sparse_h5(
+                h5_path,
+                shape=mem_loader.matrix.shape,
+                data=mem_loader.matrix.data,
+                indices=mem_loader.matrix.indices,
+                indptr=mem_loader.matrix.indptr,
+                headers=mem_loader.headers,
+                mapping={str(k): v for k, v in INT_TO_AA.items()},
+            )
+            with redirect_stdout(io.StringIO()):
+                h5_loader = Alignment_Manager.SparseAlignmentLoader(h5_path)
+
+        for label, loader in (("in_memory", mem_loader), ("hdf5", h5_loader)):
+            with self.subTest(loader=label):
+                self.assertIsNone(loader._csc)
+                dense = loader.matrix.toarray()
+
+                # Single-residue & gap checks populate and reuse the CSC cache.
+                for col_idx in range(loader.n_cols):
+                    for ch in ("A", "C", "D", "B", "-", ".", "?"):
+                        expected = (
+                            dense[:, col_idx] == 0
+                            if ch in ("-", ".")
+                            else (dense[:, col_idx] == AA_TO_INT[ch] if ch in AA_TO_INT else np.zeros(4, dtype=bool))
+                        )
+                        np.testing.assert_array_equal(loader.bulk_residue_check(col_idx, ch), expected)
+                cached_csc = loader._csc
+                self.assertIsNotNone(cached_csc)
+                self.assertIs(loader._csc_source, loader.matrix)
+
+                # Group checks reuse the exact same CSC and match OR of single checks.
+                for group in (["A"], ["A", "C"], ["-"], ["-", "A"], ["-", "A", "D"], ["?"], []):
+                    for col_idx in range(loader.n_cols):
+                        expected = np.zeros(loader.n_seqs, dtype=bool)
+                        for ch in group:
+                            expected |= loader.bulk_residue_check(col_idx, ch)
+                        np.testing.assert_array_equal(
+                            loader.bulk_residue_group_check(col_idx, group),
+                            expected,
+                        )
+                self.assertIs(loader._csc, cached_csc)
+
+                # Out-of-bounds columns return all False.
+                for bad_col in (-1, loader.n_cols):
+                    np.testing.assert_array_equal(loader.bulk_residue_check(bad_col, "A"), np.zeros(4, dtype=bool))
+                    np.testing.assert_array_equal(loader.bulk_residue_group_check(bad_col, ["A", "-"]), np.zeros(4, dtype=bool))
+
+                # Replacing loader.matrix invalidates the cached CSC (including explicit stored zeros).
+                replacement = sparse.csr_matrix(
+                    (
+                        np.array([AA_TO_INT["C"], 0, AA_TO_INT["A"], AA_TO_INT["D"]], dtype=np.uint8),
+                        np.array([0, 0, 0, 0], dtype=np.int32),
+                        np.array([0, 1, 2, 3, 4], dtype=np.int32),
+                    ),
+                    shape=loader.matrix.shape,
+                    dtype=np.uint8,
+                )
+                loader.matrix = replacement
+                np.testing.assert_array_equal(
+                    loader.bulk_residue_check(0, "A"),
+                    np.array([False, False, True, False]),
+                )
+                self.assertIsNot(loader._csc, cached_csc)
+                self.assertIs(loader._csc_source, replacement)
+                np.testing.assert_array_equal(
+                    loader.bulk_residue_check(0, "-"),
+                    np.array([False, True, False, False]),
+                )
+                np.testing.assert_array_equal(
+                    loader.bulk_residue_group_check(0, ["-", "C"]),
+                    np.array([True, True, False, False]),
+                )
 
 
 if __name__ == "__main__":

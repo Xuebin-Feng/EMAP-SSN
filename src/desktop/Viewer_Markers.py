@@ -22,7 +22,9 @@ signed distances VisPy's marker shaders use, at the display's scale.
 
 from __future__ import annotations
 
+import ctypes
 import functools
+import types
 
 import numpy as np
 
@@ -32,14 +34,53 @@ VISPY_VERSION = "0.17.0"
 MARKER_FIELDS = ('a_position', 'a_fg_color', 'a_bg_color', 'a_size', 'a_edgewidth', 'a_symbol')
 
 
+def _can_view_object_pointers(array):
+    """Whether ``array`` is a non-empty 1D C-contiguous object ndarray whose
+    raw ``PyObject*`` pointer buffer can be compared directly."""
+    return (
+        isinstance(array, np.ndarray)
+        and array.dtype == object
+        and array.ndim == 1
+        and array.flags.c_contiguous
+        and array.size > 0
+        and array.ctypes.data != 0
+    )
+
+
+def _object_array_pointers(array):
+    """Element pointers of a 1D C-contiguous object ndarray, as unsigned ints."""
+    pointers = (ctypes.c_void_p * array.size).from_address(array.ctypes.data)
+    return np.frombuffer(pointers, dtype=np.uintp)
+
+
 def uniform_symbol(shapes):
     """The one symbol every marker has, or None when they differ (or there are none)."""
-    if len(shapes) == 0:
+    n = len(shapes)
+    if n == 0:
         return None
     first = shapes[0]
     if not isinstance(first, str):
         return None
-    return first if bool(np.all(shapes == first)) else None
+    if n == 1:
+        return first
+    if _can_view_object_pointers(shapes):
+        ptrs = _object_array_pointers(shapes)
+        first_ptr = ptrs[0]
+        if ptrs[1] == first_ptr:
+            if bool(np.all(ptrs == first_ptr)):
+                return first
+            diff = ptrs != first_ptr
+            return first if bool(np.all(shapes[diff] == first)) else None
+        if shapes[1] != first:
+            return None
+        return first if bool(np.all(shapes == first)) else None
+    if isinstance(shapes, np.ndarray):
+        return first if bool(np.all(shapes == first)) else None
+    if isinstance(shapes, list):
+        if shapes[1] != first:
+            return None
+        return first if shapes.count(first) == n else None
+    return first if all(item == first for item in shapes) else None
 
 
 def marker_layout_problem(markers, count):
@@ -170,6 +211,56 @@ def clamp_marker_sizes(sizes, edge_widths, pixel_scale, antialias, limit):
     return np.minimum(sizes, room.astype(sizes.dtype, copy=False))
 
 
+_STANDARD_OUTLINE_METHOD_NAMES = (
+    'node_outlines',
+    'visible_node_render_order',
+    '_connected_node_identification_enabled',
+    '_selected_node_indices',
+    '_left_click_node_indices',
+    '_connected_to_selected_indices',
+    '_ranked_adjacency_index',
+    '_effective_edge_rank_limit',
+    '_valid_node_indices',
+)
+
+
+@functools.lru_cache(maxsize=1)
+def _standard_viewer_outline_methods():
+    """Original ``MainViewer`` method functions used by the HoverMarkers fast check."""
+    from EMAPSSN_Viewer import MainViewer
+    methods = {}
+    for name in _STANDARD_OUTLINE_METHOD_NAMES:
+        fn = MainViewer.__dict__.get(name)
+        if not isinstance(fn, types.FunctionType) or fn.__module__ != 'EMAPSSN_Viewer':
+            return None
+        methods[name] = fn
+    return methods
+
+
+def _uses_standard_outline_methods(viewer):
+    """Return True when ``viewer`` uses unmodified ``MainViewer`` outline/order methods."""
+    methods = _standard_viewer_outline_methods()
+    if methods is None:
+        return False
+    inst_dict = getattr(viewer, '__dict__', None)
+    if inst_dict is None:
+        return False
+    cls = type(viewer)
+    for name, expected in methods.items():
+        if name in inst_dict or getattr(cls, name, None) is not expected:
+            return False
+    return True
+
+
+def _resolve_viewer_color_setting(viewer, key, cfg_module):
+    """Resolve Viewer color setting ``key`` identically to ``MainViewer``."""
+    helper = getattr(viewer, "_viewer_color", None)
+    if callable(helper):
+        return helper(key)
+    from desktop.Viewer_Colors import resolve_viewer_color
+    return resolve_viewer_color(key, cfg_module=cfg_module)
+
+
 class HoverMarkers:
     """What update_nodes sent, so that a hover can rewrite two face colours.
 
@@ -185,7 +276,8 @@ class HoverMarkers:
     _layout_reported = False
 
     def __init__(self, viewer, colors_source, sizes, shapes, outlines, identify_connected,
-                 left_clicked, marker_node_order, marker_ring_mask, report=None):
+                 left_clicked, marker_node_order, marker_ring_mask, report=None,
+                 *, _owned_inputs=False):
         report = print if report is None else report
         markers = viewer.markers
         self.problem = marker_layout_problem(markers, len(marker_node_order))
@@ -197,14 +289,75 @@ class HoverMarkers:
         self._colors = np.array(colors_source, copy=True)
         self._sizes = np.array(sizes, copy=True)
         self._shapes = np.array(shapes, copy=True)
+        self._shapes_ptrs = (
+            _object_array_pointers(self._shapes)
+            if _can_view_object_pointers(self._shapes)
+            else None
+        )
         self._positions = np.array(viewer.pos, copy=True)
         self._visible = np.array(viewer.visible_mask, dtype=bool, copy=True)
-        self._outlines = tuple(np.array(part, copy=True) for part in outlines)
-        self._identify = bool(identify_connected)
-        self._left_clicked = np.array(left_clicked, copy=True)
+        if _owned_inputs:
+            self._outlines = tuple(np.asarray(part) for part in outlines)
+            self._left_clicked = np.asarray(left_clicked)
+            self.marker_node_order = np.asarray(marker_node_order)
+            self.marker_ring_mask = np.asarray(marker_ring_mask, dtype=bool)
+        else:
+            self._outlines = tuple(np.array(part, copy=True) for part in outlines)
+            self._left_clicked = np.array(left_clicked, copy=True)
+            self.marker_node_order = np.array(marker_node_order, copy=True)
+            self.marker_ring_mask = np.array(marker_ring_mask, dtype=bool, copy=True)
         self._draw_order = np.array(viewer._submitted_visible_node_order, copy=True)
-        self.marker_node_order = np.array(marker_node_order, copy=True)
-        self.marker_ring_mask = np.array(marker_ring_mask, dtype=bool, copy=True)
+        self._identify = bool(identify_connected)
+        self._structured_slots = bool(_owned_inputs)
+        self._node_slot = None
+        self._fast_state_ready = False
+        self._capture_fast_state(viewer)
+
+    def _capture_fast_state(self, viewer):
+        """Snapshot the scalar/input dependencies of ``node_outlines`` and
+        ``visible_node_render_order`` so steady-state hovers skip rebuilding
+        full-N outline and draw-order arrays."""
+        if not _uses_standard_outline_methods(viewer):
+            return
+        import EMAPSSN_Config as cfg
+        import matplotlib.colors as mcolors
+        self._n_nodes = getattr(viewer, 'n_nodes', len(self._colors))
+        self._bound_rgba = mcolors.to_rgba(_resolve_viewer_color_setting(viewer, "NODE_BOUNDARY_COLOR", cfg))
+        self._conn_rgba = mcolors.to_rgba(_resolve_viewer_color_setting(viewer, "CONNECTED_NODE_COLOR", cfg))
+        self._hover_rgba = mcolors.to_rgba(_resolve_viewer_color_setting(viewer, "HOVER_COLOR", cfg))
+        self._boundary_width = np.float32(getattr(cfg, 'NODE_BOUNDARY_WIDTH', 0.5))
+        selected_raw = getattr(viewer, 'selected_indices', None)
+        self._selected_indices_norm = viewer._selected_node_indices()
+        self._selected_list_snapshot = list(selected_raw) if isinstance(selected_raw, list) else None
+        self._selected_node_idx = getattr(viewer, 'selected_node_idx', None)
+        lch = getattr(viewer, 'left_click_highlight_indices', None)
+        self._lch_is_none = lch is None
+        self._lch_list_snapshot = list(lch) if isinstance(lch, list) else None
+        base_order = getattr(viewer, 'node_render_order', None)
+        self._base_order = None if base_order is None else np.array(base_order, dtype=np.int32, copy=True)
+        self._edges = getattr(viewer, 'edges', None)
+        self._edge_scores = getattr(viewer, 'edge_scores', None)
+        self._edge_order = getattr(getattr(viewer, 'edge_layer', None), 'order', None)
+        self._adjacency_cache = getattr(viewer, '_adjacency_index_cache', None)
+        self._slider_cutoff_active = bool(getattr(viewer, 'slider_cutoff_active', False))
+        self._slider_threshold = (
+            getattr(viewer, 'current_slider_threshold', None) if self._slider_cutoff_active else None
+        )
+        self._edge_rank_limit = (
+            viewer._effective_edge_rank_limit() if self._slider_cutoff_active else None
+        )
+        self._fast_state_ready = True
+
+    def _shapes_unchanged(self, shapes):
+        if shapes is None or len(shapes) != len(self._shapes):
+            return False
+        if self._shapes_ptrs is not None and _can_view_object_pointers(shapes):
+            cur_ptrs = _object_array_pointers(shapes)
+            if np.array_equal(cur_ptrs, self._shapes_ptrs):
+                return True
+            diff = cur_ptrs != self._shapes_ptrs
+            return bool(np.all(shapes[diff] == self._shapes[diff]))
+        return bool(np.all(shapes == self._shapes))
 
     def _unchanged(self, viewer):
         import EMAPSSN_Config as cfg
@@ -220,11 +373,111 @@ class HoverMarkers:
             return False
         if not np.array_equal(viewer.pos, self._positions):
             return False
-        if not np.array_equal(np.asarray(viewer.visible_mask, dtype=bool), self._visible):
+        visible = viewer.visible_mask
+        if not (isinstance(visible, np.ndarray) and visible.dtype == np.bool_):
+            visible = np.asarray(visible, dtype=bool)
+        if not np.array_equal(visible, self._visible):
             return False
         shapes = getattr(viewer, 'current_shapes', None)
-        if shapes is None or len(shapes) != len(self._shapes) or not bool(np.all(shapes == self._shapes)):
+        if not self._shapes_unchanged(shapes):
             return False
+
+        if self._fast_state_ready and _uses_standard_outline_methods(viewer):
+            if getattr(viewer, 'n_nodes', None) != self._n_nodes:
+                return False
+            import matplotlib.colors as mcolors
+            bound_rgba = mcolors.to_rgba(_resolve_viewer_color_setting(viewer, "NODE_BOUNDARY_COLOR", cfg))
+            conn_rgba = mcolors.to_rgba(_resolve_viewer_color_setting(viewer, "CONNECTED_NODE_COLOR", cfg))
+            identify = bound_rgba != conn_rgba
+            if identify != self._identify:
+                return False
+
+            lch = getattr(viewer, 'left_click_highlight_indices', None)
+            left_same = (
+                getattr(viewer, 'selected_node_idx', None) == self._selected_node_idx
+                and (
+                    (self._lch_is_none and lch is None)
+                    or (
+                        self._lch_list_snapshot is not None
+                        and isinstance(lch, list)
+                        and lch == self._lch_list_snapshot
+                    )
+                )
+            )
+            if not left_same:
+                if not np.array_equal(viewer._left_click_node_indices(), self._left_clicked):
+                    return False
+
+            selected_raw = getattr(viewer, 'selected_indices', None)
+            if selected_raw is None or len(selected_raw) == 0:
+                selected_same = len(self._selected_indices_norm) == 0
+            elif (
+                self._selected_list_snapshot is not None
+                and isinstance(selected_raw, list)
+                and selected_raw == self._selected_list_snapshot
+            ):
+                selected_same = True
+            else:
+                selected_same = np.array_equal(
+                    viewer._selected_node_indices(), self._selected_indices_norm
+                )
+
+            b_width = np.float32(getattr(cfg, 'NODE_BOUNDARY_WIDTH', 0.5))
+            has_selected = len(self._selected_indices_norm) > 0
+            outlines_inputs_same = (
+                selected_same
+                and bound_rgba == self._bound_rgba
+                and b_width == self._boundary_width
+            )
+            if outlines_inputs_same and has_selected:
+                hover_rgba = mcolors.to_rgba(_resolve_viewer_color_setting(viewer, "HOVER_COLOR", cfg))
+                if hover_rgba != self._hover_rgba or (identify and conn_rgba != self._conn_rgba):
+                    outlines_inputs_same = False
+
+            adjacency_same = True
+            if identify and has_selected and selected_same:
+                edges = getattr(viewer, 'edges', None)
+                edge_scores = getattr(viewer, 'edge_scores', None)
+                edge_order = getattr(getattr(viewer, 'edge_layer', None), 'order', None)
+                cutoff_active = bool(getattr(viewer, 'slider_cutoff_active', False))
+                threshold = getattr(viewer, 'current_slider_threshold', None) if cutoff_active else None
+                adjacency_same = (
+                    self._adjacency_cache is not None
+                    and edges is self._edges
+                    and edge_scores is self._edge_scores
+                    and edge_order is self._edge_order
+                    and getattr(viewer, '_adjacency_index_cache', None) is self._adjacency_cache
+                    and cutoff_active == self._slider_cutoff_active
+                    and (
+                        not cutoff_active
+                        or threshold == self._slider_threshold
+                        or viewer._effective_edge_rank_limit() == self._edge_rank_limit
+                    )
+                )
+
+            if not (outlines_inputs_same and adjacency_same):
+                outlines = viewer.node_outlines(identify)
+                if not all(np.array_equal(now, then) for now, then in zip(outlines, self._outlines)):
+                    return False
+
+            base_order = getattr(viewer, 'node_render_order', None)
+            if self._base_order is None:
+                base_order_same = base_order is None
+            elif base_order is None:
+                base_order_same = False
+            else:
+                base_order_same = (
+                    isinstance(base_order, np.ndarray)
+                    and base_order.dtype == np.int32
+                    and np.array_equal(base_order, self._base_order)
+                )
+            if selected_same and adjacency_same and base_order_same:
+                return True
+            return np.array_equal(
+                viewer.visible_node_render_order(identify_connected=identify),
+                self._draw_order,
+            )
+
         identify = viewer._connected_node_identification_enabled()
         if identify != self._identify:
             return False
@@ -236,6 +489,29 @@ class HoverMarkers:
         return np.array_equal(viewer.visible_node_render_order(identify_connected=identify),
                               self._draw_order)
 
+    def _slots_for(self, node):
+        """Return marker buffer slot indices for ``node`` (O(1) via lazy index)."""
+        if not self._structured_slots:
+            return np.flatnonzero(self.marker_node_order == node)
+        node_slot = self._node_slot
+        if node_slot is None:
+            node_slot = np.full(len(self._colors), -1, dtype=np.int32)
+            order = self.marker_node_order
+            if np.any(self.marker_ring_mask):
+                non_ring = np.flatnonzero(~self.marker_ring_mask)
+                node_slot[order[non_ring]] = non_ring
+            else:
+                node_slot[order] = np.arange(len(order), dtype=np.int32)
+            self._node_slot = node_slot
+        if node < 0 or node >= len(node_slot):
+            return np.empty(0, dtype=np.intp)
+        slot = int(node_slot[node])
+        if slot < 0:
+            return np.empty(0, dtype=np.intp)
+        if slot > 0 and self.marker_ring_mask[slot - 1] and int(self.marker_node_order[slot - 1]) == node:
+            return np.array([slot - 1, slot], dtype=np.intp)
+        return np.array([slot], dtype=np.intp)
+
     def apply(self, viewer, left, reached):
         """Show the hover moving from node ``left`` to node ``reached`` (either
         may be None). Returns False, having changed nothing, when the markers
@@ -245,16 +521,13 @@ class HoverMarkers:
         import EMAPSSN_Config as cfg
         import matplotlib.colors as mcolors
         from vispy.color import ColorArray
-        from desktop.Viewer_Colors import resolve_viewer_color
         data = self._data
         vbo = viewer.markers._vbo
-        hover_color = (
-            viewer._viewer_color("HOVER_COLOR")
-            if callable(getattr(viewer, "_viewer_color", None))
-            else resolve_viewer_color("HOVER_COLOR", cfg_module=cfg)
-        )
+        hover_rgba = None
+        if reached is not None:
+            hover_rgba = mcolors.to_rgba(_resolve_viewer_color_setting(viewer, "HOVER_COLOR", cfg))
         for node in {left, reached} - {None}:
-            slots = np.flatnonzero(self.marker_node_order == node)
+            slots = self._slots_for(node)
             if len(slots) == 0:
                 continue  # a hidden node has no marker
             # The face colours update_nodes gives these markers: the node's
@@ -262,7 +535,7 @@ class HoverMarkers:
             # opacity on a click ring.
             rows = np.repeat(viewer.current_colors[node:node + 1], len(slots), axis=0)
             if node == reached:
-                rows[:] = mcolors.to_rgba(hover_color)
+                rows[:] = hover_rgba
             rows[self.marker_ring_mask[slots], 3] *= 0.5
             data['a_bg_color'][slots] = ColorArray(rows).rgba
             # A click ring sits right before its node, so the slots run on.
@@ -427,6 +700,12 @@ def marker_distance(codes, dx, dy, size):
     return result
 
 
+def uniform_symbol_codes(symbol, count):
+    """The shader's symbol code repeated ``count`` times for one symbol name."""
+    values, _ = _symbol_codes()
+    return np.full(count, values[symbol], dtype=np.int64)
+
+
 def symbol_codes_of(shapes):
     """The shader's symbol code for each shape name."""
     values, _ = _symbol_codes()
@@ -467,19 +746,30 @@ class MarkerPicker:
 
     def __init__(self, marker_node_order, marker_ring_mask, node_positions, sizes, edge_widths,
                  codes, antialias, previous=None):
-        keep = ~np.asarray(marker_ring_mask, dtype=bool)
-        self.slots = np.flatnonzero(keep)
-        self.nodes = np.asarray(marker_node_order)[keep]
+        ring_mask = np.asarray(marker_ring_mask, dtype=bool)
+        if np.any(ring_mask):
+            keep = ~ring_mask
+            self.slots = np.flatnonzero(keep)
+            self.nodes = np.asarray(marker_node_order)[keep]
+            self.sizes = np.asarray(sizes, dtype=np.float32)[keep]
+            self.edge_widths = np.asarray(edge_widths, dtype=np.float32)[keep]
+            self.codes = np.asarray(codes)[keep].astype(np.int64, copy=False)
+        else:
+            count = len(ring_mask)
+            self.slots = np.arange(count, dtype=np.intp)
+            self.nodes = np.array(marker_node_order, copy=True)
+            self.sizes = np.array(sizes, dtype=np.float32, copy=True)
+            self.edge_widths = np.array(edge_widths, dtype=np.float32, copy=True)
+            self.codes = np.array(codes, dtype=np.int64, copy=True)
         # Every node's position, by node number, as the markers are sent (float32):
         # a copy, never a view of the Viewer's positions, which a drag moves in
         # place. Through a view the next picker would see no node moved and keep
         # a tree of the old places (moved nodes could then not be picked).
         self.node_positions = np.array(np.asarray(node_positions)[:, :2], dtype=np.float32)
         self.positions = self.node_positions[self.nodes]
-        self.sizes = np.asarray(sizes, dtype=np.float32)[keep]
-        self.edge_widths = np.asarray(edge_widths, dtype=np.float32)[keep]
-        self.codes = np.asarray(codes)[keep].astype(np.int64)
         self.antialias = float(antialias)
+        self._max_size = float(self.sizes.max()) if len(self.sizes) else 0.0
+        self._max_edge_width = float(self.edge_widths.max()) if len(self.edge_widths) else 0.0
         self._marker_of_node = np.full(len(self.node_positions), -1, dtype=np.int64)
         self._marker_of_node[self.nodes] = np.arange(len(self.nodes))
         # The k-d tree indexes nodes by position, so a recolour, a selection or
@@ -522,7 +812,7 @@ class MarkerPicker:
         device = np.floor(np.asarray(cursor, dtype=np.float64)[:2] * scale)
         pixel = np.asarray(canvas_to_framebuffer.map((device + 0.5) / scale))[:2]
         # How far a marker's pixels reach: half its sprite's diagonal.
-        sprite = self.sizes.max() * scale + 4.0 * (self.edge_widths.max() * scale + 1.5 * self.antialias)
+        sprite = self._max_size * scale + 4.0 * (self._max_edge_width * scale + 1.5 * self.antialias)
         reach = sprite / 2.0 * _SQRT2 + HOVER_MARGIN_PX * scale
         origin, unit_x, unit_y = (np.asarray(row)[:2] for row in to_framebuffer.map(
             np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]])))

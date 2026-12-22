@@ -93,13 +93,13 @@ class ManifestTests(unittest.TestCase):
             fasta, network = str(pathlib.Path(temp) / "set.fasta"), str(pathlib.Path(temp) / "network.h5")
             names = {}
             for label, kwargs in (
-                ("umap", dict(umap_mode=True, umap_neighbors=15)),
-                ("pacmap", dict(umap_mode=True, layout_method="pacmap", pacmap_neighbors=12)),
-                ("pacmap_3d", dict(umap_mode=True, layout_method="pacmap", pacmap_neighbors=12, layout_dimensions=3)),
-                ("physics", dict(similarity_threshold=0.5, layout_method="pacmap")),
+                ("umap", dict(umap_mode=True)),
+                ("pacmap", dict(umap_mode=True, layout_method="pacmap")),
+                ("pacmap_3d", dict(umap_mode=True, layout_method="pacmap", layout_dimensions=3)),
+                ("physics", dict(umap_mode=False, layout_method="pacmap")),
             ):
-                names[label] = Cache_Manifest.build_canonical_cache_name(
-                    fasta, network, "alignment", "global", "alignment_length", **kwargs)
+                names[label] = Cache_Manifest.build_workspace_folder_name(
+                    fasta, network, expected_network_type="alignment", **kwargs)
         self.assertEqual(names["umap"], "set_[model]_UMAP")
         self.assertEqual(names["pacmap"], "set_[model]_PaCMAP")
         self.assertEqual(names["pacmap_3d"], "set_[model]_PaCMAP_3D")

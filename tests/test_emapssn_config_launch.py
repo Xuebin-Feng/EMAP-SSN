@@ -223,7 +223,7 @@ class ViewerLauncherWatchTests(unittest.TestCase):
             time.sleep(0.01)
         process.wait.assert_called_once_with()
 
-    def test_the_layout_generator_handoff_runs_embedded_when_given_a_runner_and_keeps_terminal_fallback(self):
+    def test_the_layout_generator_handoff_runs_embedded_and_requires_a_runner(self):
         # Config passes its embedded LayoutRunController so no terminal opens on any platform.
         for platform in ("win32", "linux", "darwin"):
             runner = mock.Mock(name="runner")
@@ -246,15 +246,16 @@ class ViewerLauncherWatchTests(unittest.TestCase):
             terminal.assert_not_called()
             session.assert_not_called()
 
-        # Without a runner (standalone helper call), the terminal contract stays available.
+        # Without a runner, there is no terminal fallback; it fails fast.
         for platform in ("win32", "linux", "darwin"):
-            with self.subTest(mode="terminal_fallback", platform=platform), tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
-                EMAPSSN_Config, "launch_in_terminal", return_value=object()
+            with self.subTest(mode="no_runner", platform=platform), tempfile.TemporaryDirectory() as temp_dir, mock.patch.object(
+                EMAPSSN_Config, "launch_in_terminal"
             ) as terminal, mock.patch.object(EMAPSSN_Config, "launch_viewer_session") as session:
-                EMAPSSN_Config._handoff_to_layout_generator(
-                    temp_dir, "settings.json", {}, platform_name=platform, executable="/python"
-                )
-            terminal.assert_called_once()
+                with self.assertRaisesRegex(RuntimeError, "Embedded layout runner is required"):
+                    EMAPSSN_Config._handoff_to_layout_generator(
+                        temp_dir, "settings.json", {}, platform_name=platform, executable="/python"
+                    )
+            terminal.assert_not_called()
             session.assert_not_called()
 
     def test_settings_snapshots_are_unique_and_immutable_copies(self):

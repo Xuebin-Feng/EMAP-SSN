@@ -223,22 +223,16 @@ class ManifestIdentityTests(unittest.TestCase):
             Cache_Manifest.calculate_manifest_id(pacmap),
         )
 
-    def test_blast_ignores_alignment_score_and_normalization(self):
-        first = Cache_Manifest.build_compatibility(
+    def test_workspace_compatibility_uses_only_hashes_and_layout_mode(self):
+        first = Cache_Manifest.build_workspace_compatibility(
             "a" * 64,
             "b" * 64,
-            "blast",
-            alignment_score="global",
-            normalization="alignment_length",
-            similarity_threshold=10,
+            umap_mode=False,
         )
-        second = Cache_Manifest.build_compatibility(
-            "a" * 64,
-            "b" * 64,
-            "blast",
-            alignment_score="local",
-            normalization="longer_sequence",
-            similarity_threshold=10.0,
+        second = Cache_Manifest.build_workspace_compatibility(
+            "A" * 64,
+            "B" * 64,
+            layout_mode="physics",
         )
         self.assertEqual(first, second)
 
@@ -259,15 +253,11 @@ class ManifestIdentityTests(unittest.TestCase):
                 ):
                     network.create_dataset(dataset, data=[])
 
-            name = Cache_Manifest.build_canonical_cache_name(
+            name = Cache_Manifest.build_workspace_folder_name(
                 "Input_Files/Sequence_Sets/example.fasta",
                 network_path,
-                "alignment",
-                alignment_score="global",
-                normalization="alignment_length",
                 umap_mode=False,
-                top_edge_percent=None,
-                similarity_threshold=0.4,
+                expected_network_type="alignment",
             )
         self.assertEqual(
             name,
@@ -380,20 +370,20 @@ class ManifestDiscoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = pathlib.Path(temp_dir)
             self.assertEqual(
-                Cache_Manifest.find_matching_manifest_folders(root, compatibility),
+                Cache_Manifest.find_matching_workspace_folders(root, compatibility),
                 [],
             )
 
             renamed = root / "user-renamed-folder"
             Cache_Manifest.write_manifest_atomic(renamed, manifest)
-            matches = Cache_Manifest.find_matching_manifest_folders(
+            matches = Cache_Manifest.find_matching_workspace_folders(
                 root, compatibility
             )
             self.assertEqual([pathlib.Path(item["folder"]).name for item in matches], ["user-renamed-folder"])
 
             duplicate = root / "another-copy"
             Cache_Manifest.write_manifest_atomic(duplicate, manifest)
-            matches = Cache_Manifest.find_matching_manifest_folders(
+            matches = Cache_Manifest.find_matching_workspace_folders(
                 root, compatibility
             )
             self.assertEqual(len(matches), 2)
@@ -418,7 +408,7 @@ class ManifestDiscoveryTests(unittest.TestCase):
             )
 
             self.assertEqual(
-                Cache_Manifest.find_matching_manifest_folders(root, compatibility),
+                Cache_Manifest.find_matching_workspace_folders(root, compatibility),
                 [],
             )
 
@@ -432,7 +422,7 @@ class ManifestDiscoveryTests(unittest.TestCase):
 
 
 class CanonicalCacheNameTests(unittest.TestCase):
-    """build_canonical_cache_name / build_workspace_folder_name produces
+    """build_workspace_folder_name produces
     ``<sequence_stem>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D]``."""
 
     def canonical_name(self, model_name, network_type="alignment",
@@ -440,8 +430,13 @@ class CanonicalCacheNameTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             network_path = pathlib.Path(temp_dir) / "network.h5"
             write_network(network_path, model_name, network_type)
-            return Cache_Manifest.build_canonical_cache_name(
-                sequence_path, network_path, network_type, **settings
+            return Cache_Manifest.build_workspace_folder_name(
+                sequence_path,
+                network_path,
+                umap_mode=settings.get("umap_mode", False),
+                layout_method=settings.get("layout_method", "umap"),
+                layout_dimensions=settings.get("layout_dimensions", 2),
+                expected_network_type=network_type,
             )
 
     def test_alignment_name_uses_sanitized_model_label_and_ssn_tag(self):
@@ -515,8 +510,8 @@ class DiamondCacheLabelTests(unittest.TestCase):
                 write_network(network_path, "esm2", "alignment")
                 with h5py.File(network_path, "a") as network:
                     network.attrs["search_program"] = search_program
-            return Cache_Manifest.build_canonical_cache_name(
-                "set.fasta", network_path, network_type, similarity_threshold=10,
+            return Cache_Manifest.build_workspace_folder_name(
+                "set.fasta", network_path, expected_network_type=network_type,
                 legacy_model_label=legacy,
             )
 
@@ -751,8 +746,8 @@ class EfiScoreKindTests(unittest.TestCase):
     def test_canonical_names_follow_the_label_and_efi_has_no_legacy_name(self):
         def name(*, legacy=False, **kwargs):
             write_blast_network(self.path, **kwargs)
-            return Cache_Manifest.build_canonical_cache_name(
-                "set.fasta", self.path, "blast", similarity_threshold=10,
+            return Cache_Manifest.build_workspace_folder_name(
+                "set.fasta", self.path, expected_network_type="blast",
                 legacy_model_label=legacy,
             )
 
@@ -780,23 +775,16 @@ class EfiScoreKindTests(unittest.TestCase):
             "a" * 64, "b" * 64, umap_mode=True, layout_method="pacmap", layout_dimensions=2
         )
         self.assertEqual(
-            Cache_Manifest.build_compatibility(
-                "a" * 64, "b" * 64, "blast", similarity_threshold=10
-            ),
+            Cache_Manifest.build_workspace_compatibility("a" * 64, "b" * 64, layout_mode="physics"),
             physics_compat,
         )
         self.assertEqual(
-            Cache_Manifest.build_compatibility(
-                "a" * 64, "b" * 64, "alignment", alignment_score="global",
-                normalization="alignment_length", top_edge_percent=12.5,
-            ),
-            physics_compat,
-        )
-        self.assertEqual(
-            Cache_Manifest.build_compatibility(
-                "a" * 64, "b" * 64, "blast", umap_mode=True, umap_neighbors=15
-            ),
+            Cache_Manifest.build_workspace_compatibility("a" * 64, "b" * 64, layout_mode="umap"),
             umap_compat,
+        )
+        self.assertEqual(
+            Cache_Manifest.build_workspace_compatibility("a" * 64, "b" * 64, layout_mode="pacmap"),
+            pacmap_compat,
         )
         self.assertEqual(
             len({
@@ -808,9 +796,15 @@ class EfiScoreKindTests(unittest.TestCase):
         )
 
     def test_efi_score_kind_is_validated_and_stored_on_manifest(self):
-        with self.assertRaisesRegex(Cache_Manifest.CacheManifestError, "Unsupported score kind"):
-            Cache_Manifest.build_compatibility("a" * 64, "b" * 64, "blast", score_kind="bits")
         compat = Cache_Manifest.build_workspace_compatibility("a" * 64, "b" * 64)
+        with self.assertRaisesRegex(Cache_Manifest.CacheManifestError, "Unsupported score kind"):
+            Cache_Manifest.build_workspace_manifest(
+                {"basename": "set.fasta", "size_bytes": 10, "sha256": "a" * 64},
+                {"basename": "net.h5", "size_bytes": 20, "sha256": "b" * 64},
+                compat,
+                network_type="blast",
+                score_kind="bits",
+            )
         manifest = Cache_Manifest.build_workspace_manifest(
             {"basename": "set.fasta", "size_bytes": 10, "sha256": "a" * 64},
             {"basename": "net.h5", "size_bytes": 20, "sha256": "b" * 64},
@@ -1146,23 +1140,22 @@ class WorkspaceManifestV2Tests(unittest.TestCase):
 
             # Discovery strictly skips all v1 folders.
             self.assertEqual(Cache_Manifest.find_matching_workspace_folders(root, compat), [])
-            self.assertEqual(Cache_Manifest.find_matching_manifest_folders(root, compat), [])
 
             # Resolving default folder disambiguates instead of touching the legacy v1 folder.
             resolved = pathlib.Path(
                 Cache_Manifest.resolve_default_cache_folder(root, "set_[model]_SSN", compat)
             )
             self.assertEqual(resolved.name, f"set_[model]_SSN_[{v2_manifest['manifest_id'][:8]}]")
-            Cache_Manifest.ensure_manifest(resolved, v2_manifest)
+            Cache_Manifest.write_manifest_atomic(resolved, v2_manifest)
             self.assertEqual((legacy_a / Cache_Manifest.MANIFEST_FILENAME).read_bytes(), before_a)
 
             matches = Cache_Manifest.find_matching_workspace_folders(root, compat)
             self.assertEqual([pathlib.Path(m["folder"]) for m in matches], [resolved])
-            # ensure_manifest is idempotent on matching v2 folder and rejects incompatible manifest.
-            self.assertEqual(Cache_Manifest.ensure_manifest(resolved, v2_manifest)["manifest_id"], v2_manifest["manifest_id"])
-            other = make_manifest(Cache_Manifest.build_workspace_compatibility("a" * 64, "b" * 64, umap_mode=True))
+            # Reading back validates matching compatibility and rejects incompatible compatibility.
+            self.assertEqual(Cache_Manifest.read_manifest(resolved, v2_manifest["compatibility"])["manifest_id"], v2_manifest["manifest_id"])
+            other = Cache_Manifest.build_workspace_compatibility("a" * 64, "b" * 64, umap_mode=True)
             with self.assertRaises(Cache_Manifest.CacheManifestError):
-                Cache_Manifest.ensure_manifest(resolved, other)
+                Cache_Manifest.read_manifest(resolved, other)
 
 
 class SessionConfigAndInspectionTests(unittest.TestCase):

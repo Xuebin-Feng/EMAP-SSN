@@ -120,10 +120,6 @@ def build_layout_export(values, project_root, *, cache_filename=None, target_cac
     return document
 
 
-def _config_export_directory(values, project_root):
-    return resolve_directory_value(values, "SETTING_EXPORT_DIR", project_root)
-
-
 def resolve_directory_value(values, key, project_root):
     from desktop.Viewer_State import ALIASES
     def resolve(value, seen=()):
@@ -227,7 +223,7 @@ def config_export_document(kind, project_root, *, settings_path=None, overlay=No
         validate_viewer_document,
     )
     from Layout_Cache_Generator import LayoutGenerationSettings, resolve_layout_selection
-    from Cache_Manifest import find_matching_manifest_folders, is_layout_cache_filename
+    from Cache_Manifest import find_matching_workspace_folders, is_layout_cache_filename
     if kind not in {"layout", "viewer"}:
         raise ValueError("kind must be layout or viewer.")
     saved = migrate_low_resource_mode(
@@ -282,7 +278,7 @@ def config_export_document(kind, project_root, *, settings_path=None, overlay=No
                 settings = LayoutGenerationSettings.from_namespace(SimpleNamespace(**values), cache_filename="version_00.h5", project_root=project_root)
                 settings.CACHE_NAME_MODE = "auto"
                 manifest = resolve_layout_selection(settings)
-                matches = find_matching_manifest_folders(settings.SAVED_LAYOUT_DIR, manifest["compatibility"])
+                matches = find_matching_workspace_folders(settings.SAVED_LAYOUT_DIR, manifest["compatibility"])
                 all_candidates = [] if not matches else [p for p in Path(matches[0]["folder"]).iterdir() if p.is_file() and is_layout_cache_filename(p.name)]
                 # In v2 workspaces, multiple edge-filter variants share one folder; prefer caches matching the saved filter.
                 exact_candidates = [

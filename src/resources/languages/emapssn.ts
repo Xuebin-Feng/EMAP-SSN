@@ -8558,10 +8558,6 @@ The EMAP-SSN integration code is Apache-2.0, but the separately downloaded model
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Encoded alignment must be a 2-D array.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Accumulating weighted pair frequencies...</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8575,6 +8571,10 @@ The EMAP-SSN integration code is Apache-2.0, but the separately downloaded model
     </message>
     <message>
         <source>Computing 21-state Mutual Information and APC...</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Encoded alignment must be a 2-D array.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -10901,11 +10901,6 @@ The BLASTP Directory field now names that folder. It is saved with the tool&apos
     </message>
     <message>
         <source>With this field empty the Embedding Set {name} (model {model}) serves, but the network was made with {network}: choose the network&apos;s embeddings here.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Show Isotonic Regression Plot: Displays a diagnostic chart of the imputation fit for sparse networks.
-Shows the isotonic fit of normalized network scores on length-adjusted pooled-embedding similarity, with the calibration pairs and their held-out check when Calibrated Imputation is on.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

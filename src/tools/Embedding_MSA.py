@@ -1218,6 +1218,7 @@ def stream_dense_network_to_condensed(
     mode_int,
     num_seqs,
     chunk_size=NETWORK_EDGE_CHUNK_SIZE,
+    return_sparse_edges=False,
 ):
     """Two-pass chunked streaming of a complete network directly into a float32 condensed matrix.
 
@@ -1225,34 +1226,174 @@ def stream_dense_network_to_condensed(
     is at least ``num_seqs * (num_seqs - 1) // 2`` (dense/complete network), or
     ``(None, num_edges, 0.0)`` when the filtered network is sparse and needs
     imputation. Uses 4 B/pair peak RAM (instead of 20 B/pair for edge arrays).
+
+    When ``return_sparse_edges=True``, returns a 4-tuple whose fourth element is
+    either ``None`` or ``(edge_i, edge_j, raw_scores, align_lens)`` collected
+    during Pass 1 when the subset turns out sparse within the bounded memory
+    cap, avoiding a redundant full second HDF5 scan.
     """
     total_pairs = int(num_seqs * (num_seqs - 1) // 2)
-    if total_pairs <= 0 or len(ds_i) < total_pairs:
-        return None, 0, 0.0
+    total_edges = len(ds_i)
+    if total_pairs <= 0 or total_edges < total_pairs:
+        return (None, 0, 0.0, None) if return_sparse_edges else (None, 0, 0.0)
+
+    # Bound Pass 1 sparse buffering to at most 4 B/pair (16 B/edge * total_pairs/4)
+    # and 64 MiB hard cap so complete networks stay within their memory budget and
+    # release any buffer before Pass 2 allocates D_final_cond.
+    sparse_edge_cap = min(4_000_000, total_pairs // 4)
+    buffering = bool(return_sparse_edges and sparse_edge_cap > 0)
+    kept_i = [] if buffering else None
+    kept_j = [] if buffering else None
+    kept_scores = [] if buffering else None
+    kept_lens = ([] if ds_len is not None else None) if buffering else None
 
     # Pass 1: count valid edges and determine exact global max_norm_score.
     kept_edges = 0
     max_norm_score = 0.0
-    for ci, cj, scores, lens in _iter_filtered_edge_chunks(
-        ds_i, ds_j, ds_score, ds_len, net_old_to_new, chunk_size=chunk_size
-    ):
-        kept_edges += len(ci)
-        chunk_norm, chunk_max = calculate_normalized_scores_kernel(
-            edge_i=ci,
-            edge_j=cj,
-            raw_scores=scores,
-            align_lens=lens,
-            seq_lens=seq_lens_array,
-            is_evalue=is_evalue,
-            mode_int=mode_int,
+    proven_sparse = False
+    step = max(1, int(chunk_size))
+
+    for start in range(0, total_edges, step):
+        stop = min(start + step, total_edges)
+        remaining = total_edges - stop
+
+        raw_i = np.asarray(ds_i[start:stop])
+        chunk_i = map_network_indices(raw_i, net_old_to_new)
+        del raw_i
+        if chunk_i.size == 0 or chunk_i.max() < 0:
+            if not proven_sparse and kept_edges + remaining < total_pairs:
+                if not buffering:
+                    return (
+                        (None, kept_edges, 0.0, None)
+                        if return_sparse_edges
+                        else (None, kept_edges, 0.0)
+                    )
+                proven_sparse = True
+            continue
+
+        raw_j = np.asarray(ds_j[start:stop])
+        chunk_j = map_network_indices(raw_j, net_old_to_new)
+        del raw_j
+        if chunk_j.max() < 0:
+            if not proven_sparse and kept_edges + remaining < total_pairs:
+                if not buffering:
+                    return (
+                        (None, kept_edges, 0.0, None)
+                        if return_sparse_edges
+                        else (None, kept_edges, 0.0)
+                    )
+                proven_sparse = True
+            continue
+
+        all_valid = (
+            chunk_i.min() >= 0
+            and chunk_j.min() >= 0
+            and not np.any(chunk_i == chunk_j)
         )
-        if chunk_max > max_norm_score:
-            max_norm_score = float(chunk_max)
-        del ci, cj, scores, lens, chunk_norm
+        if all_valid:
+            ci, cj = chunk_i, chunk_j
+            chunk_kept = len(ci)
+        else:
+            keep = (chunk_i >= 0) & (chunk_j >= 0) & (chunk_i != chunk_j)
+            chunk_kept = int(np.count_nonzero(keep))
+            if chunk_kept == 0:
+                if not proven_sparse and kept_edges + remaining < total_pairs:
+                    if not buffering:
+                        return (
+                            (None, kept_edges, 0.0, None)
+                            if return_sparse_edges
+                            else (None, kept_edges, 0.0)
+                        )
+                    proven_sparse = True
+                continue
+            ci = chunk_i[keep]
+            cj = chunk_j[keep]
+
+        new_kept_edges = kept_edges + chunk_kept
+        if not proven_sparse and new_kept_edges + remaining < total_pairs:
+            if not buffering:
+                # Impossible to reach total_pairs; abort Pass 1 before reading score/len.
+                return (
+                    (None, kept_edges, 0.0, None)
+                    if return_sparse_edges
+                    else (None, kept_edges, 0.0)
+                )
+            proven_sparse = True
+
+        # Abandon speculative buffering if the network may still turn out complete.
+        if buffering and not proven_sparse and new_kept_edges > sparse_edge_cap:
+            buffering = False
+            kept_i = kept_j = kept_scores = kept_lens = None
+
+        kept_edges = new_kept_edges
+
+        if all_valid:
+            scores = np.asarray(ds_score[start:stop], dtype=np.float32)
+            if ds_len is None:
+                lens = None
+            elif proven_sparse:
+                lens = np.asarray(ds_len[start:stop])
+            else:
+                lens = np.asarray(ds_len[start:stop], dtype=np.float32)
+        else:
+            raw_score = np.asarray(ds_score[start:stop])
+            scores = raw_score[keep].astype(np.float32, copy=False)
+            del raw_score
+            if ds_len is None:
+                lens = None
+            else:
+                raw_len = np.asarray(ds_len[start:stop])
+                if proven_sparse:
+                    lens = raw_len[keep]
+                else:
+                    lens = raw_len[keep].astype(np.float32, copy=False)
+                del raw_len
+
+        if not proven_sparse:
+            kernel_lens = (
+                np.ones(chunk_kept, dtype=np.float32) if lens is None else lens
+            )
+            chunk_norm, chunk_max = calculate_normalized_scores_kernel(
+                edge_i=ci,
+                edge_j=cj,
+                raw_scores=scores,
+                align_lens=kernel_lens,
+                seq_lens=seq_lens_array,
+                is_evalue=is_evalue,
+                mode_int=mode_int,
+            )
+            if chunk_max > max_norm_score:
+                max_norm_score = float(chunk_max)
+            del chunk_norm, kernel_lens
+
+        if buffering:
+            kept_i.append(ci)
+            kept_j.append(cj)
+            kept_scores.append(scores)
+            if kept_lens is not None:
+                kept_lens.append(lens)
+        else:
+            del ci, cj, scores, lens
 
     if kept_edges < total_pairs:
-        return None, kept_edges, 0.0
+        sparse_edges = None
+        if buffering:
+            edge_i = _concat_edge_chunks(kept_i, np.int32)
+            edge_j = _concat_edge_chunks(kept_j, np.int32)
+            raw_scores = _concat_edge_chunks(kept_scores, np.float32)
+            if kept_lens is None:
+                align_lens = np.ones(len(edge_i), dtype=np.float32)
+            else:
+                align_lens = _concat_edge_chunks(kept_lens, np.float32)
+            sparse_edges = (edge_i, edge_j, raw_scores, align_lens)
+        kept_i = kept_j = kept_scores = kept_lens = None
+        return (
+            (None, kept_edges, 0.0, sparse_edges)
+            if return_sparse_edges
+            else (None, kept_edges, 0.0)
+        )
 
+    kept_i = kept_j = kept_scores = kept_lens = None
     max_distance = float(max_norm_score) + 0.1
     D_final_cond = np.full(total_pairs, max_distance, dtype=np.float32)
 
@@ -1276,7 +1417,11 @@ def stream_dense_network_to_condensed(
         del ci, cj, chunk_dists
 
     np.clip(D_final_cond, 0.0, max_distance, out=D_final_cond)
-    return D_final_cond, kept_edges, max_distance
+    return (
+        (D_final_cond, kept_edges, max_distance, None)
+        if return_sparse_edges
+        else (D_final_cond, kept_edges, max_distance)
+    )
 
 
 def neighbor_joining_condensed(
@@ -3060,21 +3205,24 @@ def run_msa_builder():
     edge_i = edge_j = raw_scores = align_lens = edge_dists = None
     check_edges = None
 
-    D_streamed, streamed_edges, streamed_max_dist = stream_dense_network_to_condensed(
-        ds_i,
-        ds_j,
-        ds_score,
-        ds_len,
-        net_old_to_new,
-        seq_lens_array,
-        is_evalue,
-        mode_int,
-        num_seqs,
-        chunk_size=NETWORK_EDGE_CHUNK_SIZE,
+    D_streamed, streamed_edges, streamed_max_dist, streamed_sparse_edges = (
+        stream_dense_network_to_condensed(
+            ds_i,
+            ds_j,
+            ds_score,
+            ds_len,
+            net_old_to_new,
+            seq_lens_array,
+            is_evalue,
+            mode_int,
+            num_seqs,
+            chunk_size=NETWORK_EDGE_CHUNK_SIZE,
+            return_sparse_edges=True,
+        )
     )
     if D_streamed is not None:
         D_final_cond = D_streamed
-        del D_streamed
+        del D_streamed, streamed_sparse_edges
         num_edges = streamed_edges
         MAX_DISTANCE = streamed_max_dist
         is_sparse = False
@@ -3092,9 +3240,13 @@ def run_msa_builder():
             check_edges = choose_check_edges(
                 f_net, ds_i, ds_j, net_old_to_new, "g_score" if ALIGNMENT_SCORE == "global" else "l_score",
             )
-        edge_i, edge_j, raw_scores, align_lens = filter_network_edges(
-            ds_i, ds_j, ds_score, ds_len, net_old_to_new, chunk_size=NETWORK_EDGE_CHUNK_SIZE
-        )
+        if streamed_sparse_edges is not None:
+            edge_i, edge_j, raw_scores, align_lens = streamed_sparse_edges
+        else:
+            edge_i, edge_j, raw_scores, align_lens = filter_network_edges(
+                ds_i, ds_j, ds_score, ds_len, net_old_to_new, chunk_size=NETWORK_EDGE_CHUNK_SIZE
+            )
+        del streamed_sparse_edges
         del ds_i, ds_j, ds_score, ds_len
         f_net.close()
         num_edges = len(edge_i)

@@ -1806,16 +1806,33 @@ def save_results(df, query_meta, db_size, seq_lookup, base_filename, query_seq, 
         printed_hits = 0
         rank_counter = 1
         xlsx_data = []
-        for i, row in df.iterrows():
-            if row['index'] == -1: continue 
-            head = row['header']
-            seq_len_val = int(row['seq_len'])
-            aln_len_val = int(row['aln_len'])
-            norm_score = row['norm_score']
-            raw_score = row['raw_score']
-            identity = float(row['identity'])
-            similarity = float(row['similarity'])
-            gaps = float(row['gaps'])
+        for (
+            idx_val,
+            head,
+            seq_len_raw,
+            aln_len_raw,
+            norm_score,
+            raw_score,
+            identity_raw,
+            similarity_raw,
+            gaps_raw,
+        ) in zip(
+            df['index'].tolist(),
+            df['header'].tolist(),
+            df['seq_len'].tolist(),
+            df['aln_len'].tolist(),
+            df['norm_score'].tolist(),
+            df['raw_score'].tolist(),
+            df['identity'].tolist(),
+            df['similarity'].tolist(),
+            df['gaps'].tolist(),
+        ):
+            if idx_val == -1: continue
+            seq_len_val = int(seq_len_raw)
+            aln_len_val = int(aln_len_raw)
+            identity = float(identity_raw)
+            similarity = float(similarity_raw)
+            gaps = float(gaps_raw)
 
             row_line = f" {rank_counter:<6} | {norm_score:<9.3f} | {raw_score:<9.1f} | {seq_len_val:<8} | {aln_len_val:<8} | {identity:<6.1f} | {similarity:<6.1f} | {gaps:<6.1f} | {head}"
             report_lines.append(row_line)
@@ -1900,9 +1917,8 @@ def save_results(df, query_meta, db_size, seq_lookup, base_filename, query_seq, 
         with open(os.path.join(output_dir, f"Hits_{base_filename}.fasta"), "w", encoding="utf-8") as f:
             f.write(f">{q_head}\n{query_seq}\n")
             if not df.empty and seq_lookup:
-                for i, row in df.iterrows():
-                    if row['index'] == -1: continue
-                    head = row['header']
+                for idx_val, head in zip(df['index'].tolist(), df['header'].tolist()):
+                    if idx_val == -1: continue
                     if head in seq_lookup:
                         f.write(f">{head}\n{seq_lookup[head]}\n")
                         count += 1

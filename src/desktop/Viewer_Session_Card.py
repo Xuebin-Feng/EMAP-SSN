@@ -535,9 +535,6 @@ class _CanvasLineEdit(QLineEdit):
         finally:
             self.blockSignals(blocked)
 
-    def committed_text(self):
-        return self._committed
-
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
             current = self.text()

@@ -9,8 +9,10 @@ import io
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 import numpy as np
+from scipy import sparse
 
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC_DIR = PROJECT_ROOT / "src"
@@ -21,6 +23,8 @@ for folder in (SRC_DIR, PROJECT_ROOT):
 from utilities import Direct_Coupling as dc  # noqa: E402
 from utilities.Job_Cancellation import JobCancelled, JobHandle, bound_to  # noqa: E402
 from utilities.Localization import Message  # noqa: E402
+from utilities.Sequence_Utils import AA_TO_INT, INT_TO_AA  # noqa: E402
+from web_ui.dca import dca_backend  # noqa: E402
 
 
 AA = dc.AA_TO_STD_INDEX
@@ -89,17 +93,27 @@ class PositionRangeParserTests(unittest.TestCase):
 
 class ColumnStatsTests(unittest.TestCase):
     def test_occupancy_conservation_and_consensus(self):
-        # 20 sequences, 4 columns:
+        # 20 sequences, 5 columns (with column 4 ignored via col_indices subset):
         # col 0: 100% conserved K
-        # col 1: 50% conserved D, 50% gap
+        # col 1: 50% conserved D, 50% gap/non-standard X
         # col 2: uniform all 20 AAs
         # col 3: all gaps
-        encoded = np.full((20, 4), -1, dtype=np.int8)
-        encoded[:, 0] = AA["K"]
-        encoded[:10, 1] = AA["D"]
-        encoded[:, 2] = np.arange(20, dtype=np.int8)
+        raw = np.zeros((20, 5), dtype=np.uint8)
+        raw[:, 0] = AA_TO_INT["K"]
+        raw[:10, 1] = AA_TO_INT["D"]
+        raw[10:15, 1] = AA_TO_INT["X"]  # non-standard counts as gap
+        raw[:, 2] = np.array([AA_TO_INT[ch] for ch in dc.STANDARD_AAS], dtype=np.uint8)
+        raw[:, 4] = AA_TO_INT["A"]
 
-        occ, cons, consensus = dc.compute_column_stats(encoded)
+        code_to_std = dca_backend._build_code_to_std_lut(INT_TO_AA)
+        rows = np.arange(20, dtype=np.intp)
+        cols = np.array([0, 1, 2, 3], dtype=np.intp)
+
+        counts_sparse = dca_backend._column_aa_counts_fast(sparse.csr_matrix(raw), rows, cols, code_to_std)
+        counts_dense = dca_backend._column_aa_counts_fast(raw, rows, cols, code_to_std)
+        np.testing.assert_array_equal(counts_sparse, counts_dense)
+
+        occ, cons, consensus = dc.stats_from_aa_counts(counts_sparse, len(rows))
         self.assertEqual(occ.dtype, np.float32)
         self.assertEqual(cons.dtype, np.float32)
         self.assertAlmostEqual(float(occ[0]), 1.0, places=5)
@@ -116,6 +130,14 @@ class ColumnStatsTests(unittest.TestCase):
         self.assertAlmostEqual(float(occ[3]), 0.0, places=5)
         self.assertAlmostEqual(float(cons[3]), 0.0, places=5)
         self.assertEqual(consensus[3], "-")
+
+        # Edge cases: zero columns and zero rows.
+        empty_occ, empty_cons, empty_chars = dc.stats_from_aa_counts(np.zeros((0, 20), dtype=np.int64), 10)
+        self.assertEqual((len(empty_occ), len(empty_cons), empty_chars), (0, 0, []))
+        zr_occ, zr_cons, zr_chars = dc.stats_from_aa_counts(np.zeros((3, 20), dtype=np.int64), 0)
+        np.testing.assert_array_equal(zr_occ, np.zeros(3, dtype=np.float32))
+        np.testing.assert_array_equal(zr_cons, np.zeros(3, dtype=np.float32))
+        self.assertEqual(zr_chars, ["-", "-", "-"])
 
 
 class CouplingEngineTests(unittest.TestCase):
@@ -364,6 +386,205 @@ class PairBreakdownAndCsvTests(unittest.TestCase):
         self.assertEqual(len(rows_cmp), 1)
         self.assertEqual(rows_cmp[0]["score_b"], "0.123457")
         self.assertEqual(rows_cmp[0]["score_diff"], "0.788889")
+
+
+class OptimizationRegressionTests(unittest.TestCase):
+    def test_invert_covariance_spd_and_non_spd_lu_fallback(self):
+        from scipy.linalg import lapack
+
+        rng = np.random.default_rng(202604)
+        a = rng.normal(size=(24, 24))
+        spd_base = a.T @ a + 2.0 * np.eye(24)
+
+        # Symmetric indefinite (non-SPD) non-singular matrix forces Cholesky -> LU fallback.
+        eigvals = np.linspace(-3.0, 5.0, 24)
+        eigvals[np.abs(eigvals) < 0.25] = 0.5
+        q, _ = np.linalg.qr(rng.normal(size=(24, 24)))
+        indef_base = q @ np.diag(eigvals) @ q.T
+        indef_base = 0.5 * (indef_base + indef_base.T)
+
+        for dtype, atol in ((np.float64, 1e-10), (np.float32, 1e-4)):
+            with self.subTest(dtype=dtype.__name__):
+                spd_c = np.ascontiguousarray(spd_base, dtype=dtype)
+                spd_f = np.asfortranarray(spd_base, dtype=dtype)
+                ref_spd = np.linalg.inv(spd_c)
+                np.testing.assert_allclose(dc._invert_covariance(spd_c.copy()), ref_spd, atol=atol, rtol=atol)
+                np.testing.assert_allclose(dc._invert_covariance(spd_f.copy()), ref_spd, atol=atol, rtol=atol)
+
+                indef = np.ascontiguousarray(indef_base, dtype=dtype)
+                potrf = lapack.dpotrf if dtype == np.float64 else lapack.spotrf
+                _, info = potrf(indef.T, lower=1, overwrite_a=0)
+                self.assertGreater(info, 0)
+                inv_indef = dc._invert_covariance(indef.copy())
+                ref_indef = np.linalg.inv(indef)
+                np.testing.assert_allclose(inv_indef, ref_indef, atol=atol, rtol=atol)
+                np.testing.assert_allclose(indef @ inv_indef, np.eye(24, dtype=dtype), atol=atol * 10.0)
+
+    def test_wide_mi_tile_tiers_match_numpy_fallback(self):
+        rng = np.random.default_rng(909)
+        n_seqs, n_cols = 32, 506  # L > 500 -> 4 tiles of 128
+        wide = _make_random_encoded(rng, n_seqs, n_cols)
+        wide[rng.random(wide.shape) < 0.15] = -1
+        wide[:16, 5] = AA["K"]
+        wide[:16, 400] = AA["D"]
+        wide[16:, 5] = AA["E"]
+        wide[16:, 400] = AA["R"]
+        wide[:16, 130] = AA["W"]
+        wide[:16, 502] = AA["F"]
+        wide[16:, 130] = AA["Y"]
+        wide[16:, 502] = AA["L"]
+        weights = rng.uniform(0.4, 1.8, size=n_seqs).astype(np.float64)
+
+        tile_bytes = n_seqs * dc._MI_TILE_COLS * 20 * 4
+
+        # Tier 1: all tiles cached (default budgets).
+        tier1 = dc._compute_mi(wide, weights)
+
+        # Tier 2: strip cache (tile_full_bytes <= _CHUNK_TARGET_BYTES, n_tiles * tile_full_bytes > _MI_CACHE_TARGET_BYTES).
+        with mock.patch.object(dc, "_MI_CACHE_TARGET_BYTES", tile_bytes * 2), \
+             mock.patch.object(dc, "_CHUNK_TARGET_BYTES", max(tile_bytes, 1)):
+            tier2 = dc._compute_mi(wide, weights)
+
+        # Tier 3: 2x2 super-block + row blocking (tile_full_bytes > _CHUNK_TARGET_BYTES).
+        with mock.patch.object(dc, "_MI_CACHE_TARGET_BYTES", 1), \
+             mock.patch.object(dc, "_CHUNK_TARGET_BYTES", 1):
+            tier3 = dc._compute_mi(wide, weights)
+
+        # NumPy fallback (_NUMBA_AVAILABLE = False) across Tier 1 and Tier 3.
+        with mock.patch.object(dc, "_NUMBA_AVAILABLE", False):
+            np_tier1 = dc._compute_mi(wide, weights)
+            with mock.patch.object(dc, "_MI_CACHE_TARGET_BYTES", 1), \
+                 mock.patch.object(dc, "_CHUNK_TARGET_BYTES", 1):
+                np_tier3 = dc._compute_mi(wide, weights)
+
+        for label, mat in (("tier2", tier2), ("tier3", tier3), ("np_tier1", np_tier1), ("np_tier3", np_tier3)):
+            with self.subTest(tier=label):
+                np.testing.assert_allclose(mat, tier1, atol=1e-5, rtol=1e-5)
+                np.testing.assert_allclose(mat, mat.T, atol=1e-12)
+                np.testing.assert_allclose(np.diag(mat), 0.0, atol=1e-12)
+
+        # Direct _score_mi_acc_block Numba vs NumPy equivalence for diagonal & off-diagonal blocks.
+        if dc._NUMBA_AVAILABLE:
+            fi = rng.dirichlet(np.ones(21), size=6)[:, :20]
+            fj = rng.dirichlet(np.ones(21), size=5)[:, :20]
+            acc_off = rng.uniform(0.0, 0.002, size=(6, 20, 5, 20)).astype(np.float32)
+            nb_off = dc._score_mi_acc_block(acc_off, fi, fj, same_tile=False)
+            with mock.patch.object(dc, "_NUMBA_AVAILABLE", False):
+                np_off = dc._score_mi_acc_block(acc_off, fi, fj, same_tile=False)
+            np.testing.assert_allclose(nb_off, np_off, atol=1e-12, rtol=1e-12)
+
+            acc_sym = rng.uniform(0.0, 0.002, size=(6, 20, 6, 20)).astype(np.float32)
+            acc_sym = 0.5 * (acc_sym + acc_sym.transpose(2, 3, 0, 1))
+            nb_same = dc._score_mi_acc_block(acc_sym, fi, fi, same_tile=True)
+            with mock.patch.object(dc, "_NUMBA_AVAILABLE", False):
+                np_same = dc._score_mi_acc_block(acc_sym, fi, fi, same_tile=True)
+            np.testing.assert_allclose(nb_same, np_same, atol=1e-12, rtol=1e-12)
+
+    def test_extract_csr_uint8_block_matches_scipy_and_fallbacks(self):
+        rng = np.random.default_rng(4242)
+        dense = np.zeros((600, 40), dtype=np.uint8)
+        mask = rng.random(dense.shape) < 0.25
+        dense[mask] = rng.integers(1, 26, size=int(mask.sum()), dtype=np.uint8)
+        mat = sparse.csr_matrix(dense)
+        mat.sort_indices()
+        self.assertTrue(mat.has_sorted_indices)
+        self.assertTrue(mat.has_canonical_format)
+
+        def ref(m, r, c):
+            return np.asarray(m[r][:, c].toarray(), dtype=np.uint8)
+
+        # Single-col, small-col (incl. duplicate & negative indices -> bsearch), wide seq, wide parallel.
+        cases = (
+            ("single_col", np.array([0, 5, 100, 599], dtype=np.intp), np.array([7], dtype=np.intp)),
+            ("small_dup_neg", np.array([10, -1, 10, 0], dtype=np.intp), np.array([39, 7, 7, -2], dtype=np.intp)),
+            ("wide_seq", rng.choice(600, size=30, replace=True), np.array([35, 1, 10, 20, 5, 15, 25, 30, 0, 39], dtype=np.intp)),
+            ("wide_par", rng.choice(600, size=550, replace=True), np.array([39, 0, 12, 3, 18, 27, 4, 21, 9, 33, 2], dtype=np.intp)),
+            ("empty_rows", np.empty(0, dtype=np.intp), np.array([1, 2], dtype=np.intp)),
+            ("empty_cols", np.array([0, 1], dtype=np.intp), np.empty(0, dtype=np.intp)),
+        )
+        for name, rows, cols in cases:
+            with self.subTest(case=name):
+                expected = ref(mat, rows, cols) if rows.size and cols.size else np.zeros((rows.size, cols.size), dtype=np.uint8)
+                got_fast = dc.extract_csr_uint8_block(
+                    mat.indptr, mat.indices, mat.data, mat.shape[0], mat.shape[1],
+                    rows, cols, has_sorted_indices=True,
+                )
+                if dc._NUMBA_AVAILABLE:
+                    self.assertIsNotNone(got_fast)
+                    np.testing.assert_array_equal(got_fast, expected)
+                np.testing.assert_array_equal(dca_backend._extract_raw_block(mat, rows, cols), expected)
+
+        # Unsorted indices (has_sorted_indices=False) with unique cols still uses col_map fast path.
+        unsorted = mat.copy()
+        for r in range(unsorted.shape[0]):
+            s, e = unsorted.indptr[r], unsorted.indptr[r + 1]
+            unsorted.indices[s:e] = unsorted.indices[s:e][::-1]
+            unsorted.data[s:e] = unsorted.data[s:e][::-1]
+        unsorted.has_sorted_indices = False
+        rows_u = np.array([0, 17, 599], dtype=np.intp)
+        for cols_u in (np.array([7], dtype=np.intp), np.array([0, 5, 10, 15, 20, 25, 30, 35, 39], dtype=np.intp)):
+            got_u = dc.extract_csr_uint8_block(
+                unsorted.indptr, unsorted.indices, unsorted.data, unsorted.shape[0], unsorted.shape[1],
+                rows_u, cols_u, has_sorted_indices=False,
+            )
+            if dc._NUMBA_AVAILABLE:
+                self.assertIsNotNone(got_u)
+                np.testing.assert_array_equal(got_u, ref(unsorted, rows_u, cols_u))
+
+        # Wide duplicate columns (>8 cols) and out-of-bounds return None from extract_csr_uint8_block;
+        # dca_backend._extract_raw_block falls back to SciPy slicing cleanly.
+        wide_dup_cols = np.array([0, 1, 2, 3, 4, 5, 6, 7, 8, 3], dtype=np.intp)
+        self.assertIsNone(
+            dc.extract_csr_uint8_block(
+                mat.indptr, mat.indices, mat.data, mat.shape[0], mat.shape[1],
+                rows_u, wide_dup_cols, has_sorted_indices=True,
+            )
+        )
+        np.testing.assert_array_equal(
+            dca_backend._extract_raw_block(mat, rows_u, wide_dup_cols),
+            ref(mat, rows_u, wide_dup_cols),
+        )
+        self.assertIsNone(
+            dc.extract_csr_uint8_block(
+                mat.indptr, mat.indices, mat.data, mat.shape[0], mat.shape[1],
+                np.array([600], dtype=np.intp), np.array([0], dtype=np.intp), has_sorted_indices=True,
+            )
+        )
+        self.assertIsNone(
+            dc.extract_csr_uint8_block(
+                mat.indptr, mat.indices, mat.data, mat.shape[0], mat.shape[1],
+                np.array([0], dtype=np.intp), np.array([40], dtype=np.intp), has_sorted_indices=True,
+            )
+        )
+
+        # Non-canonical CSR (duplicate stored coordinates -> SciPy sums them) bypasses fast path.
+        non_canon = sparse.csr_matrix(
+            (
+                np.array([2, 3, 5], dtype=np.uint8),
+                np.array([1, 1, 3], dtype=np.int32),
+                np.array([0, 3], dtype=np.int32),
+            ),
+            shape=(1, 5),
+            dtype=np.uint8,
+        )
+        non_canon.has_canonical_format = False
+        with mock.patch.object(dca_backend, "extract_csr_uint8_block") as fast_spy:
+            got_nc = dca_backend._extract_raw_block(non_canon, np.array([0]), np.array([0, 1, 2, 3]))
+        fast_spy.assert_not_called()
+        np.testing.assert_array_equal(got_nc, np.array([[0, 5, 0, 5]], dtype=np.uint8))
+
+        # Numba-disabled fallback still matches SciPy.
+        with mock.patch.object(dc, "_NUMBA_AVAILABLE", False):
+            self.assertIsNone(
+                dc.extract_csr_uint8_block(
+                    mat.indptr, mat.indices, mat.data, mat.shape[0], mat.shape[1],
+                    rows_u, np.array([1, 2], dtype=np.intp), has_sorted_indices=True,
+                )
+            )
+            np.testing.assert_array_equal(
+                dca_backend._extract_raw_block(mat, rows_u, np.array([1, 2], dtype=np.intp)),
+                ref(mat, rows_u, np.array([1, 2], dtype=np.intp)),
+            )
 
 
 if __name__ == "__main__":

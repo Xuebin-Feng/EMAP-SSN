@@ -31,11 +31,11 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from desktop import Console_View, Desktop_App  # noqa: E402
 from desktop.Console_View import (  # noqa: E402
-    ERROR, INFO, WARNING, Classifier, ConsoleWindow, classify, dark_tokens,
+    ERROR, INFO, WARNING, Classifier, ConsoleWindow, classify,
 )
 from desktop.Studio_Theme import QSS_ICON_DIR, TOKENS, apply_studio_theme, is_dark, set_theme_color, theme_color  # noqa: E402
 from tests.console_view_fixtures import (  # noqa: E402
-    ESC, RECORDER, WindowCase, flush, fragments, icon_colour, output_lines,
+    ESC, RECORDER, WindowCase, dark_tokens, flush, fragments, icon_colour, output_lines,
 )
 from utilities import Terminal_Colors as TC  # noqa: E402
 from utilities.Console_Capture import Recorder  # noqa: E402

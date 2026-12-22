@@ -181,6 +181,115 @@ def _adam_step(position, gradient, first_moment, second_moment, step_size):
             )
 
 
+@njit(parallel=True, nogil=True, cache=True)
+def _optimise_steps(
+    pos_a,
+    pos_b,
+    near_pointer,
+    near_to,
+    mid_pointer,
+    mid_to,
+    far_pointer,
+    far_to,
+    first_moment,
+    second_moment,
+    near_weights,
+    mid_weights,
+    far_weights,
+    step_sizes,
+    start_iteration,
+    stop_iteration,
+):
+    """Fused gradient + Adam update across iterations using a (pos_a, pos_b) double buffer.
+
+    Reads coordinates strictly from ``pos_in`` and writes updated coordinates to
+    ``pos_out`` in one parallel pass per iteration. Gradient components are rounded to
+    float32 before updating Adam moments so every arithmetic operation matches separate
+    ``_gradient`` + ``_adam_step`` bit for bit without allocating a gradient buffer.
+    """
+    count, dimensions = pos_a.shape
+    pos_in = pos_a
+    pos_out = pos_b
+    for iteration in range(start_iteration, stop_iteration):
+        near_weight = near_weights[iteration]
+        mid_weight = mid_weights[iteration]
+        far_weight = far_weights[iteration]
+        step_size = step_sizes[iteration]
+        for node in prange(count):
+            g0 = 0.0
+            g1 = 0.0
+            g2 = 0.0
+            y0 = np.float64(pos_in[node, 0])
+            y1 = np.float64(pos_in[node, 1])
+            y2 = np.float64(pos_in[node, 2]) if dimensions == 3 else 0.0
+            for q in range(near_pointer[node], near_pointer[node + 1]):
+                other = near_to[q]
+                d0 = y0 - np.float64(pos_in[other, 0])
+                d1 = y1 - np.float64(pos_in[other, 1])
+                d2 = (y2 - np.float64(pos_in[other, 2])) if dimensions == 3 else 0.0
+                distance = 1.0 + d0 * d0 + d1 * d1 + d2 * d2
+                weight = near_weight * 20.0 / ((10.0 + distance) * (10.0 + distance))
+                g0 += weight * d0
+                g1 += weight * d1
+                g2 += weight * d2
+            if mid_weight != 0.0:
+                for q in range(mid_pointer[node], mid_pointer[node + 1]):
+                    other = mid_to[q]
+                    d0 = y0 - np.float64(pos_in[other, 0])
+                    d1 = y1 - np.float64(pos_in[other, 1])
+                    d2 = (y2 - np.float64(pos_in[other, 2])) if dimensions == 3 else 0.0
+                    distance = 1.0 + d0 * d0 + d1 * d1 + d2 * d2
+                    weight = mid_weight * 20000.0 / ((10000.0 + distance) * (10000.0 + distance))
+                    g0 += weight * d0
+                    g1 += weight * d1
+                    g2 += weight * d2
+            for q in range(far_pointer[node], far_pointer[node + 1]):
+                other = far_to[q]
+                d0 = y0 - np.float64(pos_in[other, 0])
+                d1 = y1 - np.float64(pos_in[other, 1])
+                d2 = (y2 - np.float64(pos_in[other, 2])) if dimensions == 3 else 0.0
+                distance = 1.0 + d0 * d0 + d1 * d1 + d2 * d2
+                weight = far_weight * 2.0 / ((1.0 + distance) * (1.0 + distance))
+                g0 -= weight * d0
+                g1 -= weight * d1
+                g2 -= weight * d2
+
+            gf0 = np.float64(np.float32(g0))
+            f0 = np.float64(first_moment[node, 0])
+            s0 = np.float64(second_moment[node, 0])
+            f0 += (1.0 - BETA_1) * (gf0 - f0)
+            s0 += (1.0 - BETA_2) * (gf0 * gf0 - s0)
+            first_moment[node, 0] = f0
+            second_moment[node, 0] = s0
+            pos_out[node, 0] = np.float32(
+                y0 - step_size * f0 / (math.sqrt(s0) + ADAM_EPSILON)
+            )
+
+            gf1 = np.float64(np.float32(g1))
+            f1 = np.float64(first_moment[node, 1])
+            s1 = np.float64(second_moment[node, 1])
+            f1 += (1.0 - BETA_1) * (gf1 - f1)
+            s1 += (1.0 - BETA_2) * (gf1 * gf1 - s1)
+            first_moment[node, 1] = f1
+            second_moment[node, 1] = s1
+            pos_out[node, 1] = np.float32(
+                y1 - step_size * f1 / (math.sqrt(s1) + ADAM_EPSILON)
+            )
+
+            if dimensions == 3:
+                gf2 = np.float64(np.float32(g2))
+                f2 = np.float64(first_moment[node, 2])
+                s2 = np.float64(second_moment[node, 2])
+                f2 += (1.0 - BETA_1) * (gf2 - f2)
+                s2 += (1.0 - BETA_2) * (gf2 * gf2 - s2)
+                first_moment[node, 2] = f2
+                second_moment[node, 2] = s2
+                pos_out[node, 2] = np.float32(
+                    y2 - step_size * f2 / (math.sqrt(s2) + ADAM_EPSILON)
+                )
+        pos_in, pos_out = pos_out, pos_in
+
+
 def optimise(
     count,
     dimensions,
@@ -203,26 +312,105 @@ def optimise(
     """
     if cancel_check is not None and cancel_check():
         raise LayoutCancelledError("PaCMAP layout cancelled.")
-    position = pairs.normal_start(count, dimensions, seed, START_SCALE)
-    gradient = np.zeros_like(position)
-    first_moment = np.zeros_like(position)
-    second_moment = np.zeros_like(position)
+    pos_a = pairs.normal_start(count, dimensions, seed, START_SCALE)
+    pos_b = np.empty_like(pos_a)
+    first_moment = np.zeros_like(pos_a)
+    second_moment = np.zeros_like(pos_a)
     total = sum(ITERATIONS)
+    near_weights = np.empty(total, dtype=np.float64)
+    mid_weights = np.empty(total, dtype=np.float64)
+    far_weights = np.empty(total, dtype=np.float64)
+    step_sizes = np.empty(total, dtype=np.float64)
+    for idx in range(total):
+        mw, nw, fw = phase_weights(idx)
+        mid_weights[idx] = mw
+        near_weights[idx] = nw
+        far_weights[idx] = fw
+        step_sizes[idx] = (
+            LEARNING_RATE
+            * math.sqrt(1.0 - BETA_2 ** (idx + 1))
+            / (1.0 - BETA_1 ** (idx + 1))
+        )
     interval = max(1, int(frame_interval)) if on_frame is not None else 0
-    for iteration in range(total):
+    iteration = 0
+    while iteration < total:
         if cancel_check is not None and cancel_check():
             raise LayoutCancelledError("PaCMAP layout cancelled.")
-        mid_weight, near_weight, far_weight = phase_weights(iteration)
-        _gradient(position, near[0], near[1], mid[0], mid[1], far[0], far[1],
-                  near_weight, mid_weight, far_weight, gradient)
-        step_size = LEARNING_RATE * math.sqrt(1.0 - BETA_2 ** (iteration + 1)) / (1.0 - BETA_1 ** (iteration + 1))
-        _adam_step(position, gradient, first_moment, second_moment, step_size)
-        step = iteration + 1
-        if report is not None and step % 50 == 0:
-            report(step, total)
-        if on_frame is not None and (step % interval == 0 or step == total):
-            on_frame(position.copy(), step, total)
-    return position
+        next_stop = total
+        if report is not None:
+            next_report = ((iteration // 50) + 1) * 50
+            if next_report < next_stop:
+                next_stop = next_report
+        if interval:
+            next_frame = ((iteration // interval) + 1) * interval
+            if next_frame < next_stop:
+                next_stop = next_frame
+        if cancel_check is not None and not interval:
+            next_stop = min(next_stop, iteration + 1)
+        _optimise_steps(
+            pos_a,
+            pos_b,
+            near[0],
+            near[1],
+            mid[0],
+            mid[1],
+            far[0],
+            far[1],
+            first_moment,
+            second_moment,
+            near_weights,
+            mid_weights,
+            far_weights,
+            step_sizes,
+            iteration,
+            next_stop,
+        )
+        if (next_stop - iteration) & 1:
+            pos_a, pos_b = pos_b, pos_a
+        iteration = next_stop
+        if report is not None and iteration % 50 == 0:
+            report(iteration, total)
+        if interval and (iteration % interval == 0 or iteration == total):
+            on_frame(pos_a.copy(), iteration, total)
+    return pos_a
+
+
+def _unpack_connectivity(connectivity):
+    """Unpack either an (E, 3) array or a split (edges [E, 2], scores [E]) 2-tuple."""
+    if isinstance(connectivity, tuple) and len(connectivity) == 2:
+        raw_edges, raw_scores = connectivity
+        edges_arr = np.asarray(raw_edges)
+        scores_arr = np.asarray(raw_scores)
+        if edges_arr.ndim == 2 and edges_arr.shape[1] == 2 and scores_arr.ndim == 1:
+            if edges_arr.shape[0] != scores_arr.shape[0]:
+                raise ValueError(
+                    f"edges ({edges_arr.shape[0]}) and scores ({scores_arr.shape[0]}) "
+                    "must have the same length."
+                )
+            if edges_arr.shape[0] == 0:
+                return (
+                    np.empty(0, dtype=np.int64),
+                    np.empty(0, dtype=np.int64),
+                    np.empty(0, dtype=np.float64),
+                )
+            return (
+                edges_arr[:, 0].astype(np.int64, copy=False),
+                edges_arr[:, 1].astype(np.int64, copy=False),
+                scores_arr.astype(np.float64, copy=False),
+            )
+
+    conn = np.asarray(connectivity).reshape(-1, 3)
+    if conn.shape[0] == 0:
+        return (
+            np.empty(0, dtype=np.int64),
+            np.empty(0, dtype=np.int64),
+            np.empty(0, dtype=np.float64),
+        )
+    return (
+        conn[:, 0].astype(np.int64),
+        conn[:, 1].astype(np.int64),
+        conn[:, 2].astype(np.float64),
+    )
 
 
 def build_pairs(connectivity, n_nodes, neighbors, seed, mid_near=None):
@@ -233,9 +421,7 @@ def build_pairs(connectivity, n_nodes, neighbors, seed, mid_near=None):
     (pairs, 2) table that utilities.PaCMAP_Pairs.mid_near_pairs found from the stored
     scores, in node numbers; without it the mid-near partners are random nodes.
     """
-    sources = connectivity[:, 0].astype(np.int64)
-    targets = connectivity[:, 1].astype(np.int64)
-    scores = connectivity[:, 2].astype(np.float64)
+    sources, targets, scores = _unpack_connectivity(connectivity)
     ids, compact = pairs.connected_nodes(sources, targets, n_nodes)
     count = len(ids)
     with Numba_Threads.limited_threads(Numba_Threads.default_thread_count()):
@@ -298,7 +484,8 @@ def calculate_layout(
     """
     Alternative layout generation pipeline using PaCMAP on a network's strongest edges.
 
-    connectivity: N x 3 NumPy array representing [Source_Index, Target_Index, Score]
+    connectivity: N x 3 NumPy array representing [Source_Index, Target_Index, Score],
+        or a 2-tuple ``(edges [E, 2], edge_scores [E])`` to avoid float64 promotion.
     n_nodes: Total number of nodes in the network
     params: Dictionary containing execution parameters. PACMAP_NEIGHBORS is the number of
         near pairs per node (and the number of strongest edges the caller kept per
@@ -335,8 +522,8 @@ def calculate_layout(
     target_box = (np.sqrt(n_nodes) * 2.5 + 5.0)
     final_box_limit = target_box * params.get('BOX_SCALE', 1.0)
 
-    connectivity = np.asarray(connectivity).reshape(-1, 3)
-    has_edge = connectivity.shape[0] > 0 and bool(np.any(connectivity[:, 0] != connectivity[:, 1]))
+    sources, targets, scores = _unpack_connectivity(connectivity)
+    has_edge = sources.shape[0] > 0 and bool(np.any(sources != targets))
     if not has_edge:
         # Edge case: No edges at all
         print("Warning: Network has no edges. Generating random layout.")
@@ -356,6 +543,7 @@ def calculate_layout(
 
     started = time.perf_counter()
     ids, near, mid, far = build_pairs(connectivity, n_nodes, neighbors, seed, mid_near)
+    del sources, targets, scores
     if cancel_check is not None and cancel_check():
         raise LayoutCancelledError("PaCMAP layout cancelled.")
     count = len(ids)
@@ -412,3 +600,6 @@ def calculate_layout(
 
     print("PaCMAP layout calculation complete.")
     return final_pos, final_box_limit
+
+
+calculate_layout._accepts_edge_tuple = True

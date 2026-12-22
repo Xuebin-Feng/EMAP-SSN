@@ -991,5 +991,88 @@ class CPUSpatialGridKernelTests(unittest.TestCase):
         self.assertEqual(fn(2), 3)
 
 
+class TupleConnectivityAndSingletonPackingTests(unittest.TestCase):
+    def test_tuple_connectivity_matches_ndarray_bit_for_bit_2d_and_3d(self):
+        rng = np.random.default_rng(77)
+        edges = np.array(
+            [(i, (i + 1) % 10) for i in range(10)]
+            + [(10 + i, 10 + (i + 1) % 12) for i in range(12)]
+            + [(0, 4), (2, 7), (10, 15), (12, 19)],
+            dtype=np.int32,
+        )
+        n_nodes = 25  # includes 3 isolated singletons (22, 23, 24)
+        base_scores = rng.uniform(0.5, 5.0, size=len(edges))
+
+        for dims in (2, 3):
+            for score_dtype in (np.float32, np.float64):
+                with self.subTest(dims=dims, score_dtype=score_dtype.__name__):
+                    scores = base_scores.astype(score_dtype)
+                    conn_arr = np.column_stack((edges, scores))
+                    params = {
+                        **BASE_LAYOUT_PARAMS,
+                        "MAX_STEPS": 20,
+                        "LAYOUT_SEED": 42,
+                        "LAYOUT_DIMENSIONS": dims,
+                    }
+                    with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                        pos_arr, box_arr = ssn_engine.calculate_layout(conn_arr, n_nodes, params)
+                        pos_tup, box_tup = ssn_engine.calculate_layout((edges, scores), n_nodes, params)
+                    np.testing.assert_array_equal(pos_tup, pos_arr)
+                    self.assertEqual(box_tup, box_arr)
+
+        # Empty tuple matches empty ndarray; mismatched lengths raise ValueError.
+        empty_arr = np.empty((0, 3), dtype=np.float64)
+        empty_tup = (np.empty((0, 2), dtype=np.int32), np.empty(0, dtype=np.float32))
+        params_empty = {**BASE_LAYOUT_PARAMS, "LAYOUT_SEED": 42}
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            p_arr, b_arr = ssn_engine.calculate_layout(empty_arr, 6, params_empty)
+            p_tup, b_tup = ssn_engine.calculate_layout(empty_tup, 6, params_empty)
+        np.testing.assert_array_equal(p_tup, p_arr)
+        self.assertEqual(b_tup, b_arr)
+        with self.assertRaises(ValueError):
+            ssn_engine._unpack_connectivity((edges, base_scores[:-1]))
+
+    def test_singleton_packing_determinism_and_separation_2d_and_3d(self):
+        rng = np.random.default_rng(1234)
+        # Two 4-node components plus 25 isolated singletons.
+        n_nodes = 33
+        edges = np.array([[0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7]], dtype=np.int32)
+        singleton_ids = np.arange(8, n_nodes)
+
+        for dims, pack_fn in (
+            (2, ssn_engine.pack_components_to_grid),
+            (3, ssn_engine.pack_components_to_voxels),
+        ):
+            pos = rng.uniform(-100.0, 100.0, size=(n_nodes, dims)).astype(np.float32)
+            for geom in ("Square", "Circle"):
+                with self.subTest(dims=dims, geometry=geom):
+                    with redirect_stdout(io.StringIO()):
+                        pos1, box1 = pack_fn(pos.copy(), edges, n_nodes, 20.0, 10.0, geom)
+                        pos2, box2 = pack_fn(pos.copy(), edges, n_nodes, 20.0, 10.0, geom)
+                    np.testing.assert_array_equal(pos1, pos2)
+                    self.assertEqual(box1, box2)
+                    self.assertTrue(np.isfinite(pos1).all())
+
+                    # Every singleton lands on its own distinct cell (no aliasing from shared template).
+                    s_pos = pos1[singleton_ids]
+                    diffs = s_pos[:, None, :] - s_pos[None, :, :]
+                    dists = np.linalg.norm(diffs, axis=-1)
+                    np.fill_diagonal(dists, np.inf)
+                    self.assertGreaterEqual(float(dists.min()), 20.0 - 1e-4)
+
+            # All-singletons network (0 edges) is also deterministic and non-overlapping.
+            all_single_pos = rng.uniform(-50.0, 50.0, size=(20, dims)).astype(np.float32)
+            empty_edges = np.empty((0, 2), dtype=np.int32)
+            with redirect_stdout(io.StringIO()):
+                p_a, b_a = pack_fn(all_single_pos.copy(), empty_edges, 20, 20.0, 10.0, "Square")
+                p_b, b_b = pack_fn(all_single_pos.copy(), empty_edges, 20, 20.0, 10.0, "Square")
+            np.testing.assert_array_equal(p_a, p_b)
+            self.assertEqual(b_a, b_b)
+            diffs = p_a[:, None, :] - p_a[None, :, :]
+            dists = np.linalg.norm(diffs, axis=-1)
+            np.fill_diagonal(dists, np.inf)
+            self.assertGreaterEqual(float(dists.min()), 20.0 - 1e-4)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -563,42 +563,6 @@ def build_workspace_compatibility(
     }
 
 
-def build_compatibility(
-    sequence_sha256,
-    network_sha256,
-    network_type=None,
-    alignment_score=None,
-    normalization=None,
-    umap_mode=False,
-    umap_neighbors=15,
-    top_edge_percent=None,
-    similarity_threshold=None,
-    layout_dimensions=2,
-    layout_method="umap",
-    pacmap_neighbors=10,
-    score_kind=SCORE_KIND_EVALUE,
-):
-    """Build the canonical v2 workspace compatibility dict.
-
-    Retains the legacy keyword parameters so existing callers pass through cleanly
-    while producing the v2 3-field workspace identity:
-    ``{"sequence_sha256", "network_sha256", "layout_mode"}``.
-    """
-    if network_type is not None:
-        normalized_type = str(network_type).lower()
-        if normalized_type not in {"blast", "alignment"}:
-            raise CacheManifestError(f"Unsupported network type: {network_type}")
-    if score_kind not in SCORE_KINDS:
-        raise CacheManifestError(f"Unsupported score kind: {score_kind!r}")
-    return build_workspace_compatibility(
-        sequence_sha256,
-        network_sha256,
-        umap_mode=umap_mode,
-        layout_method=layout_method,
-        layout_dimensions=layout_dimensions,
-    )
-
-
 def is_3d_layout_mode(layout_mode):
     """Whether a manifest's layout_mode names a 3D layout (physics_3d, umap_3d or pacmap_3d)."""
     return isinstance(layout_mode, str) and layout_mode.endswith("_3d")
@@ -666,24 +630,6 @@ def build_workspace_manifest(
     if score_kind is not None:
         manifest["score_kind"] = str(score_kind)
     return manifest
-
-
-def build_manifest(
-    sequence_fingerprint,
-    network_fingerprint,
-    compatibility,
-    *,
-    network_type=None,
-    score_kind=SCORE_KIND_EVALUE,
-):
-    """Create a complete v2 workspace folder manifest (alias for build_workspace_manifest)."""
-    return build_workspace_manifest(
-        sequence_fingerprint,
-        network_fingerprint,
-        compatibility,
-        network_type=network_type,
-        score_kind=score_kind,
-    )
 
 
 def build_manifest_for_files(sequence_path, network_path, **settings):
@@ -792,16 +738,6 @@ def write_manifest_atomic(folder_path, manifest):
     return final_path
 
 
-def ensure_manifest(folder_path, manifest):
-    """Ensure ``folder_path`` holds a valid v2 manifest matching ``manifest``."""
-    validate_manifest(manifest)
-    manifest_path = os.path.join(folder_path, MANIFEST_FILENAME)
-    if os.path.isfile(manifest_path):
-        return read_manifest(folder_path, manifest["compatibility"])
-    write_manifest_atomic(folder_path, manifest)
-    return manifest
-
-
 def _is_within(root_path, candidate_path):
     root = os.path.abspath(os.path.realpath(root_path))
     candidate = os.path.abspath(os.path.realpath(candidate_path))
@@ -836,11 +772,6 @@ def find_matching_workspace_folders(saved_layout_dir, compatibility):
             continue
         matches.append({"folder": folder, "manifest": manifest})
     return sorted(matches, key=lambda item: os.path.normcase(item["folder"]))
-
-
-def find_matching_manifest_folders(saved_layout_dir, expected_compatibility):
-    """Scan immediate safe child folders and return matching v2 workspace records."""
-    return find_matching_workspace_folders(saved_layout_dir, expected_compatibility)
 
 
 def build_workspace_folder_name(
@@ -885,37 +816,6 @@ def build_workspace_folder_name(
             model_label = label_from(network)
 
     return f"{fasta_base}_[{model_label}]_{_LAYOUT_MODE_FOLDER_TAGS[mode]}"
-
-
-def build_canonical_cache_name(
-    sequence_path,
-    network_path,
-    network_type=None,
-    alignment_score=None,
-    normalization=None,
-    umap_mode=False,
-    umap_neighbors=15,
-    top_edge_percent=None,
-    similarity_threshold=None,
-    layout_dimensions=2,
-    layout_method="umap",
-    pacmap_neighbors=10,
-    *,
-    legacy_model_label=False,
-):
-    """Build the default v2 workspace folder name from authoritative network metadata.
-
-    Format: ``<sequence_stem>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D]``.
-    """
-    return build_workspace_folder_name(
-        sequence_path,
-        network_path,
-        umap_mode=umap_mode,
-        layout_method=layout_method,
-        layout_dimensions=layout_dimensions,
-        expected_network_type=network_type,
-        legacy_model_label=legacy_model_label,
-    )
 
 
 def folder_is_free_for_cache(folder, allowed_names=()):
@@ -1528,9 +1428,6 @@ def resolve_saved_input_path(raw_path, *, default_dir_key=None, project_root=Non
                 return fallback
 
     return candidate
-
-
-_resolve_saved_input_path = resolve_saved_input_path
 
 
 def format_session_summary_label(session_config):

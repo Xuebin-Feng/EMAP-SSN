@@ -354,11 +354,50 @@ def _resolve_seed(params):
     return seed
 
 
+def _unpack_connectivity(connectivity):
+    """Unpack either an (E, 3) array or a split (edges [E, 2], scores [E]) 2-tuple."""
+    if isinstance(connectivity, tuple) and len(connectivity) == 2:
+        raw_edges, raw_scores = connectivity
+        edges_arr = np.asarray(raw_edges)
+        scores_arr = np.asarray(raw_scores)
+        if edges_arr.ndim == 2 and edges_arr.shape[1] == 2 and scores_arr.ndim == 1:
+            if edges_arr.shape[0] != scores_arr.shape[0]:
+                raise ValueError(
+                    f"edges ({edges_arr.shape[0]}) and scores ({scores_arr.shape[0]}) "
+                    "must have the same length."
+                )
+            if edges_arr.shape[0] == 0:
+                return (
+                    np.empty(0, dtype=np.int32),
+                    np.empty(0, dtype=np.int32),
+                    np.empty(0, dtype=np.float32),
+                )
+            return (
+                edges_arr[:, 0].astype(np.int32, copy=False),
+                edges_arr[:, 1].astype(np.int32, copy=False),
+                scores_arr.astype(np.float32, copy=False),
+            )
+
+    conn = np.asarray(connectivity).reshape(-1, 3)
+    if conn.shape[0] == 0:
+        return (
+            np.empty(0, dtype=np.int32),
+            np.empty(0, dtype=np.int32),
+            np.empty(0, dtype=np.float32),
+        )
+    return (
+        conn[:, 0].astype(np.int32),
+        conn[:, 1].astype(np.int32),
+        conn[:, 2].astype(np.float32),
+    )
+
+
 def calculate_layout(connectivity, n_nodes, params):
     """
     Alternative layout generation pipeline using UMAP with native k-NN precomputed tuples.
     
-    connectivity: N x 3 NumPy array representing [Source_Index, Target_Index, Score]
+    connectivity: N x 3 NumPy array representing [Source_Index, Target_Index, Score],
+        or a 2-tuple ``(edges [E, 2], edge_scores [E])`` to avoid float64 promotion.
     n_nodes: Total number of nodes in the network
     params: Dictionary containing execution parameters
     
@@ -381,9 +420,10 @@ def calculate_layout(connectivity, n_nodes, params):
     target_box = (np.sqrt(n_nodes) * 2.5 + 5.0)
     final_box_limit = target_box * params.get('BOX_SCALE', 1.0)
 
-    connectivity = np.asarray(connectivity).reshape(-1, 3)
+    sources, targets, scores = _unpack_connectivity(connectivity)
+    non_self = sources != targets
     # An edge needs two different nodes: a network of self-loops only has none.
-    if not np.any(connectivity[:, 0] != connectivity[:, 1]):
+    if not np.any(non_self):
         # Edge case: No edges at all
         print("Warning: Network has no edges. Generating random layout.")
         pos = np.random.default_rng(layout_seed).uniform(
@@ -393,12 +433,10 @@ def calculate_layout(connectivity, n_nodes, params):
 
     # A self-loop is no edge: drop it before the best score is taken, or a loop that scores
     # above every real edge would shift all the distances.
-    connectivity = connectivity[connectivity[:, 0] != connectivity[:, 1]]
-
-    # Extract connectivity data
-    sources = connectivity[:, 0].astype(np.int32)
-    targets = connectivity[:, 1].astype(np.int32)
-    scores = connectivity[:, 2].astype(np.float32)
+    if not np.all(non_self):
+        sources = sources[non_self]
+        targets = targets[non_self]
+        scores = scores[non_self]
 
     # --- 1. Score-to-Distance Conversion ---
     # UMAP expects distances >= 0. High similarities become distances near 0.
@@ -462,3 +500,6 @@ def calculate_layout(connectivity, n_nodes, params):
 
     print("UMAP layout calculation complete.")
     return final_pos, final_box_limit
+
+
+calculate_layout._accepts_edge_tuple = True

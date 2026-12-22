@@ -798,17 +798,25 @@ def _generate_layout_cache_locked(
         raise LayoutGenerationError(
             "No input FASTA sequences matched nodes in the selected network."
         )
-    connectivity = (
-        np.column_stack((edges, edge_scores))
-        if len(edges)
-        else np.zeros((0, 3), dtype=np.float32)
-    )
     if settings.uses_pacmap():
         import Layout_Engine_PaCMAP as layout_engine
     elif settings.UMAP_MODE:
         import Layout_Engine_UMAP as layout_engine
     else:
         import Layout_Engine_SSN as layout_engine
+
+    if getattr(layout_engine.calculate_layout, "_accepts_edge_tuple", False) is True:
+        connectivity = (
+            (edges, edge_scores)
+            if len(edges)
+            else (np.zeros((0, 2), dtype=np.int32), np.zeros((0,), dtype=np.float32))
+        )
+    else:
+        connectivity = (
+            np.column_stack((edges, edge_scores))
+            if len(edges)
+            else np.zeros((0, 3), dtype=np.float32)
+        )
 
     params = settings.engine_params()
     if settings.uses_pacmap():
@@ -820,6 +828,7 @@ def _generate_layout_cache_locked(
     positions, box_limit = layout_engine.calculate_layout(
         connectivity, n_nodes, params
     )
+    del connectivity
     positions = np.asarray(positions, dtype=np.float32)
     expected_shape = (n_nodes, int(settings.LAYOUT_DIMENSIONS))
     if positions.shape != expected_shape or not np.isfinite(positions).all():

@@ -56,11 +56,10 @@ import os
 import re
 
 from PySide6 import QtCore
-from PySide6.QtCore import QT_TRANSLATE_NOOP, QEvent, QRect, QRectF, QSize, Qt
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QRect, QSize, Qt
 from PySide6.QtGui import (
     QColor,
     QIcon,
-    QKeySequence,
     QPainter,
     QPalette,
     QPen,
@@ -68,20 +67,16 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QDoubleSpinBox,
     QFrame,
-    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
-    QScrollArea,
     QSizePolicy,
     QStyle,
     QStyleOptionButton,
-    QVBoxLayout,
     QWidget,
 )
 
-from Command_Declarations import session_file_pickers
 from desktop.Desktop_App import (
     BUTTON_ICON_SPACING,
     CONFIG_THEME_SETTING,
@@ -89,7 +84,6 @@ from desktop.Desktop_App import (
     configured_high_contrast,
     configured_theme_color,
     fit_buttons_to_text,
-    installed_language,
     qt_monospace_font,
 )
 from desktop.Studio_Theme import (
@@ -97,18 +91,12 @@ from desktop.Studio_Theme import (
     TOKENS,
     apply_studio_theme,
     high_contrast,
-    icon_button,
     is_dark,
-    key_cap_qss,
     set_theme_color,
     studio_icon,
     theme_color,
 )
-from desktop.Viewer_Jobs_Card import JobsSection, section_qss
-from desktop.Viewer_State import alias_form
 from desktop.Viewer_Zoom import MAX_ZOOM_PERCENT
-from utilities import Desktop_Open
-from utilities.Help_Pages import command_list_path
 
 # What separates the actions in the Viewer's text, and the keys of one action.
 ACTION_SEPARATOR = " | "
@@ -232,706 +220,45 @@ class PathField(QLineEdit):
 
 
 class ControlsCard(QWidget):
-    """The Viewer's session and controls on a card over the canvas.
+    """Shared card geometry constants and factory entry point for the tabbed Viewer session card.
 
-    title names the card (its accessible name) and is not shown: the card
-    has two headings, "Session" and controls_title, in the text colour. The
-    session section, when ``session`` is given, lists the network's nodes and
-    edges on one line and the files it was built from in the form of the
-    Config's Directories tab: a label and a read-only field holding the path
-    written with the alias of the folder it is in. The sequence set, network
-    and layout cache are fixed for the session: their fields are quiet, have no
-    button, and their tooltip says so after the full path. The alignment and
-    the embedding (PICK_TOOLTIPS) come after a small gap and can be changed when
-    a command declares that it picks them (Command_Declarations.session_file_pickers):
-    the button after each calls ``command`` (a function taking a Viewer command
-    line, as process_command does) with that command's name and nothing else,
-    as if it were typed, which opens the command's file dialog, and then
-    leaves the keyboard with the canvas; the row shows the new file when the
-    owner refreshes the card. A file with no such command has no button and is
-    fixed like the first three. ``session`` is a function returning
-    ViewerInspectionService.session_overview()'s dictionary (its "inputs" are
-    the files' absolute paths, its "directories" and "project_root" what the
-    aliases are written from); refresh() reads it again, and does only the
-    work what changed needs. The controls section, headed controls_title, is
-    text, the Viewer's list of actions (controls_rows): key caps in the left
-    half of the section, what they do in the right half, showing up to
-    VISIBLE_CONTROL_ROWS rows at once inside its own scrolling viewport while
-    its heading stays fixed above it. The link to the list
-    of commands is in the row of the first heading, beside the ×, and so is
-    Without a session the card has the controls only, headed controls_title
-    (or title). The Console has no link on the card: its button is ConsoleButton,
-    in the slider row.
-
-    The card is a child of the canvas, not a window of its own, so it leaves
-    the network and the sliders working under the mouse and the
-    keyboard with the canvas. It closes only by its × or by the button that
-    opened it (anchor). Every mouse event on the card itself stops at it, so
-    none reaches the canvas, and nothing in it takes the keyboard. place() puts it above
-    the anchor inside area, a function returning the rectangle, in the
-    canvas's pixels, it must stay in; a card taller than the room scrolls.
-
-    The standard Copy key (QKeySequence.Copy: Ctrl+C, or Cmd+C on macOS)
-    copies the selected text of whichever path field has a selection, and
-    Select All selects all of the field last clicked or selected in. The
-    fields cannot take those keys themselves, having no focus, and a QShortcut
-    would take them from the canvas, whose command line copies its own text
-    with Copy. So the card listens, through an event filter on its parent, to
-    the key presses the canvas receives. It consumes a Copy only when a field
-    has a selection, and a Select All only when a field has been clicked in;
-    every other key, and those two when there is nothing for them to do or
-    when ``command_line_open`` (a function returning whether the command line
-    is being typed in) says it is open, go on to the canvas unchanged. Only one
-    field shows a selection at a time, as in a window, where only the field
-    with the keyboard does: selecting in one clears the others.
+    Instantiating ``ControlsCard(...)`` always delegates to
+    :func:`desktop.Viewer_Session_Card.create_session_card` (SSN 5-tab or
+    Manifold 4-tab card). The class-level geometry constants remain shared by
+    ``Viewer_Session_Card`` and ``Viewer_Legend``.
     """
 
     PAD = 14          # inside the card
     RADIUS = 12       # the card's corners, a card's
     ROW_GAP = 8       # between rows
-    VISIBLE_CONTROL_ROWS = 5   # action rows shown at once before the controls list scrolls
-    ACTIONS_SCROLL_GAP = 6     # between the action descriptions and the controls list's scroll bar
-    COLUMN_GAP = 16   # least between the widest keys and what they do, in the controls' two halves
-    COUNT_GAP = 24    # between the nodes and the edges on their line
-    FIELD_GAP = 8     # between a label, its field and the button after it
-    GROUP_GAP = 8     # extra, between the fixed files and the ones that can be changed
     KEY_GAP = 4       # between a key cap and the "+" beside it
     CLOSE_SIZE = 22   # the × button
     PICK_WIDTH = 30   # the pick button, as wide as the Config's folder buttons
-    PATH_WIDTH = 260  # the least room a path's field is asked for
     ANCHOR_GAP = 16   # between the card and the button it opens from, clear of the slider
-    MIN_HEIGHT = 120  # the least a card shrinks to in a short window
     EDGE = 8          # clear of the canvas's edges when the owner gives no area
     # The card paints its own shadow in this margin around it.
     SHADOW = 8
 
-    # Asks the card to measure itself again, in a call queued behind those Qt queued before (_jobs_resized).
-    _measure_requested = QtCore.Signal()
-
     def __new__(cls, title, text, anchor=None, parent=None, *, session=None, controls_title=None,
                 area=None, command=None, command_line_open=None, jobs=None, confirm_stop=None,
                 session_controller=None, initial_tab=None):
-        if cls is ControlsCard and session_controller is not None:
-            from desktop.Viewer_Session_Card import create_session_card
+        from desktop.Viewer_Session_Card import create_session_card
 
-            return create_session_card(
-                title,
-                text,
-                anchor=anchor,
-                parent=parent,
-                session=session,
-                controls_title=controls_title,
-                area=area,
-                command=command,
-                command_line_open=command_line_open,
-                jobs=jobs,
-                confirm_stop=confirm_stop,
-                session_controller=session_controller,
-                initial_tab=initial_tab,
-            )
-        return super().__new__(cls)
-
-    def __init__(self, title, text, anchor=None, parent=None, *, session=None, controls_title=None,
-                 area=None, command=None, command_line_open=None, jobs=None, confirm_stop=None,
-                 session_controller=None, initial_tab=None):
-        super().__init__(parent)
-        self.setObjectName("viewerControlsCard")
-        self.on_closed = None   # called when the card is closed (its owner re-places what sits near it)
-        self.anchor = anchor
-        self.session = session
-        self.area = area
-        self.command = command
-        self.command_line_open = command_line_open
-        self.jobs = jobs
-        self.jobs_section = None
-        self._measure_requested.connect(self._measure_again, Qt.ConnectionType.QueuedConnection)
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
-        self.setMouseTracking(True)
-        self.setAccessibleName(title)
-        self.rows = controls_rows(text)
-        self._current = None   # the field Select All selects in: the last one clicked or selected in
-        self.path_fields = {}
-        self.pick_buttons = {}
-        # The command each changeable file's button types, read when the card is made.
-        self.pickers = session_file_pickers() if session is not None else {}
-        self.file_labels = {}
-        self.count_labels = {}
-        self._paths = {}
-        self._bases = None
-        self._natural = None
-        self.key_holders = []
-        self.controls_heading = None
-        self.controls_content = None
-        self.controls_scroll = None
-
-        margin = self.SHADOW
-        layout = QVBoxLayout(self)
-        # The shadow falls a little below the card, so the card sits a little higher.
-        top = margin - 2
-        layout.setContentsMargins(margin + self.PAD, top + self.PAD - 4,
-                                  margin + self.PAD - 6, 2 * margin - top + self.PAD)
-        layout.setSpacing(10)
-
-        # The first heading, then the link to the list of commands and the ×.
-        header = QHBoxLayout()
-        header.setContentsMargins(0, 0, 0, 0)
-        header.setSpacing(4)
-        self.session_heading = QLabel(
-            QtCore.QCoreApplication.translate("ViewerControls", "Session") if session is not None
-            else (controls_title or title))
-        self.session_heading.setObjectName("controlsHeading")
-        header.addWidget(self.session_heading)
-        header.addStretch(1)
-        self.commands_button = self._commands_link()
-        header.addWidget(self.commands_button)
-        self.close_button = card_close_button(self.CLOSE_SIZE, self.close)
-        header.addWidget(self.close_button)
-        layout.addLayout(header)
-
-        # The sections scroll as one when the window leaves no room for them.
-        self.body = QWidget()
-        self.body.setObjectName("controlsBody")
-        body_layout = QVBoxLayout(self.body)
-        body_layout.setContentsMargins(0, 0, 6, 0)
-        body_layout.setSpacing(10)
-        if session is not None:
-            body_layout.addLayout(self._session_section())
-            body_layout.addWidget(self._separator())
-            if jobs is not None:
-                # The background jobs, between the files and the controls, each section set off by a separator.
-                self.jobs_section = JobsSection(jobs, confirm=confirm_stop)
-                self.jobs_section.resized.connect(self._jobs_resized)
-                if parent is not None:
-                    self.jobs_section.keyboard_back = parent.setFocus
-                body_layout.addWidget(self.jobs_section)
-                body_layout.addWidget(self._separator())
-        body_layout.addLayout(self._controls_section(controls_title if session is not None else None))
-        self.scroll = _BodyScroll()
-        self.scroll.setObjectName("controlsScroll")
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.scroll.setWidget(self.body)
-        layout.addWidget(self.scroll, 1)
-
-        self.refresh_theme()
-        # Nothing here takes the keyboard: [ENTER] still opens the command line.
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        for child in self.findChildren(QWidget):
-            # The jobs' buttons are reached with Tab (never by a click), so they keep that.
-            if child.focusPolicy() != Qt.FocusPolicy.TabFocus:
-                child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        if session is not None:
-            self.refresh()
-        self.fit(1 << 16, 1 << 16)
-        if parent is not None:
-            # The key presses the canvas receives, for Copy and Select All (eventFilter); the filter
-            # ends with the card, as Qt keeps a filter by pointer.
-            parent.installEventFilter(self)
-
-    @staticmethod
-    def _separator():
-        return card_separator()
-
-    def _jobs_resized(self):
-        """The jobs section gained or lost rows: take the card's size again, and keep it above its button.
-
-        A row added to a card that is open is shown by a call Qt queues, and counts for nothing in the card's
-        size until then. So the card measures itself in a call queued after those, not in a timer: a timer
-        can run first, as it did when a job's change reached the card as a queued event and the card measured
-        itself without the new rows, and then kept the size.
-        """
-        self._natural = None
-        self._measure_requested.emit()
-
-    def _measure_again(self):
-        self._natural = None
-        if not self.isHidden():
-            self.place()
-
-    def refresh_theme(self):
-        """Re-apply the active Studio theme tokens to the card, icons, and jobs section."""
-        t = TOKENS
-        self.setStyleSheet(f"""
-            {card_qss(t, self.CLOSE_SIZE)}
-            QScrollArea#controlsActionsScroll, QWidget#controlsActionsBody {{ background: transparent; border: none; }}
-            QScrollArea#controlsActionsScroll > QWidget#qt_scrollarea_viewport {{ background: transparent; }}
-            QLabel#controlsLabel {{ color: {t['text_soft']}; }}
-            QLabel#controlsValue {{ color: {t['text']}; }}
-            QLabel#controlsDescription {{ color: {t['text_soft']}; }}
-            QLabel#controlsPlus {{ color: {t['text_subtle']}; }}
-            QLabel#controlsKey {{ {key_cap_qss(t)} }}
-            QLineEdit#controlsPath {{
-                background: {t['field']}; color: {t['text']};
-                border: 1px solid {t['field_border']}; border-radius: {t['radius']}px;
-                padding: 3px 8px; min-height: 20px;
-                selection-background-color: {t['accent_soft']}; selection-color: {t['text']};
-            }}
-            QLineEdit#controlsPath:hover {{ border-color: {t['field_border_hover']}; }}
-            QLineEdit#controlsPath[fixed="true"] {{
-                background: transparent; color: {t['text_soft']}; border-color: {t['separator']};
-            }}
-            QLineEdit#controlsPath[fixed="true"]:hover {{ border-color: {t['field_border']}; }}
-            QPushButton#controlsLink {{
-                background: transparent; border: none; border-radius: 6px; color: {t['accent_text']};
-                font-weight: 600; text-align: left; padding: 3px 8px 3px 4px; min-height: 0px;
-            }}
-            QPushButton#controlsLink:hover {{ background: {t['tint_hover']}; }}
-            QPushButton#controlsLink:pressed {{ background: {t['separator']}; }}
-            QPushButton#controlsLink:disabled {{ color: {t['text_disabled']}; }}
-        """ + section_qss(t))
-        if getattr(self, "close_button", None) is not None:
-            self.close_button.setIcon(studio_icon("x", t["text_muted"]))
-        if getattr(self, "commands_button", None) is not None:
-            self.commands_button.setIcon(studio_icon("file-text", t["accent_text"]))
-        for button in self.pick_buttons.values():
-            button.setIcon(studio_icon("file-input"))
-        if self.jobs_section is not None:
-            self.jobs_section.refresh_theme()
-        self.update()
-
-    def refresh_jobs(self):
-        """Show the background jobs as they are now (the scheduler says when they change)."""
-        if self.jobs_section is not None:
-            self.jobs_section.refresh()
-
-    def _session_section(self):
-        """The nodes and edges on one line, and a row for each file: label, path field, and for a file that can be changed a pick button."""
-        section = QVBoxLayout()
-        section.setContentsMargins(0, 0, 0, 0)
-        section.setSpacing(self.ROW_GAP)
-        counts = QHBoxLayout()
-        counts.setContentsMargins(0, 0, 0, 0)
-        counts.setSpacing(self.FIELD_GAP)
-        for index, (key, label_text) in enumerate((
-                ("nodes", QtCore.QCoreApplication.translate("ViewerControls", "Nodes:")),
-                ("edges", QtCore.QCoreApplication.translate("ViewerControls", "Edges:")))):
-            if index:
-                counts.addSpacing(self.COUNT_GAP - self.FIELD_GAP)
-            label = QLabel(label_text)
-            label.setObjectName("controlsLabel")
-            value = QLabel()
-            value.setObjectName("controlsValue")
-            self.count_labels[key] = value
-            counts.addWidget(label)
-            counts.addWidget(value)
-        counts.addStretch(1)
-        section.addLayout(counts)
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(self.FIELD_GAP)
-        grid.setVerticalSpacing(self.ROW_GAP)
-        grid.setColumnMinimumWidth(1, self.PATH_WIDTH)
-        grid.setColumnStretch(1, 1)
-        row = 0
-        for key, label_text in SESSION_FILES:
-            changeable = key in PICK_TOOLTIPS and key in self.pickers
-            if changeable and not self.pick_buttons:
-                # A gap before the files that can be changed.
-                grid.setRowMinimumHeight(row, self.GROUP_GAP)
-                row += 1
-            label = QLabel(QtCore.QCoreApplication.translate("ViewerControls", label_text))
-            label.setObjectName("controlsLabel")
-            field = PathField(fixed=not changeable)
-            field.pressed.connect(lambda field=field: self._field_touched(field))
-            field.selectionChanged.connect(lambda field=field: self._field_selected(field))
-            self.file_labels[key], self.path_fields[key] = label, field
-            self._paths[key] = None
-            grid.addWidget(label, row, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-            if changeable:
-                button = icon_button("file-input", QtCore.QCoreApplication.translate("ViewerControls", PICK_TOOLTIPS[key]))
-                button.setFixedWidth(self.PICK_WIDTH)
-                button.clicked.connect(lambda checked=False, name=key: self.pick_file(name))
-                self.pick_buttons[key] = button
-                grid.addWidget(field, row, 1)
-                grid.addWidget(button, row, 2)
-            else:
-                # No button after it, so the field takes that room.
-                grid.addWidget(field, row, 1, 1, 2)
-            row += 1
-        section.addLayout(grid)
-        return section
-
-    def _controls_scrollable(self):
-        """Whether the actions list holds more rows than VISIBLE_CONTROL_ROWS and scrolls inside itself."""
-        return len(self.rows) > self.VISIBLE_CONTROL_ROWS
-
-    def _actions_scrollbar_width(self):
-        """Width (px) the controls list's vertical scroll bar takes when shown."""
-        bar = self.controls_scroll.verticalScrollBar()
-        width = bar.sizeHint().width()
-        if width <= 0:
-            style = self.controls_scroll.style()
-            width = style.pixelMetric(style.PixelMetric.PM_ScrollBarExtent)
-        return max(0, width)
-
-    def _controls_viewport_height(self):
-        """Exact height (px) for the controls list's viewport: up to VISIBLE_CONTROL_ROWS rows."""
-        visible = min(len(self.rows), self.VISIBLE_CONTROL_ROWS)
-        if visible <= 0:
-            return 0
-        row_heights = [
-            max(
-                holder.sizeHint().height(),
-                holder.minimumSizeHint().height(),
-                label.sizeHint().height(),
-                label.minimumSizeHint().height(),
-            )
-            for holder, label in zip(self.key_holders[:visible], self.descriptions[:visible])
-        ]
-        return sum(row_heights) + (visible - 1) * self.ROW_GAP
-
-    def _size_controls_scroll(self):
-        """Lock the controls scroll area to up to VISIBLE_CONTROL_ROWS rows and reserve its scroll bar's width."""
-        frame = 2 * self.controls_scroll.frameWidth()
-        if self._controls_scrollable():
-            height = self._controls_viewport_height() + frame
-            reserve = self._actions_scrollbar_width()
-        else:
-            height = (self.controls_content.sizeHint().height() if self.rows else 0) + frame
-            reserve = 0
-        self.controls_scroll.set_viewport_metrics(height, reserve)
-
-    def _controls_section(self, heading_text):
-        """The actions as key caps beside what they do, under heading_text when there is one.
-
-        The keys and what they do are the two halves of the section: equal
-        columns, the second starting at the section's middle. When there are
-        more than VISIBLE_CONTROL_ROWS actions, the rows scroll inside the
-        section while heading_text stays fixed above them.
-        """
-        section = QVBoxLayout()
-        section.setContentsMargins(0, 0, 0, 0)
-        section.setSpacing(self.ROW_GAP)
-        if heading_text:
-            self.controls_heading = QLabel(heading_text)
-            self.controls_heading.setObjectName("controlsHeading")
-            section.addWidget(self.controls_heading)
-        self.controls_content = QWidget()
-        self.controls_content.setObjectName("controlsActionsBody")
-        content_layout = QVBoxLayout(self.controls_content)
-        content_layout.setContentsMargins(0, 0, self.ACTIONS_SCROLL_GAP if self._controls_scrollable() else 0, 0)
-        content_layout.setSpacing(0)
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(0)
-        grid.setVerticalSpacing(self.ROW_GAP)
-        self.controls_grid = grid
-        self.key_caps = []
-        self.descriptions = []
-        for row, (keys, description) in enumerate(self.rows):
-            holder = self._keys_widget(keys)
-            self.key_holders.append(holder)
-            grid.addWidget(holder, row, 0, Qt.AlignmentFlag.AlignLeft)
-            label = QLabel(description)
-            label.setObjectName("controlsDescription")
-            self.descriptions.append(label)
-            grid.addWidget(label, row, 1, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
-        content_layout.addLayout(grid)
-        self.controls_scroll = _ActionsScroll()
-        self.controls_scroll.setObjectName("controlsActionsScroll")
-        self.controls_scroll.setWidgetResizable(True)
-        self.controls_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.controls_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.controls_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.controls_scroll.setWidget(self.controls_content)
-        section.addWidget(self.controls_scroll)
-        return section
-
-    def _commands_link(self):
-        """The link that opens the list of commands, for the header's row."""
-        link = QPushButton(QtCore.QCoreApplication.translate("ViewerControls", "List of commands"))
-        link.setObjectName("controlsLink")
-        link.setIcon(studio_icon("file-text", TOKENS["accent_text"]))
-        link.setIconSize(QSize(16, 16))
-        link.setCursor(Qt.CursorShape.PointingHandCursor)
-        link.clicked.connect(self.open_command_list)
-        self.commands_button = link
-        self.show_command_list_availability()
-        return link
-
-    def _share_columns(self):
-        """Make the controls' two columns equal, each as wide as the wider of what they must hold.
-
-        The keys need their widest row and a gap after it, what they do their
-        widest description; the section is twice the larger, so that nothing
-        is cut short and the second column starts at the section's middle.
-        Measured once the widgets are polished.
-        """
-        keys = max((holder.sizeHint().width() for holder in self.key_holders), default=0) + self.COLUMN_GAP
-        what = max((label.sizeHint().width() for label in self.descriptions), default=0)
-        for column in (0, 1):
-            self.controls_grid.setColumnMinimumWidth(column, max(keys, what))
-
-    def _keys_widget(self, keys):
-        """The key caps of one action, a "+" between each two."""
-        holder = QWidget()
-        holder.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        row = QHBoxLayout(holder)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(self.KEY_GAP)
-        for index, key in enumerate(keys):
-            if index:
-                plus = QLabel("+")
-                plus.setObjectName("controlsPlus")
-                row.addWidget(plus)
-            cap = QLabel(key)
-            cap.setObjectName("controlsKey")
-            cap.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.key_caps.append(cap)
-            row.addWidget(cap)
-        return holder
-
-    # ---- the session's values ----
-
-    def refresh(self):
-        """Show the session as it is now.
-
-        It sets only what changed, so it is cheap to call after every
-        threshold step: a path is written again only when it, or what it is
-        written from, changed, and nothing is looked up on disk.
-        """
-        if self.session is None:
-            return
-        info = self.session() or {}
-        total, visible = with_separators(info.get("node_count", 0), info.get("visible_node_count"))
-        self._show(self.count_labels["nodes"], total if visible is None else QtCore.QCoreApplication.translate(
-            "ViewerControls", "{total} ({visible} visible)").format(total=total, visible=visible))
-        total, shown = with_separators(info.get("edge_count", 0), info.get("shown_edge_count"))
-        self._show(self.count_labels["edges"], total if shown is None else QtCore.QCoreApplication.translate(
-            "ViewerControls", "{total} ({shown} shown)").format(total=total, shown=shown))
-        inputs = info.get("inputs") or {}
-        directories = info.get("directories") or {}
-        root = info.get("project_root") or ""
-        # What the paths are written from: when it is the same, so are they.
-        bases = (tuple(sorted((str(key), str(value)) for key, value in directories.items())), str(root))
-        rewrite = bases != self._bases
-        self._bases = bases
-        fixed = QtCore.QCoreApplication.translate("ViewerControls", FIXED_NOTE)
-        for key, _label in SESSION_FILES:
-            path = display_path(inputs.get(key))
-            if path == self._paths[key] and not rewrite:
-                continue
-            self._paths[key] = path
-            self.path_fields[key].show_path(path, alias_form(path, directories, root),
-                                            None if key in self.pick_buttons else fixed)
-
-    @staticmethod
-    def _show(label, text):
-        if label.text() != text:
-            label.setText(text)
-
-    def pick_file(self, key):
-        """Run the command that picks another file for ``key``, as typed with no argument; returns whether one was run.
-
-        The command's name, as its module declares the file it picks, goes to
-        ``command`` alone, which opens that command's file dialog and does the
-        rest as it does when typed (history, the messages, the rollback of a
-        file that fails). The keyboard stays with the canvas afterwards. A file
-        the card cannot change or no command picks, or a card given no command,
-        runs nothing.
-        """
-        picker = self.pickers.get(key) if key in PICK_TOOLTIPS else None
-        if picker is None or self.command is None:
-            return False
-        self.command(picker)
-        host = self.parentWidget()
-        if host is not None:
-            host.setFocus()
-        return True
-
-    # ---- the keyboard: Copy and Select All for the path fields ----
-
-    def _field_touched(self, field):
-        """A mouse press on ``field``: Select All now selects in it."""
-        self._current = field
-
-    def _field_selected(self, field):
-        """``field``'s selection changed: when it holds one, it is the only field that does."""
-        if not field.hasSelectedText():
-            return
-        self._current = field
-        for other in self.path_fields.values():
-            if other is not field and other.hasSelectedText():
-                other.deselect()
-
-    def selected_field(self):
-        """The path field with a selection, or None when none has one."""
-        fields = (self._current, *self.path_fields.values())
-        return next((field for field in fields if field is not None and field.hasSelectedText()), None)
-
-    def copy_selection(self):
-        """Copy the selected text of the field that has a selection, as its right-click menu does; returns whether one was copied."""
-        field = self.selected_field()
-        if field is None:
-            return False
-        field.copy()
-        return True
-
-    def select_all(self):
-        """Select all the text of the field last clicked or selected in; returns whether it had any."""
-        field = self._current
-        if field is None or not field.text():
-            return False
-        field.selectAll()
-        return True
-
-    def eventFilter(self, watched, event):
-        """Answer Copy and Select All, which the canvas receives since no field has the keyboard.
-
-        Only a key press that matches the standard key (QKeySequence.Copy,
-        QKeySequence.SelectAll), when the card is open and the command line is
-        not being typed in, and the card has something to do with it, is
-        consumed; everything else returns False and reaches the canvas as it
-        did before the card was there.
-        """
-        if (event.type() == QEvent.Type.KeyPress and watched is self.parentWidget()
-                and not self.isHidden()
-                and not (self.command_line_open is not None and self.command_line_open())):
-            if event.matches(QKeySequence.StandardKey.Copy):
-                return self.copy_selection()
-            if event.matches(QKeySequence.StandardKey.SelectAll):
-                return self.select_all()
-        return False
-
-    def show_command_list_availability(self):
-        """Enable the command list's link when its page is there, else grey it with the reason."""
-        found = command_list_path(installed_language()) is not None
-        self.commands_button.setEnabled(found)
-        self.commands_button.setToolTip(
-            QtCore.QCoreApplication.translate("ViewerControls", "Open the list of commands in your web browser")
-            if found else
-            QtCore.QCoreApplication.translate(
-                "ViewerControls", "The list of commands is not installed: docs/list_of_commands.html is missing."))
-
-    def open_command_list(self):
-        """Open the list of commands, in the Viewer's language where it is translated, in the web browser.
-
-        The card stays open and the keyboard stays with the canvas. Returns
-        whether a page was opened.
-        """
-        page = command_list_path(installed_language())
-        if page is None:
-            self.show_command_list_availability()
-            return False
-        Desktop_Open.open_path(page)
-        return True
-
-    # ---- size, place and paint ----
-
-    def card_rect(self):
-        """Where the card is, inside the shadow's margin."""
-        margin = self.SHADOW
-        return QRectF(margin, margin - 2, self.width() - 2 * margin, self.height() - 2 * margin)
-
-    def natural_size(self):
-        """The size the card takes when nothing is clipped; measured once, then kept."""
-        if self._natural is None:
-            # The theme's stylesheet pads a field and a button only once it has
-            # polished them, and a widget not shown yet does not tell its
-            # layout when its hint changes: polish, then drop every cached hint.
-            for widget in (self, *self.findChildren(QWidget)):
-                widget.ensurePolished()
-            for holder in self.key_holders:
-                _invalidate(holder.layout())
-            self._share_columns()
-            _invalidate(self.controls_content.layout())
-            self._size_controls_scroll()
-            self.scroll.updateGeometry()
-            # The jobs section is a widget of its own with a layout of its own, which changes while the card is open.
-            sections = (self.jobs_section.layout(),) if self.jobs_section is not None else ()
-            for layout in (self.layout(), self.body.layout(), *sections):
-                _invalidate(layout)
-
-            hint = self.layout().sizeHint()
-            self._natural = QSize(hint.width(), hint.height())
-        return self._natural
-
-    def fit(self, max_width, max_height):
-        """Size the widget to its sections, or to max_width by max_height where they would not fit.
-
-        A card too tall scrolls its sections, and takes the room for the bar.
-        """
-        natural = self.natural_size()
-        width, height = natural.width(), natural.height()
-        if height > max_height:
-            height = max_height
-            width += self.scroll.verticalScrollBar().sizeHint().width() + 4
-        self.setFixedSize(max(1, min(width, max_width)), max(1, height))
-
-    def place(self):
-        """Fit the card to its room and put it above its anchor, their left edges lined up.
-
-        The room is the area the owner gives, the canvas's by default; the
-        card is moved in if it would leave it.
-        """
-        host = self.parentWidget()
-        if host is None:
-            return
-        room = self.area() if self.area is not None else host.rect().adjusted(
-            self.EDGE, self.EDGE, -self.EDGE, -self.EDGE)
-        corner = self.anchor.mapTo(host, QtCore.QPoint(0, 0)) if self.anchor is not None else room.bottomLeft()
-        above = corner.y() - self.ANCHOR_GAP - room.top()
-        self.fit(room.width() + 2 * self.SHADOW, max(above, self.MIN_HEIGHT) + 2 * self.SHADOW)
-        card = self.card_rect()
-        x = corner.x() - round(card.left())
-        y = corner.y() - self.ANCHOR_GAP - round(card.bottom())
-        right = room.left() + room.width()
-        x = max(room.left() - round(card.left()), min(x, right - round(card.right())))
-        y = max(y, room.top() - round(card.top()))
-        self.move(x, y)
-
-    def open(self):
-        """Show the card, placed, over everything in the canvas; returns it."""
-        self.place()
-        self.show()
-        self.raise_()
-        if self.jobs_section is not None:
-            # Rows made before the card was styled and shown change size as they are: measure again after.
-            self._jobs_resized()
-        return self
-
-    def closeEvent(self, event):
-        super().closeEvent(event)
-        if self.on_closed is not None:
-            self.on_closed()
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        paint_card(painter, self.card_rect(), self.RADIUS, QColor(TOKENS["tint"]))
-        painter.end()
-
-    # The card sits over the canvas, a parent that turns the mouse into the
-    # network's clicks, drags and zooms: every mouse event on the card is the
-    # card's, accepted here when no widget in it took it. The shadow's margin
-    # is not the card, so a click there goes through to the canvas.
-
-    def _take(self, event, position):
-        if self.card_rect().contains(position):
-            event.accept()
-        else:
-            event.ignore()
-
-    def mousePressEvent(self, event):
-        self._take(event, event.position())
-
-    def mouseReleaseEvent(self, event):
-        self._take(event, event.position())
-
-    def mouseDoubleClickEvent(self, event):
-        self._take(event, event.position())
-
-    def mouseMoveEvent(self, event):
-        self._take(event, event.position())
-
-    def wheelEvent(self, event):
-        self._take(event, event.position())
-
-    def contextMenuEvent(self, event):
-        self._take(event, QtCore.QPointF(event.pos()))
+        return create_session_card(
+            title,
+            text,
+            anchor=anchor,
+            parent=parent,
+            session=session,
+            controls_title=controls_title,
+            area=area,
+            command=command,
+            command_line_open=command_line_open,
+            jobs=jobs,
+            confirm_stop=confirm_stop,
+            session_controller=session_controller,
+            initial_tab=initial_tab,
+        )
 
 
 def paint_card(painter, card, radius, fill):
@@ -990,76 +317,6 @@ def card_close_button(size, on_click):
     button.setAccessibleName(text)
     button.clicked.connect(lambda _checked=False: on_click())
     return button
-
-
-def _invalidate(item):
-    """Drop the cached size hints of a layout item and of everything in it."""
-    item.invalidate()
-    layout = item.layout()
-    if layout is not None:
-        for index in range(layout.count()):
-            _invalidate(layout.itemAt(index))
-
-
-class _BodyScroll(QScrollArea):
-    """The card's scrolling sections: as large as they are, so the card can size itself to them."""
-
-    def sizeHint(self):
-        widget = self.widget()
-        return widget.sizeHint() if widget is not None else QSize(0, 0)
-
-    def minimumSizeHint(self):
-        return QSize(0, 0)
-
-
-class _ActionsScroll(_BodyScroll):
-    """The controls section's own scroll area: shows up to VISIBLE_CONTROL_ROWS actions at once.
-
-    Its preferred and minimum width reserve room for the vertical scroll bar when the list scrolls so
-    action descriptions never clip, and its wheel handler keeps scrolling inside the list while it can
-    still move instead of double-scrolling the outer card.
-    """
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._viewport_height = None
-        self._scrollbar_reserve = 0
-        for widget in (self, self.viewport(), self.verticalScrollBar(), self.horizontalScrollBar()):
-            widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-
-    def set_viewport_metrics(self, height, scrollbar_reserve=0):
-        self._viewport_height = max(0, int(height))
-        self._scrollbar_reserve = max(0, int(scrollbar_reserve))
-        self.setFixedHeight(self._viewport_height)
-        self.updateGeometry()
-
-    def sizeHint(self):
-        hint = super().sizeHint()
-        width = hint.width() + self._scrollbar_reserve
-        height = hint.height() if self._viewport_height is None else self._viewport_height
-        return QSize(width, height)
-
-    def minimumSizeHint(self):
-        widget = self.widget()
-        if widget is None:
-            return QSize(0, 0)
-        width = max(widget.minimumSizeHint().width(), widget.sizeHint().width()) + self._scrollbar_reserve
-        height = widget.minimumSizeHint().height() if self._viewport_height is None else self._viewport_height
-        return QSize(width, height)
-
-    def wheelEvent(self, event):
-        bar = self.verticalScrollBar()
-        delta_y = event.angleDelta().y() or event.pixelDelta().y()
-        can_scroll_y = (
-            bar.maximum() > 0
-            and ((delta_y < 0 and bar.value() < bar.maximum())
-                 or (delta_y > 0 and bar.value() > bar.minimum()))
-        )
-        if can_scroll_y:
-            super().wheelEvent(event)
-            event.accept()
-            return
-        event.ignore()
 
 
 def with_separators(total, part):

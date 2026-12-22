@@ -447,7 +447,7 @@ class ToolsRunTimeTextTests(WindowTestCase):
             for blast in (True, False):
                 with self.subTest(info=info, blast=blast):
                     self.assert_translated(self.tools.calibrated_imputation_switch_state(info, blast)[1])
-                    self.assert_translated(self.tools.isotonic_regression_switch_state(info, blast)[1])
+                    self.assert_translated(self.tools.isotonic_regression_switch_note(info, blast)[1])
 
     def test_the_network_embeddings_tips_in_every_state(self):
         for switch in ((False, True, "Not so."), (True, False, ""), (True, True, "")):

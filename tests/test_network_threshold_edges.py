@@ -223,6 +223,107 @@ class EdgesAtLeastTests(unittest.TestCase):
         self.assertEqual(len(source.reads), 10)
         self.assertTrue(all(stop - start <= 100 for start, stop in source.reads))
 
+    def test_empty_chunk_skip_skips_index_reads_and_matches_full_scan(self):
+        rng = np.random.default_rng(2026)
+        node_count = 20
+        index_map = rng.permutation(node_count).astype(np.int32)
+        chunk_size = 30  # 190 pairs -> 7 chunks (0..6)
+
+        for blast, norm in ((True, "alignment_length"), (False, "alignment_length")):
+            with self.subTest(blast=blast, norm=norm), tempfile.TemporaryDirectory() as folder:
+                path = pathlib.Path(folder) / "skip.h5"
+                columns = write_network(path, node_count, np.random.default_rng(17), blast=blast)
+                pair_count = len(columns["i"])
+                # Make chunks 0, 2, 4 strictly below threshold=50.0 and chunks 1, 3, 5, 6 partially passing.
+                with h5py.File(path, "r+") as hf:
+                    if blast:
+                        sc = hf["score"][:].astype(np.float32)
+                        sc[:] = 10.0
+                        for idx in (35, 42, 95, 100, 155, 185):
+                            sc[idx] = 80.0
+                        hf["score"][:] = sc
+                        full_scores = sc
+                    else:
+                        g_score = hf["g_score"][:].astype(np.float32)
+                        g_len = hf["g_len"][:].astype(np.uint16)
+                        g_len[:] = 2
+                        g_score[:] = 20.0  # normalized = 10.0 < 50.0
+                        for idx in (35, 42, 95, 100, 155, 185):
+                            g_score[idx] = 160.0  # normalized = 80.0 >= 50.0
+                        hf["g_score"][:] = g_score
+                        hf["g_len"][:] = g_len
+                        full_scores = (g_score / g_len.astype(np.float32)).astype(np.float32)
+
+                keep = full_scores >= 50.0
+                expected_edges = np.column_stack(
+                    (index_map[columns["i"][keep]], index_map[columns["j"][keep]])
+                ).astype(np.int32)
+                expected_scores = full_scores[keep]
+
+                for workers in (1, 3):
+                    with h5py.File(path, "r") as hf:
+                        source = scan.ScoreSource(
+                            hf,
+                            is_blast=blast,
+                            kept_mask=None,
+                            score_mode="global",
+                            norm_mode=norm,
+                            node_count=node_count,
+                        )
+                        self.assertIsNone(source.kept_mask)
+                        self.assertFalse(source.by_sequence)
+                        read_cols = []
+                        orig_read = source._read
+
+                        def spy_read(name, start, stop):
+                            read_cols.append((name, start, stop))
+                            return orig_read(name, start, stop)
+
+                        with mock.patch.object(scan, "CHUNK_EDGES", chunk_size), \
+                             mock.patch.object(source, "_read", side_effect=spy_read):
+                            edges, kept = threshold_edges.edges_at_least(
+                                source, 50.0, index_map, workers=workers
+                            )
+
+                    np.testing.assert_array_equal(edges, expected_edges)
+                    np.testing.assert_array_equal(kept, expected_scores)
+                    self.assertEqual(edges.dtype, np.int32)
+                    self.assertEqual(kept.dtype, expected_scores.dtype)
+                    # Only the 4 non-empty chunks (starts 30, 90, 150, 180) read "i" and "j".
+                    i_starts = sorted(start for name, start, _ in read_cols if name == "i")
+                    j_starts = sorted(start for name, start, _ in read_cols if name == "j")
+                    self.assertEqual(i_starts, [30, 90, 150, 180])
+                    self.assertEqual(j_starts, [30, 90, 150, 180])
+
+                # After cutoff_of_best_edges validates node indices, edges_at_least reuses that validation
+                # and still returns identical edges & scores.
+                with h5py.File(path, "r") as hf:
+                    source = scan.ScoreSource(
+                        hf, is_blast=blast, kept_mask=None, score_mode="global", norm_mode=norm, node_count=node_count
+                    )
+                    with mock.patch.object(scan, "CHUNK_EDGES", chunk_size):
+                        pairs, cutoff = threshold_edges.cutoff_of_best_edges(source, lambda n: 6, workers=2)
+                        self.assertEqual(pairs, pair_count)
+                        self.assertEqual(cutoff, 80.0)
+                        edges2, kept2 = threshold_edges.edges_at_least(source, cutoff, index_map, workers=2)
+                np.testing.assert_array_equal(edges2, expected_edges)
+                np.testing.assert_array_equal(kept2, expected_scores)
+
+        # Out-of-bounds index in a passing chunk still raises IndexError on the skip_empty_indices path.
+        with tempfile.TemporaryDirectory() as folder:
+            bad_path = pathlib.Path(folder) / "bad_idx.h5"
+            with h5py.File(bad_path, "w") as hf:
+                hf.attrs["model_name"] = "blast"
+                hf.create_dataset("headers", data=[b"A", b"B"])
+                hf.create_dataset("i", data=np.array([0, 0], dtype=np.uint16))
+                hf.create_dataset("j", data=np.array([1, 5], dtype=np.uint16))
+                hf.create_dataset("score", data=np.array([1.0, 99.0], dtype=np.float32))
+            with h5py.File(bad_path, "r") as hf:
+                bad_source = scan.ScoreSource(hf, is_blast=True, kept_mask=None, score_mode="global", norm_mode="alignment_length", node_count=2)
+                with mock.patch.object(scan, "CHUNK_EDGES", 1):
+                    with self.assertRaisesRegex(IndexError, "exceed the header count"):
+                        threshold_edges.edges_at_least(bad_source, 50.0, np.array([0, 1], dtype=np.int32), workers=1)
+
 
 def thresholds_and_percents():
     thresholds = (-np.inf, 0.0, 2.5, 3.0, 1e9, np.nan)

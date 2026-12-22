@@ -116,6 +116,37 @@ class UniformSymbolTests(unittest.TestCase):
                 else:
                     self.assertEqual(symbol, expected)
 
+    def test_uniform_symbol_codes_matches_symbol_codes_of_for_every_symbol(self):
+        symbols = list(Viewer_Markers._DISTANCES.keys()) + ["o"]
+        for name in symbols:
+            for count in (0, 1, 7):
+                with self.subTest(symbol=name, count=count):
+                    got = Viewer_Markers.uniform_symbol_codes(name, count)
+                    expected = Viewer_Markers.symbol_codes_of([name] * count)
+                    self.assertEqual(got.dtype, np.int64)
+                    self.assertEqual(got.shape, (count,))
+                    np.testing.assert_array_equal(got, expected)
+
+    def test_uniform_symbol_handles_distinct_string_objects_and_non_contiguous_slices(self):
+        # Distinct PyObject* instances with equal string value must still be detected as uniform.
+        s1 = "".join(["di", "sc"])
+        s2 = "".join(["d", "isc"])
+        s3 = "".join(["dis", "c"])
+        arr_same = np.array([s1, s2, s3], dtype=object)
+        self.assertEqual(uniform_symbol(arr_same), "disc")
+
+        arr_mixed_late = np.array([s1, s1, "square"], dtype=object)
+        self.assertIsNone(uniform_symbol(arr_mixed_late))
+
+        arr_mixed_early = np.array([s1, "square", s1], dtype=object)
+        self.assertIsNone(uniform_symbol(arr_mixed_early))
+
+        # Non-contiguous slice and plain Python list paths.
+        base = np.array(["star", "disc", "star", "square", "star"], dtype=object)
+        self.assertEqual(uniform_symbol(base[::2]), "star")
+        self.assertEqual(uniform_symbol(["star"] * 5), "star")
+        self.assertIsNone(uniform_symbol(["star", "disc", "star"]))
+
 
 class HoverMarkersTests(unittest.TestCase):
     def setUp(self):
@@ -700,7 +731,32 @@ class MarkerPickerTests(unittest.TestCase):
         self.assertEqual(self.pick(picker, 140, 100), 1)
 
     def test_no_markers_pick_nothing(self):
-        self.assertIsNone(self.pick(self.picker([], np.zeros((0, 2)), [], []), 1, 1))
+        empty = self.picker([], np.zeros((0, 2)), [], [])
+        self.assertEqual(empty._max_size, 0.0)
+        self.assertEqual(empty._max_edge_width, 0.0)
+        self.assertIsNone(self.pick(empty, 1, 1))
+        self.assertIsNone(empty.pick_live(FakeTransforms(), (1.0, 1.0), 1.0, np.zeros((0, 2), np.float32)))
+
+    def test_picker_precomputes_max_bounds_excluding_click_rings(self):
+        # Click ring has much larger size/outline than any real node; precomputed bounds must exclude it.
+        picker = self.picker(
+            [0, 0, 1],
+            [(100, 100), (100, 100), (130, 100)],
+            [90.0, 12.0, 24.0],
+            ["disc", "disc", "square"],
+            outlines=[8.0, 1.0, 3.5],
+            rings=[True, False, False],
+        )
+        self.assertEqual(picker._max_size, 24.0)
+        self.assertEqual(picker._max_edge_width, 3.5)
+        self.assertEqual(picker._max_size, float(picker.sizes.max()))
+        self.assertEqual(picker._max_edge_width, float(picker.edge_widths.max()))
+        # Picking still reaches the outer edge of node 1 (size 24 + outline 3.5) for both pick and pick_live.
+        self.assertEqual(self.pick(picker, 144, 100), 1)
+        transforms = FakeTransforms()
+        moved = picker.node_positions.copy()
+        moved[1] = (200.0, 100.0)
+        self.assertEqual(picker.pick_live(transforms, (214.5, 400.0 - 100.5), 1.0, moved), 1)
 
     def test_the_viewer_picks_with_its_markers(self):
         with distinct_outlines():

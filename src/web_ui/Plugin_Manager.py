@@ -469,11 +469,6 @@ def bundled_web_root() -> str:
     return os.path.dirname(os.path.abspath(__file__))
 
 
-def bundled_plugin_dir() -> str:
-    """The folder of drop-in plugin manifests (``web_ui/plugins``)."""
-    return os.path.join(bundled_web_root(), "plugins")
-
-
 def discover_web_plugins(web_root: str | None = None):
     """Return descriptors and diagnostics for all plugins under ``web_root``.
 

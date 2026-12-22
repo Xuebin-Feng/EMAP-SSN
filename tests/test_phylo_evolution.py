@@ -10,6 +10,7 @@ import json
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -984,6 +985,197 @@ class TraitEvolutionAndCSVTests(unittest.TestCase):
         self.assertEqual(len(many["categories"]), 3)
         self.assertIn("Other", many["categories"])
         self.assertEqual(many["category_counts"]["Other"], 4)
+
+
+class OptimizationEquivalenceTests(unittest.TestCase):
+    @staticmethod
+    def _build_mixed_arity_tree():
+        """Post-order tree combining binary, unary (k=1), and 4-way polytomy internal nodes."""
+        # Leaves: 0, 1 (under binary 2), 3 (under unary 4), 5,6,7,8 (under 4-way polytomy 9),
+        # 10 (sibling of 4 under binary 11), 2 & 11 under binary 12, 9 & 12 under root 13.
+        parent = np.array([2, 2, 12, 4, 11, 9, 9, 9, 9, 13, 11, 12, 13, -1], dtype=np.int32)
+        length = np.array(
+            [1e-6, 0.22, 0.35, 0.14, 0.08, 0.12, 0.45, 2.5, 0.31, 0.27, 0.19, 0.41, 0.16, 0.0],
+            dtype=np.float32,
+        )
+        counts = np.bincount(parent[:-1], minlength=len(parent))
+        leaf_nodes = np.flatnonzero(counts == 0).astype(np.int32)
+        return parent, length, leaf_nodes
+
+    def test_numba_vs_numpy_fallback_bit_exact_parsimony_asr(self):
+        if not pe._NUMBA_AVAILABLE:
+            self.skipTest("Numba is unavailable")
+        parent, _, leaf_nodes = self._build_mixed_arity_tree()
+        rng = np.random.default_rng(20261)
+        aa = rng.integers(0, 20, size=(len(leaf_nodes), 18), dtype=np.int8)
+        # Exercise gaps (-1 and 20), unaligned (-2), tie-breaking, conserved, and all-gap columns.
+        aa[0, 1] = -1
+        aa[3, 1] = 20
+        aa[5, 1] = -2
+        aa[:, 2] = AA["K"]
+        aa[:4, 3] = AA["A"]
+        aa[4:, 3] = AA["C"]
+        aa[:, 4] = -1
+        aa[:, 5] = -2
+
+        for ignore_gaps in (True, False):
+            with self.subTest(ignore_gaps=ignore_gaps):
+                res_nb = pe.run_parsimony_asr(parent, leaf_nodes, aa, ignore_gaps=ignore_gaps)
+                with mock.patch.object(pe, "_NUMBA_AVAILABLE", False):
+                    res_np = pe.run_parsimony_asr(parent, leaf_nodes, aa, ignore_gaps=ignore_gaps)
+                np.testing.assert_array_equal(res_nb["states"], res_np["states"])
+                np.testing.assert_array_equal(res_nb["ambiguous"], res_np["ambiguous"])
+                np.testing.assert_array_equal(res_nb["support"], res_np["support"])
+                np.testing.assert_array_equal(res_nb["site_steps"], res_np["site_steps"])
+
+    def test_numba_vs_numpy_fallback_bit_exact_ml_asr(self):
+        if not pe._NUMBA_AVAILABLE:
+            self.skipTest("Numba is unavailable")
+        parent_mix, length_mix, leaves_mix = self._build_mixed_arity_tree()
+        parent_bal, length_bal, _, _, leaves_bal = _build_balanced_tree(16, branch_len=0.2)
+        rng = np.random.default_rng(20262)
+
+        for label, parent, length, leaf_nodes in (
+            ("mixed_arity", parent_mix, length_mix, leaves_mix),
+            ("balanced_16", parent_bal, length_bal, leaves_bal),
+        ):
+            aa = rng.integers(0, 20, size=(len(leaf_nodes), 14), dtype=np.int8)
+            aa[0::3, 2] = -1
+            aa[1::4, 3] = -2
+            aa[:, 4] = -1
+            for model in pe.ML_MODELS:
+                for gamma_cats in (1, 4):
+                    with self.subTest(tree=label, model=model, gamma_cats=gamma_cats):
+                        res_nb = pe.run_ml_asr(parent, length, leaf_nodes, aa, model=model, gamma_cats=gamma_cats)
+                        with mock.patch.object(pe, "_NUMBA_AVAILABLE", False):
+                            res_np = pe.run_ml_asr(parent, length, leaf_nodes, aa, model=model, gamma_cats=gamma_cats)
+                        np.testing.assert_array_equal(res_nb["states"], res_np["states"])
+                        np.testing.assert_array_equal(res_nb["ambiguous"], res_np["ambiguous"])
+                        np.testing.assert_array_equal(res_nb["site_steps"], res_np["site_steps"])
+                        np.testing.assert_array_equal(res_nb["support"], res_np["support"])
+
+    def test_tiled_vs_untiled_coevolution_equivalence(self):
+        # 128 leaves -> 255 nodes > 64 minimum tile_rows, exercising tiled GEMM for both modes.
+        parent, _, _, _, leaf_nodes = _build_balanced_tree(128)
+        children = pe._children_lists(parent)
+        leaf_counts = pe._subtree_leaf_counts(parent, leaf_nodes)
+        clades_4 = [u for u in range(len(parent) - 1) if int(leaf_counts[u]) == 4]
+        clades_2 = [u for u in range(len(parent) - 1) if int(leaf_counts[u]) == 2]
+
+        L = 24
+        root_seq = np.full(L, AA["A"], dtype=np.int8)
+        branch_muts: dict[int, dict[int, int]] = {}
+        # Same-branch signals on disjoint size-2 clades.
+        for b in clades_2[:6]:
+            branch_muts.setdefault(b, {}).update({2: AA["E"], 15: AA["R"]})
+        for b in clades_2[6:10]:
+            branch_muts.setdefault(b, {}).update({4: AA["V"], 18: AA["I"]})
+        # Ordered stem -> child signals on disjoint size-4 clades.
+        for st in clades_4[10:15]:
+            branch_muts.setdefault(st, {})[3] = AA["S"]
+            branch_muts.setdefault(children[st][0], {})[19] = AA["T"]
+        # Background substitutions across remaining branches so all L sites are variable.
+        for idx, b in enumerate(clades_2[16:48]):
+            s = idx % L
+            branch_muts.setdefault(b, {})[s] = AA["L"] if idx % 2 == 0 else AA["M"]
+
+        states, _ = _propagate_mutations(parent, leaf_nodes, root_seq, branch_muts)
+        col_indices = list(range(L))
+        col_labels = [str(i + 1) for i in range(L)]
+
+        untiled = pe.compute_coevolution(parent, states, col_indices, col_labels, is_rooted=True)
+        with mock.patch.object(pe, "_COEV_TILE_BYTES", 1):
+            tiled = pe.compute_coevolution(parent, states, col_indices, col_labels, is_rooted=True)
+
+        self.assertGreater(len(untiled["coev_same_branch"]), 0)
+        self.assertGreater(len(untiled["coev_ordered"]), 0)
+        self.assertEqual(tiled["variable_sites"], untiled["variable_sites"])
+        self.assertEqual(tiled["total_substitutions"], untiled["total_substitutions"])
+        self.assertEqual(tiled["is_rooted"], untiled["is_rooted"])
+        for key in ("coev_same_branch", "coev_ordered"):
+            self.assertEqual(len(tiled[key]), len(untiled[key]))
+            for row_t, row_u in zip(tiled[key], untiled[key]):
+                # Every field except unrounded float64 pvalue (1-2 ULP GEMM order) must match identically.
+                self.assertEqual(
+                    {k: v for k, v in row_t.items() if k != "pvalue"},
+                    {k: v for k, v in row_u.items() if k != "pvalue"},
+                )
+                np.testing.assert_allclose(row_t["pvalue"], row_u["pvalue"], rtol=1e-12, atol=1e-15)
+
+    def test_saturated_score_lexicographic_tie_breaking(self):
+        # 1. Direct _top_k_indices equivalence against full Python sort under heavy _MAX_SCORE saturation.
+        n_items = 25
+        scores = np.full(n_items, pe._MAX_SCORE, dtype=np.float64)
+        scores[20:] = np.linspace(5.0, 20.0, 5)
+        obs = np.array([12, 12, 10, 10, 10, 10, 8, 8, 8, 8, 12, 10, 8, 8, 6, 6, 6, 6, 6, 6, 5, 4, 3, 2, 2], dtype=np.int32)
+        mu = np.array([0.02, 0.01, 0.05, 0.05, 0.03, 0.03, 0.04, 0.04, 0.04, 0.02, 0.02, 0.05, 0.04, 0.02, 0.01, 0.01, 0.01, 0.02, 0.02, 0.02, 0.1, 0.1, 0.1, 0.1, 0.1], dtype=np.float64)
+        ii = np.array([3, 1, 4, 2, 5, 0, 7, 6, 6, 8, 0, 1, 2, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], dtype=np.int32)
+        jj = np.array([9, 8, 7, 6, 5, 4, 3, 9, 5, 2, 9, 7, 8, 4, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], dtype=np.int32)
+
+        full_order = sorted(
+            range(n_items),
+            key=lambda idx: (-float(scores[idx]), -int(obs[idx]), float(mu[idx]), int(ii[idx]), int(jj[idx])),
+        )
+        for limit in (1, 4, 7, 12, 20, 25, 40):
+            picked = pe._top_k_indices(
+                limit,
+                [(scores, True), (obs, True), (mu, False), (ii, False), (jj, False)],
+            )
+            picked_sorted = sorted(
+                picked.tolist(),
+                key=lambda idx: (-float(scores[idx]), -int(obs[idx]), float(mu[idx]), int(ii[idx]), int(jj[idx])),
+            )
+            self.assertEqual(picked_sorted, full_order[: min(limit, n_items)])
+
+        # 2. End-to-end compute_coevolution with many pairs saturating at _MAX_SCORE=30.0.
+        parent, _, _, _, leaf_nodes = _build_balanced_tree(512)
+        children = pe._children_lists(parent)
+        leaf_counts = pe._subtree_leaf_counts(parent, leaf_nodes)
+        clades_4 = [u for u in range(len(parent) - 1) if int(leaf_counts[u]) == 4]
+        clades_2 = [u for u in range(len(parent) - 1) if int(leaf_counts[u]) == 2]
+
+        L = 44
+        root_seq = np.full(L, AA["A"], dtype=np.int8)
+        branch_muts: dict[int, dict[int, int]] = {}
+        # 5 sites (0..4) co-mutating on 55 disjoint quiet branches -> C(5,2)=10 pairs all saturating at 30.0,
+        # plus site 5 on 50 of those branches -> 5 more saturated pairs with distinct observed count (50 vs 55).
+        for b in clades_2[:55]:
+            branch_muts[b] = {0: AA["E"], 1: AA["E"], 2: AA["E"], 3: AA["E"], 4: AA["E"]}
+        for b in clades_2[:50]:
+            branch_muts[b][5] = AA["R"]
+        # Ordered cascade: sites 6, 7, 8 mutate on 42 stem clades -> sites 9, 10, 11 mutate on immediate children.
+        ord_stems = clades_4[32:74]
+        ord_leaves: set[int] = set()
+        leaf_set = set(leaf_nodes.tolist())
+        for st in ord_stems:
+            branch_muts.setdefault(st, {}).update({6: AA["K"], 7: AA["K"], 8: AA["K"]})
+            branch_muts.setdefault(children[st][0], {}).update({9: AA["D"], 10: AA["D"], 11: AA["D"]})
+            ord_leaves.update(pe._collect_subtree_leaves(children, st, leaf_set))
+        # Quiet background substitutions on leaves outside ordered subtrees keep both branch_sub and
+        # stem sub_weight small so all strong same-branch and ordered pairs saturate at _MAX_SCORE=30.0.
+        bg_sites = list(range(12, L))
+        for idx, lf in enumerate(leaf_nodes.tolist()):
+            if lf in ord_leaves:
+                continue
+            muts = branch_muts.setdefault(lf, {})
+            for offset in (0, 7, 13, 19):
+                muts[bg_sites[(idx + offset) % len(bg_sites)]] = AA["V"] if offset % 2 == 0 else AA["I"]
+
+        states, _ = _propagate_mutations(parent, leaf_nodes, root_seq, branch_muts)
+        col_indices = list(range(L))
+        col_labels = [str(i + 1) for i in range(L)]
+
+        full_res = pe.compute_coevolution(parent, states, col_indices, col_labels, is_rooted=True, max_pairs=200)
+        saturated_same = [p for p in full_res["coev_same_branch"] if p["score"] == pe._MAX_SCORE]
+        saturated_ord = [p for p in full_res["coev_ordered"] if p["score"] == pe._MAX_SCORE]
+        self.assertGreaterEqual(len(saturated_same), 10)
+        self.assertGreaterEqual(len(saturated_ord), 6)
+
+        for k in (3, 5, 8):
+            with self.subTest(max_pairs=k):
+                top_k = pe.compute_coevolution(parent, states, col_indices, col_labels, is_rooted=True, max_pairs=k)
+                self.assertEqual(top_k["coev_same_branch"], full_res["coev_same_branch"][:k])
+                self.assertEqual(top_k["coev_ordered"], full_res["coev_ordered"][:k])
 
 
 if __name__ == "__main__":

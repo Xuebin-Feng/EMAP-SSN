@@ -252,7 +252,7 @@ def encode_standard_amino_acids(sequences):
 
     aa_codes = {aa: index for index, aa in enumerate(STANDARD_AAS)}
     for row, sequence in enumerate(sequences):
-        values = [aa_codes.get(char, -1) for char in sequence.upper()]
+        values = [aa_codes.get(char.upper(), -1) for char in str(sequence)]
         if values:
             encoded[row, :len(values)] = values
     return encoded
@@ -428,9 +428,26 @@ def calculate_logo_matrix(
 ):
     """Calculate logo letter heights and per-sequence redundancy weights."""
     amino_acids = list(STANDARD_AAS)
-    aa_to_index = {aa: index for index, aa in enumerate(amino_acids)}
-    matrix = np.zeros((len(valid_cols), len(amino_acids)), dtype=float)
+    num_aas = len(amino_acids)
+    valid_cols = list(valid_cols)
+    matrix = np.zeros((len(valid_cols), num_aas), dtype=float)
     raw_sequence_count = len(selected_seqs)
+
+    if raw_sequence_count == 0:
+        weights = (
+            np.ones(0, dtype=float)
+            if identity_threshold is None
+            else np.zeros(0, dtype=float)
+        )
+        weighting_metadata = {
+            "backend": "disabled",
+            "threads": 0,
+            "fallback_reason": None,
+        }
+        result = (matrix, weights, weighting_metadata)
+        return result if return_weighting_metadata else result[:2]
+
+    encoded = encode_standard_amino_acids(selected_seqs)
 
     if identity_threshold is None:
         weights = np.ones(raw_sequence_count, dtype=float)
@@ -441,55 +458,27 @@ def calculate_logo_matrix(
         }
     else:
         weights, weighting_metadata = calculate_identity_weights(
-            selected_seqs,
+            encoded,
             identity_threshold,
             return_metadata=True,
             report_backend=report_weighting_backend,
         )
 
     total_weight = float(weights.sum())
-    if raw_sequence_count == 0 or total_weight <= 0.0:
+    if total_weight <= 0.0 or not valid_cols:
         result = (matrix, weights, weighting_metadata)
         return result if return_weighting_metadata else result[:2]
 
     weights = np.asarray(weights, dtype=float)
-    ascii_sequences = all(
-        isinstance(sequence, str) and sequence.isascii() for sequence in selected_seqs
-    )
-    shortest_length = min(len(sequence) for sequence in selected_seqs)
+    unweighted = identity_threshold is None
+    max_cols = encoded.shape[1]
+    log2_20 = np.log2(20)
+    two_ln2 = 2.0 * np.log(2)
+    aa_to_index = None
 
-    for row, col in enumerate(valid_cols):
-        raise_if_cancelled()
-        if ascii_sequences and 0 <= col < shortest_length:
-            # bincount and cumsum add in sequence order, exactly like the loop.
-            codes = _ASCII_TO_STANDARD_CODE[np.frombuffer(
-                "".join([sequence[col] for sequence in selected_seqs]).encode("ascii"),
-                dtype=np.uint8,
-            )]
-            valid = codes >= 0
-            if not valid.any():
-                continue
-            valid_weights = weights[valid]
-            weighted_counts = np.bincount(
-                codes[valid], weights=valid_weights, minlength=len(amino_acids)
-            )
-            valid_weight = np.cumsum(valid_weights)[-1]
-        else:
-            weighted_counts = np.zeros(len(amino_acids), dtype=float)
-            valid_weight = 0.0
-
-            for sequence, weight in zip(selected_seqs, weights):
-                if col >= len(sequence):
-                    continue
-                aa_index = aa_to_index.get(sequence[col].upper())
-                if aa_index is None:
-                    continue
-                weighted_counts[aa_index] += weight
-                valid_weight += weight
-
+    def _fill_row(row_idx, weighted_counts, valid_weight):
         if valid_weight <= 0.0:
-            continue
-
+            return
         occupancy = valid_weight / total_weight
         probabilities = weighted_counts / valid_weight
 
@@ -505,13 +494,66 @@ def calculate_logo_matrix(
             # or with reweighting their summed weight. Gaps are not counted,
             # with or without reweighting. (with_gap scaling by occupancy is a
             # separate step, below.)
-            correction = 19.0 / (2.0 * np.log(2) * valid_weight)
-            information = max(0.0, np.log2(20) - (entropy + correction))
+            correction = 19.0 / (two_ln2 * valid_weight)
+            information = max(0.0, log2_20 - (entropy + correction))
             heights = probabilities * information
 
         if gap_mode == "with_gap":
             heights = heights * occupancy
-        matrix[row, :] = heights
+        matrix[row_idx, :] = heights
+
+    # Process in-range columns in cache-friendly transposed blocks so each
+    # column vector is contiguous in memory without strided row hops.
+    col_block_size = 64
+    num_valid_cols = len(valid_cols)
+    pos = 0
+    while pos < num_valid_cols:
+        col = valid_cols[pos]
+        if 0 <= col < max_cols:
+            block_end = min(pos + col_block_size, num_valid_cols)
+            block_cols = []
+            while pos < block_end and 0 <= valid_cols[pos] < max_cols:
+                block_cols.append(valid_cols[pos])
+                pos += 1
+            block_start_row = pos - len(block_cols)
+            col_block = np.ascontiguousarray(encoded[:, block_cols].T)
+            for offset in range(len(block_cols)):
+                raise_if_cancelled()
+                codes = col_block[offset]
+                valid = codes >= 0
+                if not valid.any():
+                    continue
+                if unweighted:
+                    weighted_counts = np.bincount(
+                        codes[valid], minlength=num_aas
+                    ).astype(float)
+                    valid_weight = float(weighted_counts.sum())
+                else:
+                    valid_weights = weights[valid]
+                    weighted_counts = np.bincount(
+                        codes[valid], weights=valid_weights, minlength=num_aas
+                    )
+                    valid_weight = float(valid_weights.sum())
+                _fill_row(block_start_row + offset, weighted_counts, valid_weight)
+        elif col >= max_cols:
+            raise_if_cancelled()
+            pos += 1
+        else:
+            raise_if_cancelled()
+            if aa_to_index is None:
+                aa_to_index = {aa: index for index, aa in enumerate(amino_acids)}
+            weighted_counts = np.zeros(num_aas, dtype=float)
+            valid_weight = 0.0
+            for sequence, weight in zip(selected_seqs, weights):
+                if col >= len(sequence):
+                    continue
+                aa_index = aa_to_index.get(sequence[col].upper())
+                if aa_index is None:
+                    continue
+                weighted_counts[aa_index] += weight
+                valid_weight += weight
+            _fill_row(pos, weighted_counts, valid_weight)
+            pos += 1
 
     result = (matrix, weights, weighting_metadata)
     return result if return_weighting_metadata else result[:2]

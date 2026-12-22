@@ -512,5 +512,71 @@ class SmallAndOddNetworkTests(unittest.TestCase):
         self.assertTrue(all(0 <= other < 5 for other in far[1]))
 
 
+class TupleConnectivityAndFusedOptimiserTests(unittest.TestCase):
+    def test_tuple_connectivity_matches_ndarray_bit_for_bit_2d_and_3d(self):
+        _, distance = synthetic_network()
+        u, v, scores = strongest_edges(distance)
+        edges = np.column_stack((u, v)).astype(np.int32)
+        count = COUNT + 6  # include isolated nodes
+
+        for dims in (2, 3):
+            for score_dtype in (np.float32, np.float64):
+                with self.subTest(dims=dims, score_dtype=score_dtype.__name__):
+                    sc = scores.astype(score_dtype)
+                    conn_arr = (
+                        connectivity_of(u, v, sc)
+                        if score_dtype == np.float32
+                        else np.column_stack((edges, sc)).astype(np.float64)
+                    )
+                    params = {"PACMAP_NEIGHBORS": NEIGHBORS, "BOX_SCALE": 2.0, "LAYOUT_DIMENSIONS": dims, "LAYOUT_SEED": 42}
+                    with redirect_stdout(StringIO()):
+                        pos_arr, box_arr = engine.calculate_layout(conn_arr, count, params)
+                        pos_tup, box_tup = engine.calculate_layout((edges, sc), count, params)
+                    np.testing.assert_array_equal(pos_tup, pos_arr)
+                    self.assertEqual(box_tup, box_arr)
+
+        # Empty tuple matches empty ndarray; mismatched lengths raise ValueError.
+        with redirect_stdout(StringIO()):
+            p_arr, b_arr = engine.calculate_layout(np.empty((0, 3), dtype=np.float32), 12, {"LAYOUT_SEED": 42})
+            p_tup, b_tup = engine.calculate_layout(
+                (np.empty((0, 2), dtype=np.int32), np.empty(0, dtype=np.float32)),
+                12,
+                {"LAYOUT_SEED": 42},
+            )
+        np.testing.assert_array_equal(p_tup, p_arr)
+        self.assertEqual(b_tup, b_arr)
+        with self.assertRaises(ValueError):
+            engine._unpack_connectivity((edges, scores[:-1]))
+
+    def test_fused_optimiser_double_buffer_matches_across_odd_callback_intervals(self):
+        rng = np.random.default_rng(19)
+        count = 30
+        u = rng.integers(0, count, 180)
+        v = rng.integers(0, count, 180)
+        scores = rng.random(180)
+        ids, near, mid, far = engine.build_pairs((np.column_stack((u, v)).astype(np.int32), scores), count, 5, 42)
+        for dims in (2, 3):
+            with self.subTest(dims=dims):
+                base = engine.optimise(len(ids), dims, near, mid, far, 42)
+                frames = []
+                reports = []
+                with_cb = engine.optimise(
+                    len(ids),
+                    dims,
+                    near,
+                    mid,
+                    far,
+                    42,
+                    report=lambda step, total: reports.append((step, total)),
+                    on_frame=lambda pos, step, total: frames.append((step, total, pos)),
+                    cancel_check=lambda: False,
+                    frame_interval=7,  # odd interval exercises buffer swap parity
+                )
+                np.testing.assert_array_equal(with_cb, base)
+                self.assertEqual(frames[-1][0], sum(engine.ITERATIONS))
+                np.testing.assert_array_equal(frames[-1][2], base)
+                self.assertGreater(len(reports), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

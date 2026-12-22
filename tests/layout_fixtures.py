@@ -132,29 +132,22 @@ def make_provenance(manifest_id):
 
 
 def make_compatibility(sequence_hash="a" * 64, network_hash="b" * 64, **overrides):
-    """Cache_Manifest compatibility of an alignment network (threshold 0.4)."""
+    """Cache_Manifest v2 workspace compatibility (ignores legacy edge-filter kwargs)."""
     import Cache_Manifest
-    settings = {
-        "alignment_score": "global",
-        "normalization": "alignment_length",
-        "umap_mode": False,
-        "umap_neighbors": 15,
-        "top_edge_percent": None,
-        "similarity_threshold": 0.4,
-    }
-    settings.update(overrides)
-    return Cache_Manifest.build_compatibility(
+    return Cache_Manifest.build_workspace_compatibility(
         sequence_hash,
         network_hash,
-        "alignment",
-        **settings,
+        umap_mode=overrides.get("umap_mode", False),
+        layout_method=overrides.get("layout_method", "umap"),
+        layout_dimensions=overrides.get("layout_dimensions", 2),
+        layout_mode=overrides.get("layout_mode"),
     )
 
 
 def make_manifest(compatibility, sequence_name="set.fasta", network_name="network.h5"):
     """A valid folder manifest for ``compatibility`` (input sizes are made up)."""
     import Cache_Manifest
-    return Cache_Manifest.build_manifest(
+    return Cache_Manifest.build_workspace_manifest(
         {
             "basename": sequence_name,
             "size_bytes": 10,

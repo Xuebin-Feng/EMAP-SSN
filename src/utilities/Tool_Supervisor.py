@@ -218,11 +218,6 @@ def _become_child():
     _watch_parent(parent_pid)
 
 
-def restart_info():
-    """What the failed run recorded (device, free and total bytes) in a restarted child, else None."""
-    return None if _wait_done else _restart_info
-
-
 def _gib(value):
     return f"{value / GIB:.1f} GB"
 

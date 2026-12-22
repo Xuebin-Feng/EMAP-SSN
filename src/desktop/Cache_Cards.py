@@ -2785,9 +2785,6 @@ class _AdaptiveCacheCardsLayout(QLayout):
     def active_columns(self):
         return self._active_columns
 
-    def active_existing_columns(self):
-        return self._active_columns
-
     def _active_items(self):
         return [
             item
@@ -2807,9 +2804,6 @@ class _AdaptiveCacheCardsLayout(QLayout):
             return 2
         return 1
 
-    def existing_columns_for_width(self, total_width, *, right_margin=None):
-        return self.columns_for_width(total_width, right_margin=right_margin)
-
     def card_width_for_total_width(self, total_width, *, right_margin=None):
         left, _top, right, _bottom = self.getContentsMargins()
         if right_margin is not None:
@@ -2822,17 +2816,6 @@ class _AdaptiveCacheCardsLayout(QLayout):
     def _build_rows(active, cols):
         cols = max(1, int(cols))
         return [active[i : i + cols] for i in range(0, len(active), cols)]
-
-    def visual_row_indices(self, width=None):
-        parent = self.parentWidget()
-        if width is None:
-            width = parent.width() if (parent is not None and parent.width() > 0) else 320
-        active = self._active_items()
-        cols = self.columns_for_width(width)
-        return [
-            [item.widget().index for item in row_items]
-            for row_items in self._build_rows(active, cols)
-        ]
 
     @staticmethod
     def _measure_card_height(card, _card_w=None):
@@ -3090,11 +3073,6 @@ class CacheCardListWidget(QFrame):
     def two_column_min_width(self):
         """Minimum inner width required to pack layout cache cards in 2 uniform columns."""
         return int(self._cards_layout.two_column_min_width())
-
-    def selectedCard(self):
-        if 0 <= self._current_index < len(self._items):
-            return self._items[self._current_index]["card"]
-        return None
 
     def cardDetailsHtml(self, index=None):
         idx = self._current_index if index is None else index

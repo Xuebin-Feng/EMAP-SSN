@@ -286,7 +286,7 @@ from desktop.Viewer_Live_Sim import (
 from desktop.Viewer_Repack import RepackController
 from desktop.Viewer_Markers import (HoverMarkers, MarkerPicker, clamp_marker_sizes, read_point_size_limit,
                                   recolor_hovered_markers, symbol_codes_of, uniform_symbol,
-                                  update_marker_positions)
+                                  uniform_symbol_codes, update_marker_positions)
 from web_ui.Browser_Page import open_browser_page
 
 
@@ -1232,6 +1232,7 @@ class MainViewer:
         self.selection_epoch = 0
         self.is_box_selecting = False
         self._box_selection_unsent = False
+        self._last_box_selection = None
         self.is_multi_dragging = False
         self.drag_start_mouse = None
         self.drag_start_screen = None
@@ -2978,7 +2979,9 @@ class MainViewer:
         else:
             self.default_color_mask = np.ones(self.n_nodes, dtype=bool)
         if not hasattr(self, 'current_sizes'): self.current_sizes = np.full(self.n_nodes, cfg.NODE_SIZE, dtype=np.float32)
-        if not hasattr(self, 'current_shapes'): self.current_shapes = np.full(self.n_nodes, 'disc', dtype=object)
+        if not hasattr(self, 'current_shapes'):
+            self.current_shapes = np.empty(self.n_nodes, dtype=object)
+            self.current_shapes[:] = 'disc'
         if not hasattr(self, 'visible_mask'): self.visible_mask = np.ones(self.n_nodes, dtype=bool)
         if not hasattr(self, 'node_render_order'):
             self.node_render_order = np.arange(self.n_nodes, dtype=np.int32)
@@ -3920,6 +3923,10 @@ class MainViewer:
             return np.empty(0, dtype=np.int32)
         indices = array.astype(np.int64, copy=False).reshape(-1)
         indices = indices[(indices >= 0) & (indices < self.n_nodes)]
+        if indices.size <= 1:
+            return indices.astype(np.int32, copy=False)
+        if indices.size <= 256 and self.n_nodes > 4096:
+            return np.unique(indices).astype(np.int32, copy=False)
         # A presence mask sorts and deduplicates in one pass over the nodes;
         # np.unique hashes or sorts, which costs more for a large selection.
         present = np.zeros(self.n_nodes, dtype=bool)
@@ -4165,17 +4172,18 @@ class MainViewer:
 
     def update_nodes(self):
         self._reconcile_default_color_mask()
-        colors = self.current_colors.copy()
         import matplotlib.colors as mcolors
         # A PNG capture (commands/print.py) sets transient_marks_hidden to leave
         # out the hover colour and the left-click rings. Only their drawing
         # stops: the hover and click state stays, so they return when it is cleared.
         transient_marks = not getattr(self, 'transient_marks_hidden', False)
-        if transient_marks and getattr(self, 'hovered_node_idx', None) is not None:
-            colors[self.hovered_node_idx] = mcolors.to_rgba(_resolve_for_viewer(self, "HOVER_COLOR"))
-            
+        hovered = getattr(self, 'hovered_node_idx', None) if transient_marks else None
+
         sizes = getattr(self, 'current_sizes', cfg.NODE_SIZE)
-        shapes = getattr(self, 'current_shapes', np.full(self.n_nodes, 'disc', dtype=object))
+        shapes = getattr(self, 'current_shapes', None)
+        if shapes is None:
+            shapes = np.empty(self.n_nodes, dtype=object)
+            shapes[:] = 'disc'
 
         identify_connected = self._connected_node_identification_enabled()
         edge_colors, edge_widths = self.node_outlines(identify_connected)
@@ -4217,11 +4225,17 @@ class MainViewer:
             self._submitted_marker_node_order = marker_node_order.copy()
             self._submitted_marker_ring_mask = marker_ring_mask.copy()
 
-            marker_face_colors = colors[marker_node_order].copy()
-            marker_edge_colors = edge_colors[marker_node_order].copy()
-            marker_edge_widths = edge_widths[marker_node_order].copy()
+            # marker_node_order is a 1D int32 fancy index array, so indexing
+            # always allocates fresh contiguous copies (no memory aliasing).
+            marker_face_colors = self.current_colors[marker_node_order]
+            if hovered is not None:
+                hover_slots = marker_node_order == hovered
+                if np.any(hover_slots):
+                    marker_face_colors[hover_slots] = mcolors.to_rgba(_resolve_for_viewer(self, "HOVER_COLOR"))
+            marker_edge_colors = edge_colors[marker_node_order]
+            marker_edge_widths = edge_widths[marker_node_order]
             if isinstance(sizes, np.ndarray):
-                marker_sizes = sizes[marker_node_order].copy()
+                marker_sizes = sizes[marker_node_order]
             else:
                 marker_sizes = np.full(marker_count, sizes, dtype=np.float32)
 
@@ -4241,8 +4255,13 @@ class MainViewer:
 
             # One name when every node has the same shape: VisPy looks a list
             # up name by name in Python (3 ms at 60,000 nodes).
-            marker_shapes = shapes[marker_node_order]
-            symbol = uniform_symbol(marker_shapes)
+            symbol = uniform_symbol(shapes)
+            if symbol is None:
+                marker_shapes = shapes[marker_node_order]
+                if len(draw_order) < len(shapes):
+                    symbol = uniform_symbol(marker_shapes)
+            else:
+                marker_shapes = None
             marker_data = dict(
                 face_color=marker_face_colors,
                 edge_color=marker_edge_colors,
@@ -4254,14 +4273,16 @@ class MainViewer:
             # What a node drag under Update Colors After Mouse Release sends again, moved (_move_dragged_nodes).
             self._submitted_marker_data = marker_data
             # What a hover then changes is two face colours (_show_hover_change).
+            hover_left_clicked = left_clicked if transient_marks else self._left_click_node_indices()
             self._hover_markers = HoverMarkers(
                 self, self.current_colors, sizes, shapes, (edge_colors, edge_widths),
-                identify_connected, self._left_click_node_indices(),
+                identify_connected, hover_left_clicked,
                 marker_node_order, marker_ring_mask,
+                _owned_inputs=True,
             )
             # Which node the cursor is on, as these markers are drawn (pick_hovered_node).
             if symbol is not None:
-                codes = symbol_codes_of([symbol] * marker_count)
+                codes = uniform_symbol_codes(symbol, marker_count)
             elif self._hover_markers.problem is None:
                 codes = self.markers._data['a_symbol'].astype(np.int64)
             else:
@@ -4650,6 +4671,7 @@ class MainViewer:
                 # came after the commands that wait in the queue.
                 self._box_press = (list(self.selected_indices), getattr(self, 'selection_epoch', 0))
                 self._box_selection_unsent = False
+                self._last_box_selection = set(self.selected_indices)
                 if had_focus:
                     self._redraw_left_click_marks()
                 self.is_box_selecting = True
@@ -5260,10 +5282,6 @@ class MainViewer:
         if repack is None:
             return False
         return repack.trigger()
-
-    def _live_sim_running(self):
-        """Whether real-time SSN physics simulation is currently running."""
-        return _viewer_live_sim_running(self)
 
     def _toggle_live_sim(self):
         """Play/Stop button handler for real-time SSN simulation."""
@@ -6079,7 +6097,7 @@ class MainViewer:
                 xs = self.pos[:, 0]
                 ys = self.pos[:, 1]
                 mask = (xs >= min_x) & (xs <= max_x) & (ys >= min_y) & (ys <= max_y) & self.visible_mask
-                box_indices = set(np.where(mask)[0].tolist())
+                box_indices = set(np.flatnonzero(mask).tolist())
                 
                 pre_drag = getattr(self, '_pre_drag_selection', set())
                 
@@ -6087,14 +6105,24 @@ class MainViewer:
                     current_selection = pre_drag ^ box_indices          # Toggle
                 else:
                     current_selection = box_indices                     # Replace
-                    
-                self.selected_indices = list(current_selection)
-                self._note_hand_selection()
-                # Under Low Resource Mode's Update Web Pages After Mouse Release the web
-                # pages (the Meta Data sheet) hear of it once, on release.
-                unsent = low_resource_webserver(cfg)
-                self.update_selection_visual(broadcast=not unsent)
-                self._box_selection_unsent = getattr(self, '_box_selection_unsent', False) or unsent
+
+                prev_selection = getattr(self, '_last_box_selection', None)
+                if prev_selection is None:
+                    prev_selection = set(self.selected_indices)
+                if current_selection != prev_selection:
+                    self._last_box_selection = current_selection
+                    self.selected_indices = list(current_selection)
+                    self._note_hand_selection()
+                    # Under Low Resource Mode's Update Web Pages After Mouse Release the web
+                    # pages (the Meta Data sheet) hear of it once, on release.
+                    unsent = low_resource_webserver(cfg)
+                    self.update_selection_visual(broadcast=not unsent)
+                    self._box_selection_unsent = getattr(self, '_box_selection_unsent', False) or unsent
+                else:
+                    self._last_box_selection = prev_selection
+                    canvas_update = getattr(getattr(self, 'canvas', None), 'update', None)
+                    if callable(canvas_update):
+                        canvas_update()
 
             event.handled = True
             return
@@ -6172,6 +6200,7 @@ class MainViewer:
                 self._drag_selection_unsent = False
         elif getattr(self, 'is_box_selecting', False):
             self.is_box_selecting = False
+            self._last_box_selection = None
             self.selection_box.visible = False
             press = getattr(self, '_box_press', None)
             if press is not None:
@@ -6365,6 +6394,7 @@ class MainViewer:
         # ---> 2. FINALIZE BOX SELECTION <---
         if getattr(self, 'is_box_selecting', False):
             self.is_box_selecting = False
+            self._last_box_selection = None
             self.selection_box.visible = False
             press, self._box_press = getattr(self, '_box_press', None), None  # no cancelling now
             had_selection = bool(press[0]) if press is not None else True

@@ -28,6 +28,7 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 import EMAPSSN_Config as cfg  # noqa: E402
+from EMAPSSN_Viewer import _viewer_live_sim_running  # noqa: E402
 import Layout_Engine_SSN as ssn_engine  # noqa: E402
 from Command_Queue import CommandQueue, ManualExecutor  # noqa: E402
 from Layout_Cache_Generator import LayoutGenerationSettings, generate_layout_cache  # noqa: E402
@@ -712,7 +713,7 @@ class LiveSimUiAndWorkflowTests(unittest.TestCase):
         self.assertIn("physics parameters", btn.toolTip())
         self.assertFalse(viewer.live_sim.available)
         self.assertFalse(viewer.live_sim.start())
-        self.assertFalse(viewer._live_sim_running())
+        self.assertFalse(_viewer_live_sim_running(viewer))
 
     def test_no_edges_disables_play_button(self):
         viewer = self._build_viewer(edges=np.empty((0, 2), dtype=np.int32))
