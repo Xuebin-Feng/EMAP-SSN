@@ -279,7 +279,7 @@
             </div>
 
             <!-- SECTION 3: TOOLS GUI -->
-            <div id="gui-tools" class="section-divider" data-source-sha256="568fc3a6de94b7931ba595cbefbf7a0c095e3b46f8928774299a8fbc37c22a72">
+            <div id="gui-tools" class="section-divider" data-source-sha256="8a2b2193696ad6f00d7c16f93931793e969cfb853a1eb1e819889da2489249df">
                 <span>3. EMAP-SSN 工具 GUI（EMAPSSN_Tools.py）</span>
             </div>
 
@@ -335,9 +335,9 @@
                 </p>
                 <ul>
                     <li><strong>自动更新的下拉列表：</strong>自动扫描各自的目标目录（例如，FASTA 文件的 <code>Input_Files/Sequence_Sets/</code>，或 HDF5 文件的 <code>Embeddings/</code>），并动态填充有效选项。</li>
-                    <li><strong>外观（浅色 / 深色模式）：</strong>“语言”下拉列表旁的外观按钮可将 <code>APPEARANCE_MODE</code> 设为<strong>跟随系统</strong>（默认，实时跟随操作系统的浅色/深色偏好）、<strong>浅色</strong>或<strong>深色</strong>。该设置由配置、VR 配置、工具、启动画面、查看器及查看器网页共同共享；切换后会立即更新当前桌面窗口，并同步更新查看器网页。</li>
-                    <li><strong>主题色：</strong>位于右下角“语言”下拉列表之后的圆圈用于设置窗口的主题色：紫色（默认）、蓝色、青色、绿色、橙色、红色、粉色或黑色。配置、VR 配置和工具窗口各自保留自己的主题色，而查看器采用配置窗口的主题色。</li>
-                    <li><strong>高对比度模式：</strong>位于“语言”下拉列表与主题色圆圈之间的对比度按钮会加深输入框边框、关闭状态的开关和滚动条滑块，并加深红色文字。该设置适用于所有窗口：切换它的窗口会立即重绘，其他窗口以及查看器（连同其网页）将在下次启动时采用该设置。</li>
+                    <li><strong>外观（浅色 / 深色模式）：</strong>“语言”下拉列表旁的外观按钮可将 <code>APPEARANCE_MODE</code> 设为<strong>跟随系统</strong>（默认，实时跟随操作系统的浅色/深色偏好）、<strong>浅色</strong>或<strong>深色</strong>。该设置由配置、VR 配置、工具、启动画面、查看器及查看器网页共同共享；切换后会以平滑交叉淡入淡出效果原地实时更新已打开的桌面窗口（保留全部状态与已输入内容），并同步更新查看器网页。</li>
+                    <li><strong>主题色：</strong>位于右下角“语言”下拉列表之后的圆圈可打开调色板选择器，用于设置窗口的主题色：紫色（默认）、蓝色、青色、绿色、橙色、红色、粉色或黑色。配置、VR 配置和工具窗口各自保留自己的主题色并支持原地交叉淡入淡出实时切换，而查看器继承配置窗口的主题色。</li>
+                    <li><strong>高对比度模式：</strong>位于“语言”下拉列表与主题色圆圈之间的对比度按钮会加深输入框边框、关闭状态的开关和滚动条滑块，并加深红色文字。该设置适用于所有窗口：切换后会以平滑交叉淡入淡出效果原地实时更新已打开的桌面窗口，查看器网页则通过 <code>data-contrast="high"</code> 应用。</li>
                     <li><strong>动态参数提示：</strong>鼠标悬停在任一参数的输入项上，或点击进入该输入项时，左下角的状态栏会立即显示该参数的含义、预期单位和推荐默认范围的简要说明。</li>
                 </ul>
 
@@ -366,7 +366,7 @@
             </div>
 
             <!-- SECTION 4: CONFIGURATION GUI -->
-            <div id="gui-config" class="section-divider" data-source-sha256="b160aa09d7c1a336a3cd82559832f609866e6247e656e91e6ff55e6123ab07f0">
+            <div id="gui-config" class="section-divider" data-source-sha256="22556ae2a09cbbe3aa1c1effab0ca5db5bcc800af1e2fe03cf2f28dd2d0be35d">
                 <span>4. EMAP-SSN 配置 GUI（EMAPSSN_Config.py）</span>
             </div>
 
@@ -379,7 +379,7 @@
                     <img src="../../../../../docs/assets/emapssn_config_gui.png" alt="EMAP-SSN 配置 GUI 截图" style="max-height: 520px;">
                 </div>
                 <div class="figure-caption">
-                    <strong>图 3：EMAP-SSN 配置 GUI 与网络统计面板。</strong>左侧：<em>输入与布局（Inputs &amp; Layout）</em>选项卡通过 FASTA 序列集、网络边 H5 和紧凑的<strong>方法（Method）</strong>选择器确定工作区缓存文件夹，支持选择已有缓存或<strong>新建布局（New Layout）</strong>并实时展示<strong>缓存预览（Cache Preview）</strong>卡片，同时绑定 MSA、可选 embedding、得分模式、归一化（normalization）、参考锚定与边过滤。右侧：<strong>网络统计报告（Network Statistics Report）</strong>显示总节点数、边密度、得分分布和阈值百分位数。底部：操作按钮包括<strong>保存并运行（Save &amp; Run）</strong>、<strong>导出布局设置（Export Layout Settings）</strong>，以及关键的<strong>一致性检查（Consistency Check）</strong>。
+                    <strong>图 3：EMAP-SSN 配置 GUI 与网络统计面板。</strong>左侧：<em>输入与布局（Inputs &amp; Layout）</em>选项卡通过 FASTA 序列集、网络边 H5 和紧凑的<strong>方法（Method）</strong>选择器确定工作区缓存文件夹，通过可视化<strong>布局缓存卡片</strong>选择已有快照或<strong>新建布局（New Layout）</strong>（完整缓存详情与自适应物理参数表显示在底部提示面板中，新建布局时还会直接在提示面板内嵌<strong>实时布局生成日志</strong>），同时绑定 MSA、可选 embedding、得分模式、归一化（normalization）、参考锚定与边过滤。右侧：<strong>网络统计报告（Network Statistics Report）</strong>显示总节点数、边密度、得分分布和阈值百分位数。底部：操作按钮包括<strong>保存并运行（Save &amp; Run）</strong>、<strong>导出布局设置（Export Layout Settings）</strong>，以及关键的<strong>一致性检查（Consistency Check）</strong>。
                 </div>
             </div>
 
@@ -398,7 +398,7 @@
                 <ul>
                     <li><strong>序列集（.fasta）与方法：</strong>第 1 行左侧为<strong>序列集（.fasta）</strong>，右侧并排放置紧凑的<strong>方法</strong>下拉列表（<code>SSN</code>、<code>UMAP</code> 或 <code>PaCMAP</code>）。默认的 <code>SSN</code> 运行力导向物理模拟（见选项卡 2）；<code>UMAP</code> 和 <code>PaCMAP</code> 则改用每个节点最强的边绘制非线性流形投影：UMAP 在边过滤栏中并排提供可调的 <code>UMAP Nearest Neighbors</code> 与 <code>Min Distance</code>，PaCMAP 提供 <code>PaCMAP Nearest Neighbors</code>（2 到 50），而<strong>最低占有率 %</strong>始终保留在其右侧。</li>
                     <li><strong>网络边输入（.h5）与工作区缓存文件夹：</strong>第 2 行左侧为<strong>网络边输入（.h5）</strong>（绑定全对全成对相似性、期望值或 EFI 比对得分矩阵），右侧与之对齐的是<strong>缓存</strong>文件夹按钮。由 <code>(sequence_sha256, network_sha256, layout_mode)</code> 共同确定 <code>Cache_Files/Saved_Layouts/</code> 下的单个 v2 工作区文件夹，默认命名为 <code>&lt;fasta&gt;_[&lt;network_label&gt;]_&lt;SSN|UMAP|PaCMAP&gt;[_3D]</code>，内含 <code>schema_version: 2</code> 的 <code>cache_manifest.json</code>（与旧版 v0.6.0 的 v1 文件夹完全隔离，旧文件夹原样保留在磁盘上且不会混用）。当工作区文件夹已存在时，<strong>缓存</strong>按钮显示当前主题强调色，点击即可打开该文件夹；尚未创建时按钮呈灰色禁用状态，并提示将在生成布局时新建该工作区文件夹。</li>
-                    <li><strong>所选缓存文件、缓存预览与实时覆盖徽标：</strong>第 3 行列出 <code>New Layout</code> 以及当前工作区文件夹中的全部 <code>.h5</code> 缓存（按最近修改时间倒序排列，并附带已保存的得分与过滤摘要）。选择 <code>New Layout</code> 会收起预览，供您配置参数并生成新的快照（自动分配 <code>version_NN.h5</code> 或自定义文件名）。选择已有的 <code>.h5</code> 缓存时，程序会以常数时间读取其中嵌入的 <code>session_config_json</code>，立即展示<strong>缓存预览</strong>面板（MSA/embedding 路径与文件状态、得分模式、边过滤、物理参数摘要、节点/边数量、簇/分组标记及保存时间），并自动回填选项卡 1 下半部分与选项卡 2（<strong>模拟与物理</strong>）的各项参数，同时完全保留选项卡 3（<strong>视觉效果</strong>）与选项卡 4（<strong>目录</strong>）不变。所有绑定缓存的字段均可继续编辑：只要修改后的值与缓存中保存的设置不同，字段旁即会显示琥珀色 <code>!</code> 覆盖徽标（悬停提示显示已保存的原值，改回原值后自动消失）。携带覆盖项启动查看器时，会沿用该缓存已保存的节点位置、样式、可见性、渲染顺序、簇与分组，同时应用修改后的边、得分、阈值、MSA、embedding 或物理参数——便于直接在查看器中运行实时<strong>播放</strong>、<strong>重新排布</strong>与 <code>save</code>。</li>
+                    <li><strong>可视化布局缓存卡片、提示面板详情、实时覆盖徽标与内嵌布局日志：</strong>网络行下方的可视化<strong>布局缓存卡片</strong>为当前工作区文件夹中的每个 <code>.h5</code> 缓存展示渲染缩略图（按最近修改时间倒序排列，并附带已保存的得分与过滤摘要），并将<strong>新建布局</strong>卡片置于最后。选择<strong>新建布局</strong>可配置参数并生成新的快照（自动分配 <code>version_NN.h5</code> 或自定义文件名）：点击<strong>保存并运行</strong>时，阶段、步数与 RMSD 进度会直接流式输出到底部提示面板中的<strong>内嵌实时布局生成日志</strong>，无需弹出外部终端窗口（提供<strong>停止</strong>、<strong>复制</strong>和<strong>返回</strong>图标按钮以及无边框状态触发器以便切回提示），完成后自动刷新缓存卡片并直接移交启动查看器。选择已有的 <code>.h5</code> 缓存卡片时，程序会以常数时间读取其中可移植的 <code>session_config_json</code>，在底部提示面板中展示完整缓存详情（MSA/embedding 路径与文件状态、得分模式、边过滤、节点/边数量、簇/分组标记及保存时间）与自适应物理参数表，并自动回填选项卡 1 下半部分与选项卡 2（<strong>模拟与物理</strong>，显示 <code>(cache saved)</code>）的各项参数，同时完全保留选项卡 3（<strong>视觉效果</strong>）与选项卡 4（<strong>目录</strong>）不变。所有绑定缓存的字段均可继续编辑：只要修改后的值与缓存中保存的设置不同，字段旁即会显示琥珀色 <code>!</code> 覆盖徽标（悬停提示显示已保存的原值，改回原值后自动消失）。携带覆盖项启动查看器时，会沿用该缓存已保存的节点位置、样式、可见性、渲染顺序、簇与分组，同时应用修改后的边、得分、阈值、MSA、embedding 或物理参数——便于直接在查看器中运行实时<strong>播放</strong>、<strong>重新排布</strong>与 <code>save</code>。</li>
                     <li><strong>MSA 输入（.fasta / _sparse.h5）：</strong>绑定用于残基保守性映射和序列标识图（sequence logo）的多序列比对。</li>
                     <li><strong>Embedding 输入（.h5）：</strong>可选，绑定由 <code>Generate_Embeddings.py</code>（或提取、注入和裁剪工具）写入的逐残基蛋白质语言模型 embedding 数据库，供分析每条序列 embedding 的查看器命令使用。下拉列表列出 <code>.h5</code> 文件，它们位于 <strong>Embedding 目录</strong>中（默认为项目的 <code>Embeddings/</code> 文件夹，与工具中相同）；留空表示不使用。当文件中含有该节点的序列标题，且清理后的序列相同时，该节点就有 embedding；逐残基数据保留在磁盘上，仅在命令需要时才读取。</li>
                     <li><strong>得分模式与归一化模式：</strong>指定得分的解读方式（<code>Global (Needleman-Wunsch)</code> 即“全局（Needleman-Wunsch）”，<code>Local (Smith-Waterman)</code> 即“局部（Smith-Waterman）”）以及得分的归一化方式（<code>Alignment Length</code> 即“比对长度”、<code>Shorter Sequence</code> 即“较短序列长度”、<code>Longer Sequence</code> 即“较长序列长度”、<code>Average Sequence</code> 即“平均序列长度”；<code>Alignment Length</code> 仅适用于全局得分）。选择 BLAST 网络时会自动禁用。</li>
@@ -436,7 +436,7 @@
 
                 <h3>3. 模拟与物理选项卡（选项卡 2）</h3>
                 <p>
-                    位于选项卡栏第 2 位，与<strong>输入与布局</strong>同属绑定缓存的选项卡，用于配置力导向物理模拟求解器。其参数会写入每个布局缓存的 <code>session_config_json</code>，在选择已有缓存时自动回填（被修改的参数旁显示琥珀色 <code>!</code> 徽标），同时保留选项卡级的 <code>Saved Config</code> 下拉列表（<code>(default)</code>、<code>(custom)</code> 及存放在 <code>Cache_Files/Saved_Config/</code> 下的命名预设），便于复用物理配置方案：
+                    位于选项卡栏第 2 位，与<strong>输入与布局</strong>同属绑定缓存的选项卡，用于配置力导向物理模拟求解器。其参数会写入每个布局缓存的 <code>session_config_json</code>，在选择已有缓存时自动回填（显示只读的 <code>(cache saved)</code> 配置方案标签，被修改的参数旁显示琥珀色 <code>!</code> 徽标），同时保留选项卡级的 <code>Saved Config</code> 下拉列表（<code>(cache saved)</code>、<code>(default)</code>、<code>(custom)</code> 及存放在 <code>Cache_Files/Saved_Config/</code> 下的命名预设），便于复用物理配置方案：
                 </p>
                 <div class="table-responsive">
                     <table>
@@ -513,7 +513,7 @@
             </div>
 
             <!-- SECTION 5: VIEWER GUI -->
-            <div id="gui-viewer" class="section-divider" data-source-sha256="6a660566c693a244a69c5cee70b6ec6824845f73643a931627df7aad5eddff42">
+            <div id="gui-viewer" class="section-divider" data-source-sha256="ffa26df53acd7ca45ea08f5f8299cd0fa744eb9228af58f3b26568f5aebe7b8d">
                 <span>5. EMAP-SSN 查看器 GUI（EMAPSSN_Viewer.py）</span>
             </div>
 
@@ -526,7 +526,7 @@
                     <img src="../../../../../docs/assets/emapssn_viewer_gui.png" alt="EMAP-SSN 查看器 GUI 截图" style="max-height: 520px;">
                 </div>
                 <div class="figure-caption">
-                    <strong>图 4：EMAP-SSN 查看器 GUI 界面元素。</strong>图中的标注指出了主要的交互组件：（1）左上角的<strong>命令行界面（Command Line Interface，HUD）</strong>，用于运行分析命令；（2）<strong>选择框（Selection Box）</strong>，用于框选节点集；（3）左下角的<strong>边可见性滑块（Edge Visibility Slider）</strong>，用于实时调整阈值；以及（4）右下角的<strong>查看器状态堆叠区（Viewer Status）</strong>，显示缩放（Zoom）和隐藏节点（Hidden Nodes）。信息按钮旁边的<strong>控制台（Console）</strong>按钮会打开控制台窗口，其按钮行可打开元数据（Meta Data）、智能体（Agent）、结构视图（Fold View，Mol* 3D 结构）和树视图（Tree View，MSA 引导树、网络阈值树或打开的树文件）。
+                    <strong>图 4：EMAP-SSN 查看器 GUI 界面元素。</strong>图中的标注指出了主要的交互组件：（1）左上角的<strong>命令行界面（Command Line Interface，HUD）</strong>，用于运行分析命令；（2）<strong>选择框（Selection Box）</strong>，用于框选节点集；（3）左下角的<strong>边可见性滑块（Edge Visibility Slider）</strong>，用于实时调整阈值；以及（4）右下角的<strong>查看器状态堆叠区（Viewer Status）</strong>，显示缩放（Zoom）和隐藏节点（Hidden Nodes）。信息按钮旁边的<strong>控制台（Console）</strong>按钮会打开控制台窗口，其按钮行可打开元数据（Meta Data）、智能体（Agent）、结构视图（Fold View，Mol* 3D 结构）、树视图（Tree View，MSA 引导树、网络阈值树或持久保存的已上传树）以及 MSA &amp; DCA Studio（虚拟化比对查看器与共进化耦合分析）。
                 </div>
             </div>
 
@@ -544,8 +544,8 @@
                 </p>
                 <ul>
                     <li><strong>会话：</strong>显示实时节点与边数量、当前布局方法徽章，以及序列集、网络、布局缓存、比对和 embedding 文件路径（以所属文件夹的别名写出，比对和 embedding 旁带有选择按钮可实时更换）。文件路径下方可直接编辑<strong>比对参考 ID</strong>、<strong>比对偏移量</strong>和<strong>最低占有率 %</strong>。在 SSN 模式下，可调整比对得分/归一化方式和边过滤条件（<strong>相似性阈值</strong>或<strong>高分边百分比</strong>），并点击显式的<strong>重新加载边</strong>按钮在不重置节点位置、样式、簇和分组的前提下原地刷新已加载边池（不记入撤销历史）。在 UMAP 与 PaCMAP 模式下，可调整 k-NN 参数（<strong>邻居数</strong>，UMAP 还包括<strong>最小距离</strong>），并点击<strong>重新计算布局</strong>（计算期间变为<strong>取消</strong>）以实时流式播放 PaCMAP 迭代轨迹，或在后台完成 UMAP 后平滑过渡至新布局（均记录为一步撤销）。</li>
-                    <li><strong>物理</strong><em>（仅 SSN 模式）</em><strong>：</strong>通过<strong>已保存配置：</strong>下拉列表切换物理配置方案，选择<strong>计算设备</strong>（实时模拟运行期间锁定），调节实时力参数（<strong>弹簧系数 K</strong>、<strong>库仑斥力 K</strong>、<strong>库仑截断距离</strong>、<strong>阻尼系数</strong>——即使在 <code>play</code> 模拟运行期间也会立即生效），并配置积分、停止与排布参数（<strong>步长（DT）</strong>/<strong>自动</strong>、<strong>最大步数</strong>、<strong>RMSD 阈值</strong>、<strong>百分比下降阈值</strong>、<strong>RMSD 窗口</strong>、<strong>渐进式模拟</strong>、<strong>排布几何形状</strong>与<strong>排布网格大小</strong>）。</li>
-                    <li><strong>视觉：</strong>通过<strong>已保存配置：</strong>下拉列表切换视觉效果配置方案，在当前会话中实时调节文字大小、节点大小、边宽、节点边界宽度、边透明度（SSN 模式支持<em>自动</em>）、全部七项查看器颜色（支持自适应深/浅色的 <code>"auto"</code> 配色色块）以及性能/帧率开关，且不会自动写入磁盘。需要保留当前实时视觉设置时，点击<strong>已保存配置：</strong>旁的<strong>保存</strong>按钮即可写入配置窗口的 <code>(custom)</code> 方案。</li>
+                    <li><strong>物理</strong><em>（仅 SSN 模式）</em><strong>：</strong>通过<strong>已保存配置：</strong>下拉列表切换物理配置方案（含从当前缓存加载的只读 <code>(cache saved)</code> 方案），使用该选项卡自带的独立<strong>撤销</strong> / <strong>重做</strong>按钮逐步回退或恢复物理参数编辑，选择<strong>计算设备</strong>（实时模拟运行期间锁定），调节实时力参数（<strong>弹簧系数 K</strong>、<strong>库仑斥力 K</strong>、<strong>库仑截断距离</strong>、<strong>阻尼系数</strong>——即使在 <code>play</code> 模拟运行期间也会立即生效），并配置积分、停止与排布参数（<strong>步长（DT）</strong>/<strong>自动</strong>、<strong>最大步数</strong>、<strong>RMSD 阈值</strong>、<strong>百分比下降阈值</strong>、<strong>RMSD 窗口</strong>、<strong>渐进式模拟</strong>、<strong>排布几何形状</strong>与<strong>排布网格大小</strong>）。</li>
+                    <li><strong>视觉：</strong>通过<strong>已保存配置：</strong>下拉列表切换视觉效果配置方案，使用该选项卡自带的独立<strong>撤销</strong> / <strong>重做</strong>按钮逐步回退或恢复视觉编辑，在当前会话中实时调节文字大小、节点大小、边宽、节点边界宽度、边透明度（SSN 模式支持<em>自动</em>）、全部七项查看器颜色（支持自适应深/浅色的 <code>"auto"</code> 配色色块，以及语义化的<strong>默认节点颜色</strong>跟踪（通过 <code>default_color_mask</code>，使实时修改默认节点颜色时仅重绘未着色的默认节点，同时保留已显式着色或聚类的节点））以及性能/帧率开关，且不会自动写入磁盘。需要保留当前实时视觉设置时，点击<strong>已保存配置：</strong>旁的<strong>保存</strong>按钮即可写入配置窗口的 <code>(custom)</code> 方案。</li>
                     <li><strong>任务：</strong>在三条并行队列中列出与命令同时运行的耗时后台任务，并给出各自的用时或排队位置：<code>print</code>、<code>label</code>、<code>logo</code> 和 <code>identity</code> 写入的文件在<em>文件</em>队列中依次进行；<code>esmfold</code> 折叠的结构在<em>折叠</em>队列中依次进行；通过<strong>从数据库获取</strong>或 <code>meta fetch</code> 发起的 UniProt/UniParc/NCBI 注释查询则在<em>数据库元数据</em>队列中依次进行。选项卡胶囊会显示实时任务计数徽章（失败时高亮提示），点击画布右上角的<strong>任务</strong>角标也会直接跳转到此选项卡。运行中的任务排在最前，其后是等待中的任务；没有任务时，以一行灰色文字说明。等待中的任务可以上移、下移或移除；运行中的任务可在确认后停止并移除：它会在下一步停止，在停止之前一直列为“正在停止”，正在写入的未完成文件会被删除。失败的任务会连同原因一直列出，若有日志还带有<em>打开日志</em>按钮，直到被清除。<code>jobs</code> 列出并取消的是同一批任务。<code>cluster</code> 这类耗时命令不是后台任务：这里不会列出它，<code>jobs</code> 也不会列出或取消它；它计算期间，可用 <code>undo</code>、Ctrl+Z（macOS 上为 Cmd+Z）或“撤销”按钮将其撤回。</li>
                     <li><strong>信息：</strong>显示鼠标与键盘操作对照表，并提供<strong>命令列表</strong>按钮以在网页浏览器中打开查看器命令参考。</li>
                 </ul>
@@ -630,7 +630,7 @@
                             <tr>
                                 <td><strong>实时 SSN 模拟</strong></td>
                                 <td>画布右上角的<strong>播放 / 停止</strong>按钮（仅 SSN 模式，位于“图例 &rarr; 播放/停止 &rarr; 重新排布 &rarr; 撤销 &rarr; 重做”行中图例与重新排布之间）</td>
-                                <td>从当前绘制的坐标出发，在缓存加载的全部边上实时运行 SSN 力导向求解器（当底部滑块的闪电阈值开关开启时，则仅在达到或高于当前滑块阈值的边上运行——拖动滑块即可实时更新弹簧与连通分量，过滤至 0 条边时自动静默待机直至调低阈值）。独立连通分量隔离与时间步长稳定性保护保持开启，渐进退火、RMSD 收敛阈值与步数上限被忽略。模拟期间右上角按钮下方显示移动平均 RMSD；点击<strong>停止</strong>后会在控制台打印最终移动平均 RMSD，并将整次运行记录为一步撤销。模拟期间右键拖动选中节点会将其固定在指针处，同时未固定邻居实时响应弹簧与同分量斥力（按 <span class="kbd">Esc</span> 可将拖动节点复位并继续模拟）。模拟期间运行 <code>select</code>、<code>style</code>、<code>hide</code>、<code>save</code> 或 <code>print</code> 等命令会自动暂停模拟并在完成后保持动量无缝恢复；会更改节点位置的命令（如 <code>reset</code>、<code>undo</code> 或 <code>redo</code>）则会直接安全停止模拟。缺少物理参数的旧版 SSN 缓存仍可正常加载，但播放按钮会置灰禁用；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
+                                <td>从当前绘制的坐标出发，在缓存加载的全部边上实时运行 SSN 力导向求解器（当底部滑块的闪电阈值开关开启时，则仅在达到或高于当前滑块阈值的边上运行——拖动滑块即可实时更新弹簧与连通分量，过滤至 0 条边时自动静默待机直至调低阈值）。独立连通分量隔离与时间步长稳定性保护保持开启，渐进退火、RMSD 收敛阈值与步数上限被忽略。模拟期间右上角按钮下方显示移动平均 RMSD（其正下方还带有左对齐的实时 <code>dt:</code> 步长读数，在启用 <code>AUTO_DT</code> 时显示）；点击<strong>停止</strong>后会在控制台打印最终移动平均 RMSD，并将整次运行记录为一步撤销。模拟期间右键拖动选中节点会将其固定在指针处，同时未固定邻居实时响应弹簧与同分量斥力（按 <span class="kbd">Esc</span> 可将拖动节点复位并继续模拟）。模拟期间运行 <code>select</code>、<code>style</code>、<code>hide</code>、<code>save</code> 或 <code>print</code> 等命令会自动暂停模拟并在完成后保持动量无缝恢复；会更改节点位置的命令（如 <code>reset</code>、<code>undo</code> 或 <code>redo</code>）则会直接安全停止模拟。缺少物理参数的旧版 SSN 缓存仍可正常加载，但播放按钮会置灰禁用；UMAP 与 PaCMAP 模式下不显示此按钮。</td>
                             </tr>
                             <tr>
                                 <td><strong>重新排布布局</strong></td>
@@ -677,7 +677,7 @@
 
                 <h3>4. 控制台按钮与内嵌 Web 工具</h3>
                 <p>
-                    控制台窗口（查看器左下角的<strong>控制台</strong>按钮，图 4）的搜索行下方有第二行按钮。每个按钮都会在浏览器中打开一个基于 Web 的分析工具，这些工具由查看器的本地 Web 服务器提供。某个按钮会在其命令（<code>meta</code>、<code>agent</code>、<code>esmfold</code> 或 <code>tree</code>）运行时加入这一行，在有按钮之前这一行不显示：
+                    控制台窗口（查看器左下角的<strong>控制台</strong>按钮，图 4）的搜索行下方有第二行按钮。每个按钮都会在浏览器中打开一个基于 Web 的分析工具，这些工具由查看器的本地 Web 服务器提供。某个按钮会在其命令（<code>meta</code>、<code>agent</code>、<code>esmfold</code>、<code>tree</code> 或 <code>dca</code> / <code>msa</code>）运行时加入这一行，在有按钮之前这一行不显示：
                 </p>
                 <div class="grid-2">
                     <div class="grid-card">
@@ -707,7 +707,19 @@
                     <div class="grid-card" style="grid-column: 1 / -1;">
                         <h4><svg class="icon" aria-hidden="true"><use href="#i-list-tree"/></svg><span>树视图：网络旁的树</span></h4>
                         <p style="font-size: 0.88rem;">
-                            点击<strong>树视图</strong>（或运行 <code>tree</code>）会在网络旁边打开一棵树。页面标题栏中的<strong>树</strong>列表提供三种：<strong>MSA Guide Tree</strong>，即 Embedding MSA 工具为已加载比对保存的引导树（根据比对的名称，在比对旁边的 <code>Guide_Trees</code> 文件夹中找到；有引导树时它最先打开）、网络阈值树（由查看器根据网络的边按单连接法构建，带有一条标出阈值并随滑块移动的线；不需要比对），以及你自己的树，可通过<strong>打开树文件...</strong>、拖放或粘贴打开（Newick、NEXUS、PhyloXML、NeXML 或 JSON）。你的树的叶节点，其名称等于网络节点的完整标题，或按查看器的标题规则处理后等于该标题时，即与该节点匹配；<strong>详细信息</strong>（工具栏右端的 <strong>i</strong> 按钮）统计叶节点的匹配情况，并列出不在网络中的叶节点。这些叶节点以淡色绘制；关闭<strong>概览</strong>旁边的<strong>未匹配的叶节点</strong>，即可像隐藏的节点一样把它们从树中省略。<strong>适合窗口</strong>和<strong>详细信息</strong>之间的相机按钮可把视图中的树保存为 PNG 或 SVG 图片，以浅色绘制，可选透明背景，下方附有比例尺和视图中叶节点的颜色；系统发育图还会在绘图底部显示比例尺。关于树与网络是否吻合的警告（例如这些叶节点，以及树中没有叶节点对应的节点）共用控件下方的一行；指针停在这一行上时，它会滚动以显示全部内容，行右端的<strong>显示详情</strong>按钮会列出这些警告所统计的叶节点和节点。你的树保存在查看器关闭之前，不会写入磁盘。有根的树以矩形布局打开；无根的树以无根布局打开，页面也可以把它画成环形。树会采用网络的颜色，树角落里的图例按视图的颜色键说明这些颜色的含义：每个给节点着色的命令各有一个带标题的分组（最新的在前），其中每个类别一行并标明叶节点数；渐变（例如 <code>spectrum</code>）则显示一条色条，并标出最小值和最大值。点击某一行会标出该行的叶节点，在色条上按下或拖动（或用方向键逐段移动）会标出数值落在该范围内的叶节点。图例可以滚动，因此每一行都在其中；颜色键未涵盖的叶节点按颜色列在<strong>未标注的颜色</strong>下。网络中选中的节点也会在树中显示。右键点击进化枝或叶节点可在网络中选中它，Shift+右键点击可切换它，在空白画布上右键点击可清除选择。按住右键拖动会画出一个选框，选中叶尖落在框内的叶节点（Shift+右键拖动会切换它们，Esc 取消选框）。指针停在进化枝上时，提示框会显示它的编号；<code>select #clade:17#</code>（或任何接受表达式的命令，例如 <code>style</code>）会对树视图所显示的树中该进化枝的叶节点所对应的网络节点起作用。在树上任意位置右键点击还会取消固定已固定的叶节点，并取消它在网络中的聚焦。
+                            点击<strong>树视图</strong>（或运行 <code>tree</code>）会在网络旁边打开一棵树。页面标题栏中的<strong>树</strong>列表提供三种来源：Embedding MSA 为已加载比对保存的 <strong>MSA Guide Tree</strong>（位于比对旁的 <code>Guide_Trees/</code> 目录中，有引导树时优先打开）、单连接网络阈值树（带有随查看器滑块移动的实时阈值线，无需比对），以及可通过<strong>打开树文件...</strong>、拖放或粘贴打开的持久已上传树库（支持 Newick、NEXUS、PhyloXML、NeXML 或 JSON）。只要查看器处于活动的布局缓存文件夹中，已上传的树及其定根状态就会自动持久化保存到 <code>&lt;layout_cache_dir&gt;/trees/</code>（通过原子的 <code>index.json</code> 清单支持跨会话切换多棵树、重命名与删除；无缓存文件夹时仅保留在会话内存中）。叶节点按完整标题或清理后的标题与网络节点匹配；<strong>详细信息</strong>（<strong>i</strong>）统计匹配情况并列出未匹配叶节点，可通过<strong>未匹配的叶节点</strong>开关将其隐藏，相机按钮则可导出带比例尺与颜色图例的 PNG 或 SVG 图片。
+                        </p>
+                        <p style="font-size: 0.88rem; margin-bottom: 0;">
+                            对于已上传的系统发育树，<strong>进化分析</strong>抽屉提供持久化定根（<strong>中点定根</strong>、左键点击叶节点或进化枝的<strong>外群定根</strong>，或<strong>重置</strong>回文件原始定根，并显示根节点标记），以及基于 Fitch 简约法或最大似然法（<code>LG</code>、<code>WAG</code> 或 <code>JTT</code> + G4）的祖先状态重建，分为三个选项卡：<strong>分支</strong>（突变爆发、进化枝特征性替换及分支 CSV 导出）、<strong>共进化</strong>（同分支与有序共进化位点对，支持同步着色到 SSN 与 CSV 导出）和<strong>位点 / 性状</strong>（单一位点残基历史与元数据性状转变并同步至 SSN）。树会采用网络的颜色并在与查看器一致的 Studio 风格<strong>图例</strong>中展示（点击条目或拖动色条即可高亮对应叶节点），通过右键单击或右键框选与网络双向同步选择，并通过 <code>#clade:N#</code> 直接将进化枝接入查看器命令（例如 <code>select #clade:17#</code>）。
+                        </p>
+                    </div>
+                    <div class="grid-card" style="grid-column: 1 / -1;">
+                        <h4><svg class="icon" aria-hidden="true"><use href="#i-chart-column"/></svg><span>MSA &amp; DCA Studio：多序列比对查看器与共进化耦合分析</span></h4>
+                        <p style="font-size: 0.88rem;">
+                            点击 <strong>MSA &amp; DCA</strong>（或运行 <code>dca</code> 及其别名 <code>msa</code>）可打开与二维 SSN 双向联动的虚拟化多序列比对查看器与交互式共进化耦合分析工具。比对面板展示固定的序列标题列、SSN 节点色块、簇徽标、位置标尺、占有率与保守性迷你柱状图以及一致序列条，支持 Geneious 风格缩放模式（<strong>完整适配比对</strong> / <strong>放大视图</strong>及 <span class="kbd">Ctrl+Scroll</span>）、<strong>比对详情</strong>（<strong>i</strong>）标题栏弹窗、按簇/选择状态/参考相似度排序筛选，以及点击标尺一键按该位点为二维 SSN 着色。
+                        </p>
+                        <p style="font-size: 0.88rem; margin-bottom: 0;">
+                            在耦合分析面板中，可选择<strong>子集 A</strong>（全部可见已比对序列、<code>$sele$</code>、任意簇或分组或自定义布尔表达式）并可选<strong>对比子集 B</strong>，在后台运行序列加权 <strong>mfDCA</strong>（Ising 规范 Frobenius 范数与 APC）或 21 态加权 <strong>MI</strong>（带 APC），同时展示有效序列深度提示（<code>M_raw</code>、<code>M_eff</code>、<code>M_eff/L</code>）以及<strong>单一</strong>、<strong>分割 A/B</strong>、<strong>差值 A&minus;B</strong>、<strong>仅 A</strong> 与<strong>仅 B</strong> 热图视图。点击任意热图单元格或排名残基对即可打开残基对共变检查器，将两列固定在 MSA 停靠栏中，在二维 SSN 中选中携带特定残基对的序列、按残基对状态为 SSN 着色（支持一步 <code>undo</code>），或导出发表级 PNG/SVG 热图与 UTF-8 CSV 残基对表格。
                         </p>
                     </div>
                 </div>
@@ -725,7 +737,7 @@
             </div>
 
             <!-- SECTION 6: STEP-BY-STEP TUTORIAL -->
-            <div id="hands-on-tutorial" class="section-divider" data-source-sha256="959d4e07d45f90c717bd4ff31e2ac9834448b4fd7ab3eb5301f1d1d60115cb80">
+            <div id="hands-on-tutorial" class="section-divider" data-source-sha256="08c9351d6702042f4db6cafce9f8650b79713bc7ae25d594855e79e3fd4e78fa">
                 <span>6. 动手实践分步教程</span>
             </div>
 
@@ -790,11 +802,11 @@
                             启动<strong>配置 GUI</strong>（<code>python src/EMAPSSN_Config.py</code>）。
                         </p>
                         <ol style="margin-bottom: 12px;">
-                            <li>在<strong>输入与布局</strong>选项卡的下拉列表中选择序列集、<strong>方法</strong>（<code>SSN</code>）、网络边输入（H5）和 MSA 输入，也可以选择 Embedding 输入；首次运行时保持<strong>所选缓存文件</strong>为 <code>New Layout</code>。</li>
+                            <li>在<strong>输入与布局</strong>选项卡的下拉列表中选择序列集、<strong>方法</strong>（<code>SSN</code>）、网络边输入（H5）和 MSA 输入，也可以选择 Embedding 输入；首次运行时保持选中<strong>新建布局</strong>缓存卡片。</li>
                             <li>点击<strong>计算网络统计</strong>按钮。点击<strong>改用高分边 %</strong>将边过滤栏从 <code>Similarity Threshold</code> 切换为 <code>Top Edge %</code>，然后在右侧面板中查看报告，选出合适的百分比（例如 5.0% 或 10.0%），以免边过多而杂乱。</li>
                             <li>将 <code>Alignment Reference ID</code> 设为已知的参考蛋白质（例如已有晶体结构的家族原型）。</li>
                             <li>点击<strong>一致性检查</strong>按钮，以确认序列数量和序列标题 100% 匹配。</li>
-                            <li>点击<strong>保存并运行</strong>，以启动力导向物理布局求解器并打开查看器！</li>
+                            <li>点击<strong>保存并运行</strong>，在内嵌提示面板日志中实时运行力导向物理布局求解器并自动打开查看器！</li>
                         </ol>
                     </div>
                 </div>

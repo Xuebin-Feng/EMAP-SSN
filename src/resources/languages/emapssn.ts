@@ -851,11 +851,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Layout Generation Log</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Copy Log</source>
+        <source>Layout Log</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -867,11 +863,11 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Tips</source>
+        <source>Copy Log</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Back to Field Tips</source>
+        <source>Return to previous panel</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -891,47 +887,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Generating… · View Log</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Layout ready · View Log</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Layout failed · View Log</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Layout stopped · View Log</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>A layout generation is already running. Stop it before starting another.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Stopping layout generation…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Failed to start layout generator: {error}</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Layout generation failed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Layout generation stopped</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Layout generation stopped by user.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Layout ready — launching Viewer…</source>
+        <source>Generating…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -939,7 +895,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Layout generation failed (exit code {code})</source>
+        <source>Layout failed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout stopped</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>A layout generation is already running. Stop it before starting another.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stopping…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to start layout generator: {error}</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Layout generation stopped by user.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

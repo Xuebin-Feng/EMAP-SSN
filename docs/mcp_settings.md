@@ -130,7 +130,8 @@ actions belong to `emapssn_viewer_data`, using its `action` and `arguments` shap
    Group-category references also supply `member_index` to identify one label
    unambiguously; omit it when retrieving the node's complete membership list.
 7. `get_summary` with `include_tree=true` also freezes one tree (capability
-   `tree_snapshots_v1`): `tree_source` is `guide`, `threshold` or `uploaded`, by default the
+   `tree_snapshots_v1`): `tree_source` is `guide`, `threshold` or `uploaded` (from the
+   workspace's persistent `<layout_cache_dir>/trees/` library when available), by default the
    tree Tree View opens on; `tree_source` without `include_tree` is refused. Without it
    the summary's `parts.tree` lists the trees that can be captured (`available`,
    `opens_on`, `unavailable` with the reason for each source that cannot), reading no
@@ -373,13 +374,14 @@ does not create jobs, fix files, or change submission requirements.
 extension. Aligned FASTA should be specified explicitly; `tool_id: "sparse_msa_converter"`
 also selects aligned-FASTA checks for auto-detected FASTA. Layout caches can be detected
 automatically or inspected with `file_type: "layout_cache"`; 2D desktop and 3D VR
-caches are both accepted. Their `metadata` reports `layout_dimensions` and
+caches are both accepted. Their `metadata` reports `layout_dimensions`, v2 workspace
+manifest fields (`schema_version: 2`, `session_config`, `summary_label`), and
 `contents`: the stored datasets, `cluster_labels` (cluster count and noise nodes),
 `group_labels` (named groups and grouped nodes), `last_cluster_params`, and
 `metadata_columns`, so a saved figure cache can be told apart from a bare
 `version_XX.h5`. Viewer `export_settings` adds the same `cache_contents` for the
 selected cache and an `other_caches` list (newest first, at most 20) for the rest
-of its folder; select another one with an overlay `TARGET_CACHE_PATH`.
+of its workspace folder; select another one with an overlay `TARGET_CACHE_PATH`.
 BLAST+ outfmt 7 files and DIAMOND files written with `--header verbose` are detected
 automatically. Their `metadata` names the `search_program` and `search_version`
 (and a DIAMOND `search_invocation`), and a DIAMOND command without `-k 0`, which
@@ -656,9 +658,10 @@ and `UMAP` and `PaCMAP` are `UMAP_MODE` true with that method. `PACMAP_NEIGHBORS
 of each node's strongest edges that PaCMAP treats as near pairs, and so the number the
 layout keeps and the Viewer draws per node; PaCMAP ignores `UMAP_NEIGHBORS` and
 `UMAP_MIN_DIST`. In the individual-parameter form choose it with `umap_mode=true` and
-`parameters={"LAYOUT_METHOD": "pacmap", "PACMAP_NEIGHBORS": 10}`. A PaCMAP cache's manifest
-records `layout_mode` `pacmap` (`pacmap_3d` in 3D), a `pacmap_revision` and the edge filter
-`pacmap_neighbors`, and its folder name ends in `_PACMAP_k<n>`. PaCMAP looks up the stored
+`parameters={"LAYOUT_METHOD": "pacmap", "PACMAP_NEIGHBORS": 10}`. A PaCMAP cache's v2 workspace manifest
+(`schema_version: 2`) records `layout_mode` `pacmap` (`pacmap_3d` in 3D), with the
+workspace folder named `<fasta>_[<network_label>]_PaCMAP[_3D]` and each `.h5` cache's
+`session_config_json` recording its `PACMAP_NEIGHBORS` and `pacmap_revision`. PaCMAP looks up the stored
 scores of sampled node pairs while it reads the network's pairs for each node's strongest
 edges, which adds about 2 to 3 s to that read at 44,000 nodes. A network in which some
 node has no edge at all (a sparse one) takes one more read of the pairs, about 5 s more at
@@ -826,7 +829,7 @@ shutdown also clears the connection and stops its monitor; the independently
 running Viewer is left available for a later connection.
 
 Viewer exports require `schema_version: 2`, `kind: "viewer"`, and these sections
-(`embedding`, and `EMBED_DIR` and `DATABASE_METADATA_DIR` in `directories`, may be omitted,
+(`embedding`, `overrides`, and `EMBED_DIR` and `DATABASE_METADATA_DIR` in `directories`, may be omitted,
 as in documents exported before they existed):
 
 | Section | Contents |
@@ -836,6 +839,7 @@ as in documents exported before they existed):
 | `embedding` | `EMBED_FILE`, the optional protein language model embedding |
 | `visualization` | All visual-profile node, edge, text and color preferences, the Low Resource Mode categories (`FEWER_EDGES_WHILE_MOVING`, `LOW_RESOURCE_ANIMATIONS`, `LOW_RESOURCE_DRAWING`, `LOW_RESOURCE_WEBSERVER`), `SHOW_FPS` and `AUTO_EDGE_ALPHA` (Edge Opacity's Auto switch: each edge's opacity follows its score, for the SSN layout method only; an export without it loads with it `false`); an older export's `LOW_RESOURCE_MODE` still loads, as the last three categories |
 | `directories` | All directory-profile input-resolution and output directories, including `DATABASE_METADATA_DIR` (default `$cache_file$/Database_Metadata`, holding the 30-day SQLite cache and optional local BLASTp indexes for `meta fetch`) |
+| `overrides` *(optional)* | Launch-time Tab 1 (`ALIGNMENT_SCORE`, `NORM_MODE`, `TOP_EDGE_PERCENT`, `SIMILARITY_THRESHOLD`, `UMAP_NEIGHBORS`, `UMAP_MIN_DIST`, `PACMAP_NEIGHBORS`) and Tab 2 physics/packing overrides applied on top of an existing cache while preserving its saved node positions, styles, visibility, render order, clusters, and groups |
 
 Export first, then change only intended fields. To select a cache during export,
 pass a version 2 overlay as `settings_path` (a file) or `settings_document` (inline), for example:
@@ -866,9 +870,13 @@ packing holds geometry and box settings; output holds the directory, cache path,
 filename, and naming mode.
 Layout exports exclude visualization and MSA display settings.
 
-Viewer JSON never contains generation settings or a `cache_fallback` section.
-Verified cache attributes and the folder manifest provide alignment score mode,
-normalization, edge filters, UMAP or PaCMAP settings, and box scale internally. Source-file
+Viewer JSON never contains a `cache_fallback` section. When `overrides` is omitted,
+verified cache attributes (`session_config_json`) and the v2 workspace folder manifest
+(`schema_version: 2`, folder `<fasta>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D]`) provide
+alignment score mode, normalization, edge filters, UMAP or PaCMAP settings, and box scale
+internally; when `overrides` is supplied, only the specified Tab 1 / Tab 2 fields override
+the cache's saved values while workspace identity (`NODE_FASTA_FILE`, `INPUT_HDF5`, and
+`layout_mode`) remains fixed. Source-file
 fingerprints and cache headers are checked. Explicit source paths remain necessary:
 metadata stores basenames and fingerprints, not full source locations. Changing
 an explicit cache uses its provenance even if current saved generation settings differ.
@@ -885,7 +893,9 @@ Whenever node metadata is imported, fetched via `meta fetch`, edited in the
 spreadsheet, or deleted, the Viewer syncs the table to `<layout_cache_dir>/metadata.h5`
 (verified against the folder's cache manifest and headers), which takes precedence over
 embedded per-snapshot metadata so every saved layout cache in that folder shares the
-latest edits.
+latest edits. Uploaded phylogenetic trees opened in Tree View are similarly persisted per
+workspace under `<layout_cache_dir>/trees/` (with an atomic `index.json` manifest and
+saved rooting state).
 
 Legacy flat Viewer JSON and script-section layout JSON are rejected: re-export
 through GUI, CLI, or the workflow's export action. Unknown/misplaced fields and
@@ -919,7 +929,7 @@ syntax, file effects, history, and manual controls remain the user-command behav
 
 1. Connect to the intended Viewer and call `emapssn_viewer_data(action="get_command_catalog")`.
    Supply `command` to read an individual command's source help and effects.
-2. Call `emapssn_viewer_control(action="execute_commands", arguments={"submission_id": "<a new random UUID>", "commands": ["select \"example\"", "color \"example\" red"]})`.
+2. Call `emapssn_viewer_control(action="execute_commands", arguments={"submission_id": "<a new random UUID>", "commands": ["select \"example\"", "style \"example\" red"]})`.
    `submission_id` must be 32 to 128 characters: a fresh random UUID (for example from `uuid4()`) for every
    different submission. Ids name a request in the whole Viewer, whichever client sent it, so a second client
    that reused an id with the same commands would silently be handed the first client's request; shorter ids
@@ -996,7 +1006,7 @@ the final status and artifacts then, and the next request runs at once, so a fil
 fold requested one after the other really run side by side. A request with commands
 after the job, with work in the Viewer's command queue, or awaiting user input keeps its
 place as before. A failed or cancelled job fails or cancels its request. A fold runs
-without any window, its output in a log file the outcome names (a failed fold's log opens from the Session card or the Fold View page, where a person is at the Viewer). A fold's artifacts are its PDB
+without any window, its output in a log file the outcome names (a failed fold's log opens from the Session card's `Jobs` tab or the Fold View page, where a person is at the Viewer). A fold's artifacts are its PDB
 files and, beside each one folded with an alignment loaded, its per-residue data file
 (`<pdb name>.residues.json`). A selected node whose structure is saved already is not folded again: the
 outcome says it was shown in Fold View from the saved file, and `esmfold refold` folds it anyway. When
@@ -1101,7 +1111,7 @@ Older Viewers require restart after upgrade (`commands_v1` capability).
 General `get_command_catalog` entries include `summary`, `arguments` (each with
 `name`, `description`, and `choices`), `requires`, and existing `syntax`/effect fields.
 `requires` lists the optional inputs a command cannot run without: `alignment`
-(`distribution`, `identity`, `label`, `logo`, `query`) or `embedding`; compare it with the snapshot summary's
+(`dca`, `distribution`, `identity`, `label`, `logo`, `query`) or `embedding`; compare it with the snapshot summary's
 `alignment` and `embedding` blocks before submitting.
 Each entry also says what the command may do: `writes_files`, `opens_interface` (a dialog, page or
 window of its own, which needs a visible Viewer) and `background_work`. The first two are declared in the

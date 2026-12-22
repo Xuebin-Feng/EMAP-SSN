@@ -1600,12 +1600,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     <message>
         <location line="+53"/>
         <source>Default fill color for nodes that have not been explicitly colored or have been reset to default.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未显式着色或已重置为默认的节点的默认填充颜色。</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Updates unmodified and default-reset nodes live when changed; explicitly colored nodes stay fixed.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">更改时会实时更新未修改及重置为默认的节点；已显式着色的节点保持不变。</translation>
     </message>
     <message>
         <location line="+1411"/>
@@ -1664,7 +1664,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <location line="-854"/>
         <location filename="../../../EMAPSSN_Config.py" line="-35"/>
         <source>Default Node Color:</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">默认节点颜色：</translation>
     </message>
     <message>
         <location line="+179"/>
@@ -2195,32 +2195,32 @@ Significantly improves responsiveness and reduces rendering latency for large ne
     <message>
         <location line="+1660"/>
         <source>Failed to launch EMAPSSN_Viewer.py: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法启动 EMAPSSN_Viewer.py：{error}</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Viewer launch failed</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">查看器启动失败</translation>
     </message>
     <message>
         <location line="+15"/>
         <source>Layout Generation Running</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">布局生成正在运行</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>A layout is currently being generated. Stop it and close?</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">当前正在生成布局。是否停止生成并关闭？</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Stop &amp;&amp; Close</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">停止并关闭</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Keep Open</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">保持打开</translation>
     </message>
     <message>
         <location line="+299"/>
@@ -2893,7 +2893,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
     <message>
         <location line="+1"/>
         <source>Populates the Sequence Set dropdown in the Inputs tab.</source>
-        <translation type="unfinished">用于填充“输入与输出”选项卡中的序列集下拉列表。</translation>
+        <translation type="unfinished">用于填充“输入与布局”选项卡中的序列集下拉列表。</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -2903,7 +2903,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
     <message>
         <location line="+1"/>
         <source>Populates the MSA dropdown in the Inputs tab.</source>
-        <translation type="unfinished">用于填充“输入与输出”选项卡中的 MSA 下拉列表。</translation>
+        <translation type="unfinished">用于填充“输入与布局”选项卡中的 MSA 下拉列表。</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -2913,7 +2913,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
     <message>
         <location line="+1"/>
         <source>Populates the Network Edges dropdown in the Inputs tab.</source>
-        <translation type="unfinished">用于填充“输入与输出”选项卡中的网络边下拉列表。</translation>
+        <translation type="unfinished">用于填充“输入与布局”选项卡中的网络边下拉列表。</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -3913,251 +3913,224 @@ Command-line usage:
     <message>
         <location filename="../../../desktop/Layout_Run_Panel.py" line="+146"/>
         <source>Layout saved</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">布局已保存</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Step {step}/{total} · RMSD {rmsd}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">第 {step}/{total} 步 · RMSD {rmsd}</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Converged · Step {step} (RMSD {rmsd})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已收敛 · 第 {step} 步（RMSD {rmsd}）</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Converged · Step {step}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已收敛 · 第 {step} 步</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Plateau reached · Step {step}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已进入平台期 · 第 {step} 步</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Step limit reached ({steps})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已达步数上限（{steps}）</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Stopped at step {step} (RMSD rising)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已在第 {step} 步停止（RMSD 上升）</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Stage {stage}/{total} · Active Edges: {edges}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">阶段 {stage}/{total} · 活动边数：{edges}</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Large Component {idx}/{total} ({nodes} nodes)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">大型连通分量 {idx}/{total}（{nodes} 个节点）</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Batch {idx}/{total} ({nodes} nodes)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">批次 {idx}/{total}（{nodes} 个节点）</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Found {count} active components</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">找到 {count} 个活动连通分量</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Packing 3D components…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在排布 3D 连通分量…</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Packing components…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在排布连通分量…</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Simulation complete</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">模拟完成</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Running UMAP layout ({nodes} nodes)…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在运行 UMAP 布局（{nodes} 个节点）…</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Initializing UMAP (K={k})…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在初始化 UMAP（K={k}）…</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>UMAP layout complete</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">UMAP 布局完成</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Running PaCMAP layout ({nodes} nodes)…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在运行 PaCMAP 布局（{nodes} 个节点）…</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Initializing PaCMAP (K={k})…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在初始化 PaCMAP（K={k}）…</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>PaCMAP: sampling mid-near pairs…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">PaCMAP：正在采样中近邻对…</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>PaCMAP layout complete</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">PaCMAP 布局完成</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>GPU physics · {device}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">GPU 物理引擎 · {device}</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>CPU physics · {threads} threads</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">CPU 物理引擎 · {threads} 线程</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Error: {detail}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">错误：{detail}</translation>
     </message>
     <message>
-        <location line="+390"/>
-        <source>Layout Generation Log</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+10"/>
+        <location line="+422"/>
         <location line="+1"/>
-        <location line="+129"/>
-        <source>Copy Log</source>
-        <translation type="unfinished"></translation>
+        <source>Return to previous panel</source>
+        <translation type="unfinished">返回上一面板</translation>
     </message>
     <message>
-        <location line="-126"/>
+        <location line="+233"/>
+        <source>Generating…</source>
+        <translation type="unfinished">正在生成…</translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+336"/>
+        <location line="+43"/>
+        <source>Layout failed</source>
+        <translation type="unfinished">布局失败</translation>
+    </message>
+    <message>
+        <location line="-377"/>
+        <location line="+355"/>
+        <source>Layout stopped</source>
+        <translation type="unfinished">布局已停止</translation>
+    </message>
+    <message>
+        <location line="-73"/>
+        <source>Stopping…</source>
+        <translation type="unfinished">正在停止…</translation>
+    </message>
+    <message>
+        <location line="-532"/>
+        <location line="+1"/>
+        <location line="+117"/>
+        <source>Copy Log</source>
+        <translation type="unfinished">复制日志</translation>
+    </message>
+    <message>
+        <location line="-136"/>
         <source>Stop</source>
         <translation type="unfinished">停止</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-4"/>
+        <source>Layout Log</source>
+        <translation type="unfinished">布局日志</translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <location line="+1"/>
         <source>Stop Layout Generation</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">停止布局生成</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Tips</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <location line="+1"/>
-        <source>Back to Field Tips</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+51"/>
-        <location line="+455"/>
+        <location line="+73"/>
+        <location line="+452"/>
         <source>Generating layout…</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在生成布局…</translation>
     </message>
     <message>
-        <location line="-406"/>
+        <location line="-403"/>
         <source>Copied</source>
         <translation type="unfinished">已复制</translation>
     </message>
     <message>
-        <location line="+103"/>
-        <location line="+8"/>
-        <location line="+21"/>
+        <location line="+102"/>
+        <location line="+10"/>
+        <location line="+29"/>
         <source>View Layout Log</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">查看布局日志</translation>
     </message>
     <message>
-        <location line="-22"/>
+        <location line="-30"/>
         <source>Show the live layout generation log</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">显示实时布局生成日志</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Generating… · View Log</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Layout ready · View Log</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Layout failed · View Log</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Layout stopped · View Log</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+204"/>
+        <location line="+221"/>
         <location filename="../../../EMAPSSN_Config.py" line="-162"/>
         <source>A layout generation is already running. Stop it before starting another.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已有布局生成任务正在运行。请先停止当前任务，再启动新任务。</translation>
     </message>
     <message>
-        <location line="+90"/>
-        <source>Stopping layout generation…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+51"/>
+        <location line="+138"/>
         <source>Failed to start layout generator: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法启动布局生成器：{error}</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+1"/>
-        <source>Layout generation failed</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+17"/>
-        <source>Layout generation stopped</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
+        <location line="+27"/>
         <source>Layout generation stopped by user.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">布局生成已由用户停止。</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Layout ready — launching Viewer…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="-362"/>
+        <location line="+372"/>
         <source>Layout ready</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">布局就绪</translation>
     </message>
     <message>
         <location line="+12"/>
-        <source>Layout generation failed (exit code {code})</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
         <source>Layout generator exited with code {code}.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">布局生成器已退出，退出码为 {code}。</translation>
     </message>
 </context>
 <context>
@@ -4318,7 +4291,7 @@ Command-line usage:
     <message>
         <location filename="../../../web_ui/dca/dca_app.js" line="+158"/>
         <source>Could not send action to the Viewer.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法向查看器发送操作。</translation>
     </message>
     <message>
         <location line="+13"/>
@@ -4343,69 +4316,69 @@ Command-line usage:
         <location line="+85"/>
         <location line="+116"/>
         <source>Visible aligned</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">可见已比对序列</translation>
     </message>
     <message>
         <location line="-186"/>
         <location line="+5"/>
         <source>Custom expression...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">自定义表达式…</translation>
     </message>
     <message>
         <location line="+75"/>
         <source>Copied alignment path.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已复制比对文件路径。</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Could not copy path.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法复制路径。</translation>
     </message>
     <message>
         <location line="+56"/>
         <location line="+1"/>
         <source>Copy full path</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">复制完整路径</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>In-memory alignment</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">内存中的比对</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>{aligned} aligned of {total} nodes ({visible} visible)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{total} 个节点中有 {aligned} 个已比对（可见 {visible} 个）</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>{count} columns</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{count} 列</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Reference {name} (offset {offset})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">参考序列 {name}（偏移 {offset}）</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Reference {name}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">参考序列 {name}</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Occupancy (offset {offset})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">占有率编号（偏移 {offset}）</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Occupancy (1-based)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">占有率编号（从 1 开始）</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Alignment file</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">比对文件</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -4420,44 +4393,44 @@ Command-line usage:
     <message>
         <location line="+1"/>
         <source>Numbering</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">编号方式</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Active view</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">当前视图</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>{label} ({rows} filtered rows)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{label}（筛选后 {rows} 行）</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+2"/>
         <location line="+19"/>
         <source>{label} ({rows} rows)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{label}（{rows} 行）</translation>
     </message>
     <message>
         <location line="-8"/>
         <source>Active subset A</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">当前子集 A</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Mean occupancy</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">平均占有率</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Mean conservation</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">平均保守性</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Compare subset B</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">对比子集 B</translation>
     </message>
     <message>
         <location line="+34"/>
@@ -4467,102 +4440,102 @@ Command-line usage:
     <message>
         <location line="+1"/>
         <source>Load a Multiple Sequence Alignment in the EMAP-SSN Viewer to explore sequences and compute direct coupling analysis here.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">请在 EMAP-SSN 查看器中加载多序列比对（MSA），以在此浏览序列并计算直接耦合分析（DCA）。</translation>
     </message>
     <message>
         <location line="+43"/>
         <source>Could not reach the Viewer</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法连接到查看器</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Make sure EMAP-SSN Viewer is running and press Check again.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">请确认 EMAP-SSN 查看器仍在运行，然后点击“重新检查”。</translation>
     </message>
     <message>
         <location line="+34"/>
         <source>{rows} × {cols}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{rows} × {cols}</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>{rows} sequences by {cols} columns</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{rows} 条序列 × {cols} 列</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Failed to load alignment index.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">加载比对索引失败。</translation>
     </message>
     <message>
         <location line="+48"/>
         <source>Starting...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在启动…</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>Coupling calculation failed to start.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合计算启动失败。</translation>
     </message>
     <message>
         <location line="+13"/>
         <source>Queued</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">排队中</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Could not start coupling calculation.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法启动耦合计算。</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>Could not send cancellation request.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法发送取消请求。</translation>
     </message>
     <message>
         <location line="+15"/>
         <source>Strong</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">强</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Good</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">良好</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Moderate</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">中等</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Low</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">偏低</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Unknown</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未知</translation>
     </message>
     <message>
         <location line="+33"/>
         <source>Effective depth ratio M_eff/L gauges statistical power for direct coupling inference</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">有效序列深度比 M_eff/L 用于评估直接耦合推断的统计效力</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>A</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">A</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>B</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">B</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>{method} · {seconds} s</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{method} · {seconds} s</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -4570,7 +4543,7 @@ Command-line usage:
         <location filename="../../../web_ui/dca/dca_heatmap.js" line="+686"/>
         <location filename="../../../web_ui/dca/dca.html" line="+134"/>
         <source>Score A</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">得分 A</translation>
     </message>
     <message>
         <location line="-7"/>
@@ -4584,85 +4557,85 @@ Command-line usage:
         <location line="-4"/>
         <location filename="../../../web_ui/dca/dca_heatmap.js" line="-6"/>
         <source>Score B</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">得分 B</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+4"/>
         <location filename="../../../web_ui/dca/dca_heatmap.js" line="-7"/>
         <source>Separation</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">序列间隔</translation>
     </message>
     <message>
         <location line="+22"/>
         <source>Compute MI</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">计算 MI</translation>
     </message>
     <message>
         <location line="+0"/>
         <location filename="../../../web_ui/dca/dca.html" line="-228"/>
         <location line="+191"/>
         <source>Compute DCA</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">计算 DCA</translation>
     </message>
     <message>
         <location line="+57"/>
         <source>Could not load coupling result.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法加载耦合分析结果。</translation>
     </message>
     <message>
         <location line="+41"/>
         <location filename="../../../web_ui/dca/dca.html" line="+44"/>
         <source>No coupling results yet.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">尚无耦合分析结果。</translation>
     </message>
     <message>
         <location line="+13"/>
         <source>No pairs match the current filter.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">没有残基对匹配当前筛选条件。</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>No coupled pairs meet the minimum separation threshold.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">没有耦合残基对满足最小序列间隔阈值。</translation>
     </message>
     <message>
         <location line="+27"/>
         <source>{a} ↔ {b}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{a} ↔ {b}</translation>
     </message>
     <message>
         <location line="+78"/>
         <location filename="../../../web_ui/dca/dca.html" line="+8"/>
         <source>Pair Inspector</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">残基对检视器</translation>
     </message>
     <message>
         <location line="+8"/>
         <location filename="../../../web_ui/dca/dca.html" line="+15"/>
         <source>Select a coupled pair from the heatmap or ranked table to inspect residue co-variation and color the 2D SSN.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">从热图或排序表中选择一个耦合残基对，以检视残基共变并对 2D SSN 着色。</translation>
     </message>
     <message>
         <location line="+19"/>
         <location line="+37"/>
         <source>Pair {a} ↔ {b}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">残基对 {a} ↔ {b}</translation>
     </message>
     <message>
         <location line="-29"/>
         <source>Loading residue state breakdown...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在加载残基状态分布…</translation>
     </message>
     <message>
         <location line="+19"/>
         <source>Could not load co-variation states for this pair.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法加载此残基对的共变状态。</translation>
     </message>
     <message>
         <location line="+15"/>
         <source>{score} (Δ {delta})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{score}（Δ {delta}）</translation>
     </message>
     <message>
         <location line="+19"/>
@@ -4672,7 +4645,7 @@ Command-line usage:
         <location line="+71"/>
         <location filename="../../../web_ui/dca/dca.html" line="-279"/>
         <source>Subset A</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">子集 A</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -4681,37 +4654,37 @@ Command-line usage:
         <location line="+138"/>
         <location line="+72"/>
         <source>Subset B</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">子集 B</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>No residue pair states observed.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未观测到残基对状态。</translation>
     </message>
     <message>
         <location line="+19"/>
         <source>Click to select sequences carrying {pair} in the 2D SSN (Shift+click to add)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">点击可在 2D SSN 中选择携带 {pair} 的序列（按住 Shift 点击可追加选择）</translation>
     </message>
     <message>
         <location line="+42"/>
         <source>B {pct}% ({count})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">B {pct}%（{count}）</translation>
     </message>
     <message>
         <location line="+25"/>
         <source>Click any state row to select those sequences in the 2D SSN (Shift+click adds to selection).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">点击任意状态行可在 2D SSN 中选择对应序列（按住 Shift 点击可追加选择）。</translation>
     </message>
     <message>
         <location line="+25"/>
         <source>Exported coupled pairs CSV.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已导出耦合残基对 CSV。</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Could not export CSV.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法导出 CSV。</translation>
     </message>
     <message>
         <location line="+12"/>
@@ -4726,91 +4699,91 @@ Command-line usage:
     <message>
         <location line="+80"/>
         <source>Coupling analysis complete.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合分析完成。</translation>
     </message>
     <message>
         <location line="+11"/>
         <source>Coupling calculation encountered an error.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合计算遇到错误。</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Coupling calculation cancelled.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合计算已取消。</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Updated 2D SSN view.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已更新 2D SSN 视图。</translation>
     </message>
     <message>
         <location line="+158"/>
         <source>Select a coupled pair first to sort by pair state.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">请先选择一个耦合残基对，再按残基对状态排序。</translation>
     </message>
     <message>
         <location line="+62"/>
         <source>Position {pos} not found in alignment.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">比对中未找到位点 {pos}。</translation>
     </message>
     <message>
         <location line="+83"/>
         <source>Exported coupling map PNG.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已导出耦合图 PNG。</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Exported coupling map SVG.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已导出耦合图 SVG。</translation>
     </message>
     <message>
         <location line="+126"/>
         <source>Coloring 2D SSN by position {pos}.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在按位点 {pos} 为 2D SSN 着色。</translation>
     </message>
     <message>
         <location filename="../../../web_ui/dca/dca_heatmap.js" line="-420"/>
         <location line="+315"/>
         <location line="+95"/>
         <source>Residue Position</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">残基位点</translation>
     </message>
     <message>
         <location line="-351"/>
         <source>Upper triangle (A)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">上三角（A）</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Lower triangle (B)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">下三角（B）</translation>
     </message>
     <message>
         <location line="+12"/>
         <source>Click to inspect pair and pin in MSA</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">点击检视该残基对并在 MSA 中固定</translation>
     </message>
     <message>
         <location line="+134"/>
         <source>Direct Coupling Map</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">直接耦合图</translation>
     </message>
     <message>
         <location line="+3"/>
         <location filename="../../../web_ui/dca/dca.html" line="+153"/>
         <source>Split A/B</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">A/B 分屏</translation>
     </message>
     <message>
         <location line="+1"/>
         <location filename="../../../web_ui/dca/dca.html" line="+1"/>
         <source>Diff A−B</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">差值 A−B</translation>
     </message>
     <message>
         <location filename="../../../web_ui/dca/dca_msa.js" line="+360"/>
         <source>No sequences match the current subset or filter.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">没有序列匹配当前子集或筛选条件。</translation>
     </message>
     <message>
         <location line="+581"/>
@@ -4820,53 +4793,53 @@ Command-line usage:
     <message>
         <location line="+3"/>
         <source>Consensus / Cons.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">共有序列 / 保守性</translation>
     </message>
     <message>
         <location line="+304"/>
         <source>State</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">状态</translation>
     </message>
     <message>
         <location line="+140"/>
         <source>Position {pos} (col {col})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点 {pos}（第 {col} 列）</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Consensus</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">共有残基</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Occupancy</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">占有率</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Conservation</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">保守性</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Click column to color 2D SSN</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">点击列以按该位点为 2D SSN 着色</translation>
     </message>
     <message>
         <location line="+10"/>
         <location filename="../../../web_ui/dca/dca.html" line="-72"/>
         <source>Cluster</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">簇</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Click to focus; drag or Shift+click to select</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">点击聚焦；拖动或按住 Shift 点击进行选择</translation>
     </message>
     <message>
         <location line="+21"/>
         <source>Position {pos}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点 {pos}</translation>
     </message>
     <message>
         <location line="+26"/>
@@ -4877,58 +4850,58 @@ Command-line usage:
     <message>
         <location filename="../../../web_ui/dca/dca.html" line="-1286"/>
         <source>EMAP-SSN MSA &amp;amp; DCA Studio</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">EMAP-SSN MSA 与 DCA 工作室</translation>
     </message>
     <message>
         <location line="+1199"/>
         <source>MSA &amp;amp; DCA Studio</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">MSA 与 DCA 工作室</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Primary sequence subset for MSA and DCA</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">用于 MSA 与 DCA 的主序列子集</translation>
     </message>
     <message>
         <location line="+2"/>
         <location line="+6"/>
         <source>Boolean expression</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">布尔表达式</translation>
     </message>
     <message>
         <location line="-6"/>
         <source>Custom subset expression for Subset A</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">子集 A 的自定义筛选表达式</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Custom expression for Subset A</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">子集 A 自定义表达式</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Compare B</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">对比 B</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Optional second subset for subfamily co-variation comparison</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">可选的第二子集，用于亚家族共变对比</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Custom subset expression for Compare Subset B</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">对比子集 B 的自定义筛选表达式</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Custom expression for Compare Subset B</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">对比子集 B 自定义表达式</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Coupling computation progress</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合计算进度</translation>
     </message>
     <message>
         <location line="+12"/>
@@ -4939,12 +4912,12 @@ Command-line usage:
         <location line="+4"/>
         <location line="+0"/>
         <source>Alignment details</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">比对详情</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Alignment Details</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">比对详情</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -4960,12 +4933,12 @@ Command-line usage:
     <message>
         <location line="+9"/>
         <source>Loading alignment state...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在加载比对状态…</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Connecting to the EMAP-SSN Viewer to inspect the loaded Multiple Sequence Alignment.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在连接到 EMAP-SSN 查看器以读取已加载的多序列比对。</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -4975,28 +4948,28 @@ Command-line usage:
     <message>
         <location line="+8"/>
         <source>Multiple Sequence Alignment viewer</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">多序列比对查看器</translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+0"/>
         <source>Collapse or expand alignment viewer</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">折叠或展开比对查看器</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Multiple Sequence Alignment</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">多序列比对</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Sort</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">排序</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Sequence row ordering</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">序列行排序方式</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -5006,17 +4979,17 @@ Command-line usage:
     <message>
         <location line="+1"/>
         <source>Pair State</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">残基对状态</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Reference</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">参考序列</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Input</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">输入顺序</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -5026,12 +4999,12 @@ Command-line usage:
     <message>
         <location line="+1"/>
         <source>Amino acid coloring scheme</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">氨基酸着色方案</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Chemistry</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">理化性质</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -5041,305 +5014,305 @@ Command-line usage:
     <message>
         <location line="+1"/>
         <source>Identity vs Consensus</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">相对共有序列一致性</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Alignment zoom level</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">比对缩放级别</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+0"/>
         <source>Fit full alignment</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">适应完整比对</translation>
     </message>
     <message>
         <location line="+3"/>
         <location line="+0"/>
         <source>Zoomed in (residue view)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">放大查看（残基视图）</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Search sequence...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">搜索序列…</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Filter sequences by name or cluster</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">按名称或簇筛选序列</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Search sequences</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">搜索序列</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+0"/>
         <source>Clear sequence search</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">清除序列搜索</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Show only nodes currently selected in the SSN</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">仅显示当前在 SSN 中选中的节点</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Selected Only</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">仅已选</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Pos</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Jump to alignment or reference position and press Enter</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">输入比对或参考位点并按 Enter 跳转</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Jump to position</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">跳转到位点</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Multiple sequence alignment canvas</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">多序列比对画布</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Sort sequences by pinned pair amino acid state</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">按固定残基对的氨基酸状态排序序列</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Sort by Pair</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">按残基对排序</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+0"/>
         <source>Unpin coupled pair</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">取消固定耦合残基对</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Resize alignment and coupling panels</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">调整比对与耦合面板大小</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Drag to resize panels. Double-click to reset split.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">拖动以调整面板大小，双击可重置分隔比例。</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Direct coupling heatmap</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">直接耦合热图</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Coupling Map</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合图</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Coupling analysis method</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合分析方法</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Comparison display mode</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">对比显示模式</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>A Only</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">仅 A</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>B Only</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">仅 B</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Minimum sequence separation between residue positions</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">残基位点之间的最小序列间隔</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Min</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">最小</translation>
     </message>
     <message>
         <location line="+5"/>
         <location line="+0"/>
         <source>Coupling computation parameters</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合计算参数</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Coupling parameters</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合参数</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Parameters</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">参数</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+0"/>
         <source>Close parameters</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">关闭参数面板</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Identity threshold</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">一致性阈值</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Pseudocount</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">伪计数</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Min occupancy</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">最低占有率</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Position range</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点范围</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Optional position range, e.g. 1-250</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">可选位点范围，例如 1-250</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Defaults</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">恢复默认</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Compute</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">计算</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Reset heatmap zoom and pan</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">重置热图缩放与平移</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Reset heatmap zoom</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">重置热图缩放</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Export coupling map as publication PNG</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">将耦合图导出为出版级 PNG</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Export coupling map as vector SVG</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">将耦合图导出为矢量 SVG</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Coupling score matrix heatmap</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合得分矩阵热图</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Compute direct coupling analysis to reveal co-evolving residue contacts across the selected sequence subset.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">运行直接耦合分析，以揭示所选序列子集中共进化的残基接触对。</translation>
     </message>
     <message>
         <location line="+12"/>
         <source>Top coupled residue pairs</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">高分耦合残基对</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Top Coupled Pairs</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">高分耦合残基对</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+0"/>
         <source>Sort coupled pairs</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">排序耦合残基对</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Pos...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点…</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Filter pairs by residue position or state</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">按残基位点或状态筛选残基对</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Filter coupled pairs</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">筛选耦合残基对</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+0"/>
         <source>Clear pair filter</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">清除残基对筛选</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Export ranked pairs as CSV</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">将排序后的残基对导出为 CSV</translation>
     </message>
     <message>
         <location line="+11"/>
         <source>Pair</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">残基对</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Top States</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">主要状态</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Pair co-variation inspector</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">残基对共变检视器</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Pin these two columns in the alignment viewer and sort rows by pair state</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">在比对查看器中固定这两列，并按残基对状态对行排序</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Pin &amp;amp; Sort MSA</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">固定并排序 MSA</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Color nodes in the 2D SSN by residue pair state</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">按残基对状态为 2D SSN 中的节点着色</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Color SSN by Pair</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">按残基对着色 SSN</translation>
     </message>
 </context>
 <context>
@@ -8996,12 +8969,12 @@ Command-line usage:
     <message>
         <location filename="../../../commands/dca.py" line="-1"/>
         <source>Error: dca takes no arguments, not &apos;{argument}&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">错误：dca 命令不接受参数，不能传入“{argument}”。</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Registered MSA &amp; DCA Studio.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已注册 MSA 与 DCA 工作室。</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -9014,27 +8987,27 @@ Command-line usage:
     <message>
         <location line="+6"/>
         <source>Error: The selected MSA contains no aligned rows for the current network. MSA &amp; DCA Studio is unavailable.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">错误：所选 MSA 中不含当前网络的已比对序列行。MSA 与 DCA 工作室不可用。</translation>
     </message>
     <message>
         <location line="+15"/>
         <source>Opened MSA &amp; DCA Studio.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已打开 MSA 与 DCA 工作室。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>MSA &amp; DCA Studio is already open in your browser.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">MSA 与 DCA 工作室已在浏览器中打开。</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>A Viewer with no window opens no browser page; MSA &amp; DCA Studio is served at {address}.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无窗口模式下的查看器不会自动打开浏览器页面；MSA 与 DCA 工作室服务地址为 {address}。</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Could not open MSA &amp; DCA Studio.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法打开 MSA 与 DCA 工作室。</translation>
     </message>
     <message>
         <location filename="../../../commands/distribution.py" line="+6"/>
@@ -12831,17 +12804,17 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-3462"/>
         <location line="+4"/>
         <source>Root split position must be a number.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">定根切分位置必须为数值。</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Root split position must be finite.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">定根切分位置必须为有限数值。</translation>
     </message>
     <message>
         <location line="+84"/>
         <source>Unsupported rooting mode.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的定根模式。</translation>
     </message>
     <message>
         <location line="+1558"/>
@@ -12877,38 +12850,38 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+61"/>
         <location line="+2"/>
         <source>Query parameter &apos;{name}&apos; is out of range.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">查询参数“{name}”超出范围。</translation>
     </message>
     <message>
         <location line="+280"/>
         <source>No SSN cluster labels are available in the Viewer.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">查看器中没有可用的 SSN 簇标签。</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>Metadata column &apos;{name}&apos; was not found.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未找到元数据列“{name}”。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Metadata column &apos;{name}&apos; has an unsupported format.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">元数据列“{name}”的格式不受支持。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Metadata column &apos;{name}&apos; does not match the network size.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">元数据列“{name}”与网络节点数量不匹配。</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Unsupported trait identifier &apos;{trait}&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的性状标识符“{trait}”。</translation>
     </message>
     <message>
         <location line="+230"/>
         <location line="+94"/>
         <source>Evolutionary analysis is only available for uploaded phylogenetic trees.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析仅适用于已上传的系统发育树。</translation>
     </message>
     <message>
         <location line="-86"/>
@@ -12916,164 +12889,164 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+2"/>
         <location line="+19"/>
         <source>Tree rooting is only available for uploaded phylogenetic trees.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">树定根仅适用于已上传的系统发育树。</translation>
     </message>
     <message>
         <location line="-14"/>
         <source>Unsupported rooting mode. Choose midpoint, outgroup, or original.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的定根模式。请选择 midpoint、outgroup 或 original。</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>The active uploaded tree could not be read.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法读取当前活动的已上传树。</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>Outgroup node must be a non-root node index of the active tree.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">外群节点必须是当前树中的非根节点索引。</translation>
     </message>
     <message>
         <location line="+182"/>
         <source>Summarizing branch substitutions...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在汇总分支替换…</translation>
     </message>
     <message>
         <location line="+36"/>
         <source>Detecting co-evolving alignment sites...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在检测共进化比对位点…</translation>
     </message>
     <message>
         <location line="+53"/>
         <source>Evolutionary analysis complete.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析完成。</translation>
     </message>
     <message>
         <location line="+30"/>
         <source>Unsupported reconstruction method &apos;{method}&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的祖先重建方法“{method}”。</translation>
     </message>
     <message numerus="yes">
         <location line="+44"/>
         <source>At least 3 tree leaves must match sequences in the loaded alignment; found %n match(es).</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>树中至少需要 3 个叶节点与已加载比对中的序列匹配；当前仅匹配 %n 个。</numerusform>
         </translation>
     </message>
     <message>
         <location line="+22"/>
         <source>No alignment columns passed the minimum occupancy filter. Lower Min Occupancy and try again.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">没有任何比对列通过最低占有率筛选。请调低最低占有率后重试。</translation>
     </message>
     <message>
         <location line="+26"/>
         <location line="+29"/>
         <source>An evolutionary analysis job is already running. Cancel it before starting a new run.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已有进化分析任务正在运行。请先取消当前任务，再启动新分析。</translation>
     </message>
     <message>
         <location line="+58"/>
         <source>Evolutionary analysis ({method}) completed on {sites} sites.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已完成进化分析（{method}），共分析 {sites} 个位点。</translation>
     </message>
     <message>
         <location line="+48"/>
         <source>Evolutionary analysis failed.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析失败。</translation>
     </message>
     <message>
         <location line="+15"/>
         <location line="+13"/>
         <source>Phylogenetic Evolution</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">系统发育进化分析</translation>
     </message>
     <message>
         <location line="-9"/>
         <source>Phylogenetic evolution ({method}, {sites} sites)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">系统发育进化分析（{method}，{sites} 个位点）</translation>
     </message>
     <message>
         <location line="+14"/>
         <location line="+12"/>
         <source>Queued evolutionary analysis...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析已加入队列…</translation>
     </message>
     <message>
         <location line="-6"/>
         <source>Could not queue evolutionary analysis: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法将进化分析加入队列：{error}</translation>
     </message>
     <message>
         <location line="+38"/>
         <source>No evolutionary analysis run found for this tree.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未找到此树的进化分析记录。</translation>
     </message>
     <message>
         <location line="+68"/>
         <source>Column {col} was not included in this evolutionary analysis run.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">本次进化分析未包含第 {col} 列。</translation>
     </message>
     <message>
         <location line="+64"/>
         <source>Pair inspection requires two distinct alignment columns.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">残基对检视需要两个不同的比对列。</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Requested columns were not included in this evolutionary analysis run.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">请求的列未包含在本次进化分析中。</translation>
     </message>
     <message>
         <location line="+296"/>
         <source>Invalid color synchronization request.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的颜色同步请求。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Unsupported color mode.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的着色模式。</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>No network is loaded to color.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">当前未加载可供着色的网络。</translation>
     </message>
     <message>
         <location line="+31"/>
         <location line="+72"/>
         <source>No visible aligned nodes are available to color.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">没有可供着色的可见已比对节点。</translation>
     </message>
     <message>
         <location line="+81"/>
         <source>Missing trait identifier.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">缺少性状标识符。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>No visible nodes are available to color.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">没有可供着色的可见节点。</translation>
     </message>
     <message>
         <location line="+49"/>
         <source>Unassigned</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未分配</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>No trait values are available for visible nodes.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">可见节点没有可用的性状值。</translation>
     </message>
     <message>
         <location line="+21"/>
         <source>Trait: {name}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">性状：{name}</translation>
     </message>
     <message numerus="yes">
         <location line="+7"/>
         <source>Colored %n node(s) by trait {name}.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>已按性状 {name} 为 %n 个节点着色。</numerusform>
         </translation>
     </message>
     <message>
@@ -13421,147 +13394,147 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
     <message>
         <location filename="../../../utilities/Direct_Coupling.py" line="+128"/>
         <source>Invalid position label &apos;{value}&apos; in position range.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点范围中的位点标签“{value}”无效。</translation>
     </message>
     <message>
         <location line="+23"/>
         <source>Column labels and column indices must have the same length.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">列标签与列索引的长度必须一致。</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>Invalid position range &apos;{text}&apos;: mismatched square brackets.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的位点范围“{text}”：方括号不匹配。</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Invalid position range &apos;{text}&apos;: empty bracket expression.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的位点范围“{text}”：方括号表达式为空。</translation>
     </message>
     <message>
         <location line="+8"/>
         <location line="+71"/>
         <source>Position range &apos;{text}&apos; matched no alignment columns.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点范围“{text}”未匹配到任何比对列。</translation>
     </message>
     <message>
         <location line="-53"/>
         <source>Invalid position range &apos;{text}&apos;: empty range item.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的位点范围“{text}”：包含空的范围项。</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>Invalid position range &apos;{text}&apos;: no positions specified.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的位点范围“{text}”：未指定任何位点。</translation>
     </message>
     <message>
         <location line="+18"/>
         <source>Invalid position range &apos;{token}&apos;: start position exceeds end position.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的位点范围“{token}”：起始位点大于结束位点。</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Invalid position range token &apos;{token}&apos;. Use ranges such as &apos;1-280&apos; or &apos;10-120, 150-240&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的位点范围项“{token}”。请使用类似“1-280”或“10-120, 150-240”的格式。</translation>
     </message>
     <message>
         <location line="+89"/>
         <location line="+391"/>
         <source>Encoded alignment must be a 2-D array.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">编码后的比对必须为二维数组。</translation>
     </message>
     <message>
         <location line="-303"/>
         <location line="+380"/>
         <source>Accumulating weighted pair frequencies...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在累计加权残基对频率…</translation>
     </message>
     <message>
         <location line="-287"/>
         <source>Inverting covariance matrix...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在求协方差矩阵的逆…</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Computing zero-sum Frobenius norms and APC...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在计算零和 Frobenius 范数与 APC 校正…</translation>
     </message>
     <message>
         <location line="+109"/>
         <location line="+70"/>
         <source>Computing 21-state Mutual Information and APC...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在计算 21 状态互信息（MI）与 APC 校正…</translation>
     </message>
     <message>
         <location line="+28"/>
         <location filename="../../../web_ui/dca/dca_backend.py" line="-907"/>
         <source>Unsupported coupling method &apos;{method}&apos;. Expected &apos;mfdca&apos; or &apos;mi&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的耦合方法“{method}”。应为“mfdca”或“mi”。</translation>
     </message>
     <message numerus="yes">
         <location line="+7"/>
         <source>Only %n aligned sequence(s) provided; at least 2 are required for coupling analysis.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>仅提供了 %n 条已比对序列；耦合分析至少需要 2 条。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location line="+7"/>
         <source>Only %n alignment column(s) provided; at least 2 are required for coupling analysis.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>仅提供了 %n 个比对列；耦合分析至少需要 2 列。</numerusform>
         </translation>
     </message>
     <message>
         <location line="+7"/>
         <location filename="../../../web_ui/dca/dca_backend.py" line="+116"/>
         <source>Direct coupling (mfDCA) supports at most {limit} columns, but {cols} columns passed filtering. Raise Min Occupancy, set a Position Range, or switch to MI.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">直接耦合（mfDCA）最多支持 {limit} 列，但当前筛选保留了 {cols} 列。请提高最低占有率、设置位点范围，或切换为 MI。</translation>
     </message>
     <message>
         <location line="+11"/>
         <location filename="../../../web_ui/dca/dca_backend.py" line="-111"/>
         <source>Identity threshold must be between 0.0 and 1.0.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">一致性阈值必须介于 0.0 与 1.0 之间。</translation>
     </message>
     <message>
         <location line="+7"/>
         <location filename="../../../web_ui/dca/dca_backend.py" line="+4"/>
         <source>Pseudocount for mfDCA must be strictly between 0.0 and 1.0.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">mfDCA 的伪计数必须严格介于 0.0 与 1.0 之间。</translation>
     </message>
     <message>
         <location line="+4"/>
         <location filename="../../../web_ui/dca/dca_backend.py" line="+2"/>
         <source>Pseudocount must be between 0.0 and 1.0.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">伪计数必须介于 0.0 与 1.0 之间。</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Computing sequence identity weights...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在计算序列一致性权重…</translation>
     </message>
     <message>
         <location line="+18"/>
         <source>Sequence weights summed to zero.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">序列权重之和为零。</translation>
     </message>
     <message>
         <location line="+24"/>
         <source>Coupling matrix complete.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合矩阵计算完成。</translation>
     </message>
     <message>
         <location filename="../../../web_ui/dca/dca_backend.py" line="-1017"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-1919"/>
         <source>Invalid JSON request body: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的 JSON 请求体：{error}</translation>
     </message>
     <message>
         <location line="+2"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+2"/>
         <source>Request body must be a JSON object.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">请求体必须为 JSON 对象。</translation>
     </message>
     <message>
         <location line="+24"/>
@@ -13569,13 +13542,13 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+16"/>
         <location line="+1438"/>
         <source>Missing required query parameter &apos;{name}&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">缺少必需的查询参数“{name}”。</translation>
     </message>
     <message>
         <location line="-828"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-1433"/>
         <source>Query parameter &apos;{name}&apos; must be an integer.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">查询参数“{name}”必须为整数。</translation>
     </message>
     <message>
         <location line="+437"/>
@@ -13586,47 +13559,47 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location line="+746"/>
         <location line="+71"/>
         <source>No alignment is currently loaded in the Viewer.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">查看器当前未加载比对。</translation>
     </message>
     <message>
         <location line="-1044"/>
         <source>focus_pair must be a two-element list of column indices.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">focus_pair 必须是包含两个列索引的列表。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>focus_pair column indices must be integers.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">focus_pair 中的列索引必须为整数。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>focus_pair column index is out of alignment bounds.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">focus_pair 列索引超出比对范围。</translation>
     </message>
     <message>
         <location line="+156"/>
         <source>Unsupported sort_mode &apos;{mode}&apos;. Expected one of: cluster, selection, reference, pair, input.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的排序模式 sort_mode “{mode}”。可选值：cluster、selection、reference、pair、input。</translation>
     </message>
     <message>
         <location line="+111"/>
         <source>MSA index token expired or not found. Reload the alignment view.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">MSA 索引令牌已过期或不存在，请重新加载比对视图。</translation>
     </message>
     <message>
         <location line="+66"/>
         <source>Query parameter &apos;pin&apos; must be two comma-separated column indices.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">查询参数“pin”必须是以逗号分隔的两个列索引。</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Query parameter &apos;pin&apos; must contain integer column indices.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">查询参数“pin”必须包含整数列索引。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Pinned column index is out of alignment bounds.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">固定的列索引超出比对范围。</translation>
     </message>
     <message>
         <location line="+48"/>
@@ -13634,19 +13607,19 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-1711"/>
         <location line="+4"/>
         <source>Parameter &apos;{name}&apos; must be a number.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">参数“{name}”必须为数值。</translation>
     </message>
     <message>
         <location line="+2"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+2"/>
         <source>Parameter &apos;{name}&apos; must be finite.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">参数“{name}”必须为有限数值。</translation>
     </message>
     <message>
         <location line="+31"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+871"/>
         <source>Minimum occupancy must be between 0.0 and 1.0 (or 0 to 100%).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">最低占有率必须介于 0.0 与 1.0（或 0 至 100%）之间。</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -13654,86 +13627,86 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-862"/>
         <location line="+5"/>
         <source>Parameter &apos;{name}&apos; must be an integer.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">参数“{name}”必须为整数。</translation>
     </message>
     <message numerus="yes">
         <location line="+32"/>
         <source>Subset A has only %n visible aligned sequence(s); at least 2 are required.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>子集 A 仅有 %n 条可见已比对序列；至少需要 2 条。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location line="+13"/>
         <source>Subset B has only %n visible aligned sequence(s); at least 2 are required.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>子集 B 仅有 %n 条可见已比对序列；至少需要 2 条。</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <location line="+37"/>
         <source>Only %n column(s) passed the minimum occupancy filter ({pct}%). Lower Min Occupancy or widen Position Range.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>仅有 %n 列通过最低占有率筛选（{pct}%）。请调低最低占有率或放宽位点范围。</numerusform>
         </translation>
     </message>
     <message>
         <location line="+30"/>
         <source>A coupling analysis job is already running. Cancel it before starting a new run.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已有耦合分析任务正在运行。请先取消当前任务，再启动新分析。</translation>
     </message>
     <message>
         <location line="+47"/>
         <source>Encoding alignment submatrix...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在编码比对子矩阵…</translation>
     </message>
     <message>
         <location line="+52"/>
         <source>Coupling analysis ({method}) completed on {cols} columns.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已完成耦合分析（{method}），共分析 {cols} 列。</translation>
     </message>
     <message>
         <location line="+43"/>
         <source>Coupling analysis cancelled.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合分析已取消。</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Coupling analysis failed.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合分析失败。</translation>
     </message>
     <message>
         <location line="+14"/>
         <location line="+17"/>
         <source>Coupling Analysis</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合分析</translation>
     </message>
     <message>
         <location line="-13"/>
         <source>Coupling analysis ({method}, {cols} cols)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合分析（{method}，{cols} 列）</translation>
     </message>
     <message>
         <location line="+18"/>
         <location line="+13"/>
         <source>Queued coupling analysis...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">耦合分析已加入队列…</translation>
     </message>
     <message>
         <location line="-7"/>
         <source>Could not queue coupling analysis: {error}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法将耦合分析加入队列：{error}</translation>
     </message>
     <message>
         <location line="+64"/>
         <location line="+111"/>
         <source>No coupling analysis result found.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未找到耦合分析结果。</translation>
     </message>
     <message>
         <location line="-33"/>
         <source>No alignment or coupling result is available.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">没有可用的比对或耦合分析结果。</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -13743,238 +13716,238 @@ Add one in the ⚙ Models panel of the Agent UI.</source>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+1623"/>
         <location line="+72"/>
         <source>Requested column index is out of alignment bounds.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">请求的列索引超出比对范围。</translation>
     </message>
     <message>
         <location line="-196"/>
         <source>Invalid color-pair request.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的残基对着色请求。</translation>
     </message>
     <message>
         <location line="+4"/>
         <location line="+131"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-8"/>
         <source>Invalid alignment column indices.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的比对列索引。</translation>
     </message>
     <message>
         <location line="-110"/>
         <location line="+173"/>
         <source>No visible aligned nodes matched the subset.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">没有可见已比对节点匹配该子集。</translation>
     </message>
     <message>
         <location line="-108"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+74"/>
         <source>Pair {pos_i}–{pos_j}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">残基对 {pos_i}–{pos_j}</translation>
     </message>
     <message numerus="yes">
         <location line="+17"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+7"/>
         <source>Colored %n node(s) by residue pair {pos_i}–{pos_j}.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>已按残基对 {pos_i}–{pos_j} 为 %n 个节点着色。</numerusform>
         </translation>
     </message>
     <message>
         <location line="+21"/>
         <source>Invalid pair-state selection request.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的残基对状态选择请求。</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Unsupported selection mode.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的选择模式。</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Invalid amino acid pair state.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的氨基酸残基对状态。</translation>
     </message>
     <message numerus="yes">
         <location line="+28"/>
         <source>Matched %n node(s) with {pair} at {pos_i}–{pos_j}.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>已匹配 %n 个在 {pos_i}–{pos_j} 处为 {pair} 的节点。</numerusform>
         </translation>
     </message>
     <message>
         <location line="+14"/>
         <source>Invalid color-column request.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的按列着色请求。</translation>
     </message>
     <message>
         <location line="+3"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-152"/>
         <source>Invalid alignment column index.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无效的比对列索引。</translation>
     </message>
     <message numerus="yes">
         <location line="+84"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="+63"/>
         <source>Colored %n node(s) by residue at position {position}.</source>
         <translation type="unfinished">
-            <numerusform></numerusform>
+            <numerusform>已按位点 {position} 的残基为 %n 个节点着色。</numerusform>
         </translation>
     </message>
     <message>
         <location filename="../../../web_ui/dca/plugin.py" line="+13"/>
         <source>MSA &amp; DCA Studio</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">MSA 与 DCA 工作室</translation>
     </message>
     <message>
         <location filename="../../../utilities/Phylo_Evolution.py" line="+194"/>
         <source>Unsupported ML substitution model &apos;{model}&apos;. Choose lg, wag, or jtt.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的 ML 替换模型“{model}”。请选择 lg、wag 或 jtt。</translation>
     </message>
     <message>
         <location line="+100"/>
         <source>Tree parent array must be 1D with at least 2 nodes.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">树的父节点数组必须为一维数组，且至少包含 2 个节点。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Tree parent array must be in post-order with parent[-1] == -1.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">树的父节点数组必须按后序排列，且 parent[-1] == -1。</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Tree parent array violates strict post-order (parent[i] &gt; i).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">树的父节点数组不满足严格后序约束（parent[i] &gt; i）。</translation>
     </message>
     <message>
         <location line="+16"/>
         <source>Unsupported tree array representation.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的树数组表示形式。</translation>
     </message>
     <message>
         <location line="+71"/>
         <location line="+1500"/>
         <source>Node index {node} is out of range for a tree of {count} nodes.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">节点索引 {node} 超出包含 {count} 个节点的树的范围。</translation>
     </message>
     <message>
         <location line="-1496"/>
         <location line="+236"/>
         <location line="+369"/>
         <source>Leaf label count ({labels}) does not match tree leaf count ({leaves}).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">叶节点标签数量（{labels}）与树的叶节点数量（{leaves}）不匹配。</translation>
     </message>
     <message>
         <location line="-539"/>
         <location line="+1098"/>
         <source>Branch length array length does not match parent array.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">分支长度数组的长度与父节点数组不匹配。</translation>
     </message>
     <message>
         <location line="-1095"/>
         <source>Support array length does not match parent array.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">支持度数组的长度与父节点数组不匹配。</translation>
     </message>
     <message>
         <location line="+178"/>
         <source>Unknown outgroup leaf label(s): {labels}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未知的外群叶节点标签：{labels}</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Outgroup must be a non-empty proper subset of the tree&apos;s leaves.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">外群必须是树叶节点的非空真子集。</translation>
     </message>
     <message>
         <location line="+44"/>
         <source>Selected outgroup leaves do not form a monophyletic bipartition on this tree.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">所选外群叶节点在此树上不构成单系二分。</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>Support set array length does not match tree node count.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">支持度集合数组的长度与树节点数不匹配。</translation>
     </message>
     <message>
         <location line="+286"/>
         <source>Tree arrays (parent, length, support) must have equal length.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">树的各数组（parent、length、support）长度必须相等。</translation>
     </message>
     <message>
         <location line="+26"/>
         <source>Outgroup rerooting requires at least one outgroup leaf label.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">外群定根至少需要一个外群叶节点标签。</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Unsupported reroot mode &apos;{mode}&apos;. Choose &apos;midpoint&apos; or &apos;outgroup&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">不支持的重定根模式“{mode}”。请选择“midpoint”或“outgroup”。</translation>
     </message>
     <message>
         <location line="+309"/>
         <location line="+1198"/>
         <source>leaf_nodes must be a non-empty 1D integer array.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">leaf_nodes 必须为非空的一维整数数组。</translation>
     </message>
     <message>
         <location line="-1196"/>
         <source>leaf_nodes contains an out-of-range node index.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">leaf_nodes 包含超出范围的节点索引。</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>leaf_aa_matrix row count ({rows}) must match leaf_nodes count ({leaves}).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">leaf_aa_matrix 的行数（{rows}）必须与 leaf_nodes 数量（{leaves}）一致。</translation>
     </message>
     <message>
         <location line="+59"/>
         <location line="+46"/>
         <source>Running bottom-up Fitch parsimony pass...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在执行自底向上 Fitch 简约法扫描…</translation>
     </message>
     <message>
         <location line="+29"/>
         <location line="+16"/>
         <source>Resolving ancestral states top-down...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在自顶向下解析祖先状态…</translation>
     </message>
     <message>
         <location line="+31"/>
         <source>Fitch parsimony ancestral state reconstruction complete.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Fitch 简约法祖先状态重建完成。</translation>
     </message>
     <message>
         <location line="+92"/>
         <source>Running marginal ML ancestral state reconstruction...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在运行边际最大似然（ML）祖先状态重建…</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Reconstructing ancestral states (ML)...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在重建祖先状态（ML）…</translation>
     </message>
     <message>
         <location line="+135"/>
         <source>ML ancestral state reconstruction complete.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">ML 祖先状态重建完成。</translation>
     </message>
     <message>
         <location line="+496"/>
         <source>Site index {site} is out of range.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点索引 {site} 超出范围。</translation>
     </message>
     <message>
         <location line="+118"/>
         <source>Pair site indices ({i}, {j}) are out of range.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">残基对位点索引（{i}，{j}）超出范围。</translation>
     </message>
     <message>
         <location line="+165"/>
         <source>Trait value count ({values}) must match leaf count ({leaves}).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">性状值数量（{values}）必须与叶节点数量（{leaves}）一致。</translation>
     </message>
     <message>
         <location line="+423"/>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-142"/>
         <source>Unknown evolutionary CSV export type &apos;{kind}&apos;.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未知的进化分析 CSV 导出类型“{kind}”。</translation>
     </message>
 </context>
 <context>
@@ -19543,7 +19516,7 @@ Fedora / RHEL：
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../web_ui/tree/tree.html" line="+1153"/>
+        <location filename="../../../web_ui/tree/tree.html" line="+1164"/>
         <location line="+2"/>
         <source>Open a tree file</source>
         <translation type="unfinished">打开树文件</translation>
@@ -20434,7 +20407,7 @@ Fedora / RHEL：
         <location filename="../../../web_ui/tree/tree.html" line="-47"/>
         <location line="+116"/>
         <source>Evolution</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析</translation>
     </message>
     <message>
         <location line="+48"/>
@@ -20472,179 +20445,179 @@ Fedora / RHEL：
     <message>
         <location filename="../../../web_ui/tree/tree_evo.js" line="+126"/>
         <source>Branch {node}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">分支 {node}</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Leaf {node}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">叶节点 {node}</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Clade {node}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">支系 {node}</translation>
     </message>
     <message>
         <location line="+214"/>
         <source>Substitutions per branch</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">每条分支替换数</translation>
     </message>
     <message>
         <location line="+70"/>
         <source>Site {site}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点 {site}</translation>
     </message>
     <message>
         <location line="+117"/>
         <source>Trait</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">性状</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Pair {a} and {b}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点对 {a} 与 {b}</translation>
     </message>
     <message>
         <location line="+22"/>
         <source>Co-evolution ({a} -&gt; {b})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">共进化（{a} -&gt; {b}）</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Stem site {site}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">主干位点 {site}</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Descendant site {site}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">后代位点 {site}</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Co-evolution ({a}, {b})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">共进化（{a}，{b}）</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Both {a} and {b}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">同时含 {a} 与 {b}</translation>
     </message>
     <message>
         <location line="+6"/>
         <location line="+6"/>
         <source>Site {site} only</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">仅位点 {site}</translation>
     </message>
     <message>
         <location line="+187"/>
         <location line="+52"/>
         <source>Root</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">根</translation>
     </message>
     <message>
         <location line="+249"/>
         <source>Could not re-root the tree ({reason}).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法为树重新定根（{reason}）。</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Rooted tree at midpoint.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已在中点为树定根。</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Rooted tree at the pinned outgroup.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已按固定的外群为树定根。</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Restored the original tree rooting.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已恢复树的原始定根。</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Could not reach the Viewer to re-root the tree.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法连接到查看器以重新定根。</translation>
     </message>
     <message>
         <location line="+19"/>
         <source>Starting reconstruction...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在启动祖先重建…</translation>
     </message>
     <message>
         <location line="+19"/>
         <source>Analysis could not start ({reason}).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法启动分析（{reason}）。</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>Running ancestral reconstruction...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在运行祖先状态重建…</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>Analysis could not finish ({reason}).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">分析未能完成（{reason}）。</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Analysis could not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">分析未能完成。</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Could not reach the Viewer to run analysis.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法连接到查看器以运行分析。</translation>
     </message>
     <message>
         <location line="+17"/>
         <source>Cancelling...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在取消…</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Could not send cancel request.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法发送取消请求。</translation>
     </message>
     <message>
         <location line="+137"/>
         <source>Could not load alignment site {site}.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法加载比对位点 {site}。</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>Could not reach the Viewer for site details.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法连接到查看器以获取位点详情。</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>Could not reconstruct trait states.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法重建性状状态。</translation>
     </message>
     <message>
         <location line="+13"/>
         <source>Could not reach the Viewer for trait reconstruction.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法连接到查看器以重建性状状态。</translation>
     </message>
     <message>
         <location line="+13"/>
         <source>Could not sync colours to the network.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法将颜色同步到网络。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Sent colours to the SSN network.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已将颜色同步到 SSN 网络。</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Could not reach the Viewer to sync colours.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法连接到查看器以同步颜色。</translation>
     </message>
     <message>
         <location line="+11"/>
         <source>Could not export CSV ({status}).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法导出 CSV（{status}）。</translation>
     </message>
     <message>
         <location line="+21"/>
@@ -20655,360 +20628,360 @@ Fedora / RHEL：
     <message>
         <location line="+2"/>
         <source>Could not export CSV.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法导出 CSV。</translation>
     </message>
     <message>
         <location line="+20"/>
         <location line="+1"/>
         <source>Midpoint root</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">中点定根</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Outgroup</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">外群</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Outgroup: {name}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">外群：{name}</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Outgroup {name} ({count} leaves)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">外群 {name}（{count} 个叶节点）</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Rooted (file)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已定根（文件）</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Rooted according to the tree file</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">按树文件设定定根</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Unrooted / Original</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无根 / 原始</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Unrooted tree; use Midpoint or Root at Pinned to orient branches</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无根树；请使用“中点定根”或“在固定处定根”确定分支方向</translation>
     </message>
     <message>
         <location line="+12"/>
         <source>Root the tree using the pinned leaf or clade as outgroup</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">以当前固定的叶节点或支系作为外群为树定根</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Left-click a leaf or clade on the tree to select it as the outgroup</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">左键点击树上的叶节点或支系，将其选为外群</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Outgroup target: {name}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">外群目标：{name}</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Outgroup target: {name} ({count} leaves)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">外群目标：{name}（{count} 个叶节点）</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Left-click a leaf or clade on the tree to root there.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">左键点击树上的叶节点或支系即可在此定根。</translation>
     </message>
     <message>
         <location line="+31"/>
         <source>Reconstructing ({percent}%)...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在重建（{percent}%）…</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>No MSA loaded</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未加载 MSA</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Load a multiple sequence alignment in the Viewer to run ancestral reconstruction.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">请在查看器中加载多序列比对以运行祖先状态重建。</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>{sites} sites · {subs} subs · {sec}s</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{sites} 位点 · {subs} 替换 · {sec}s</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>{count} aligned leaves</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{count} 个已比对叶节点</translation>
     </message>
     <message>
         <location line="+33"/>
         <source>No discrete traits available</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无可用离散性状</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Choose a trait or cluster...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">选择性状或簇…</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>{name} ({count})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{name}（{count}）</translation>
     </message>
     <message>
         <location line="+73"/>
         <source>Click Analyze above to reconstruct ancestral substitutions along every branch.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">点击上方的“分析”，以沿每条分支重建祖先氨基酸替换。</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Load an alignment (MSA) in the Viewer to run ancestral reconstruction. Tree rooting above works without an alignment.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">请在查看器中加载比对（MSA）以运行祖先状态重建。上方的树定根无需比对即可使用。</translation>
     </message>
     <message>
         <location line="+15"/>
         <location line="+100"/>
         <source>{name} ({count} leaves)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{name}（{count} 个叶节点）</translation>
     </message>
     <message>
         <location line="-96"/>
         <source>Loading branch mutations...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在加载分支突变…</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>No clade-defining mutations on this branch ({total} total).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">此分支上无支系特征突变（共 {total} 个）。</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>No amino-acid substitutions reconstructed on this branch.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">此分支上未重建出氨基酸替换。</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>Mutation</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">突变</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Fixation</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">固定率</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Inspect alignment site {site}</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">检视比对位点 {site}</translation>
     </message>
     <message>
         <location line="+15"/>
         <source>Def</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">特征</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Ambig</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">歧义</translation>
     </message>
     <message>
         <location line="+11"/>
         <source>Convergent across {count} independent branches</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">在 {count} 条独立分支上发生趋同突变</translation>
     </message>
     <message>
         <location line="+23"/>
         <source>No substitutions found at this occupancy threshold.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">在此占有率阈值下未发现替换。</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Top divergent branches (click to inspect)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">高分化分支（点击检视）</translation>
     </message>
     <message>
         <location line="+14"/>
         <source>{count} subs</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{count} 替换</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>{count} def</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">{count} 特征</translation>
     </message>
     <message>
         <location line="+36"/>
         <source>Ordered co-evolution requires a rooted tree. Use Midpoint or Root at Pinned above, then click Analyze.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">有序共进化需要有根树。请先使用上方的“中点定根”或“在固定处定根”，再点击“分析”。</translation>
     </message>
     <message>
         <location line="+36"/>
         <source>Click Analyze above to detect co-evolving alignment sites.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">点击上方的“分析”以检测共进化的比对位点。</translation>
     </message>
     <message>
         <location line="+19"/>
         <source>No co-evolving pairs match that filter.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">没有共进化位点对匹配该筛选条件。</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>No co-evolving site pairs met the transition threshold.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">没有共进化位点对满足转换阈值。</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Pair</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点对</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Stems</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">主干数</translation>
     </message>
     <message>
         <location line="+0"/>
         <location line="+162"/>
         <source>Shared</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">共享枝</translation>
     </message>
     <message>
         <location line="-160"/>
         <source>Main Swap</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">主要置换</translation>
     </message>
     <message>
         <location line="+46"/>
         <source>State breakdown</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">状态分布</translation>
     </message>
     <message>
         <location line="+44"/>
         <source>Click Analyze above to inspect ancestral states at any alignment site.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">点击上方的“分析”，以检视任意比对位点的祖先状态。</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Enter an alignment position above (for example 106) and click Inspect to paint the tree by reconstructed amino-acid state.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">在上方输入比对位点（例如 106）并点击“检视”，即可按重建的氨基酸状态为树着色。</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Transition branches ({count})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">发生转换的分支（{count}）</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>This site is invariant across the aligned leaves.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">此位点在所有已比对叶节点中保持不变。</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Branch</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">分支</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Change</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">变化</translation>
     </message>
     <message>
         <location line="+11"/>
         <source>Zoom to this branch</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">缩放到此分支</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Conv</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">趋同</translation>
     </message>
     <message>
         <location line="+15"/>
         <source>Choose a Meta Data column or SSN cluster above to reconstruct discrete trait transitions and find associated MSA sites.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">在上方选择一个元数据列或 SSN 簇，以重建离散性状转换并发现相关的 MSA 位点。</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Top co-evolving MSA sites (click to inspect)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">主要共进化 MSA 位点（点击检视）</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Site</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Top Change</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">主要变化</translation>
     </message>
     <message>
         <location line="+26"/>
         <source>Click Analyze above to discover MSA sites co-evolving with this trait.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">点击上方的“分析”以发现与此性状共进化的 MSA 位点。</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Trait switch branches ({count})</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">性状转换分支（{count}）</translation>
     </message>
     <message>
         <location line="+7"/>
         <source>Switch</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">转换</translation>
     </message>
     <message>
         <location line="+171"/>
         <source>Reconstructing site {done} of {total}...</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">正在重建位点 {done}/{total}…</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>Evolution analysis finished.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析已完成。</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Evolution analysis failed ({reason}).</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析失败（{reason}）。</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Evolution analysis failed.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析失败。</translation>
     </message>
     <message>
         <location line="+9"/>
         <source>Analysis cancelled.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">分析已取消。</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>Coloured {count} network nodes.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已为 {count} 个网络节点着色。</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Updated network colours.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已更新网络颜色。</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Could not update network colours.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">无法更新网络颜色。</translation>
     </message>
     <message>
         <location line="+198"/>
         <source>Alignment position not found.</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">未找到该比对位点。</translation>
     </message>
     <message>
         <location filename="../../../web_ui/tree/tree_image.js" line="+3"/>
@@ -21034,7 +21007,7 @@ Fedora / RHEL：
         <location line="+8"/>
         <location line="+13"/>
         <source>{width} × {height} px</source>
-        <translation type="unfinished">{width} × {height} 像素</translation>
+        <translation type="unfinished">{width} × {height} px</translation>
     </message>
     <message>
         <location line="-10"/>
@@ -21673,7 +21646,7 @@ Fedora / RHEL：
     <message>
         <location line="+0"/>
         <source>{seconds} s</source>
-        <translation type="unfinished">{seconds} 秒</translation>
+        <translation type="unfinished">{seconds} s</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -21761,8 +21734,8 @@ Fedora / RHEL：
         <translation type="unfinished">复制路径</translation>
     </message>
     <message>
-        <location line="-1275"/>
-        <location line="+1120"/>
+        <location line="-1286"/>
+        <location line="+1131"/>
         <source>EMAP-SSN Tree View</source>
         <translation type="unfinished">EMAP-SSN 树视图</translation>
     </message>
@@ -21919,7 +21892,7 @@ Fedora / RHEL：
     <message>
         <location line="+1"/>
         <source>Evolution and rooting</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析与定根</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -22016,209 +21989,209 @@ Fedora / RHEL：
     <message>
         <location line="+45"/>
         <source>Evolution analysis</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>Saved to layout cache</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">已保存到布局缓存</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Root the tree at the midpoint of its longest path</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">在树最长路径的中点处定根</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Midpoint</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">中点定根</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Left-click a leaf or clade on the tree to root there</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">左键点击树上的叶节点或支系即可在此定根</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Root at Pinned</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">在固定处定根</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Restore the original rooting from the tree file</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">恢复树文件中的原始定根</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Reset</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">重置</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Ancestral reconstruction model</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">祖先重建模型</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Fitch Parsimony (Instant)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">Fitch 简约法（即时）</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>ML (LG + G4)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">ML（LG + G4）</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>ML (WAG + G4)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">ML（WAG + G4）</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>ML (JTT + G4)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">ML（JTT + G4）</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Minimum site occupancy in the alignment</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">比对中的最低位点占有率</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Min Occ</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">最低占有率</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Analyze</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">分析</translation>
     </message>
     <message>
         <location line="+12"/>
         <source>Evolution views</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">进化分析视图</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Branches</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">分支</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Co-Evol</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">共进化</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Site / Trait</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点 / 性状</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Color by Mutation Burst</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">按突变暴发着色</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Show Top Callouts</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">显示高分标注</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Top branches</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">高分化分支</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Clade-defining only</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">仅支系特征突变</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Export branch mutations as CSV</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">将分支突变导出为 CSV</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Co-evolution mode</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">共进化模式</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Same Branch</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">同分支</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Ordered</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">有序</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>Filter position (e.g. 106)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">筛选位点（例如 106）</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Filter co-evolving positions</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">筛选共进化位点</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Export co-evolution table as CSV</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">将共进化表导出为 CSV</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Paint Tree by Pair</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">按位点对绘制树</translation>
     </message>
     <message>
         <location line="+1"/>
         <location line="+20"/>
         <source>Sync Colors to SSN</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">同步颜色到 SSN</translation>
     </message>
     <message>
         <location line="-19"/>
         <location line="+20"/>
         <source>Clear Overlay</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">清除叠加层</translation>
     </message>
     <message>
         <location line="-14"/>
         <source>Site or trait mode</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点或性状模式</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Alignment Site</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">比对位点</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Meta Data / Trait</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">元数据 / 性状</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Position (e.g. 106 or 106.1)</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">位点（例如 106 或 106.1）</translation>
     </message>
     <message>
         <location line="+0"/>
         <source>Alignment site position</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">比对位点位置</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Inspect</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">检视</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>Meta Data or cluster trait</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">元数据或簇性状</translation>
     </message>
     <message>
         <location filename="../../../web_ui/tree/tree_image.js" line="-83"/>
@@ -22844,22 +22817,22 @@ Fedora / RHEL：
     <message>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="-193"/>
         <source>Undo physics change</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">撤销物理设置更改</translation>
     </message>
     <message>
         <location line="+12"/>
         <source>Redo physics change</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">重做物理设置更改</translation>
     </message>
     <message>
         <location line="+735"/>
         <source>Undo visual change</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">撤销视觉设置更改</translation>
     </message>
     <message>
         <location line="+12"/>
         <source>Redo visual change</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">重做视觉设置更改</translation>
     </message>
     <message>
         <location line="+619"/>
@@ -23064,7 +23037,7 @@ Fedora / RHEL：
     <message>
         <location filename="../../../web_ui/tree/tree_backend.py" line="-2965"/>
         <source>Tree View does not know a saved tree called {name}.</source>
-        <translation type="unfinished">Tree View 不存在名为 {name} 的已保存树。</translation>
+        <translation type="unfinished">树视图不存在名为 {name} 的已保存树。</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -23100,12 +23073,12 @@ Fedora / RHEL：
     <message>
         <location filename="../../../web_ui/dca/dca_backend.py" line="+102"/>
         <source>MSA &amp; DCA</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">MSA 与 DCA</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>Open MSA &amp; DCA Studio in browser for alignment exploration and co-evolution analysis</source>
-        <translation type="unfinished"></translation>
+        <translation type="unfinished">在浏览器中打开 MSA 与 DCA 工作室，用于多序列比对浏览与共进化分析</translation>
     </message>
 </context>
 <context>
@@ -23685,22 +23658,22 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     <message>
         <location line="-9"/>
         <source>{fps}/s</source>
-        <translation type="unfinished">{fps}/秒</translation>
+        <translation type="unfinished">{fps}/s</translation>
     </message>
     <message>
         <location line="+10"/>
         <source>{fps} new/s</source>
-        <translation type="unfinished">{fps} 新帧/秒</translation>
+        <translation type="unfinished">{fps} new/s</translation>
     </message>
     <message>
         <location line="+2"/>
         <source>slowest {ms} ms</source>
-        <translation type="unfinished">最慢 {ms} 毫秒</translation>
+        <translation type="unfinished">最慢 {ms} ms</translation>
     </message>
     <message>
         <location line="+3"/>
         <source>GPU {ms} ms</source>
-        <translation type="unfinished">GPU {ms} 毫秒</translation>
+        <translation type="unfinished">GPU {ms} ms</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -23811,17 +23784,17 @@ It stops at its next step, and the unfinished file it was writing is deleted. A 
     <message>
         <location line="+1073"/>
         <source>Play unavailable: this layout cache does not contain SSN physics parameters.</source>
-        <translation type="unfinished">无法播放：此布局缓存不包含 SSN 物理参数。</translation>
+        <translation type="unfinished">无法运行模拟：此布局缓存不包含 SSN 物理参数。</translation>
     </message>
     <message>
         <location line="+6"/>
         <source>Play unavailable: this network has no edges to simulate.</source>
-        <translation type="unfinished">无法播放：此网络没有可供模拟的边。</translation>
+        <translation type="unfinished">无法运行模拟：此网络没有可供模拟的边。</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>Play unavailable: no edges pass the active cutoff.</source>
-        <translation type="unfinished">无法播放：当前生效阈值下没有保留的边。</translation>
+        <translation type="unfinished">无法运行模拟：当前生效阈值下没有保留的边。</translation>
     </message>
 </context>
 <context>

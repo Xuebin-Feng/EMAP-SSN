@@ -64,7 +64,7 @@ every value is checked.
 | `path` | yes | The URL the page is served at: an `.html` file made of plain path segments, not under `/api/` or `/fonts/`. It is a file of the plugin's own subpackage `src/web_ui/<id>/` (or flat under `src/web_ui/`) named for the plugin (`/<id>.html` or `/<id>_<name>.html`), or a file of one of the plugin's own static routes (`/example_resource/page.html`); it cannot be in another plugin's route. |
 | `label` | yes | What the opener's console lines and dialogs call the page, in English: up to 80 characters, without braces or line breaks. It is shown translated, as a console `Message`, and the translation update lists it from the manifest. |
 | `client` | yes | The id the page's event stream connects with (`/api/events?client=<id>`): 1 to 64 characters of `a-z`, `0-9`, `_` and `-`. It is how the Viewer tells that the page is open, and how `viewer.open_page` names it. One page has one client. |
-| `themed` | no | `True` for a page that takes the Viewer's Studio theme colour: the server ends its head with the theme's custom properties. In high contrast mode those carry its darker greys, and the page's `<html>` is marked `data-contrast="high"` for rules of its own, such as `:root[data-contrast="high"] { ... }`. Default `False`. |
+| `themed` | no | `True` for a page that takes the Viewer's Studio theme colour, appearance seed, and high contrast mode: the server ends its head with the theme's custom properties, and when `APPEARANCE_MODE` is explicitly `"light"` or `"dark"`, inserts `<meta name="ssn-default-theme" content="...">` at the start of `<head>` so the page's early theme script matches Config's forced appearance whenever `localStorage.ssn_theme` is unset. In high contrast mode the properties carry its darker greys, and the page's `<html>` is marked `data-contrast="high"` for rules of its own, such as `:root[data-contrast="high"] { ... }`. Default `False`. |
 | `initial_state` | no | `False` for a page that does not read the Viewer's whole state: the first message of its event stream is then `{"type": "init", "data": null}` instead of the state, which at 44,000 sequences is about 9 MB. Default `True`. |
 | `approves_commands` | no | `True` for a page that can approve or discard reviewed portal commands (`Viewer_Command_Portal.decide`). While such a page's event stream is connected, a reviewed command waits for approval even when the Viewer shows no window. Default `False`. |
 | `csp` | no | The relaxations of the base Content-Security-Policy the page needs, as `{directive: [sources]}`. Only the relaxations the Viewer allows are accepted (see below). |
@@ -287,8 +287,7 @@ route instead of an action, which is answered with nothing but its acceptance. T
 posts a tree it has read from a file to `/api/tree/upload`, registered with
 `methods=("POST",)`, `content_types=("application/json",)` and a `max_body` of the
 server's action limit; the reply says how the tree matched the network and holds the
-state the page then draws. The Viewer keeps that tree in memory for its session and
-writes nothing to disk. The same checks as for an action apply: the request's origin,
+state the page then draws. When the Viewer has an active layout cache folder, Tree View persists uploaded trees and their rooting metadata under `<layout_cache_dir>/trees/` (with an atomic `index.json` manifest) so they reopen across sessions; without a cache folder, the tree stays in memory for the current session only. The same checks as for an action apply: the request's origin,
 size and `Content-Type` are checked by the server, and every number and name by the handler.
 
 ## What stays central, and why

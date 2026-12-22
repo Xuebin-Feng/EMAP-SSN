@@ -639,19 +639,9 @@ class LayoutRunPanel(QFrame):
 
         self.status_icon = _StatusIndicator(self.header_frame)
         self.status_label = _ElidedStatusLabel(
-            translate("Config", "Layout Generation Log"), self.header_frame
+            translate("Config", "Layout Log"), self.header_frame
         )
         self.status_label.setObjectName("layoutRunStatusLabel")
-
-        self.btn_copy = QPushButton(self.header_frame)
-        self.btn_copy.setObjectName("layoutRunCopyButton")
-        self.btn_copy.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.btn_copy.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_copy.setIconSize(QSize(13, 13))
-        self.btn_copy.setFixedSize(24, 22)
-        self.btn_copy.setToolTip(translate("Config", "Copy Log"))
-        self.btn_copy.setAccessibleName(translate("Config", "Copy Log"))
-        self.btn_copy.clicked.connect(self.copy_log)
 
         self.btn_stop = QPushButton(translate("Config", "Stop"), self.header_frame)
         self.btn_stop.setObjectName("layoutRunStopButton")
@@ -665,20 +655,30 @@ class LayoutRunPanel(QFrame):
         self.btn_stop.setEnabled(False)
         self.btn_stop.hide()
 
-        self.btn_tips = QPushButton(translate("Config", "Tips"), self.header_frame)
+        self.btn_copy = QPushButton(self.header_frame)
+        self.btn_copy.setObjectName("layoutRunCopyButton")
+        self.btn_copy.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_copy.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_copy.setIconSize(QSize(13, 13))
+        self.btn_copy.setFixedSize(24, 22)
+        self.btn_copy.setToolTip(translate("Config", "Copy Log"))
+        self.btn_copy.setAccessibleName(translate("Config", "Copy Log"))
+        self.btn_copy.clicked.connect(self.copy_log)
+
+        self.btn_tips = QPushButton(self.header_frame)
         self.btn_tips.setObjectName("layoutRunTipsButton")
         self.btn_tips.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.btn_tips.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_tips.setIconSize(QSize(13, 13))
-        self.btn_tips.setFixedHeight(22)
-        self.btn_tips.setToolTip(translate("Config", "Back to Field Tips"))
-        self.btn_tips.setAccessibleName(translate("Config", "Back to Field Tips"))
+        self.btn_tips.setFixedSize(24, 22)
+        self.btn_tips.setToolTip(translate("Config", "Return to previous panel"))
+        self.btn_tips.setAccessibleName(translate("Config", "Return to previous panel"))
         self.btn_tips.clicked.connect(self.tips_requested.emit)
 
         header.addWidget(self.status_icon, 0, Qt.AlignmentFlag.AlignVCenter)
         header.addWidget(self.status_label, 1, Qt.AlignmentFlag.AlignVCenter)
-        header.addWidget(self.btn_copy, 0, Qt.AlignmentFlag.AlignVCenter)
         header.addWidget(self.btn_stop, 0, Qt.AlignmentFlag.AlignVCenter)
+        header.addWidget(self.btn_copy, 0, Qt.AlignmentFlag.AlignVCenter)
         header.addWidget(self.btn_tips, 0, Qt.AlignmentFlag.AlignVCenter)
         root.addWidget(self.header_frame)
 
@@ -836,9 +836,8 @@ class LayoutRunPanel(QFrame):
             f"QPushButton#layoutRunCopyButton, QPushButton#layoutRunTipsButton {{"
             f" background: transparent; color: {t['text_muted']};"
             f" border: 1px solid transparent; border-radius: 6px;"
-            f" padding: 0px 6px; min-height: 20px; font-weight: 400;"
+            f" padding: 0px; min-height: 20px; font-weight: 400;"
             f"}}\n"
-            f"QPushButton#layoutRunCopyButton {{ padding: 0px; }}\n"
             f"QPushButton#layoutRunCopyButton:hover, QPushButton#layoutRunTipsButton:hover {{"
             f" background: {t['tint_hover']}; color: {t['text']}; border-color: {t['border']};"
             f"}}\n"
@@ -864,7 +863,7 @@ class LayoutRunPanel(QFrame):
             )
         )
         self.btn_stop.setIcon(studio_icon("square", color_token="danger"))
-        self.btn_tips.setIcon(studio_icon("info", color_token="text_subtle"))
+        self.btn_tips.setIcon(studio_icon("undo-2", color_token="text_subtle"))
         self._apply_header_state_style()
         self._apply_notice_style()
         self.status_icon.update()
@@ -872,16 +871,18 @@ class LayoutRunPanel(QFrame):
 
 
 class ViewLogPill(QPushButton):
-    """Floating 1-click pill on ``tip_panel`` to return to the embedded Layout Log."""
+    """Borderless 1-click status trigger on ``tip_panel`` to return to the embedded Layout Log."""
 
     def __init__(self, tip_panel: QWidget):
         super().__init__(translate("Config", "View Layout Log"), tip_panel)
         self._tip_panel = tip_panel
         self._state = "idle"
+        self._icon_name = "square-terminal"
+        self._icon_token = "text_subtle"
         self.setObjectName("viewLayoutLogPill")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setIconSize(QSize(12, 12))
+        self.setIconSize(QSize(13, 13))
         self.setToolTip(translate("Config", "Show the live layout generation log"))
         self.setAccessibleName(translate("Config", "View Layout Log"))
         self.hide()
@@ -892,17 +893,25 @@ class ViewLogPill(QPushButton):
     def state(self) -> str:
         return self._state
 
+    @property
+    def icon_name(self) -> str:
+        return self._icon_name
+
+    @property
+    def icon_token(self) -> str:
+        return self._icon_token
+
     def set_run_state(self, state: str, *, show_if_active: bool = True) -> None:
-        """Update pill appearance & text for ``state``; hides when state is 'idle'."""
+        """Update trigger appearance & short status text for ``state``; hides when state is 'idle'."""
         self._state = state
         if state == "running":
-            self.setText(translate("Config", "Generating… · View Log"))
+            self.setText(translate("Config", "Generating…"))
         elif state == "success":
-            self.setText(translate("Config", "Layout ready · View Log"))
+            self.setText(translate("Config", "Layout ready"))
         elif state in ("danger", "failed", "error"):
-            self.setText(translate("Config", "Layout failed · View Log"))
+            self.setText(translate("Config", "Layout failed"))
         elif state in ("warning", "cancelled"):
-            self.setText(translate("Config", "Layout stopped · View Log"))
+            self.setText(translate("Config", "Layout stopped"))
         else:
             self.setText(translate("Config", "View Layout Log"))
             self.hide()
@@ -922,7 +931,7 @@ class ViewLogPill(QPushButton):
         vbar = panel.verticalScrollBar() if hasattr(panel, "verticalScrollBar") else None
         right_margin = 18 if (vbar is not None and vbar.isVisible()) else 8
         x = max(44, panel.width() - self.width() - right_margin)
-        self.move(x, 6)
+        self.move(x, 11)
         self.raise_()
 
     def eventFilter(self, watched, event) -> bool:
@@ -940,44 +949,34 @@ class ViewLogPill(QPushButton):
         dark = is_dark()
         state = self._state
         if state == "running":
-            fg = t["accent_text"]
-            bg = t["accent_soft"]
-            border = _rgba(t["accent"], 0.42 if dark else 0.32)
-            hover_bg = _rgba(t["accent"], 0.24 if dark else 0.16)
-            icon_name, icon_token = "square-terminal", "accent"
+            fg = t["accent"]
+            icon_token = "accent"
         elif state == "success":
             fg = t["success"]
-            bg = _rgba(t["success"], 0.15 if dark else 0.10)
-            border = _rgba(t["success"], 0.36 if dark else 0.28)
-            hover_bg = _rgba(t["success"], 0.24 if dark else 0.16)
-            icon_name, icon_token = "check", "success"
+            icon_token = "success"
         elif state in ("danger", "failed", "error"):
             fg = t["danger"]
-            bg = _rgba(t["danger"], 0.15 if dark else 0.10)
-            border = _rgba(t["danger"], 0.38 if dark else 0.30)
-            hover_bg = _rgba(t["danger"], 0.24 if dark else 0.16)
-            icon_name, icon_token = "triangle-alert", "danger"
+            icon_token = "danger"
         elif state in ("warning", "cancelled"):
             fg = t["warning"]
-            bg = _rgba(t["warning"], 0.16 if dark else 0.10)
-            border = _rgba(t["warning"], 0.38 if dark else 0.30)
-            hover_bg = _rgba(t["warning"], 0.24 if dark else 0.16)
-            icon_name, icon_token = "triangle-alert", "warning"
+            icon_token = "warning"
         else:
             fg = t["text_muted"]
-            bg = t["surface"]
-            border = t["border"]
-            hover_bg = t["surface_muted"]
-            icon_name, icon_token = "square-terminal", "text_subtle"
+            icon_token = "text_subtle"
 
-        self.setIcon(studio_icon(icon_name, color_token=icon_token))
+        hover_bg = _rgba(fg, 0.14 if dark else 0.09)
+        pressed_bg = _rgba(fg, 0.22 if dark else 0.15)
+        self._icon_name = "square-terminal"
+        self._icon_token = icon_token
+        self.setIcon(studio_icon(self._icon_name, color_token=icon_token))
         self.setStyleSheet(
             f"QPushButton#viewLayoutLogPill {{"
-            f" background: {bg}; color: {fg};"
-            f" border: 1px solid {border}; border-radius: 10px;"
-            f" padding: 1px 8px; min-height: 18px; font-weight: 600; font-size: 11px;"
+            f" background: transparent; color: {fg};"
+            f" border: none; border-radius: 6px;"
+            f" padding: 2px 6px; min-height: 18px; font-weight: 600; font-size: 12px;"
             f"}}\n"
-            f"QPushButton#viewLayoutLogPill:hover {{ background: {hover_bg}; }}"
+            f"QPushButton#viewLayoutLogPill:hover {{ background: {hover_bg}; }}\n"
+            f"QPushButton#viewLayoutLogPill:pressed {{ background: {pressed_bg}; }}"
         )
 
 
@@ -1038,7 +1037,6 @@ class LayoutRunController(QObject):
         self._saved_cache_path = ""
         self._context: dict[str, Any] = {}
         self._layout_settings_path: str | None = None
-        self._last_error_text = ""
 
         if panel is not None:
             panel.stop_requested.connect(self.stop)
@@ -1136,7 +1134,6 @@ class LayoutRunController(QObject):
         self._cancel_requested = False
         self._finished_emitted = False
         self._saved_cache_path = ""
-        self._last_error_text = ""
         self._layout_settings_path = (
             os.fspath(layout_settings_path) if layout_settings_path else None
         )
@@ -1196,7 +1193,7 @@ class LayoutRunController(QObject):
             return False
         self._cancel_requested = True
         if self._panel is not None:
-            self._panel.set_status_text(translate("Config", "Stopping layout generation…"))
+            self._panel.set_status_text(translate("Config", "Stopping…"))
         pid = process.processId()
         if pid:
             Desktop_Launcher_Monitor.stop_startup_children(pid)
@@ -1219,8 +1216,6 @@ class LayoutRunController(QObject):
             summary = parse_layout_status_line(text)
             if summary:
                 latest_summary = summary
-                if text.lstrip().startswith("Error:"):
-                    self._last_error_text = summary
 
         if self._panel is not None:
             self._panel.append_lines(cleaned_pairs)
@@ -1250,10 +1245,11 @@ class LayoutRunController(QObject):
         message = translate("Config", "Failed to start layout generator: {error}").format(error=detail)
         self._unlink_quietly(self._layout_settings_path)
         self._unlink_quietly(self._context.get("viewer_snapshot"))
+        failed_label = translate("Config", "Layout failed")
         if self._panel is not None:
             self._panel.append_line(message, kind=ERROR)
-            self._panel.set_state("danger", translate("Config", "Layout generation failed"))
-        self.status_changed.emit("danger", translate("Config", "Layout generation failed"))
+            self._panel.set_state("danger", failed_label)
+        self.status_changed.emit("danger", failed_label)
         ctx = dict(self._context)
         self._cleanup_process()
         self.finished.emit(False, -1, "", ctx)
@@ -1270,7 +1266,7 @@ class LayoutRunController(QObject):
         if self._cancel_requested:
             self._state = "cancelled"
             self._unlink_quietly(ctx.get("viewer_snapshot"))
-            cancelled_label = translate("Config", "Layout generation stopped")
+            cancelled_label = translate("Config", "Layout stopped")
             if self._panel is not None:
                 self._panel.append_line(
                     translate("Config", "Layout generation stopped by user."), kind=WARNING
@@ -1283,11 +1279,7 @@ class LayoutRunController(QObject):
         if exit_status == QProcess.ExitStatus.NormalExit and int(exit_code) == 0:
             self._state = "success"
             published = self._saved_cache_path or str(ctx.get("expected_cache_path") or "")
-            ready_label = (
-                translate("Config", "Layout ready — launching Viewer…")
-                if ctx.get("launch_viewer", True)
-                else translate("Config", "Layout ready")
-            )
+            ready_label = translate("Config", "Layout ready")
             if self._panel is not None:
                 self._panel.set_state("success", ready_label)
             self.status_changed.emit("success", ready_label)
@@ -1296,10 +1288,7 @@ class LayoutRunController(QObject):
 
         self._state = "failed"
         self._unlink_quietly(ctx.get("viewer_snapshot"))
-        failed_label = (
-            self._last_error_text
-            or translate("Config", "Layout generation failed (exit code {code})").format(code=int(exit_code))
-        )
+        failed_label = translate("Config", "Layout failed")
         if self._panel is not None:
             self._panel.append_line(
                 translate("Config", "Layout generator exited with code {code}.").format(code=int(exit_code)),

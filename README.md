@@ -24,21 +24,21 @@ for how to cite the software. When upgrading an existing checkout, read the
 release's Upgrade Notes in the changelog first.
 
 ---
-## ⚠️ Important Note
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/triangle-alert-dark.svg"><img src="docs/assets/icons/triangle-alert-light.svg" width="18" height="18" alt=""></picture> Important Note
 
-1. **Cross-Platform Support**: Host architecture, operating-system, and accelerator support is conditional. See [Compatibility](#-compatibility) before installation; Linux and Apple Silicon macOS support remains under active development.
-2. **Recommended Hardware**: A compatible **NVIDIA GPU** is highly recommended for CUDA acceleration of embeddings and layout solvers. Selected AMD and Intel devices and Apple Silicon GPUs can use the backends listed in [Compatibility](#-compatibility); every accelerator must pass runtime validation.
+1. **Cross-Platform Support**: Host architecture, operating-system, and accelerator support is conditional. See [Compatibility](#compatibility) before installation; Linux and Apple Silicon macOS support remains under active development.
+2. **Recommended Hardware**: A compatible **NVIDIA GPU** is highly recommended for CUDA acceleration of embeddings and layout solvers. Selected AMD and Intel devices and Apple Silicon GPUs can use the backends listed in [Compatibility](#compatibility); every accelerator must pass runtime validation.
 
 ---
 
-## 📸 Overview
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/camera-dark.svg"><img src="docs/assets/icons/camera-light.svg" width="18" height="18" alt=""></picture> Overview
 
 The application streamlines the entire SSN pipeline—from generation to interactive analysis—within a single unified workflow. It supports both traditional sequence similarity methods (e.g., BLAST) and modern embedding-based language model algorithms. For an end-to-end architectural guide, complete workflow description, and visual walkthrough of each GUI, see the [Quick Start Manual](docs/quickstart.html). Beyond dynamic visual formatting, the viewer provides an interactive command console with specialized commands tailored for deep analysis of the protein sequence space (see the [Viewer Command Reference](docs/list_of_commands.html) for detailed usage and examples).
 
 ---
-## 🖥️ Graphical User Interface
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/layout-grid-dark.svg"><img src="docs/assets/icons/layout-grid-light.svg" width="18" height="18" alt=""></picture> Graphical User Interface
 
-### 🛠️ EMAP-SSN Tools GUI
+### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/wrench-dark.svg"><img src="docs/assets/icons/wrench-light.svg" width="18" height="18" alt=""></picture> EMAP-SSN Tools GUI
 
 All calculations related to SSN generation are centralized in the `EMAPSSN_Tools.py` GUI. The interface is organized into intuitive tabs, each representing a distinct stage of the pipeline. It includes interactive tooltips at the bottom for parameter input fields and a script description panel on the right highlighting the function of each processing script.
 
@@ -82,7 +82,7 @@ reading `tools_settings.json` from the project root. Model acknowledgement remai
 separate command, for example
 `python src/tools/Generate_Embeddings.py --accept-model-license MODEL_ID`.
 
-### 🔌 Local STDIO MCP server
+### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/square-terminal-dark.svg"><img src="docs/assets/icons/square-terminal-light.svg" width="18" height="18" alt=""></picture> Local STDIO MCP server
 
 `src/EMAPSSN_MCP_Server.py` (version `0.17.0`) exposes 16 pipeline programs, layout-cache generation,
 Viewer inspection, command execution, and session management to local MCP clients.
@@ -216,37 +216,51 @@ stop on failure, and command submission alone does not mean background work has
 finished. The server supplies an [agent workflow guide](src/mcp_server/Agent_Instructions.md)
 during MCP initialization.
 
-### ⚙️ EMAP-SSN Configuration GUI
+### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/settings-dark.svg"><img src="docs/assets/icons/settings-light.svg" width="18" height="18" alt=""></picture> EMAP-SSN Configuration GUI
 
-The configuration GUI in `EMAPSSN_Config.py` simplifies input file selection and parameter tuning for SSN generation. On the **Inputs & Outputs** tab, a unified SSN edge-filter switch (**Use Top %** / **Use Score**) toggles between score thresholds and top-percentage edge pruning alongside **Min Occupancy %** and the Layout Method selector. The **Simulation & Physics** tab configures the SSN force-directed physics layout solver (default `RMSD_THRESHOLD` is `0.0001`); UMAP and PaCMAP remain available as optional non-physics layout methods on the Inputs & Outputs tab. The **Directories** tab also configures **Database Metadata Directory** (`DATABASE_METADATA_DIR`, default `$cache_file$/Database_Metadata`) for cached UniProt/NCBI annotations and optional local BLASTp indexes. Each tab has a **Saved Config** selector: `(custom)` values are kept together in the project-root `viewer_settings.json`, while named per-tab JSON profiles are stored below the directory selected on the Directories tab. Its default expression is `$cache_file$/Saved_Config`, which resolves to `Cache_Files/Saved_Config/` with the default Cache File Directory. Selecting `(default)`, offered on every tab except Inputs & Outputs, loads read-only built-in values, and `(new)` creates a named profile from the settings currently shown. Directory values may begin with `$input_file$`, `$cache_file$`, `$analysis_result$`, or `$embedding$` to resolve beneath the corresponding configurable base directory; ordinary relative and absolute paths retain their existing behavior.
+The configuration GUI in `EMAPSSN_Config.py` simplifies input file selection and parameter tuning for SSN generation across four tabs ordered with the two cache-bound tabs first (**Inputs & Layout** and **Simulation & Physics**) followed by **Visual Effects** and **Directories**. On **Inputs & Layout** (Tab 1), the FASTA sequence set, Network Edges HDF5, and Layout Method (`SSN`, `UMAP`, or `PaCMAP`) identify a self-contained v2 workspace cache folder (`schema_version: 2`, named `<fasta>_[<network_label>]_<SSN|UMAP|PaCMAP>[_3D]`) with visual **Layout Cache Cards** showing saved `.h5` thumbnails and placing the **New Layout** card last; selecting a cache displays full cache details and a responsive physics parameter table in the bottom Tip Panel, auto-fills Tabs 1 and 2 from the cache's portable `session_config_json` (showing `(cache saved)` as the Tab 2 Physics profile), and flags any edited cache-bound field with a live amber `!` override badge so you can launch an existing cache with modified scoring, cutoff, k-NN, MSA, embedding, or physics parameters while keeping saved positions and styling. Tab 1 also provides a unified SSN edge-filter switch (**Use Top %** / **Use Score**) alongside **Min Occupancy %** (UMAP and PaCMAP expose their neighbor parameters in the same slot). **Simulation & Physics** (Tab 2) configures the force-directed physics solver (default `RMSD_THRESHOLD` is `0.0001`). **Visual Effects** (Tab 3) configures node/edge styling, **Default Node Color** (`INITIAL_NODE_COLOR`, backed by semantic `default_color_mask` tracking so live color updates repaint only unstyled nodes), and adaptive `"auto"` Viewer colors that follow Light/Dark mode. **Directories** (Tab 4) configures base paths, including **Database Metadata Directory** (`DATABASE_METADATA_DIR`, default `$cache_file$/Database_Metadata`) for cached UniProt/NCBI annotations and optional local BLASTp indexes. Because each cache `.h5` file is itself a self-describing Tab 1 + Tab 2 snapshot, Tab 1 omits the **Saved Config** bar while Tabs 2–4 retain per-tab **Saved Config** profiles (`(custom)` in project-root `viewer_settings.json`, named JSON presets under `$cache_file$/Saved_Config`, read-only `(default)`, and `(cache saved)` on Tab 2). Directory values may begin with `$input_file$`, `$cache_file$`, `$analysis_result$`, or `$embedding$` to resolve beneath the corresponding configurable base directory; ordinary relative and absolute paths retain their existing behavior.
 
 The GUI also features a **Compute Network Statistics** utility that analyzes network density and outputs a report in the right panel to guide selection of an optimal similarity cutoff. The **Consistency Check** utility compares the similarity network against the Multiple Sequence Alignment (MSA) to ensure sequence headers and indexes match across all files.
 
 ![EMAP-SSN Configuration GUI](docs/assets/emapssn_config_gui.png)
 
-### 🔍 EMAP-SSN Viewer GUI
+### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/eye-dark.svg"><img src="docs/assets/icons/eye-light.svg" width="18" height="18" alt=""></picture> EMAP-SSN Viewer GUI
 
 The main visualization window, `EMAPSSN_Viewer.py`, provides a 2D network canvas
 with mouse and keyboard controls for panning, zooming, selection, and formatting,
 plus top-right **Play / Stop** and **Repack** buttons in SSN mode for real-time
-force-directed simulation (with live moving-average RMSD and interactive pin-and-drag)
-and one-click animated component repacking. At the bottom left, the edge-visibility
+force-directed simulation (with live moving-average RMSD, a live **`AUTO_DT`**
+`dt: ...` readout directly below RMSD, and interactive pin-and-drag)
+and one-click animated component repacking. At the bottom left, the info button
+opens the tabbed **Session Card** (`Session` | `Physics` | `Visual` | `Jobs` | `Info`
+in SSN mode; 4 tabs omitting `Physics` in UMAP/PaCMAP mode) featuring independent
+Physics and Visual Undo/Redo, `(cache saved)` Physics profiles, live **Reload Edges**
+in SSN mode, off-UI-thread UMAP/PaCMAP **Recompute Layout**, live **Default Node Color**
+(`default_color_mask`) updates, and a live `Jobs` counter. Beside it, the edge-visibility
 slider operates linearly in **Top-%** mode (or score mode) with a live counterpart
 drag readout, paired with an **Effective Cutoff** lightning switch (`cutoff`/`threshold`)
 that lets the active slider cutoff drive clustering, hiding, highlighting, live
-simulation, and repacking. Its in-line command console (HUD) exposes 33 commands
-across 11 permanent built-in core commands in `src/Core_Commands.py` and 22 plugins
-in `src/commands/`—including a unified `reset <target>` command, categorical text
-coloring in `spectrum`, and `meta fetch` (the old `console` CLI command is removed,
-while the Viewer's bottom-left **Console** button remains). The `meta`, `esmfold`,
-`agent`, and `tree` commands open session-specific utilities in the system browser:
+simulation, and repacking. Its in-line command console (HUD) exposes **36 desktop commands**
+across **14 permanent built-in core commands** in `src/Core_Commands.py` (including
+`order`/`layer`, `hide`, `unhide`/`show`, and unified `reset <target>`) and **22 plugins**
+in `src/commands/`—including `style` (with `noise` and `default` presets), modular
+`<command> reset` shortcuts, categorical text coloring in `spectrum`, and `meta fetch`
+(the old `console` CLI command is removed, while the Viewer's bottom-left **Console**
+button remains). The `meta`, `esmfold`, `agent`, `tree`, and **`dca` (alias `msa`)**
+commands open session-specific utilities in the system browser:
 a Meta Data wide-table spreadsheet (with **Fetch from DB**, frozen left columns,
 bulk column manager, clickable UniProt/UniParc/NCBI/PDB/AlphaFold/InterPro/Pfam
 links, and automatic folder-shared `<layout_cache_dir>/metadata.h5` sync across
-snapshots), a Mol* structure viewer, a conversational agent, and trees beside the
-network (the guide tree of the loaded alignment, a threshold tree built from the
-network's edges, or a tree file of your own). The Tools documentation panel uses
-embedded QtWebEngine.
+snapshots), a Mol* Fold View structure viewer, a conversational AI Agent, **MSA & DCA
+Studio** (a virtualized MSA viewer with Geneious-style zoom — `Fit full alignment` /
+`Zoomed in` + `Ctrl+Scroll` — and an `Alignment Details` header popover, paired with
+sequence-reweighted mfDCA / MI co-evolution analysis linked two-way to the 2D SSN),
+and **Tree View** (the loaded alignment's guide tree, a single-linkage network
+threshold tree, or a persistent uploaded tree library saved under
+`<layout_cache_dir>/trees/` with persistent Midpoint/Outgroup rooting, a phylogenetic
+**Evolution** drawer with `Branches`, `Co-Evol`, and `Site / Trait` tabs running
+Fitch Parsimony or ML `LG`/`WAG`/`JTT`+G4, and a unified `Legend` matching the Viewer).
+The Tools documentation panel uses embedded QtWebEngine.
 
 Dimensionality follows from the viewer: the desktop Configuration and Viewer
 always use 2D layouts. Headless and MCP layout jobs also accept
@@ -255,7 +269,7 @@ always use 2D layouts. Headless and MCP layout jobs also accept
 
 ![EMAP-SSN Viewer GUI](docs/assets/emapssn_viewer_gui.png)
 
-### 🌐 Language
+### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/globe-dark.svg"><img src="docs/assets/icons/globe-light.svg" width="18" height="18" alt=""></picture> Language and Appearance
 
 The windows can show their text in another language. The language dropdown (after a globe icon) at the
 bottom right of the Configuration and Tools windows, and of the optional VR
@@ -266,25 +280,21 @@ The first is Simplified Chinese (**简体中文**); its translations are machine
 drafts that a native speaker has yet to review, and corrections are welcome (see
 the translations guide below).
 
-A circle after the dropdown sets the window's theme colour. The Configuration,
-VR Configuration and Tools windows each take one of Purple (the default), Blue,
-Teal, Green, Orange, Red, Pink or Black, and keep it in `app_settings.json`. The
-Viewer takes the colour Configuration has when it starts.
+Beside the language dropdown, three controls customize the Studio appearance and persist in `app_settings.json`:
 
-The choice is saved in `app_settings.json` in the project folder and applies to
-every window. The window it is chosen in redraws in the new language at once
-and keeps everything entered; another Configuration or Tools window that is
-open does the same the next time it is clicked into. The Viewer, its browser
-pages and any dialog use it the next time they open. Number formats keep following the system's
-regional settings.
+- **Appearance (`System` / `Light` / `Dark`):** Sets `APPEARANCE_MODE` (default `System`, following the OS Light/Dark color scheme live across desktop windows, Splash, Viewer, and all Viewer web pages). Six 2D Viewer colors default to `"auto"` and adapt live between Light and Dark modes.
+- **High Contrast:** Strengthens borders, disabled switches, scrollbar handles, and status text contrast across desktop windows and Viewer web pages (`data-contrast="high"`).
+- **Theme Color:** Sets the Studio accent to Purple (the default), Blue, Teal, Green, Orange, Red, Pink, or Black. Configuration, VR Configuration, and Tools each keep their own accent, and the Viewer inherits Configuration's accent.
+
+Changing **Appearance**, **High Contrast**, or **Theme Color** updates desktop windows **live in place with a smooth crossfade** while preserving all open state and entered values. Language changes likewise redraw the active Configuration or Tools window immediately without losing state; another open Configuration or Tools window updates when next activated, while the Viewer, its browser pages, and dialogs apply language changes the next time they open. Number formats keep following the system's regional settings.
 
 The chosen language covers:
 
 - the Configuration, Tools and VR Configuration windows, with their tips,
   messages and the Tools help pages;
 - the Viewer's window, Console and dialogs, the text on its canvas (the HUD and
-  the console line), and the Agent, metadata, Fold View and Tree View pages it opens in the
-  browser;
+  the console line), and the Agent, Meta Data, Fold View, Tree View, and MSA & DCA
+  Studio (`DcaPage`) pages it opens in the browser;
 - the benchmark's text report.
 
 These stay English in every language: the commands typed in the Viewer's
@@ -311,7 +321,7 @@ translated page to update when its English page changes (see the translations
 guide).
 
 ---
-## 🧬 System Workflow
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/dna-dark.svg"><img src="docs/assets/icons/dna-light.svg" width="18" height="18" alt=""></picture> System Workflow
 
 Start with a protein FASTA file and choose a traditional BLAST or embedding-based
 network. The desktop workflow is:
@@ -334,10 +344,11 @@ network. The desktop workflow is:
    `Embedding_MSA.py`, or select an existing compatible full or sparse alignment.
    An MSA is optional for network viewing and required for residue-level analysis.
 4. **Configure and cache the layout.** Select the matching node FASTA and network
-   HDF5 in Configuration, and select an existing compatible cache or
-   **(New Layout Cache)**. For a new cache, **Save & Run**
-   calculates the layout before opening the Viewer. Reopening a compatible cache
-   reuses its coordinates and verified generation settings.
+   HDF5 in Configuration, and select an existing compatible cache card or
+   **New Layout**. For a new cache, **Save & Run**
+   calculates the layout in the embedded live log panel before opening the Viewer.
+   Reopening a compatible cache reuses its coordinates and verified generation settings
+   (with optional Tab 1 / Tab 2 launch overrides).
 5. **Explore and export.** Use the Viewer console to select, color, cluster,
    inspect residues, and export figures or sequence subsets.
 
@@ -372,11 +383,11 @@ and the [Viewer Command Reference](docs/list_of_commands.html) for command synta
 
 ---
 
-## 🚀 Key Features
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/sparkles-dark.svg"><img src="docs/assets/icons/sparkles-light.svg" width="18" height="18" alt=""></picture> Key Features
 
 *   **Embedding-Based Dynamic Programming Alignment**: Score residue pairs using protein-language-model embeddings for pairwise alignment, network construction, and guide-tree multiple alignment.
-*   **Interactive Visualization**: PySide6 and VisPy provide a 2D canvas for panning, zooming, selecting, and formatting nodes and edges, plus live SSN physics simulation (**Play / Stop**), animated **Repack**, a **Top-%** / score slider with live drag readout, and an **Effective Cutoff** lightning switch. Performance depends on the dataset and rendering hardware.
-*   **Integrated Command Console (HUD)**: Execute 33 analytical commands (11 built-in core commands in `src/Core_Commands.py` plus 22 plugins in `src/commands/`, including unified `reset`, `cutoff`/`threshold`, `repack`, `cluster`, `subcluster`, numeric and categorical text `spectrum`, `meta fetch`, and `logo`) directly inside the viewer viewport, paired with browser Meta Data (**Fetch from DB**, wide-table frozen columns, column manager, clickable DB links, folder-shared `metadata.h5`), Fold View, Tree View, and AI Agent utilities.
+*   **Interactive Visualization**: PySide6 and VisPy provide a 2D canvas for panning, zooming, selecting, and formatting nodes and edges, plus live SSN physics simulation (**Play / Stop** with moving-average RMSD and live `dt:` readout), animated **Repack**, a **Top-%** / score slider with live drag readout, an **Effective Cutoff** lightning switch, and a tabbed **Session Card** (`Session` | `Physics` | `Visual` | `Jobs` | `Info`) with live Physics/Visual Undo/Redo, **Reload Edges**, and UMAP/PaCMAP **Recompute Layout**. Performance depends on the dataset and rendering hardware.
+*   **Integrated Command Console (HUD)**: Execute 36 desktop commands (14 permanent built-in core commands in `src/Core_Commands.py` plus 22 plugins in `src/commands/`, including `style` with `noise`/`default` presets, modular `<command> reset` and unified `reset`, `order`/`layer`, `hide`/`unhide`, `cutoff`/`threshold`, `repack`, `cluster`, `subcluster`, numeric and categorical text `spectrum`, `meta fetch`, and `logo`) directly inside the viewer viewport, paired with browser Meta Data (**Fetch from DB**, wide-table frozen columns, column manager, clickable DB links, folder-shared `metadata.h5`), Fold View, **MSA & DCA Studio** (`dca`/`msa`), **Tree View** (persistent uploaded tree library, persistent rooting, phylogenetic **Evolution** drawer, and unified `Legend`), and AI Agent utilities.
 *   **Integrated Multiple Sequence Alignments (MSA)**: Bridge macroscopic network topology with residue-level conservation. Map conservation scores directly onto nodes and extract consensus sequence details interactively.
 *   **Comprehensive Utilities Suite**: Centralized GUI in `EMAPSSN_Tools.py` supporting sequence sanitization, embedding generation (ESM, ProtBERT, ProtT5, ProstT5, Ankh, Ankh3), external embedding import (`Embedding_Import.py`), domain-template cropping (`Embedding_Cropping.py` `domain_template` mode), pairwise embedding alignment with optional edge pre-filtering (`Align_Similarity_Matrix.py`), guide-tree MSA generation, standalone 3D structure prediction (`Predict_Structures.py`), and sequence/network extraction and injection.
 *   **Cross-Platform Hardware Acceleration**: Automatic eligibility checks and runtime validation for supported NVIDIA CUDA, AMD ROCm, Intel XPU, and Apple MPS configurations, with safe fallback to CPU.
@@ -384,7 +395,7 @@ and the [Viewer Command Reference](docs/list_of_commands.html) for command synta
 
 ---
 
-## ✅ Compatibility
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/check-dark.svg"><img src="docs/assets/icons/check-light.svg" width="18" height="18" alt=""></picture> Compatibility
 
 *Compatibility snapshot: December 2026.* Compatibility is the intersection of
 the application detector, the pinned Python packages, the operating system,
@@ -612,7 +623,7 @@ runtime tensor check; otherwise the environment falls back to CPU. See Apple's
 
 ---
 
-## ⚙️ Installation Steps
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/download-dark.svg"><img src="docs/assets/icons/download-light.svg" width="18" height="18" alt=""></picture> Installation Steps
 
 1. **Clone the repository:**
    Download the repository or clone it into a local project directory:
@@ -637,10 +648,10 @@ runtime tensor check; otherwise the environment falls back to CPU. See Apple's
 
    The generated Viewer and Tools launchers create a managed Python 3.13
    environment and automatically install and validate one pinned PyTorch
-   backend. Review [Compatibility](#-compatibility) for supported hosts,
+   backend. Review [Compatibility](#compatibility) for supported hosts,
    accelerator profiles, drivers, and fallback behavior before continuing.
 
-   * **🪟 Windows**:
+   * <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/layout-grid-dark.svg"><img src="docs/assets/icons/layout-grid-light.svg" width="15" height="15" alt=""></picture> **Windows**:
      Double-click `install.bat` in the project root to generate Windows Shortcuts (`.lnk` files) in the project root and optionally on your Desktop.
 
      Where the C# compiler that ships with Windows (the .NET Framework's `csc.exe`) is present, the installer also builds `EMAP-SSN.exe`, a small launcher that opens no console window, and the shortcuts start it. If the build fails, the shortcuts run the batch files in a console window, as before. `src\bin\Build_Launcher.bat` does the build, and the VR installer, `opt_vr\install_vr.bat`, runs it too.
@@ -664,7 +675,7 @@ runtime tensor check; otherwise the environment falls back to CPU. See Apple's
      >
      > If you cannot change this setting, keep the project close to the drive root (for example `C:\SSN\`) rather than nested under a long folder chain such as a synced OneDrive directory. Note that external binaries invoked by the pipeline, such as NCBI BLAST, may not be long-path aware regardless of this setting — a short project path is the most reliable option.
 
-   * **🍏 macOS (Apple Silicon only)**:
+   * <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/square-terminal-dark.svg"><img src="docs/assets/icons/square-terminal-light.svg" width="15" height="15" alt=""></picture> **macOS (Apple Silicon only)**:
      Open Terminal in the project root, make the installer executable, and run it:
 
      ```bash
@@ -679,7 +690,7 @@ runtime tensor check; otherwise the environment falls back to CPU. See Apple's
      >
      > Keep the EMAP-SSN folder outside Desktop, Documents and Downloads, for example in your home folder. iCloud can sync Desktop and Documents and mark the Python environment's files as hidden, after which no window can start; macOS also asks for access to those folders. If this happens the launchers say so: move the folder, then run `./install.sh` again.
 
-   * **🐧 Linux**:
+   * <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/square-terminal-dark.svg"><img src="docs/assets/icons/square-terminal-light.svg" width="15" height="15" alt=""></picture> **Linux**:
      Open a terminal in the project root, make the installer executable, and run it:
 
      ```bash
@@ -772,7 +783,7 @@ and Tools windows have no Console after they open: read their output there. The 
 and prints the output of its commands, has the **Console** window: the Console button at the bottom of the Viewer,
 beside the info button, opens it, and it shows the output with
 the time of each line, searches and filters it, and opens its log file. A second row under its search holds a
-button for each page you open from the Viewer with its command (`meta`, `agent`, `esmfold` and `tree`). To see the output in a terminal as before,
+button for each page you open from the Viewer with its command (`meta`, `agent`, `esmfold`, `tree`, and `dca` / `msa`). To see the output in a terminal as before,
 start a window with `--console` (`EMAP-SSN.exe viewer --console`, `EMAP-SSN.exe vr --console`, or on Linux
 `src/bin/EMAPSSN_Desktop_Launcher.sh viewer --console`) or run `src\bin\EMAPSSN.bat` or `src\bin\EMAPSSN_Tools.bat`
 (on Linux `./emapssn` or `./emapssn_tools`, on macOS `src/bin/EMAPSSN.sh` or `src/bin/EMAPSSN_Tools.sh`) from a terminal; the Viewer's Console shows the same output there. A Viewer started with `--console` keeps no output
@@ -780,13 +791,16 @@ to show: its Console opens for the button row alone, and says where the output i
 The Viewer that the Configuration window starts opens the same way on every platform, with a start-up screen and no
 terminal; on Linux and macOS, if that start-up screen cannot run, the Viewer starts in a terminal instead, as it did
 before. A Viewer started by the MCP server (`mode: "normal"`) also opens with the start-up screen and no terminal;
-with no display its launch fails at once with the launcher's message. The layout generator, which prints
-its progress, still runs in a terminal; when it has saved the layout it opens the Viewer the same way (start-up screen,
-no terminal of its own) and ends, so its terminal closes by itself unless something went wrong.
+with no display its launch fails at once with the launcher's message. Generating a new layout from Configuration (or VR
+Configuration) likewise opens no external terminal: progress, stages, steps, and RMSD stream live into the **embedded
+Live Layout Generation Log** inside the bottom Tip Panel (`src/desktop/Layout_Run_Panel.py`), complete with **Stop**,
+**Copy**, and **Return** icon controls plus a borderless status trigger to toggle back to tips; once the layout finishes
+saving, Configuration automatically refreshes its layout caches and hands off directly to the Viewer (start-up screen,
+no terminal).
 
 ### Headless layout-cache generation
 
-When **(New Layout Cache)** is selected in EMAP-SSN Configuration, **Export Layout
+When **New Layout** is selected in EMAP-SSN Configuration, **Export Layout
 Settings** saves a generation-only JSON file. Run that file with the same
 managed Python environment to calculate and save the cache without opening the
 viewer:
@@ -810,9 +824,12 @@ than overwritten.
 Layout execution JSON uses `schema_version: 2`, `kind: "layout"`, and named
 `inputs`, `network`, `layout`, `simulation`, `physics`, `packing`, and `output`
 sections. It contains generation settings only. Viewer JSON uses `kind: "viewer"`
-and `inputs`, `alignment`, `embedding`, `visualization`, and `directories` sections. Score
-interpretation, edge filters, UMAP or PaCMAP settings, and box scale are read from verified
-cache provenance, never repeated in Viewer JSON. Both exports inherit relevant
+and `inputs`, `alignment`, `embedding`, `visualization`, and `directories` sections,
+plus an optional `overrides` section for launching an existing cache with modified
+Tab 1 (scoring, normalization, edge filter, or k-NN) or Tab 2 (physics/packing)
+parameters while retaining its saved node positions and styling. When `overrides`
+is omitted, score interpretation, edge filters, UMAP or PaCMAP settings, and box
+scale are read verbatim from verified cache provenance. Both exports inherit relevant
 saved preferences; old execution JSON must be re-exported. Personal settings
 and pipeline-document formats are unchanged. See [MCP settings](docs/mcp_settings.md)
 for the export-first workflow and overlay format.
@@ -857,7 +874,7 @@ Latin, Greek, Cyrillic, IPA, combining-mark, and common scientific punctuation
 coverage. Qt uses fonts installed in the operating system when this core does
 not contain a requested glyph. Simplified Chinese, the bundled translation,
 brings its own font, which loads only while that language shows (see
-**🌐 Language** above).
+[Language and Appearance](#language-and-appearance) above).
 
 For another writing system, download the appropriate family from the
 [official Noto Fonts site](https://notofonts.github.io/) and install it normally:
@@ -877,7 +894,7 @@ Sans SC while Simplified Chinese shows.
 
 ---
 
-## 🔧 Linux Troubleshooting
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/wrench-dark.svg"><img src="docs/assets/icons/wrench-light.svg" width="18" height="18" alt=""></picture> Linux Troubleshooting
 
 * **Blank, black, or repeatedly failing network canvas on a Wayland session.**
   The Viewer selects `QT_QPA_PLATFORM=xcb` when Wayland is detected or explicitly requested, while preserving offscreen/headless platforms. On affected Linux drivers, Qt's native Wayland plugin supplies an OpenGL ES context while VisPy compiles desktop GLSL shaders, producing repeated `Error drawing visual` messages. XWayland/XCB supplies the compatible desktop OpenGL context; the installer includes its required Ubuntu/Debian libraries.
@@ -896,7 +913,7 @@ Sans SC while Simplified Chinese shows.
 
 ---
 
-## 📂 File Structure
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/folder-open-dark.svg"><img src="docs/assets/icons/folder-open-light.svg" width="18" height="18" alt=""></picture> File Structure
 
 ```directory
 EMAP-SSN/
@@ -937,6 +954,7 @@ EMAP-SSN/
 │   ├── utilities/            # Focused cache, network, hardware, alignment, and FASTA helpers
 │   └── web_ui/               # Embedded web UI server, plugin manager, and interfaces
 │       ├── agent/            # Standalone bundled AI Agent web plugin
+│       ├── dca/              # Standalone bundled MSA & DCA Studio web plugin
 │       ├── esmfold/          # Standalone bundled Fold View (Mol*) web plugin
 │       ├── meta/             # Standalone bundled Meta Data spreadsheet web plugin
 │       └── tree/             # Standalone bundled Tree View web plugin
@@ -986,7 +1004,7 @@ EMAP-SSN/
 
 EMAP-SSN was developed by Xuebin Feng while affiliated with the University of Toronto.
 
-## 🤝 Contributing
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/square-pen-dark.svg"><img src="docs/assets/icons/square-pen-light.svg" width="18" height="18" alt=""></picture> Contributing
 
 Contributions are welcome! Please feel free to open Issues or submit Pull Requests to enhance computational efficiency, layout performance, UI responsiveness, or commands for analyses.
 
@@ -994,7 +1012,7 @@ Bundled browser utilities use a validated startup-discovery contract. See the
 [web-utility plugin development guide](docs/web_plugin_development.md) for the
 manifest, registration, activation, and failure-isolation rules.
 
-## 📄 License
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/file-text-dark.svg"><img src="docs/assets/icons/file-text-light.svg" width="18" height="18" alt=""></picture> License
 
 Copyright 2026 Xuebin Feng
 Author affiliation: University of Toronto

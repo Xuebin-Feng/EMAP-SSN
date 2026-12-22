@@ -318,7 +318,14 @@ class LayoutRunPanelWidgetTests(unittest.TestCase):
         self.assertIn("Step 0500/2000: RMSD = 0.05000", QApplication.clipboard().text())
         self.assertTrue(panel._copied_active)
 
-        # Tips button emits tips_requested without changing running state.
+        # Return button is icon-only, matching Copy's exact dimensions & style.
+        self.assertEqual(panel.btn_tips.text(), "")
+        self.assertEqual(panel.btn_tips.size(), panel.btn_copy.size())
+        self.assertEqual(panel.btn_tips.iconSize(), panel.btn_copy.iconSize())
+        self.assertFalse(panel.btn_tips.icon().isNull())
+        self.assertEqual(panel.btn_tips.toolTip(), "Return to previous panel")
+
+        # Return button emits tips_requested without changing running state.
         tips_clicks = []
         panel.tips_requested.connect(lambda: tips_clicks.append(True))
         panel.btn_tips.click()
@@ -368,9 +375,23 @@ class LayoutRunPanelWidgetTests(unittest.TestCase):
         self.assertFalse(stack.showing_log())
         self.assertTrue(pill.isHidden())
 
-        pill.set_run_state("running", show_if_active=True)
-        self.assertFalse(pill.isHidden())
-        self.assertIn("Generating", pill.text())
+        for state, expected_text, expected_token in (
+            ("running", "Generating…", "accent"),
+            ("success", "Layout ready", "success"),
+            ("failed", "Layout failed", "danger"),
+            ("cancelled", "Layout stopped", "warning"),
+        ):
+            pill.set_run_state(state, show_if_active=True)
+            self.assertFalse(pill.isHidden())
+            self.assertEqual(pill.text(), expected_text)
+            self.assertNotIn("View Log", pill.text())
+            self.assertEqual(pill.icon_name, "square-terminal")
+            self.assertEqual(pill.icon_token, expected_token)
+            self.assertEqual(pill.toolTip(), "Show the live layout generation log")
+            qss = pill.styleSheet()
+            self.assertIn("background: transparent;", qss)
+            self.assertIn("border: none;", qss)
+            self.assertIn(":hover", qss)
 
         stack.show_log()
         self.assertTrue(stack.showing_log())
@@ -427,6 +448,7 @@ class LayoutRunControllerProcessTests(unittest.TestCase):
             self.assertFalse(layout_snap.exists())
             self.assertEqual(controller.state, "success")
             self.assertFalse(controller.is_running())
+            self.assertEqual(panel.status_label.full_text(), "Layout ready")
             self.assertIn("Step 500/2000 · RMSD 0.01234", [text for _k, text in statuses])
             self.assertIn("Warning: minor boundary notice", panel.log_view.plain_log_text())
 
@@ -464,7 +486,8 @@ class LayoutRunControllerProcessTests(unittest.TestCase):
             self.assertEqual(saved_path, "")
             self.assertEqual(controller.state, "failed")
             self.assertEqual(panel.state, "danger")
-            self.assertIn("Error: synthetic failure", panel.status_label.full_text())
+            self.assertEqual(panel.status_label.full_text(), "Layout failed")
+            self.assertIn("Error: synthetic failure", panel.log_view.plain_log_text())
             self.assertFalse(layout_snap.exists())
             self.assertFalse(viewer_snap.exists())
 
@@ -522,6 +545,7 @@ class LayoutRunControllerProcessTests(unittest.TestCase):
             self.assertEqual(saved_path, "")
             self.assertEqual(controller.state, "cancelled")
             self.assertEqual(panel.state, "warning")
+            self.assertEqual(panel.status_label.full_text(), "Layout stopped")
             self.assertFalse(controller.is_running())
             self.assertFalse(layout_snap.exists())
             self.assertFalse(viewer_snap.exists())
@@ -666,10 +690,11 @@ class DesktopConfigEmbeddedLayoutLogTests(unittest.TestCase):
                 self.assertTrue(window.bottom_info_stack.showing_log())
                 self.assertFalse(QToolTip.isVisible())
 
-                # Clicking Tips returns to Tip Panel and surfaces the View Log pill without stopping the job.
+                # Clicking Return returns to Tip Panel and surfaces the borderless status trigger without stopping the job.
                 window.layout_run_panel.btn_tips.click()
                 self.assertFalse(window.bottom_info_stack.showing_log())
                 self.assertTrue(window.btn_view_layout_log.isVisible())
+                self.assertEqual(window.btn_view_layout_log.text(), "Generating…")
                 self.assertTrue(window._layout_runner.is_running())
 
                 # Clicking Save & Run again for New Layout while busy is blocked and shows inline notice.
@@ -684,7 +709,7 @@ class DesktopConfigEmbeddedLayoutLogTests(unittest.TestCase):
 
             self.assertEqual(window._layout_runner.state, "success")
             self.assertEqual(window.layout_run_panel.state, "success")
-            self.assertIn("Layout ready", window.layout_run_panel.status_label.full_text())
+            self.assertEqual(window.layout_run_panel.status_label.full_text(), "Layout ready")
             _cwd, _env, kw = viewer_calls[0]
             snap_path = Path(kw["settings_path"])
             self.assertTrue(snap_path.is_file())
@@ -726,6 +751,7 @@ class DesktopConfigEmbeddedLayoutLogTests(unittest.TestCase):
             viewer_handoff.assert_not_called()
             self.assertTrue(window.bottom_info_stack.showing_log())
             self.assertEqual(window.layout_run_panel.state, "danger")
+            self.assertEqual(window.layout_run_panel.status_label.full_text(), "Layout failed")
             self.assertIn("Error: broken graph", window.layout_run_panel.log_view.plain_log_text())
 
     def test_close_confirmation_guards_running_layout_and_stops_on_confirm(self):

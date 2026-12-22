@@ -8,6 +8,22 @@ still change before version 1.0.0.
 
 ### Added
 
+- **MSA & DCA Studio (`dca` / `msa`) web plugin & unified 52px accent web headers.**
+  - Added the standalone bundled `src/web_ui/dca/` web plugin (`DcaPage`) and `dca` (alias `msa`) command (with a VR shadow stub in `opt_vr`) combining a virtualized Multiple Sequence Alignment viewer with background co-evolutionary coupling analysis (sequence-reweighted mean-field DCA and 21-state weighted Mutual Information with APC), subfamily comparison (`Single`, `Split A/B`, `Diff A-B`, `A Only`, `B Only`), effective-depth guardrails (`M_raw`, `M_eff`, `M_eff/L`), Pair Co-Variation Inspector with two-way SSN linking/painting, and PNG/SVG/CSV exports.
+  - Added Geneious-style MSA zoom modes (`Fit full alignment` / `Zoomed in` + `Ctrl+Scroll`) and a Tree-View-style `Alignment Details` (`i`) header popover in MSA & DCA Studio, and unified all five bundled web utilities (`agent`, `dca`, `esmfold`, `meta`, `tree`) onto a consistent 52px Studio-accent header bar.
+- **Tree View persistent uploaded tree library, persistent rooting, phylogenetic Evolution drawer & unified `Legend`.**
+  - Persisted uploaded trees per workspace under `<layout_cache_dir>/trees/` (with an atomic `index.json` manifest supporting multi-tree selection, renaming, and deletion) alongside persistent Midpoint / Outgroup / Reset rooting and a visual root marker.
+  - Added the **Evolution** drawer (`src/utilities/Phylo_Evolution.py`, `src/web_ui/tree/tree_evo.js`) for uploaded phylogenetic trees with `Branches`, `Co-Evol`, and `Site / Trait` tabs supporting Fitch Parsimony and ML (`LG` / `WAG` / `JTT` + G4) ancestral reconstruction, branch mutation bursts, co-evolution pair analysis, SSN color sync, and CSV export, plus a unified `Legend` matched to the desktop Viewer's Studio styling with zoom-stable evolution pills.
+- **Visual Layout Cache Cards, Tip Panel cache inspector & portable cross-PC paths.**
+  - Replaced the desktop Config Tab 1 cache dropdown and inline preview with visual **Layout Cache Cards** (`src/desktop/Cache_Cards.py`) showing rendered `.h5` layout thumbnails and placing the **New Layout** card last, while displaying full cache details and a responsive physics parameter table inside the bottom Tip Panel (`src/desktop/Tip_Panel.py`).
+  - Normalized cache-stored MSA, embedding, and input paths to portable relative/alias representations across desktop and VR caches so workspace folders move cleanly across computers.
+- **Embedded Live Layout Generation Log in Desktop & VR Config.**
+  - Added `src/desktop/Layout_Run_Panel.py`, streaming `Layout_Cache_Generator.py` progress, stages, steps, and RMSD live inside the Configuration window's bottom Tip Panel slot with zero external terminal popup, Stop / Copy / Return icon controls, a borderless status trigger to toggle between log and tips, and automatic cache-card refresh + direct Viewer handoff on completion (`Layout_Launcher_VR.py` remains available as the VR terminal fallback).
+- **Live in-place Theme, Dark Mode, and High Contrast switching with crossfade.**
+  - Switching Theme Color, Appearance (`System` / `Light` / `Dark` with live OS scheme detection), or High Contrast now updates open Config, VR Config, Tools, and Viewer windows live in place with a smooth crossfade and palette pickers, without restarting windows or losing state.
+- **Session Card Physics/Visual Undo/Redo, `(cache saved)` Physics profile, semantic `Default Node Color` & live `AUTO_DT` readout.**
+  - Added independent Undo/Redo controls for the Viewer Session Card's `Physics` and `Visual` tabs, added the read-only `(cache saved)` Physics profile label across Config, VR Config, and the Viewer Session Card, and renamed `Initial Node Color` to **Default Node Color** (`INITIAL_NODE_COLOR`) backed by semantic `default_color_mask` tracking so live color updates repaint only unstyled nodes.
+  - Displayed a left-aligned live `AUTO_DT` (`dt: ...`) readout directly beneath the top-right RMSD overlay during real-time SSN physics simulation.
 - **Tabbed Viewer Session Card & live in-Viewer controls.**
   - Replaced the vertically stacked Viewer controls card with a Studio-themed tabbed Session Card separating SSN sessions (**5 tabs**: `Session` | `Physics` | `Visual` | `Jobs` | `Info`) from UMAP/PaCMAP sessions (**4 tabs**: `Session` | `Visual` | `Jobs` | `Info`, omitting `Physics` and the SSN-only `Auto` Edge Opacity toggle), moving **List of commands** into `Info`, displaying a live `Jobs` tab count/failure badge, wiring the top-right **Jobs** badge to jump straight to the `Jobs` tab, and preserving last-active-tab memory and canvas keyboard focus.
   - Added live **Session** controls for `Alignment Reference ID`, `Alignment Offset`, and `Min Occupancy %`, explicit non-undoable **Reload Edges** in SSN mode (updating scoring/normalization and Similarity Threshold / Top Edge % while preserving node positions, styles, clusters, and groups), and off-UI-thread **Recompute Layout** / **Cancel** in UMAP/PaCMAP mode (streaming PaCMAP iteration frames live via `Layout_Engine_PaCMAP` or gliding UMAP results into place as one undo step).
@@ -60,7 +76,8 @@ still change before version 1.0.0.
 
 - **Config & VR Config tab reorder and Tab 1 workspace/preview/override redesign.**
   - Swapped **Simulation & Physics** into Tab 2 and **Visual Effects** into Tab 3 across both desktop Config (`src/EMAPSSN_Config.py`) and VR Config (`opt_vr/src/EMAPSSN_Config_VR.py`), placing the two cache-bound tabs first (`Inputs & Layout`, `Simulation & Physics`) and environment/presentation tabs after (`Visual Effects`, `Directories`).
-  - Removed the `Saved Config:` bar from Tab 1 (`Inputs & Layout`) only (Tabs 2–4 retain theirs) and redesigned Tab 1 top-down: aligned Row 1 (`Sequence Set` + compact `Method:`), Row 2 (`Network Edges Input` + theme-colored/greyed `Cache:` folder button), Row 3 (`Selected Cache File` listing `New Layout` and workspace `.h5` snapshots sorted most-recently-modified first), a Studio-themed **Cache Preview** card, automatic Tab 1 + Tab 2 auto-fill when selecting a cache, and live amber `!` (`triangle-alert`) override badges beside any edited cache-bound field showing its saved cache value.
+  - Removed the `Saved Config:` bar from Tab 1 (`Inputs & Layout`) only (Tabs 2–4 retain theirs) and redesigned Tab 1 top-down: aligned Row 1 (`Sequence Set` + compact `Method:`), Row 2 (`Network Edges Input` + theme-colored/greyed `Cache:` folder button), visual **Layout Cache Cards** on desktop Config (`New Layout` last, thumbnails, and full cache details plus a responsive physics table in the bottom Tip Panel; VR Config retains the `Selected Cache File` dropdown + **Cache Preview** card), automatic Tab 1 + Tab 2 auto-fill when selecting a cache (showing `(cache saved)` on Tab 2), and live amber `!` (`triangle-alert`) override badges beside any edited cache-bound field showing its saved cache value.
+- **Splash hanging-indent formatting and consistent `Global` / `Local` capitalization.** Wrapped Splash detail lines now render with clean hanging indentation, and alignment score mode labels (`Global` / `Local`) are capitalized consistently across Config, VR Config, Tools, and Viewer UIs.
 - **Renamed `color` command to `style` (removing `colour` alias).** `src/commands/color.py`
   is replaced by `src/commands/style.py`, reflecting that the command styles color,
   alpha, size, shape, and presets together; update scripts and Agent workflows from
@@ -76,6 +93,7 @@ still change before version 1.0.0.
 
 ### Fixed
 
+- **Test suite `DeferredDelete` cleanup and Windows `QWebEngineView` stability (`0xC0000005`).** Fixed `DeferredDelete` widget teardown leaks and shared a single `QWebEngineView` across web-page test harnesses to prevent intermittent Windows Chromium access-violation (`0xC0000005`) crashes while accelerating desktop and VR test runs.
 - **Splash hover feedback on inactive Windows 11 windows.** Splash window controls
   (Minimize, Close, Copy, Open log) and the `Show details` / `Hide details` toggle now
   paint their hover and pressed pills directly in `paintEvent` with `WA_Hover`, so hover
