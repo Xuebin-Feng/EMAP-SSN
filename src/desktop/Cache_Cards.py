@@ -1414,6 +1414,16 @@ def build_cache_card_tip_html(
             if physics_html:
                 parts.append(physics_html)
 
+    # 8. Subtle discoverability hint for launching directly from the card.
+    launch_hint = translate(
+        "Config",
+        "Double-click this card to launch directly with its saved settings; use Save & Run to apply overrides.",
+    )
+    parts.append(
+        f'<p style="margin: 6px 0px 0px 0px; line-height: 120%; color: {subtle};">'
+        f"{html.escape(launch_hint)}</p>"
+    )
+
     return "".join(parts)
 
 
@@ -2227,6 +2237,7 @@ class CacheLayoutCard(QFrame):
     """One clickable uniform-height card inside ``CacheCardListWidget``."""
 
     clicked = Signal(int)
+    doubleClicked = Signal(int)
 
     def __init__(
         self,
@@ -2711,6 +2722,17 @@ class CacheLayoutCard(QFrame):
             return
         super().mousePressEvent(event)
 
+    def mouseDoubleClickEvent(self, event):
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self.isEnabled()
+            and not self.is_new_layout
+        ):
+            self.doubleClicked.emit(self.index)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
     def keyPressEvent(self, event):
         key = event.key()
         if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
@@ -2936,6 +2958,7 @@ class CacheCardListWidget(QFrame):
 
     currentIndexChanged = Signal(int)
     activated = Signal(int)
+    cardDoubleClicked = Signal(int)
 
     def __init__(self, new_cache_input, *, refresh_callback=None, parent=None):
         super().__init__(parent)
@@ -3150,6 +3173,7 @@ class CacheCardListWidget(QFrame):
         if is_new_layout and self._new_cache_input is not None:
             card.attach_new_cache_input(self._new_cache_input)
         card.clicked.connect(self._on_card_clicked)
+        card.doubleClicked.connect(self._on_card_double_clicked)
         card.setVisible(True)
         self._cards_layout.addWidget(card)
         self._items.append({
@@ -3176,6 +3200,16 @@ class CacheCardListWidget(QFrame):
         self._apply_selection(index, emit_change=not self.signalsBlocked())
         if not self.signalsBlocked():
             self.activated.emit(index)
+
+    def _on_card_double_clicked(self, index):
+        if not self.isEnabled() or not (0 <= index < len(self._items)):
+            return
+        item = self._items[index]
+        if item["card"].is_new_layout or item["data"] is None:
+            return
+        self._apply_selection(index, emit_change=not self.signalsBlocked())
+        if not self.signalsBlocked():
+            self.cardDoubleClicked.emit(index)
 
     def _apply_selection(self, index, *, emit_change):
         changed = index != self._current_index

@@ -668,5 +668,516 @@ class ModuleSettingsLoadTests(unittest.TestCase):
         self.assertEqual(name, "Set_A")
 
 
+class CacheCardDoubleClickLaunchTests(unittest.TestCase):
+    """Double-clicking a saved layout cache card resets Tab 1/Tab 2 and launches with saved settings."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from utilities import Hardware_Acceleration as Hardware_Utils  # noqa: F401 - preload torch before PySide6
+        from PySide6.QtWidgets import QApplication
+        from desktop import Studio_Theme
+        from tests.config_gui_loader import load_config_namespace
+
+        cls.namespace = load_config_namespace()
+        cls.cache_manifest = cls.namespace["cache_manifest"]
+        cls.app = QApplication.instance() or QApplication([])
+        cls.namespace["configure_qt_application_fonts"](cls.app)
+        prev = (
+            Studio_Theme.theme_color(),
+            Studio_Theme.high_contrast(),
+            Studio_Theme.is_dark(),
+        )
+        Studio_Theme.set_theme_color(
+            Studio_Theme.DEFAULT_THEME_COLOR, high_contrast=False, dark=False
+        )
+        cls.addClassCleanup(
+            Studio_Theme.set_theme_color,
+            prev[0],
+            high_contrast=prev[1],
+            dark=prev[2],
+        )
+
+    def _flush(self):
+        for _ in range(4):
+            self.app.processEvents()
+
+    def _close_window(self, window):
+        from tests.theme_fixture import destroy_widget
+
+        destroy_widget(window, self.app)
+
+    def _wait_discovery(self, window, timeout_s=10.0):
+        deadline = time.monotonic() + timeout_s
+        while (
+            window._cache_hash_pending_keys is not None or window._cache_hash_workers
+        ) and time.monotonic() < deadline:
+            self.app.processEvents()
+            time.sleep(0.01)
+        self._flush()
+
+    def _create_workspace_fixture(self, root: Path):
+        import h5py
+        import numpy as np
+
+        cm = self.cache_manifest
+        fasta_dir = root / "inputs" / "Sequence_Sets"
+        hdf5_dir = root / "inputs" / "Networks_EValues"
+        msa_dir = root / "inputs" / "Multiple_Alignments"
+        embed_dir = root / "Embeddings"
+        external_dir = root / "external_inputs"
+        layouts_dir = root / "cache" / "Saved_Layouts"
+        for folder in (fasta_dir, hdf5_dir, msa_dir, embed_dir, external_dir, layouts_dir):
+            folder.mkdir(parents=True, exist_ok=True)
+
+        fasta = fasta_dir / "Fungal_Expansins.fasta"
+        fasta.write_text(">seqA\nAAAA\n>seqB\nAAAT\n>seqC\nAATT\n", encoding="utf-8")
+        net = hdf5_dir / "Fungal_[ankh_large].h5"
+        with h5py.File(net, "w") as hf:
+            hf.attrs["model_name"] = "ankh_large"
+            hf.create_dataset("headers", data=[b"seqA", b"seqB", b"seqC"])
+            hf.create_dataset("i", data=np.asarray([0, 0, 1], dtype=np.uint16))
+            hf.create_dataset("j", data=np.asarray([1, 2, 2], dtype=np.uint16))
+            hf.create_dataset("g_score", data=np.asarray([50.0, 40.0, 30.0], dtype=np.float32))
+            hf.create_dataset("l_score", data=np.asarray([45.0, 35.0, 25.0], dtype=np.float32))
+            hf.create_dataset("g_len", data=np.asarray([100, 100, 100], dtype=np.int32))
+            hf.create_dataset("l_len", data=np.asarray([90, 90, 90], dtype=np.int32))
+            hf.create_dataset("seq_lens", data=np.asarray([100, 100, 100], dtype=np.int32))
+
+        msa_present = msa_dir / "expansins_alignment_sparse.h5"
+        msa_present.write_bytes(b"stub-msa")
+        msa_other = msa_dir / "alt_msa.fasta"
+        msa_other.write_text(">seqA\nAAAA\n", encoding="utf-8")
+        embed_present = embed_dir / "expansins_ankh.h5"
+        embed_present.write_bytes(b"stub-embed")
+        external_embed = external_dir / "outside_combo_embed.h5"
+        external_embed.write_bytes(b"stub-external-embed")
+
+        seq_fp = cm.fingerprint_file(fasta)
+        net_fp = cm.fingerprint_file(net)
+        compat = cm.build_workspace_compatibility(
+            seq_fp["sha256"], net_fp["sha256"], layout_mode="physics"
+        )
+        manifest = cm.build_workspace_manifest(
+            seq_fp, net_fp, compat, network_type="alignment"
+        )
+        ws_name = cm.build_workspace_folder_name(fasta, net, layout_mode="physics")
+        ws_folder = layouts_dir / ws_name
+        cm.write_manifest_atomic(ws_folder, manifest)
+
+        def write_cache(path: Path, session_config, *, mtime: float):
+            with h5py.File(path, "w") as hf:
+                hf.attrs["cache_manifest_id"] = manifest["manifest_id"]
+                hf.attrs["layout_dimensions"] = 2
+                if session_config is not None:
+                    hf.attrs[cm.SESSION_CONFIG_ATTR] = json.dumps(session_config)
+                hf.create_dataset("positions", data=np.zeros((3, 2), dtype=np.float32))
+                hf.create_dataset("connectivity", data=np.zeros((2, 2), dtype=np.int32))
+                hf.create_dataset("edge_scores", data=np.ones((2,), dtype=np.float32))
+            os.utime(path, (mtime, mtime))
+
+        sc_v2 = {
+            "schema_version": 2,
+            "layout_method": "ssn",
+            "layout_dimensions": 2,
+            "network_type": "alignment",
+            "alignment_score": "local",
+            "normalization": "shorter_sequence",
+            "top_edge_percent": 10.0,
+            "similarity_threshold": None,
+            "min_occupancy_percent": 12.5,
+            "msa_file": str(msa_present),
+            "embedding_file": None,
+            "alignment_reference_id": "XP_007399765.1",
+            "alignment_offset": 9,
+            "physics": {
+                "LAYOUT_DEVICE_SELECTION": "auto",
+                "SPRING_K": 2.0,
+                "COULOMB_K": 18.0,
+                "COULOMB_CUTOFF": 50.0,
+                "DAMPING": 0.85,
+                "DT": 0.008,
+                "AUTO_DT": True,
+                "MAX_STEPS": 5000,
+                "RMSD_THRESHOLD": 0.0002,
+                "PERCENTAGE_DROP_THRESHOLD": 0.25,
+                "RMSD_WINDOW": 100,
+                "ENABLE_PROGRESSIVE_SIMULATION": True,
+                "PACKING_GEOMETRY": "Circle",
+                "PACKING_GRID_SIZE": 6.0,
+                "LAYOUT_SEED": 42,
+            },
+            "node_count": 3,
+            "edge_count": 2,
+            "saved_at_utc": "2026-12-19T14:10:00Z",
+        }
+        sc_v1 = {
+            "schema_version": 2,
+            "layout_method": "ssn",
+            "layout_dimensions": 2,
+            "network_type": "alignment",
+            "alignment_score": "global",
+            "normalization": "alignment_length",
+            "top_edge_percent": None,
+            "similarity_threshold": 0.45,
+            "min_occupancy_percent": 15.0,
+            "msa_file": "",
+            "embedding_file": str(external_embed),
+            "alignment_reference_id": "",
+            "alignment_offset": 0,
+            "physics": {
+                "LAYOUT_DEVICE_SELECTION": "cuda:7",
+                "SPRING_K": 3.5,
+                "COULOMB_K": 12.0,
+                "COULOMB_CUTOFF": 40.0,
+                "DAMPING": 0.8,
+                "DT": 0.01,
+                "AUTO_DT": False,
+                "MAX_STEPS": 8000,
+                "RMSD_THRESHOLD": 0.0005,
+                "PERCENTAGE_DROP_THRESHOLD": 0.2,
+                "RMSD_WINDOW": 80,
+                "ENABLE_PROGRESSIVE_SIMULATION": False,
+                "PACKING_GEOMETRY": "Square",
+                "PACKING_GRID_SIZE": 12.0,
+                "LAYOUT_SEED": 7,
+            },
+            "node_count": 3,
+            "edge_count": 2,
+            "saved_at_utc": "2026-12-18T09:15:00Z",
+        }
+        v2 = ws_folder / "version_02.h5"
+        v1 = ws_folder / "version_01.h5"
+        legacy = ws_folder / "legacy_v0.h5"
+        write_cache(v2, sc_v2, mtime=1_735_000_200)
+        write_cache(v1, sc_v1, mtime=1_735_000_100)
+        write_cache(legacy, None, mtime=1_735_000_050)
+        return {
+            "fasta": fasta,
+            "net": net,
+            "ws_folder": ws_folder,
+            "v2": v2,
+            "v1": v1,
+            "legacy": legacy,
+            "msa_present": msa_present,
+            "msa_other": msa_other,
+            "embed_present": embed_present,
+            "external_embed": external_embed,
+            "sc_v2": sc_v2,
+            "sc_v1": sc_v1,
+        }
+
+    def _open_window(self, root: Path, *, settings_file: Path, initial_custom: dict):
+        from tests.config_gui_loader import directory_globals
+
+        gui_class = self.namespace["ConfigGUI"]
+        ns = gui_class._read_custom_settings.__globals__
+        patcher_globals = mock.patch.dict(
+            ns,
+            {**directory_globals(ns, root), "DEFAULT_SETTINGS_FILE": str(settings_file)},
+        )
+        patcher_read = mock.patch.object(
+            gui_class, "_read_custom_settings", return_value=dict(initial_custom)
+        )
+        patcher_globals.start()
+        patcher_read.start()
+        self.addCleanup(patcher_read.stop)
+        self.addCleanup(patcher_globals.stop)
+        window = gui_class()
+        self.addCleanup(self._close_window, window)
+        window.resize(1280, 860)
+        window.show()
+        self._flush()
+        return window, ns
+
+    def test_double_clicking_saved_cache_card_resets_overrides_launches_and_guards_repeat(self):
+        from types import SimpleNamespace
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QMessageBox
+        from desktop.Desktop_App import combo_value, select_combo_value
+        from tests.config_gui_loader import directory_settings
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fx = self._create_workspace_fixture(root)
+            settings_file = root / "viewer_settings.json"
+            initial_custom = {
+                **directory_settings(root),
+                "SPRING_K": 15.5,
+                "DAMPING": 0.72,
+                "AUTO_DT": False,
+                "DT": 0.015,
+            }
+            settings_file.write_text(json.dumps(initial_custom, indent=2), encoding="utf-8")
+
+            window, ns = self._open_window(
+                root, settings_file=settings_file, initial_custom=initial_custom
+            )
+            window.cb_fasta.refresh_callback()
+            window.cb_hdf5.refresh_callback()
+            window.cb_msa.refresh_callback()
+            window.cb_embed.refresh_callback()
+            window.cb_fasta.setCurrentText(fx["fasta"].name)
+            window.cb_hdf5.setCurrentText(fx["net"].name)
+            self._wait_discovery(window)
+
+            card_list = window.cache_card_list
+            cards = card_list.cardWidgets()
+            # Ordered newest first: version_02, version_01, legacy_v0, New Layout.
+            self.assertEqual(len(cards), 4)
+            self.assertEqual(card_list.currentIndex(), 0)
+            self.assertEqual(card_list.new_layout_index(), 3)
+
+            double_clicked_indices = []
+            card_list.cardDoubleClicked.connect(double_clicked_indices.append)
+
+            captured_launches = []
+            captured_snapshot_calls = []
+            real_snapshot = ns["_create_viewer_settings_snapshot"]
+
+            def capture_snapshot(settings, *, overrides=None):
+                path = real_snapshot(settings, overrides=overrides)
+                captured_snapshot_calls.append((dict(settings), overrides, path))
+                return path
+
+            def capture_handoff(_script_dir, env, settings_path=None):
+                snap_path = Path(settings_path or env["SSN_VIEWER_SETTINGS_PATH"])
+                doc = json.loads(snap_path.read_text(encoding="utf-8"))
+                captured_launches.append((dict(env), doc))
+                snap_path.unlink(missing_ok=True)
+
+            timers = []
+            stand_in_timer = SimpleNamespace(singleShot=lambda *args: timers.append(args))
+
+            # 1. Double-clicking the "New Layout" card does NOT emit cardDoubleClicked or launch.
+            with mock.patch.dict(
+                ns,
+                {
+                    "_create_viewer_settings_snapshot": capture_snapshot,
+                    "_handoff_to_viewer": capture_handoff,
+                    "_handoff_to_layout_generator": mock.Mock(
+                        side_effect=AssertionError("layout generator must not launch")
+                    ),
+                    "QTimer": stand_in_timer,
+                },
+            ), mock.patch.object(QMessageBox, "critical") as critical:
+                QTest.mouseDClick(cards[3], Qt.MouseButton.LeftButton)
+                self._flush()
+                self.assertEqual(double_clicked_indices, [])
+                self.assertEqual(captured_launches, [])
+                self.assertFalse(window._save_run_paused)
+                critical.assert_not_called()
+
+            # Select card 0 (version_02.h5) and override Tab 1 + Tab 2 + customize Tab 3 & Tab 4.
+            card_list.setCurrentIndex(0)
+            self._flush()
+            window.cb_msa.setCurrentText(fx["msa_other"].name)
+            window.cb_embed.setCurrentText(fx["embed_present"].name)
+            window.line_ref.setText("OVERRIDE_REF")
+            window.spin_alignment_offset.setValue(42)
+            window.spin_min_occ.setValue(33.0)
+            select_combo_value(window.cb_score_mode, "global")
+            window.update_norm_mode_options()
+            select_combo_value(window.cb_norm_mode, "alignment_length")
+            window._set_edge_filter_mode(ns["EDGE_FILTER_MODE_THRESHOLD"], update=True)
+            window.spin_thresh.setOptionalValue(0.75)
+            # Tab 2 overrides (even switching away from (cache saved) to (custom) first)
+            phys_combo = window.profile_selectors["simulation_physics"]
+            select_combo_value(phys_combo, "(custom)")
+            window.inputs["SPRING_K"].setValue(9.5)
+            window.inputs["COULOMB_K"].setValue(22.0)
+            window.inputs["DAMPING"].setValue(0.55)
+            window.inputs["AUTO_DT"].setChecked(False)
+            window.inputs["DT"].setText("0.02")
+            # Tab 3 Visual Effects & Tab 4 Directories customizations (must be preserved!)
+            window.inputs["NODE_SIZE"].setValue(17)
+            window.inputs["EDGE_ALPHA"].setValue(0.45)
+            window.inputs["TEXT_SIZE"].setValue(14)
+            window.inputs["BACKGROUND_COLOR"].setText("#123456")
+            window.inputs["METADATA_DIR"].setText("$input_file$/Custom_Meta")
+            self._flush()
+
+            self.assertIn("MSA_FILE", window._active_cache_overrides)
+            self.assertIn("EMBED_FILE", window._active_cache_overrides)
+            self.assertIn("ALIGNMENT_REFERENCE", window._active_cache_overrides)
+            self.assertIn("ALIGNMENT_SCORE", window._active_cache_overrides)
+            self.assertIn("TOP_EDGE_PERCENT", window._active_cache_overrides)
+            self.assertIn("SPRING_K", window._active_cache_overrides)
+            self.assertTrue(window.override_badges["MSA_FILE"].isVisibleTo(window))
+            self.assertFalse(window.override_badges["SPRING_K"].isHidden())
+
+            # 2. Double-clicking already-selected card 0 resets Tab 1 & Tab 2, clears badges,
+            #    launches with overrides=None, preserves Tab 3 & Tab 4, and protects custom physics on disk.
+            with mock.patch.dict(
+                ns,
+                {
+                    "_create_viewer_settings_snapshot": capture_snapshot,
+                    "_handoff_to_viewer": capture_handoff,
+                    "QTimer": stand_in_timer,
+                },
+            ), mock.patch.object(QMessageBox, "critical") as critical:
+                # Right-click double click is ignored.
+                QTest.mouseDClick(cards[0], Qt.MouseButton.RightButton)
+                self._flush()
+                self.assertEqual(double_clicked_indices, [])
+                self.assertEqual(captured_launches, [])
+
+                # Real left double-click on the card title area (verifying child labels do not intercept).
+                QTest.mouseDClick(cards[0], Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, cards[0].title_label.geometry().center())
+                self._flush()
+
+                critical.assert_not_called()
+                self.assertEqual(double_clicked_indices, [0])
+                self.assertEqual(len(captured_launches), 1)
+                self.assertEqual(len(timers), 1)
+                self.assertEqual(timers[0][:2], (ns["CONFIG_RUN_BUTTON_PAUSE_MS"], window.btn_save_run))
+                self.assertTrue(window._save_run_paused)
+                self.assertFalse(window.btn_save_run.isEnabled())
+
+                # 3. Rapid repeat double-click & Save & Run click while paused must NOT launch a second Viewer.
+                QTest.mouseDClick(cards[0], Qt.MouseButton.LeftButton)
+                QTest.mouseClick(window.btn_save_run, Qt.MouseButton.LeftButton)
+                self._flush()
+                self.assertEqual(len(captured_launches), 1)
+
+                # End pause -> button re-enables.
+                timers[-1][2]()
+                self._flush()
+                self.assertFalse(window._save_run_paused)
+                self.assertTrue(window.btn_save_run.isEnabled())
+
+            # Verify Tab 1 & Tab 2 widgets visibly reverted to version_02.h5's saved settings.
+            self.assertEqual(window.cb_msa.currentText(), fx["msa_present"].name)
+            self.assertEqual(window.cb_embed.currentText(), "")
+            self.assertEqual(window.line_ref.text(), "XP_007399765.1")
+            self.assertEqual(window.spin_alignment_offset.value(), 9)
+            self.assertAlmostEqual(window.spin_min_occ.value(), 12.5)
+            self.assertEqual(combo_value(window.cb_score_mode), "local")
+            self.assertEqual(combo_value(window.cb_norm_mode), "shorter_sequence")
+            self.assertAlmostEqual(window.spin_top.optionalValue(), 10.0)
+            self.assertIsNone(window.spin_thresh.optionalValue())
+            self.assertEqual(combo_value(phys_combo), ns["CACHE_LOADED_PROFILE"])
+            self.assertAlmostEqual(window.inputs["SPRING_K"].value(), 2.0)
+            self.assertAlmostEqual(window.inputs["COULOMB_K"].value(), 18.0)
+            self.assertAlmostEqual(window.inputs["DAMPING"].value(), 0.85)
+            self.assertTrue(window.inputs["AUTO_DT"].isChecked())
+            self.assertEqual(window.inputs["DT"].text(), "0.008")
+            self.assertEqual(window._active_cache_overrides, {})
+            self.assertFalse(window.override_badges["MSA_FILE"].isVisible())
+            self.assertTrue(window.override_badges["SPRING_K"].isHidden())
+
+            # Verify launch snapshot & env for card 0.
+            launch_env, snap_doc = captured_launches[0]
+            raw_settings, raw_overrides, _ = captured_snapshot_calls[0]
+            self.assertIsNone(raw_overrides)
+            self.assertNotIn("overrides", snap_doc)
+            self.assertEqual(launch_env["SSN_TARGET_CACHE_MODE"], "existing")
+            self.assertEqual(
+                launch_env["SSN_TARGET_CACHE_PATH"],
+                f"{fx['ws_folder'].name}/{fx['v2'].name}",
+            )
+            self.assertEqual(Path(snap_doc["alignment"]["MSA_FILE"]).resolve(), fx["msa_present"].resolve())
+            self.assertEqual(snap_doc["alignment"]["ALIGNMENT_REFERENCE"], "XP_007399765.1")
+            self.assertEqual(snap_doc["alignment"]["ALIGNMENT_OFFSET"], 9)
+            self.assertAlmostEqual(snap_doc["alignment"]["FILTER_MIN_OCCUPANCY"], 12.5)
+            self.assertEqual(snap_doc["embedding"]["EMBED_FILE"], "")
+            self.assertEqual(raw_settings["ALIGNMENT_SCORE"], "local")
+            self.assertEqual(raw_settings["NORM_MODE"], "shorter_sequence")
+            self.assertAlmostEqual(raw_settings["TOP_EDGE_PERCENT"], 10.0)
+            self.assertIsNone(raw_settings["SIMILARITY_THRESHOLD"])
+            self.assertAlmostEqual(raw_settings["SPRING_K"], 2.0)
+            # Tab 3 Visual Effects & Tab 4 Directories preserved!
+            self.assertEqual(int(snap_doc["visualization"]["NODE_SIZE"]), 17)
+            self.assertAlmostEqual(float(snap_doc["visualization"]["EDGE_ALPHA"]), 0.45)
+            self.assertEqual(int(snap_doc["visualization"]["TEXT_SIZE"]), 14)
+            self.assertEqual(snap_doc["visualization"]["BACKGROUND_COLOR"], "#123456")
+            self.assertEqual(snap_doc["directories"]["METADATA_DIR"], "$input_file$/Custom_Meta")
+
+            # Verify Tab 2's saved custom physics profile on disk was NOT overwritten!
+            saved_on_disk = json.loads(settings_file.read_text(encoding="utf-8"))
+            self.assertAlmostEqual(saved_on_disk["SPRING_K"], 15.5)
+            self.assertAlmostEqual(saved_on_disk["DAMPING"], 0.72)
+            self.assertFalse(saved_on_disk["AUTO_DT"])
+            self.assertAlmostEqual(saved_on_disk["DT"], 0.015)
+
+            # 4. Double-clicking UNSELECTED card 1 (version_01.h5: empty MSA, external Embed
+            #    absent from EMBED_DIR combo, unavailable GPU device "cuda:7") launches cleanly!
+            captured_launches.clear()
+            captured_snapshot_calls.clear()
+            with mock.patch.dict(
+                ns,
+                {
+                    "_create_viewer_settings_snapshot": capture_snapshot,
+                    "_handoff_to_viewer": capture_handoff,
+                    "QTimer": stand_in_timer,
+                },
+            ), mock.patch.object(QMessageBox, "critical") as critical:
+                QTest.mouseDClick(cards[1], Qt.MouseButton.LeftButton)
+                self._flush()
+                critical.assert_not_called()
+                self.assertEqual(card_list.currentIndex(), 1)
+                self.assertEqual(len(captured_launches), 1)
+                timers[-1][2]()
+                self._flush()
+
+            env_v1, snap_v1 = captured_launches[0]
+            raw_v1, ov_v1, _ = captured_snapshot_calls[0]
+            self.assertIsNone(ov_v1)
+            self.assertNotIn("overrides", snap_v1)
+            self.assertEqual(
+                env_v1["SSN_TARGET_CACHE_PATH"],
+                f"{fx['ws_folder'].name}/{fx['v1'].name}",
+            )
+            self.assertEqual(window.cb_msa.currentText(), "")
+            self.assertEqual(snap_v1["alignment"]["MSA_FILE"], "")
+            self.assertEqual(snap_v1["alignment"]["ALIGNMENT_REFERENCE"], "")
+            self.assertEqual(snap_v1["alignment"]["ALIGNMENT_OFFSET"], 0)
+            # External embedding path preserved verbatim (not rewritten under EMBED_DIR)!
+            self.assertEqual(
+                Path(snap_v1["embedding"]["EMBED_FILE"]).resolve(),
+                fx["external_embed"].resolve(),
+            )
+            self.assertAlmostEqual(raw_v1["SIMILARITY_THRESHOLD"], 0.45)
+            self.assertIsNone(raw_v1["TOP_EDGE_PERCENT"])
+            self.assertAlmostEqual(raw_v1["SPRING_K"], 3.5)
+            self.assertEqual(window.cb_layout_device.currentData(), "cuda:7")
+            self.assertEqual(window._active_cache_overrides, {})
+            # Tab 2 saved custom physics STILL untouched on disk!
+            saved_after_v1 = json.loads(settings_file.read_text(encoding="utf-8"))
+            self.assertAlmostEqual(saved_after_v1["SPRING_K"], 15.5)
+
+            # 5. Double-clicking legacy cache card (index 2, no session_config) launches cleanly with overrides=None.
+            captured_launches.clear()
+            captured_snapshot_calls.clear()
+            with mock.patch.dict(
+                ns,
+                {
+                    "_create_viewer_settings_snapshot": capture_snapshot,
+                    "_handoff_to_viewer": capture_handoff,
+                    "QTimer": stand_in_timer,
+                },
+            ), mock.patch.object(QMessageBox, "critical") as critical:
+                QTest.mouseDClick(cards[2], Qt.MouseButton.LeftButton)
+                self._flush()
+                critical.assert_not_called()
+                self.assertEqual(card_list.currentIndex(), 2)
+                self.assertEqual(len(captured_launches), 1)
+                self.assertIsNone(window._active_cache_session_config)
+                self.assertIsNone(captured_snapshot_calls[0][1])
+                self.assertNotIn("overrides", captured_launches[0][1])
+                self.assertEqual(
+                    captured_launches[0][0]["SSN_TARGET_CACHE_PATH"],
+                    f"{fx['ws_folder'].name}/{fx['legacy'].name}",
+                )
+                timers[-1][2]()
+                self._flush()
+
+            # 6. Discoverability hint is present in both card tip HTML and TARGET_CACHE_FILE Tip.
+            self.assertIn("Double-click", card_list.cardTipHtml(0))
+            window.tip_panel.setTip(window._field_tips["TARGET_CACHE_FILE"])
+            self.assertIn("Double-click", window.tip_panel.toPlainText())
+
+
 if __name__ == "__main__":
     unittest.main()

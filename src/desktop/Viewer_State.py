@@ -896,13 +896,14 @@ def _paths_equal(left, right, *, default_dir_key=None, project_root=None, direct
     if _canonical_path_key(res_a) == _canonical_path_key(res_b):
         return True
 
-    # If neither resolved path exists on disk (e.g. a cross-PC cache referencing a
-    # missing file auto-filled into the local MSA_DIR/EMBED_DIR combo), avoid a
-    # contradictory override badge when one path sits directly in default_dir and
-    # both refer to the exact same filename.
+    # If a cache's saved file is absent from default_dir (either genuinely missing
+    # cross-PC, or located outside default_dir), Config's basename-only combo box
+    # auto-fills it as default_dir/<basename> (which does not exist on disk). Avoid
+    # a contradictory override badge in that case, while still flagging two distinct
+    # existing files that merely share a basename.
     exists_a = not cache_manifest._is_non_native_windows_abs(res_a) and os.path.isfile(res_a)
     exists_b = not cache_manifest._is_non_native_windows_abs(res_b) and os.path.isfile(res_b)
-    if not exists_a and not exists_b and default_dir_key:
+    if not (exists_a and exists_b) and default_dir_key:
         default_dir = cache_manifest._resolve_default_input_dir(
             default_dir_key, project_root=project_root, directories=directories
         )
@@ -919,7 +920,7 @@ def _paths_equal(left, right, *, default_dir_key=None, project_root=None, direct
                     not cache_manifest._is_non_native_windows_abs(res_b)
                     and _canonical_path_key(os.path.dirname(os.path.abspath(res_b))) == dir_key
                 )
-                if in_default_a or in_default_b:
+                if (not exists_a and in_default_a) or (not exists_b and in_default_b):
                     return True
     return False
 

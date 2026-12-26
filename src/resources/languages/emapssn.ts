@@ -747,6 +747,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Double-click this card to launch directly with its saved settings; use Save &amp; Run to apply overrides.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Generate a new layout cache in this workspace.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1600,6 +1604,10 @@
     </message>
     <message>
         <source>Each card previews the saved network layout alongside its scoring, filter, MSA, and embedding; choosing a card auto-fills the fields below and Simulation &amp; Physics, and editing any field shows an amber override indicator.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Double-click a saved cache card to launch it directly with its saved settings, resetting any Inputs &amp; Layout or Simulation &amp; Physics overrides; click Save &amp; Run instead to apply overrides.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

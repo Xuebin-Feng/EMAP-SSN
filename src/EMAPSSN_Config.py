@@ -2249,6 +2249,8 @@ if __name__ == "__main__":
                                         break
                             if existing_idx < 0:
                                 widget.addItem(text_value)
+                        elif key in {"MSA_FILE", "EMBED_FILE"} and widget.findText("") < 0:
+                            widget.insertItem(0, "")
                     widget.setCurrentText(text_value)
             elif isinstance(widget, QPushButton) and widget.isCheckable():
                 widget.setChecked(bool(value))
@@ -3412,7 +3414,10 @@ if __name__ == "__main__":
                     translate("Config", "Selects `{entry}` to generate a fresh cache, or chooses an existing 2D layout cache (`.h5`) card from this workspace folder.").format(
                         entry=translate("Config", "New Layout")
                     ),
-                    details=(translate("Config", "Each card previews the saved network layout alongside its scoring, filter, MSA, and embedding; choosing a card auto-fills the fields below and Simulation & Physics, and editing any field shows an amber override indicator."),),
+                    details=(
+                        translate("Config", "Each card previews the saved network layout alongside its scoring, filter, MSA, and embedding; choosing a card auto-fills the fields below and Simulation & Physics, and editing any field shows an amber override indicator."),
+                        translate("Config", "Double-click a saved cache card to launch it directly with its saved settings, resetting any Inputs & Layout or Simulation & Physics overrides; click Save & Run instead to apply overrides."),
+                    ),
                 ),
                 "NEW_CACHE_NAME": Tip(
                     translate("Config", "Specifies a custom filename when saving a new layout configuration iteration."),
@@ -5063,6 +5068,7 @@ if __name__ == "__main__":
 
             self.cb_cache_file.currentIndexChanged.connect(self._cache_file_selection_changed)
             self.cb_cache_file.activated.connect(self._cache_file_activated)
+            self.cache_card_list.cardDoubleClicked.connect(self._run_cache_from_card)
 
             # --- Bottom Horizontal Divider ---
             self.cache_file_separator = self._add_padded_separator(
@@ -6866,6 +6872,12 @@ if __name__ == "__main__":
             """Save & Run is on while a cache can be launched, except in the pause after a click."""
             self.btn_save_run.setEnabled(self._cache_launch_allowed and not self._save_run_paused)
 
+        def _start_save_run_pause(self):
+            self._save_run_paused = True
+            self._update_save_run_button()
+            # Timed on the button, so the timer goes with it if the window closes first.
+            QTimer.singleShot(CONFIG_RUN_BUTTON_PAUSE_MS, self.btn_save_run, self._end_save_run_pause)
+
         def _save_and_run_from_button(self):
             """Save & Run from its button, greyed out for CONFIG_RUN_BUTTON_PAUSE_MS.
 
@@ -6873,18 +6885,94 @@ if __name__ == "__main__":
             click, queued meanwhile, reaches a disabled button and is dropped. A
             cache check that ends in the pause leaves the button grey until it ends.
             """
-            self._save_run_paused = True
-            self._update_save_run_button()
-            # Timed on the button, so the timer goes with it if the window closes first.
-            QTimer.singleShot(CONFIG_RUN_BUTTON_PAUSE_MS, self.btn_save_run, self._end_save_run_pause)
+            self._start_save_run_pause()
             self.save_and_run()
+
+        def _run_cache_from_card(self, index):
+            """Launch an existing layout cache directly by double-clicking its card.
+
+            Restores Inputs & Layout (below the workspace divider) and Simulation & Physics
+            to the cache's saved session configuration and launches the Viewer without
+            applying any pending UI overrides.
+            """
+            if (
+                self._save_run_paused
+                or not self._cache_launch_allowed
+                or not self.current_cache_folder
+                or not self.cb_cache_file.isEnabled()
+            ):
+                return
+            if not (0 <= index < self.cb_cache_file.count()) or self._new_cache_selected(index):
+                return
+            rel_path = self.cb_cache_file.itemData(index)
+            if not rel_path:
+                return
+
+            self._start_save_run_pause()
+
+            if self.cb_cache_file.currentIndex() != index:
+                self.cb_cache_file.setCurrentIndex(index)
+
+            saved_layout_dir = os.path.abspath(
+                self._resolved_directory_input("SAVED_LAYOUT_DIR")
+            )
+            try:
+                abs_path = cache_manifest.resolve_relative_cache_path(
+                    saved_layout_dir, rel_path
+                )
+            except (OSError, ValueError):
+                abs_path = None
+
+            info = None
+            if abs_path and os.path.isfile(abs_path):
+                try:
+                    info = cache_manifest.inspect_layout_cache(
+                        abs_path,
+                        project_root=PROJECT_ROOT,
+                        directories=self._cache_directories_map(),
+                    )
+                except OSError:
+                    info = None
+            if info is None:
+                info = self._workspace_cache_entries.get(rel_path)
+            if info is None:
+                info = self.cb_cache_file.itemInfo(index)
+            if info is None:
+                info = self._active_cache_info
+
+            session_config = info.get("session_config") if isinstance(info, dict) else None
+            if not isinstance(session_config, dict) and abs_path and os.path.isfile(abs_path):
+                try:
+                    session_config = cache_manifest.read_cache_session_config(abs_path)
+                except OSError:
+                    session_config = None
+            if (
+                not isinstance(session_config, dict)
+                and info is None
+                and isinstance(self._active_cache_session_config, dict)
+            ):
+                session_config = self._active_cache_session_config
+
+            if isinstance(info, dict):
+                self._active_cache_info = info
+            self._active_cache_session_config = (
+                session_config if isinstance(session_config, dict) else None
+            )
+
+            if isinstance(self._active_cache_session_config, dict):
+                self._autofill_from_session_config(self._active_cache_session_config)
+            else:
+                self._exit_cache_physics_profile()
+            self._update_cache_override_indicators()
+
+            self.save_and_run(use_cache_saved_settings=True)
 
         def _end_save_run_pause(self):
             self._save_run_paused = False
             self._update_save_run_button()
 
-        def save_and_run(self):
-            if not self.uses_manifold_layout():
+        def save_and_run(self, *, use_cache_saved_settings=False):
+            if not self.uses_manifold_layout() and not use_cache_saved_settings:
                 try:
                     Hardware_Utils.resolve_device_selection(
                         self.cb_layout_device.currentData()
@@ -6954,7 +7042,17 @@ if __name__ == "__main__":
                         session_config = cache_manifest.read_cache_session_config(resolved_target_path)
                     except OSError:
                         session_config = None
-                if isinstance(session_config, dict):
+                if use_cache_saved_settings:
+                    if isinstance(session_config, dict):
+                        saved_settings = session_config_to_viewer_settings(
+                            session_config,
+                            project_root=PROJECT_ROOT,
+                            directories=self._cache_directories_map(),
+                        )
+                        if saved_settings:
+                            settings_data.update(saved_settings)
+                    viewer_overrides = None
+                elif isinstance(session_config, dict):
                     viewer_overrides = extract_viewer_overrides_payload(
                         self._current_cache_comparison_values(),
                         session_config,
