@@ -943,5 +943,653 @@ class CacheDiscoveryRaceTests(unittest.TestCase):
             )
 
 
+class CacheResizeHandleTests(unittest.TestCase):
+    """Interactive vertical drag bar (cache_file_separator) for CacheCardListWidget."""
+
+    @classmethod
+    def setUpClass(cls):
+        from utilities import Hardware_Acceleration as Hardware_Utils  # noqa: F401 - load torch before PySide6
+        from PySide6.QtWidgets import QApplication
+        from tests.config_gui_loader import load_config_namespace
+
+        cls.namespace = load_config_namespace()
+        cls.app = QApplication.instance() or QApplication([])
+        cls.namespace["configure_qt_application_fonts"](cls.app)
+
+    def setUp(self):
+        from tests.config_cache_fixtures import stop_cache_hash_workers
+        from tests.config_gui_loader import open_config_window
+
+        self._temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self._temp_dir.cleanup)
+        self._root = pathlib.Path(self._temp_dir.name)
+        self._settings_path = self._root / "app_settings.json"
+        self._env_patch = mock.patch.dict(
+            os.environ, {"SSN_APP_SETTINGS_PATH": str(self._settings_path)}
+        )
+        self._env_patch.start()
+        self.addCleanup(self._env_patch.stop)
+
+        self.window = open_config_window(self.namespace["ConfigGUI"], self._root)
+        stop_cache_hash_workers(self.window)
+        self.addCleanup(destroy_widget, self.window, self.app)
+        self.window.resize(960, 820)
+        self.window.show()
+        self._flush()
+
+    def _flush(self):
+        for _ in range(4):
+            self.app.processEvents()
+
+    def _populate_cards(self, count, *, window=None):
+        win = self.window if window is None else window
+        card_list = win.cache_card_list
+        card_list.blockSignals(True)
+        card_list.clear()
+        for idx in range(count):
+            name = f"version_{idx:02d}.h5"
+            card_list.addItem(
+                name,
+                f"ws/{name}",
+                info={
+                    "filename": name,
+                    "session_config": {
+                        "layout_method": "ssn",
+                        "network_type": "alignment",
+                        "alignment_score": "global",
+                        "normalization": "alignment_length",
+                        "similarity_threshold": 0.4 + 0.01 * idx,
+                    },
+                },
+            )
+        card_list.setEnabled(True)
+        if count > 0:
+            card_list.setCurrentIndex(0)
+        card_list.blockSignals(False)
+        self._flush()
+
+    def _hover_handle(self, handle, local_pos):
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+
+        pt = QPointF(local_pos)
+        global_pt = QPointF(handle.mapToGlobal(pt.toPoint()))
+        move = QMouseEvent(
+            QEvent.Type.MouseMove,
+            pt,
+            global_pt,
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        handle.mouseMoveEvent(move)
+        self._flush()
+
+    def _drag_handle(self, handle, dy, *, steps=4, local_pos=None):
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+
+        local_pt = (
+            QPointF(handle.width() / 2.0, handle.height() / 2.0)
+            if local_pos is None
+            else QPointF(local_pos)
+        )
+        start_global = QPointF(handle.mapToGlobal(local_pt.toPoint()))
+        press = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            local_pt,
+            start_global,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        handle.mousePressEvent(press)
+        self._flush()
+
+        for step in range(1, max(1, steps) + 1):
+            cur_global = QPointF(
+                start_global.x(), start_global.y() + (dy * step / max(1, steps))
+            )
+            move = QMouseEvent(
+                QEvent.Type.MouseMove,
+                local_pt,
+                cur_global,
+                Qt.MouseButton.NoButton,
+                Qt.MouseButton.LeftButton,
+                Qt.KeyboardModifier.NoModifier,
+            )
+            handle.mouseMoveEvent(move)
+            self._flush()
+
+        end_global = QPointF(start_global.x(), start_global.y() + dy)
+        release = QMouseEvent(
+            QEvent.Type.MouseButtonRelease,
+            local_pt,
+            end_global,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        handle.mouseReleaseEvent(release)
+        self._flush()
+
+    def _double_click_handle(self, handle, *, local_pos=None):
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+
+        local_pt = (
+            QPointF(handle.width() / 2.0, handle.height() / 2.0)
+            if local_pos is None
+            else QPointF(local_pos)
+        )
+        global_pt = QPointF(handle.mapToGlobal(local_pt.toPoint()))
+        dbl = QMouseEvent(
+            QEvent.Type.MouseButtonDblClick,
+            local_pt,
+            global_pt,
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        handle.mouseDoubleClickEvent(dbl)
+        self._flush()
+
+    def _resize_left_panel(self, target_width, *, window=None):
+        win = self.window if window is None else window
+        right_min = max(326, win.right_panel.minimumSizeHint().width())
+        win.resize(target_width + right_min + 44, 820)
+        win.main_split.setSizes([target_width + 4, right_min])
+        self._flush()
+        delta = target_width - win.tabs.currentWidget().width()
+        if delta != 0:
+            left, right = win.main_split.sizes()
+            win.main_split.setSizes([max(1, left + delta), max(right_min, right - delta)])
+            self._flush()
+
+    def test_non_resizable_when_empty_status_or_single_row(self):
+        from PySide6.QtCore import QPoint, Qt
+        from desktop.Cache_Cards import MAX_CARD_LIST_HEIGHT
+
+        card_list = self.window.cache_card_list
+        handle = self.window.cache_file_separator
+        committed = []
+        handle.heightCommitted.connect(committed.append)
+
+        # 1. Status banner: non-resizable, arrow cursor, empty hit rect & tooltip, drag is a no-op.
+        card_list.setStatusMessage("Target Cache: Missing FASTA or HDF5", "subtle")
+        self._flush()
+        self.assertFalse(card_list.can_resize())
+        self.assertFalse(handle.is_resizable())
+        self.assertTrue(handle.handle_hit_rect().isEmpty())
+        self.assertEqual(handle.cursor().shape(), Qt.CursorShape.ArrowCursor)
+        self.assertEqual(handle.toolTip(), "")
+        status_h = card_list.height()
+        self._drag_handle(handle, 120)
+        self.assertEqual(card_list.height(), status_h)
+        self.assertEqual(card_list.max_list_height(), MAX_CARD_LIST_HEIGHT)
+        self.assertEqual(committed, [])
+
+        # 2. Empty (0 cards): non-resizable.
+        card_list.clear()
+        self._flush()
+        self.assertFalse(handle.is_resizable())
+        self.assertEqual(handle.cursor().shape(), Qt.CursorShape.ArrowCursor)
+
+        # 3. Single card (1 row): non-resizable.
+        self._populate_cards(1)
+        self.assertFalse(card_list.can_resize())
+        self.assertFalse(handle.is_resizable())
+        self.assertEqual(handle.cursor().shape(), Qt.CursorShape.ArrowCursor)
+        self.assertEqual(handle.toolTip(), "")
+        single_h = card_list.height()
+        self._drag_handle(handle, 100)
+        self.assertEqual(card_list.height(), single_h)
+        self.assertEqual(committed, [])
+
+        # 4. 2 cards switch automatically between non-resizable (1 row in 2-col wide mode)
+        #    and resizable (2 rows in 1-col narrow mode) as window width changes.
+        self._populate_cards(2)
+        self._resize_left_panel(980)
+        self.assertEqual(card_list.card_columns(), 2)
+        self.assertFalse(card_list.can_resize())
+        self.assertFalse(handle.is_resizable())
+        self.assertEqual(handle.cursor().shape(), Qt.CursorShape.ArrowCursor)
+
+        self._resize_left_panel(620)
+        self.assertEqual(card_list.card_columns(), 1)
+        self.assertTrue(card_list.can_resize())
+        self.assertTrue(handle.is_resizable())
+        self.assertFalse(handle.handle_hit_rect().isEmpty())
+        # Cursor stays ArrowCursor outside the center handle and becomes SplitVCursor on it.
+        self._hover_handle(handle, QPoint(8, handle.height() // 2))
+        self.assertEqual(handle.cursor().shape(), Qt.CursorShape.ArrowCursor)
+        self._hover_handle(handle, handle.handle_hit_rect().center())
+        self.assertEqual(handle.cursor().shape(), Qt.CursorShape.SplitVCursor)
+        self.assertTrue(bool(handle.toolTip()))
+
+    def test_drag_expand_shrink_bounds_scrollbar_and_double_click_reset(self):
+        from PySide6.QtCore import QEvent, QPoint, Qt
+        from PySide6.QtGui import QHelpEvent
+        from desktop.Cache_Cards import MAX_CARD_LIST_HEIGHT
+
+        card_list = self.window.cache_card_list
+        handle = self.window.cache_file_separator
+        self._resize_left_panel(620)
+        # 5 cards in 1 column overflows the default 248 px cap (~496 px full height).
+        self._populate_cards(5)
+        self.assertEqual(card_list.card_columns(), 1)
+        min_h, max_h = card_list.resize_height_bounds()
+        self.assertGreater(max_h, MAX_CARD_LIST_HEIGHT)
+        self.assertLess(min_h, MAX_CARD_LIST_HEIGHT)
+        self.assertEqual(card_list.height(), MAX_CARD_LIST_HEIGHT)
+        self.assertGreater(card_list.scroll_area.verticalScrollBar().maximum(), 0)
+        self.assertTrue(handle.is_resizable())
+        self.assertIn("Drag", handle.toolTip())
+
+        hit_rect = handle.handle_hit_rect()
+        center_pt = hit_rect.center()
+        left_line_pt = QPoint(max(4, hit_rect.left() - 24), handle.height() // 2)
+        right_line_pt = QPoint(min(handle.width() - 4, hit_rect.right() + 24), handle.height() // 2)
+        self.assertFalse(handle.is_on_handle(left_line_pt))
+        self.assertFalse(handle.is_on_handle(right_line_pt))
+        self.assertTrue(handle.is_on_handle(center_pt))
+
+        # Hovering the left/right line segments keeps ArrowCursor and does NOT trigger the resize tip.
+        self.window.tip_panel.setTip("Baseline tip text.")
+        for side_pt in (left_line_pt, right_line_pt):
+            self._hover_handle(handle, side_pt)
+            self.assertEqual(handle.cursor().shape(), Qt.CursorShape.ArrowCursor)
+            self.app.sendEvent(
+                handle,
+                QHelpEvent(QEvent.Type.ToolTip, side_pt, handle.mapToGlobal(side_pt)),
+            )
+            self._flush()
+            self.assertEqual(self.window.tip_panel.toPlainText().strip(), "Baseline tip text.")
+
+        # Clicking & dragging on the left/right line segments must NOT resize.
+        committed = []
+        handle.heightCommitted.connect(committed.append)
+        for side_pt in (left_line_pt, right_line_pt):
+            self._drag_handle(handle, 120, local_pos=side_pt)
+            self.assertEqual(card_list.height(), MAX_CARD_LIST_HEIGHT)
+            self.assertEqual(card_list.max_list_height(), MAX_CARD_LIST_HEIGHT)
+        self.assertEqual(committed, [])
+
+        # Hovering the center handle shows SplitVCursor and displays the resize tip in Tip Panel.
+        self._hover_handle(handle, center_pt)
+        self.assertEqual(handle.cursor().shape(), Qt.CursorShape.SplitVCursor)
+        self.app.sendEvent(
+            handle,
+            QHelpEvent(QEvent.Type.ToolTip, center_pt, handle.mapToGlobal(center_pt)),
+        )
+        self._flush()
+        self.assertIn("Drag to resize", self.window.tip_panel.toPlainText())
+
+        # Moving back onto a side segment immediately restores ArrowCursor.
+        self._hover_handle(handle, left_line_pt)
+        self.assertEqual(handle.cursor().shape(), Qt.CursorShape.ArrowCursor)
+
+        # Dragging downward on the center handle expands smoothly.
+        self._drag_handle(handle, 80, local_pos=center_pt)
+        self.assertEqual(card_list.height(), MAX_CARD_LIST_HEIGHT + 80)
+        self.assertEqual(card_list.max_list_height(), MAX_CARD_LIST_HEIGHT + 80)
+
+        # Double-clicking on the left/right line segments must NOT reset height.
+        for side_pt in (left_line_pt, right_line_pt):
+            self._double_click_handle(handle, local_pos=side_pt)
+            self.assertEqual(card_list.max_list_height(), MAX_CARD_LIST_HEIGHT + 80)
+            self.assertEqual(card_list.height(), MAX_CARD_LIST_HEIGHT + 80)
+
+        # Dragging well past full_h clamps cleanly at max_h with zero dead space or scrollbar.
+        self._drag_handle(handle, 500, local_pos=center_pt)
+        self.assertEqual(card_list.height(), max_h)
+        self.assertEqual(card_list.max_list_height(), max_h)
+        self.assertEqual(card_list.scroll_area.verticalScrollBar().maximum(), 0)
+
+        # Dragging upward well past min_h clamps cleanly at 1 full card row (min_h).
+        self._drag_handle(handle, -800, local_pos=center_pt)
+        self.assertEqual(card_list.height(), min_h)
+        self.assertEqual(card_list.max_list_height(), min_h)
+        self.assertGreater(card_list.scroll_area.verticalScrollBar().maximum(), 0)
+
+        # Double-clicking on the center handle resets back to MAX_CARD_LIST_HEIGHT and clears custom setting.
+        self._double_click_handle(handle, local_pos=center_pt)
+        self.assertEqual(card_list.max_list_height(), MAX_CARD_LIST_HEIGHT)
+        self.assertEqual(card_list.height(), MAX_CARD_LIST_HEIGHT)
+        saved_doc = json.loads(self._settings_path.read_text(encoding="utf-8"))
+        self.assertIsNone(saved_doc.get("CONFIG_CACHE_CARD_LIST_HEIGHT"))
+
+    def test_broken_separator_gaps_and_theme_colored_center_pill_rendering(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtGui import QColor, QImage, QRegion
+        from PySide6.QtWidgets import QWidget
+        from desktop import Studio_Theme
+        from desktop.Cache_Cards import CACHE_RESIZE_GRIP_GAP
+
+        prev = (
+            Studio_Theme.theme_color(),
+            Studio_Theme.high_contrast(),
+            Studio_Theme.is_dark(),
+        )
+        self.addCleanup(
+            Studio_Theme.set_theme_color,
+            prev[0],
+            high_contrast=prev[1],
+            dark=prev[2],
+        )
+
+        handle = self.window.cache_file_separator
+        self._resize_left_panel(620)
+        self._populate_cards(5)
+        self.assertTrue(handle.is_resizable())
+
+        def render_handle():
+            img = QImage(handle.size(), QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(Qt.GlobalColor.transparent)
+            handle.render(img, QPoint(), QRegion(), QWidget.RenderFlag(0))
+            return img
+
+        for color_name, dark in (("teal", False), ("orange", True), ("black", False)):
+            with self.subTest(theme=color_name, dark=dark):
+                Studio_Theme.set_theme_color(color_name, high_contrast=False, dark=dark)
+                handle.refresh_theme()
+                self._hover_handle(handle, QPoint(4, handle.height() // 2))
+                img = render_handle()
+                mid_y = handle.height() // 2
+                pill_rect = handle._grip_rect()
+
+                # Center pixel of pill matches the active theme's primary accent color.
+                center_px = img.pixelColor(int(pill_rect.center().x()), mid_y)
+                self.assertEqual(center_px.alpha(), 255)
+                self.assertEqual(center_px.name(), QColor(Studio_Theme.TOKENS["primary"]).name())
+
+                # Both symmetric breaks between line segments and center pill are fully transparent.
+                left_gap_x = int(round(pill_rect.left() - CACHE_RESIZE_GRIP_GAP / 2.0))
+                right_gap_x = int(round(pill_rect.right() + CACHE_RESIZE_GRIP_GAP / 2.0))
+                self.assertEqual(img.pixelColor(left_gap_x, mid_y).alpha(), 0)
+                self.assertEqual(img.pixelColor(right_gap_x, mid_y).alpha(), 0)
+
+                # Left and right divider segments are painted in calm TOKENS["separator"].
+                left_seg_x = max(4, int(pill_rect.left() - CACHE_RESIZE_GRIP_GAP - 20))
+                right_seg_x = min(
+                    handle.width() - 5,
+                    int(pill_rect.right() + CACHE_RESIZE_GRIP_GAP + 20),
+                )
+                expected_sep = QColor(Studio_Theme.TOKENS["separator"]).name()
+                self.assertEqual(img.pixelColor(left_seg_x, mid_y).name(), expected_sep)
+                self.assertEqual(img.pixelColor(right_seg_x, mid_y).name(), expected_sep)
+
+                # Hovering the center handle transitions the pill to primary_hover while keeping side segments calm.
+                self._hover_handle(handle, handle.handle_hit_rect().center())
+                hover_img = render_handle()
+                self.assertEqual(
+                    hover_img.pixelColor(int(pill_rect.center().x()), mid_y).name(),
+                    QColor(Studio_Theme.TOKENS["primary_hover"]).name(),
+                )
+                self.assertEqual(hover_img.pixelColor(left_seg_x, mid_y).name(), expected_sep)
+                self.assertEqual(hover_img.pixelColor(right_seg_x, mid_y).name(), expected_sep)
+
+        # When non-resizable (1 row), draws one uninterrupted separator line with no gap.
+        self._populate_cards(1)
+        self.assertFalse(handle.is_resizable())
+        plain_img = render_handle()
+        mid_y = handle.height() // 2
+        expected_sep = QColor(Studio_Theme.TOKENS["separator"]).name()
+        self.assertEqual(plain_img.pixelColor(handle.width() // 2, mid_y).name(), expected_sep)
+        self.assertEqual(plain_img.pixelColor(10, mid_y).name(), expected_sep)
+        self.assertEqual(plain_img.pixelColor(handle.width() - 10, mid_y).name(), expected_sep)
+
+    def test_workspace_switching_no_dead_space_and_restores_dragged_height(self):
+        from PySide6.QtCore import Qt
+
+        card_list = self.window.cache_card_list
+        handle = self.window.cache_file_separator
+        self._resize_left_panel(620)
+        self._populate_cards(5)
+        _min_h, large_full_h = card_list.resize_height_bounds()
+
+        # Drag taller on large workspace.
+        target_tall = min(large_full_h, 420)
+        self._drag_handle(handle, target_tall - card_list.height())
+        self.assertEqual(card_list.height(), target_tall)
+        self.assertEqual(card_list.max_list_height(), target_tall)
+
+        # Switch to a small 1-row workspace: fits tightly at 1-row height with zero dead space.
+        self._populate_cards(1)
+        single_min_h, single_max_h = card_list.resize_height_bounds()
+        self.assertEqual(single_min_h, single_max_h)
+        self.assertEqual(card_list.height(), single_max_h)
+        self.assertLess(card_list.height(), target_tall)
+        self.assertFalse(handle.is_resizable())
+        self.assertEqual(handle.cursor().shape(), Qt.CursorShape.ArrowCursor)
+        # Underlying dragged preference is preserved intact.
+        self.assertEqual(card_list.max_list_height(), target_tall)
+
+        # Switch back to a large workspace: restores the taller dragged height immediately.
+        self._populate_cards(5)
+        self.assertEqual(card_list.height(), target_tall)
+        self.assertTrue(handle.is_resizable())
+        self._hover_handle(handle, handle.handle_hit_rect().center())
+        self.assertEqual(handle.cursor().shape(), Qt.CursorShape.SplitVCursor)
+
+    def test_persisted_height_restores_across_sessions_and_language_carry_over(self):
+        from tests.config_cache_fixtures import stop_cache_hash_workers
+        from tests.config_gui_loader import open_config_window
+        from desktop import Studio_Theme
+
+        card_list = self.window.cache_card_list
+        handle = self.window.cache_file_separator
+        self._resize_left_panel(620)
+        self._populate_cards(5)
+
+        self._drag_handle(handle, 120)
+        expected_h = card_list.max_list_height()
+        self.assertEqual(expected_h, 368)
+        self.assertTrue(self._settings_path.is_file())
+        saved_doc = json.loads(self._settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved_doc.get("CONFIG_CACHE_CARD_LIST_HEIGHT"), expected_h)
+
+        # Language carry-over keeps the resized height.
+        carried = self.window.language_carry_over()
+        self.assertEqual(carried["cache_list_height"], expected_h)
+
+        # Opening a fresh ConfigGUI restores the saved height before cards render.
+        reopened = open_config_window(self.namespace["ConfigGUI"], self._root)
+        stop_cache_hash_workers(reopened)
+        self.addCleanup(destroy_widget, reopened, self.app)
+        reopened.resize(960, 820)
+        reopened.show()
+        self._flush()
+        self.assertEqual(reopened.cache_card_list.max_list_height(), expected_h)
+        self._resize_left_panel(620, window=reopened)
+        self._populate_cards(5, window=reopened)
+        self.assertEqual(reopened.cache_card_list.height(), expected_h)
+
+        # Theme refresh updates the handle cleanly without altering the height cap.
+        prev = (
+            Studio_Theme.theme_color(),
+            Studio_Theme.high_contrast(),
+            Studio_Theme.is_dark(),
+        )
+        self.addCleanup(
+            Studio_Theme.set_theme_color,
+            prev[0],
+            high_contrast=prev[1],
+            dark=prev[2],
+        )
+        Studio_Theme.set_theme_color("teal", high_contrast=True, dark=True)
+        reopened.refresh_theme()
+        self._flush()
+        self.assertEqual(reopened.cache_card_list.height(), expected_h)
+        self.assertTrue(reopened.cache_file_separator.is_resizable())
+
+    def test_upward_and_downward_drag_have_zero_card_area_shake(self):
+        from PySide6.QtCore import QEvent, QObject, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+
+        window = self.window
+        card_list = window.cache_card_list
+        handle = window.cache_file_separator
+        header = window.cache_header
+        outer_scroll = window.tabs.widget(0)
+
+        self._resize_left_panel(740)
+        self._populate_cards(6)
+        min_h, full_h = card_list.resize_height_bounds()
+        self.assertGreater(full_h, card_list.height())
+
+        expected_hdr_y = header.y()
+        expected_hdr_h = header.height()
+        expected_cl_y = card_list.y()
+
+        class GeometrySpy(QObject):
+            def __init__(self):
+                super().__init__()
+                self.header_ys = set()
+                self.header_hs = set()
+                self.card_list_ys = set()
+                self.card_list_hs = []
+
+            def reset(self):
+                self.header_ys.clear()
+                self.header_hs.clear()
+                self.card_list_ys.clear()
+                self.card_list_hs.clear()
+
+            def eventFilter(self, obj, event):
+                if event.type() in (
+                    QEvent.Type.Move,
+                    QEvent.Type.Resize,
+                    QEvent.Type.Paint,
+                ):
+                    if obj is header:
+                        self.header_ys.add(header.y())
+                        self.header_hs.add(header.height())
+                    elif obj is card_list:
+                        self.card_list_ys.add(card_list.y())
+                        if event.type() == QEvent.Type.Resize:
+                            self.card_list_hs.append(card_list.height())
+                return False
+
+        spy = GeometrySpy()
+        header.installEventFilter(spy)
+        card_list.installEventFilter(spy)
+        self.addCleanup(header.removeEventFilter, spy)
+        self.addCleanup(card_list.removeEventFilter, spy)
+
+        def drag_stepwise(dy, steps):
+            center = QPointF(handle.handle_hit_rect().center())
+            start_g = QPointF(handle.mapToGlobal(center.toPoint()))
+            handle.mousePressEvent(
+                QMouseEvent(
+                    QEvent.Type.MouseButtonPress,
+                    center,
+                    start_g,
+                    Qt.MouseButton.LeftButton,
+                    Qt.MouseButton.LeftButton,
+                    Qt.KeyboardModifier.NoModifier,
+                )
+            )
+            self._flush()
+            for step in range(1, steps + 1):
+                cur_g = QPointF(start_g.x(), start_g.y() + dy * step / steps)
+                local_pt = QPointF(handle.mapFromGlobal(cur_g.toPoint()))
+                handle.mouseMoveEvent(
+                    QMouseEvent(
+                        QEvent.Type.MouseMove,
+                        local_pt,
+                        cur_g,
+                        Qt.MouseButton.NoButton,
+                        Qt.MouseButton.LeftButton,
+                        Qt.KeyboardModifier.NoModifier,
+                    )
+                )
+                self._flush()
+            end_g = QPointF(start_g.x(), start_g.y() + dy)
+            handle.mouseReleaseEvent(
+                QMouseEvent(
+                    QEvent.Type.MouseButtonRelease,
+                    QPointF(handle.mapFromGlobal(end_g.toPoint())),
+                    end_g,
+                    Qt.MouseButton.LeftButton,
+                    Qt.MouseButton.NoButton,
+                    Qt.KeyboardModifier.NoModifier,
+                )
+            )
+            self._flush()
+
+        # 1. Unscrolled Tab 1: drag down past full_h (hides internal scrollbar),
+        #    then drag up all the way back to min_h (re-shows internal scrollbar).
+        spy.reset()
+        drag_stepwise(full_h - card_list.height() + 40, steps=25)
+        self.assertEqual(card_list.height(), full_h)
+        self.assertEqual(card_list.scroll_area.verticalScrollBar().maximum(), 0)
+        self.assertLessEqual(spy.header_ys, {expected_hdr_y})
+        self.assertLessEqual(spy.header_hs, {expected_hdr_h})
+        self.assertLessEqual(spy.card_list_ys, {expected_cl_y})
+        self.assertEqual(spy.card_list_hs, sorted(spy.card_list_hs))
+
+        # Drag upward across scrollbar re-appearance and verify zero bounce.
+        spy.reset()
+        drag_stepwise(-(full_h - min_h), steps=30)
+        self.assertEqual(card_list.height(), min_h)
+        self.assertLessEqual(spy.header_ys, {expected_hdr_y})
+        self.assertLessEqual(spy.header_hs, {expected_hdr_h})
+        self.assertLessEqual(spy.card_list_ys, {expected_cl_y})
+        self.assertEqual(spy.card_list_hs, sorted(spy.card_list_hs, reverse=True))
+
+        # Height-only upward drag (no scrollbar toggle or width change) must perform
+        # zero redundant _cards_layout.invalidate() calls.
+        window.resize(960, 620)
+        self._flush()
+        drag_stepwise(240, steps=10)
+        self.assertGreater(card_list.scroll_area.verticalScrollBar().maximum(), 0)
+        self.assertGreater(outer_scroll.verticalScrollBar().maximum(), 180)
+        spy.reset()
+        invalidate_count = 0
+        orig_invalidate = card_list._cards_layout.invalidate
+
+        def count_invalidate():
+            nonlocal invalidate_count
+            invalidate_count += 1
+            return orig_invalidate()
+
+        with mock.patch.object(card_list._cards_layout, "invalidate", side_effect=count_invalidate):
+            drag_stepwise(-120, steps=20)
+
+        self.assertEqual(invalidate_count, 0)
+        self.assertLessEqual(spy.header_ys, {expected_hdr_y})
+        self.assertLessEqual(spy.header_hs, {expected_hdr_h})
+        self.assertLessEqual(spy.card_list_ys, {expected_cl_y})
+        self.assertEqual(spy.card_list_hs, sorted(spy.card_list_hs, reverse=True))
+
+        # 2. Scrolled outer Tab 1: drag down, scroll outer tab to bottom, then drag up.
+        drag_stepwise(240, steps=15)
+        outer_scroll.verticalScrollBar().setValue(
+            outer_scroll.verticalScrollBar().maximum()
+        )
+        self._flush()
+        spy.reset()
+        drag_stepwise(-200, steps=20)
+        self.assertLessEqual(spy.header_ys, {expected_hdr_y})
+        self.assertLessEqual(spy.header_hs, {expected_hdr_h})
+        self.assertLessEqual(spy.card_list_ys, {expected_cl_y})
+        self.assertEqual(spy.card_list_hs, sorted(spy.card_list_hs, reverse=True))
+
+        # 3. Exact 2-column boundary width: dragging down to full_h cleanly switches
+        #    to 2 columns and removes the internal vertical scrollbar (no deadlock).
+        self._populate_cards(8)
+        self._resize_left_panel(960)
+        self.assertGreaterEqual(card_list.width(), card_list.two_column_min_width())
+        self.assertLess(card_list.width(), card_list.two_column_min_width() + 20)
+        card_list.reset_max_list_height()
+        self._flush()
+        _min2, full2 = card_list.resize_height_bounds()
+        drag_stepwise(full2 - card_list.height() + 20, steps=15)
+        self.assertEqual(card_list.height(), full2)
+        self.assertEqual(card_list.card_columns(), 2)
+        self.assertEqual(card_list.scroll_area.verticalScrollBar().maximum(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

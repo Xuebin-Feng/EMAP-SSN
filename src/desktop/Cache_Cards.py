@@ -27,6 +27,7 @@ import numpy as np
 from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
+    QCursor,
     QFont,
     QFontMetrics,
     QImage,
@@ -43,6 +44,7 @@ from PySide6.QtWidgets import (
     QLayout,
     QScrollArea,
     QSizePolicy,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -52,6 +54,7 @@ import Cache_Manifest as cache_manifest
 from desktop.Desktop_App import translate
 from desktop.Studio_Theme import TOKENS, high_contrast, is_dark, status_color, studio_icon
 from desktop.Tip_Panel import status_mark, wrappable
+from utilities.App_Settings import AppSettingsError, read_app_settings, save_app_setting
 
 
 THUMBNAIL_WIDTH = 92
@@ -60,6 +63,15 @@ NEW_LAYOUT_THUMBNAIL_HEIGHT = THUMBNAIL_HEIGHT
 THUMBNAIL_DPR = 2
 THUMBNAIL_CACHE_LIMIT = 64
 MAX_CARD_LIST_HEIGHT = 248
+MIN_RESIZABLE_CARD_LIST_HEIGHT = 60
+MAX_RESIZABLE_CARD_LIST_HEIGHT = 1200
+CACHE_RESIZE_HANDLE_HEIGHT = 20
+CACHE_RESIZE_GRIP_WIDTH = 36
+CACHE_RESIZE_GRIP_ACTIVE_WIDTH = 44
+CACHE_RESIZE_GRIP_HEIGHT = 4
+CACHE_RESIZE_GRIP_GAP = 10
+CACHE_RESIZE_HIT_PAD_X = 10
+CACHE_CARD_LIST_HEIGHT_SETTING = "CONFIG_CACHE_CARD_LIST_HEIGHT"
 CARD_ROW_SPACING = 6
 CARD_COLUMN_SPACING = 8
 MIN_TWO_COL_CARD_WIDTH = 450
@@ -92,6 +104,45 @@ PHYSICS_TABLE_COL_GAP = 20
 PHYSICS_TABLE_CELL_SLOP = 3
 PHYSICS_TABLE_COLUMN_CANDIDATES = (6, 4, 3, 2, 1)
 PHYSICS_TABLE_DEFAULT_COLUMNS = 4
+
+
+def saved_cache_list_height(settings=None):
+    """Return the saved custom cache card list height cap (px), or None for default."""
+    if settings is None:
+        try:
+            settings = read_app_settings()
+        except AppSettingsError:
+            return None
+    if not isinstance(settings, dict):
+        return None
+    value = settings.get(CACHE_CARD_LIST_HEIGHT_SETTING)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return max(
+        MIN_RESIZABLE_CARD_LIST_HEIGHT,
+        min(MAX_RESIZABLE_CARD_LIST_HEIGHT, int(round(value))),
+    )
+
+
+def save_cache_list_height(height):
+    """Persist the user-resized cache card list height cap in app_settings.json.
+
+    Passing ``None`` or ``MAX_CARD_LIST_HEIGHT`` clears the custom cap (stores
+    ``None``) so future default changes are never overridden.
+    """
+    if height is None:
+        stored = None
+    else:
+        clamped = max(
+            MIN_RESIZABLE_CARD_LIST_HEIGHT,
+            min(MAX_RESIZABLE_CARD_LIST_HEIGHT, int(round(height))),
+        )
+        stored = None if clamped == MAX_CARD_LIST_HEIGHT else clamped
+    try:
+        save_app_setting(CACHE_CARD_LIST_HEIGHT_SETTING, stored)
+    except (AppSettingsError, OSError):
+        return False
+    return True
 
 
 def _card_display_name(name):
@@ -2959,6 +3010,7 @@ class CacheCardListWidget(QFrame):
     currentIndexChanged = Signal(int)
     activated = Signal(int)
     cardDoubleClicked = Signal(int)
+    resizeBoundsChanged = Signal(bool)
 
     def __init__(self, new_cache_input, *, refresh_callback=None, parent=None):
         super().__init__(parent)
@@ -2977,6 +3029,11 @@ class CacheCardListWidget(QFrame):
         self._status_kind = "subtle"
         self._showing_status = False
         self._view_shim = _DummyView()
+        self._max_list_height = MAX_CARD_LIST_HEIGHT
+        self._can_resize = False
+        self._pending_resize_bounds_emit = False
+        self._resize_bounds_listeners = []
+        self._last_cards_layout_sig = None
 
         self._thumb_cache = OrderedDict()  # key -> QPixmap
         self._thumb_generation = 0
@@ -3148,6 +3205,7 @@ class CacheCardListWidget(QFrame):
             card.hide()
             card.deleteLater()
         self._items.clear()
+        self._last_cards_layout_sig = None
         old_index = self._current_index
         self._current_index = -1
         self._showing_status = False
@@ -3182,6 +3240,7 @@ class CacheCardListWidget(QFrame):
             "info": info,
             "card": card,
         })
+        self._last_cards_layout_sig = None
         if self._current_index < 0:
             self._apply_selection(0, emit_change=not self.signalsBlocked())
         if self._card_created_callback is not None:
@@ -3228,6 +3287,7 @@ class CacheCardListWidget(QFrame):
         self._status_text = str(text or "")
         self._status_kind = status
         self._showing_status = True
+        self._last_cards_layout_sig = None
         color = status_color(status)
         weight = " font-weight: 600;" if status == "danger" else ""
         prefix = f"{status_mark('danger')} " if status == "danger" else ""
@@ -3242,10 +3302,123 @@ class CacheCardListWidget(QFrame):
     def _measure_card_height(self, card, card_w=None):
         return _AdaptiveCacheCardsLayout._measure_card_height(card, card_w)
 
-    def _update_list_height(self):
+    def _effective_list_width(self):
         avail_w = self.width() if self.width() > 0 else 320
         if not self.isVisible() and avail_w <= 100:
             avail_w = 320
+        return avail_w
+
+    def max_list_height(self):
+        """Return the configured maximum height cap (px) for the card list."""
+        return int(self._max_list_height)
+
+    def _activate_ancestor_layouts(self):
+        """Relayout immediate non-scrolling ancestors synchronously so height changes paint in one frame."""
+        ancestors = []
+        widget = self.parentWidget()
+        while widget is not None and not isinstance(widget, QScrollArea):
+            if widget.layout() is not None:
+                ancestors.append(widget)
+            if widget.isWindow():
+                break
+            widget = widget.parentWidget()
+        for ancestor in ancestors:
+            ancestor.layout().activate()
+
+    def set_max_list_height(self, height):
+        """Update the maximum height cap (px), clamped to valid bounds, and relayout."""
+        clamped = max(
+            MIN_RESIZABLE_CARD_LIST_HEIGHT,
+            min(MAX_RESIZABLE_CARD_LIST_HEIGHT, int(round(height))),
+        )
+        if clamped != self._max_list_height:
+            self._max_list_height = clamped
+            # Suspend paints on the enclosing tab page while updating fixed height
+            # and activating ancestor layouts synchronously so no intermediate frame
+            # paints mid-transition.
+            paint_root = None
+            cursor = self.parentWidget()
+            while cursor is not None and not isinstance(cursor, QScrollArea):
+                paint_root = cursor
+                if cursor.isWindow():
+                    break
+                cursor = cursor.parentWidget()
+            restore_updates = paint_root is not None and paint_root.updatesEnabled()
+            if restore_updates:
+                paint_root.setUpdatesEnabled(False)
+            try:
+                self._update_list_height()
+                self._activate_ancestor_layouts()
+            finally:
+                if restore_updates:
+                    paint_root.setUpdatesEnabled(True)
+                    paint_root.update()
+        return self._max_list_height
+
+    def reset_max_list_height(self):
+        """Reset the maximum height cap back to ``MAX_CARD_LIST_HEIGHT``."""
+        return self.set_max_list_height(MAX_CARD_LIST_HEIGHT)
+
+    def resize_height_bounds(self):
+        """Return ``(min_h, max_h)`` height bounds for the current card list at its width.
+
+        Returns ``(cur_h, cur_h)`` when showing a status banner or 0-1 rows of
+        cards (non-resizable). Otherwise ``min_h`` preserves at least one full
+        card row and ``max_h`` allows expanding up to the full card height
+        (clamped to ``MAX_RESIZABLE_CARD_LIST_HEIGHT``).
+        """
+        if self._showing_status or not self._items:
+            cur_h = self.minimumHeight() if self.minimumHeight() > 0 else self.height()
+            cur_h = max(24, int(cur_h))
+            return (cur_h, cur_h)
+
+        avail_w = self._effective_list_width()
+        cols = max(1, self._cards_layout.columns_for_width(avail_w, right_margin=0))
+        first_row_cards = [item["card"] for item in self._items[:cols]]
+        single_row_h = max(self._measure_card_height(card) for card in first_row_cards) + 2
+        total_no_scroll = self._cards_layout.height_for_width_with_margins(
+            avail_w, right_margin=0
+        )
+        full_h = min(total_no_scroll + 2, MAX_RESIZABLE_CARD_LIST_HEIGHT)
+        min_h = min(single_row_h, full_h)
+        max_h = max(min_h, full_h)
+        return (int(min_h), int(max_h))
+
+    def can_resize(self):
+        """Return True when the current card list spans multiple rows and can be resized."""
+        min_h, max_h = self.resize_height_bounds()
+        return max_h > min_h
+
+    def add_resize_bounds_listener(self, callback):
+        """Register a callback notified whenever ``can_resize()`` changes, even while signals are blocked."""
+        if callback is not None and callback not in self._resize_bounds_listeners:
+            self._resize_bounds_listeners.append(callback)
+
+    def blockSignals(self, block):
+        previous = super().blockSignals(block)
+        if not block and self._pending_resize_bounds_emit and not self.signalsBlocked():
+            self._pending_resize_bounds_emit = False
+            self.resizeBoundsChanged.emit(self._can_resize)
+        return previous
+
+    def _notify_resize_bounds(self):
+        can_resize = self.can_resize()
+        if can_resize == self._can_resize:
+            return
+        self._can_resize = can_resize
+        for listener in list(self._resize_bounds_listeners):
+            try:
+                listener(can_resize)
+            except RuntimeError:
+                self._resize_bounds_listeners.remove(listener)
+        if self.signalsBlocked():
+            self._pending_resize_bounds_emit = True
+        else:
+            self._pending_resize_bounds_emit = False
+            self.resizeBoundsChanged.emit(can_resize)
+
+    def _update_list_height(self):
+        avail_w = self._effective_list_width()
         if self._showing_status or not self._items:
             self._cards_layout.setContentsMargins(0, 0, 0, 0)
             self._cards_layout._sync_owner_column_props(1)
@@ -3265,39 +3438,69 @@ class CacheCardListWidget(QFrame):
             total_no_scroll = self._cards_layout.height_for_width_with_margins(
                 avail_w, right_margin=0
             )
-            overflowing = (total_no_scroll + 2) > MAX_CARD_LIST_HEIGHT
+            full_h = total_no_scroll + 2
+            cols_no_scroll = max(
+                1, self._cards_layout.columns_for_width(avail_w, right_margin=0)
+            )
+            first_row_cards = [item["card"] for item in self._items[:cols_no_scroll]]
+            single_row_h = (
+                max(self._measure_card_height(card) for card in first_row_cards) + 2
+            )
+            effective_cap = max(
+                int(self._max_list_height),
+                min(single_row_h, full_h),
+            )
+            overflowing = full_h > effective_cap
             if overflowing:
                 new_right = 6
-                target = MAX_CARD_LIST_HEIGHT
+                target = effective_cap
+                vbar_policy = Qt.ScrollBarPolicy.ScrollBarAsNeeded
             else:
                 new_right = 0
-                target = min(MAX_CARD_LIST_HEIGHT, total_no_scroll + 2)
+                target = min(effective_cap, full_h)
+                vbar_policy = Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+            if self.scroll_area.verticalScrollBarPolicy() != vbar_policy:
+                self.scroll_area.setVerticalScrollBarPolicy(vbar_policy)
             _l, _t, cur_right, _b = self._cards_layout.getContentsMargins()
             if cur_right != new_right:
                 self._cards_layout.setContentsMargins(0, 0, new_right, 0)
-            viewport_w = self.scroll_area.viewport().width()
-            if viewport_w <= 0 or (not self.isVisible() and viewport_w <= 100):
-                effective_w = avail_w
-            elif abs(viewport_w - avail_w) > 24:
+            if not overflowing:
+                # When all cards fit with no vertical scrollbar, measure at full avail_w
+                # rather than a stale pre-hide viewport width from an overflowing state.
                 effective_w = avail_w
             else:
-                effective_w = viewport_w
+                viewport_w = self.scroll_area.viewport().width()
+                if viewport_w <= 0 or (not self.isVisible() and viewport_w <= 100):
+                    effective_w = avail_w
+                elif abs(viewport_w - avail_w) > 24:
+                    effective_w = avail_w
+                else:
+                    effective_w = viewport_w
             cols = self._cards_layout.columns_for_width(effective_w)
             self._cards_layout._sync_owner_column_props(cols)
-            expected_card_w = self._cards_layout.card_width_for_total_width(effective_w)
-            self._cards_layout.invalidate()
-            self._cards_host.updateGeometry()
-            for item in self._items:
-                card = item["card"]
-                if card.is_new_layout:
-                    card.sync_new_cache_input_width(available_card_width=expected_card_w)
+            layout_sig = (len(self._items), new_right, effective_w, cols)
+            if layout_sig != self._last_cards_layout_sig:
+                self._last_cards_layout_sig = layout_sig
+                expected_card_w = self._cards_layout.card_width_for_total_width(
+                    effective_w
+                )
+                self._cards_layout.invalidate()
+                self._cards_host.updateGeometry()
+                for item in self._items:
+                    card = item["card"]
+                    if card.is_new_layout:
+                        card.sync_new_cache_input_width(
+                            available_card_width=expected_card_w
+                        )
         if target != self.height() or target != self.minimumHeight():
             self.setFixedHeight(target)
             self.updateGeometry()
+        self._notify_resize_bounds()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if event.oldSize().width() != event.size().width():
+            self._last_cards_layout_sig = None
             self._update_list_height()
             self._cards_layout.activate()
 
@@ -3341,6 +3544,7 @@ class CacheCardListWidget(QFrame):
         self.setStyleSheet(
             "QFrame#cacheCardListFrame { background: transparent; border: none; }"
         )
+        self._last_cards_layout_sig = None
         if self._showing_status and self._status_text:
             self.setStatusMessage(self._status_text, self._status_kind)
         for item in self._items:
@@ -3428,3 +3632,270 @@ class CacheCardListWidget(QFrame):
         worker = self._thumb_workers.pop(generation, None)
         if worker is not None:
             worker.deleteLater()
+
+
+class CacheResizeHandle(QWidget):
+    """Interactive Studio-themed divider with a theme-colored center drag handle.
+
+    When ``CacheCardListWidget`` spans multiple rows, draws two calm horizontal
+    separator segments with symmetric gaps flanking a theme-colored centered pill
+    handle, and restricts drag, double-click reset, resize cursor, hover styling,
+    and tooltip strictly to the center handle hit region. When only 0-1 rows or a
+    status banner are shown, degrades cleanly to a single continuous horizontal
+    separator line.
+    """
+
+    heightCommitted = Signal(int)
+
+    def __init__(
+        self,
+        target_list,
+        *,
+        object_name="cache_file_separator",
+        height=CACHE_RESIZE_HANDLE_HEIGHT,
+        parent=None,
+    ):
+        super().__init__(parent)
+        self._target_list = target_list
+        self._resizable = False
+        self._hovered = False
+        self._dragging = False
+        self._drag_moved = False
+        self._start_global_y = 0.0
+        self._start_height = 0
+
+        self.setObjectName(object_name)
+        self.setFixedHeight(max(12, int(height)))
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
+        self.setMouseTracking(True)
+
+        if target_list is not None:
+            target_list.add_resize_bounds_listener(self._on_target_bounds_changed)
+            self.set_resizable(target_list.can_resize())
+        else:
+            self.set_resizable(False)
+
+    def _on_target_bounds_changed(self, can_resize):
+        if shiboken6.isValid(self):
+            self.set_resizable(can_resize)
+
+    def is_resizable(self):
+        return bool(self._resizable)
+
+    def _grip_rect(self):
+        """Return the ``QRectF`` of the painted center pill (empty when non-resizable)."""
+        rect = self.rect()
+        if not self._resizable or rect.width() <= 0 or rect.height() <= 0:
+            return QRectF()
+        base_w = (
+            CACHE_RESIZE_GRIP_ACTIVE_WIDTH
+            if self._dragging
+            else CACHE_RESIZE_GRIP_WIDTH
+        )
+        grip_w = float(min(base_w, max(12, rect.width() - 16)))
+        grip_h = float(CACHE_RESIZE_GRIP_HEIGHT)
+        gx = (rect.width() - grip_w) / 2.0
+        gy = (rect.height() - grip_h) / 2.0
+        return QRectF(gx, gy, grip_w, grip_h)
+
+    def handle_hit_rect(self):
+        """Return the ``QRect`` hit region around the center pill (empty when non-resizable)."""
+        rect = self.rect()
+        if not self._resizable or rect.width() <= 0 or rect.height() <= 0:
+            return QRect()
+        pill_w = min(CACHE_RESIZE_GRIP_WIDTH, max(12, rect.width() - 16))
+        hit_w = min(rect.width(), pill_w + 2 * CACHE_RESIZE_HIT_PAD_X)
+        hit_x = (rect.width() - hit_w) // 2
+        return QRect(hit_x, 0, hit_w, rect.height())
+
+    def is_on_handle(self, pos):
+        """Return True when widget-local ``pos`` lies inside ``handle_hit_rect()``."""
+        if not self._resizable or pos is None:
+            return False
+        pt = pos.toPoint() if hasattr(pos, "toPoint") else pos
+        return self.handle_hit_rect().contains(pt)
+
+    def resize_tooltip_text(self):
+        """Return the translated resize hint when resizable, else an empty string."""
+        if not self._resizable:
+            return ""
+        return translate(
+            "Config",
+            "Drag to resize the cache card area. Double-click to reset.",
+        )
+
+    def _update_tooltip(self):
+        self.setToolTip(self.resize_tooltip_text())
+
+    def _sync_hover_state(self, local_pos=None):
+        over = self.is_on_handle(local_pos) if local_pos is not None else False
+        cursor = (
+            Qt.CursorShape.SplitVCursor
+            if (self._dragging or over)
+            else Qt.CursorShape.ArrowCursor
+        )
+        if self.cursor().shape() != cursor:
+            self.setCursor(cursor)
+        if self._hovered != over:
+            self._hovered = over
+            self.update()
+
+    def set_resizable(self, resizable):
+        resizable = bool(resizable)
+        if not resizable and self._dragging:
+            self._dragging = False
+            self._drag_moved = False
+        changed = self._resizable != resizable
+        self._resizable = resizable
+        self._update_tooltip()
+        local_pos = self.mapFromGlobal(QCursor.pos()) if (resizable and self.underMouse()) else None
+        self._sync_hover_state(local_pos)
+        if changed:
+            self.update()
+
+    def refresh_theme(self):
+        self.update()
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip:
+            if not self.is_on_handle(event.pos()):
+                QToolTip.hideText()
+                event.ignore()
+                return True
+        return super().event(event)
+
+    def enterEvent(self, event):
+        self._sync_hover_state(event.position())
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._sync_hover_state(None)
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self._target_list is not None
+            and self.is_on_handle(event.position())
+        ):
+            self._dragging = True
+            self._drag_moved = False
+            self._start_global_y = float(event.globalPosition().y())
+            self._start_height = int(self._target_list.height())
+            self._sync_hover_state(event.position())
+            self.update()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._dragging and self._resizable and self._target_list is not None:
+            min_h, max_h = self._target_list.resize_height_bounds()
+            if max_h <= min_h:
+                self._dragging = False
+                self._sync_hover_state(event.position())
+                self.update()
+                event.accept()
+                return
+            dy = float(event.globalPosition().y()) - self._start_global_y
+            new_h = max(min_h, min(max_h, int(round(self._start_height + dy))))
+            if abs(dy) >= 1.0 or new_h != self._start_height:
+                self._drag_moved = True
+            # Avoid shrinking a previously saved larger cap when pulling downward
+            # on a workspace whose cards already fit completely.
+            if not (
+                dy > 0
+                and self._start_height >= max_h
+                and self._target_list.max_list_height() >= max_h
+            ):
+                self._target_list.set_max_list_height(new_h)
+            event.accept()
+            return
+        self._sync_hover_state(event.position())
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._dragging:
+            moved = self._drag_moved
+            self._dragging = False
+            self._drag_moved = False
+            self._sync_hover_state(event.position())
+            self.update()
+            if moved and self._target_list is not None:
+                self.heightCommitted.emit(self._target_list.max_list_height())
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self._target_list is not None
+            and self.is_on_handle(event.position())
+        ):
+            self._dragging = False
+            self._drag_moved = False
+            reset_h = self._target_list.reset_max_list_height()
+            self._sync_hover_state(event.position())
+            self.update()
+            self.heightCommitted.emit(reset_h)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def paintEvent(self, _event):
+        rect = self.rect()
+        if rect.width() <= 0 or rect.height() <= 0:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        line_h = float(TOKENS.get("separator_thickness", 2))
+        mid_y = rect.height() / 2.0
+        line_y = float(round(mid_y - line_h / 2.0))
+        sep_color = QColor(TOKENS["separator"])
+
+        if not self._resizable:
+            painter.fillRect(
+                QRectF(0.0, line_y, float(rect.width()), line_h),
+                sep_color,
+            )
+            painter.end()
+            return
+
+        pill_rect = self._grip_rect()
+        gap = float(CACHE_RESIZE_GRIP_GAP)
+        left_end = pill_rect.left() - gap
+        right_start = pill_rect.right() + gap
+        seg_radius = line_h / 2.0
+
+        if left_end > 0.0:
+            left_path = QPainterPath()
+            left_path.addRoundedRect(
+                QRectF(0.0, line_y, left_end, line_h), seg_radius, seg_radius
+            )
+            painter.fillPath(left_path, sep_color)
+
+        right_w = float(rect.width()) - right_start
+        if right_w > 0.0:
+            right_path = QPainterPath()
+            right_path.addRoundedRect(
+                QRectF(right_start, line_y, right_w, line_h), seg_radius, seg_radius
+            )
+            painter.fillPath(right_path, sep_color)
+
+        if self._dragging:
+            pill_hex = TOKENS["primary_pressed"]
+        elif self._hovered:
+            pill_hex = TOKENS["primary_hover"]
+        else:
+            pill_hex = TOKENS["primary"]
+
+        pill_path = QPainterPath()
+        pill_path.addRoundedRect(
+            pill_rect, pill_rect.height() / 2.0, pill_rect.height() / 2.0
+        )
+        painter.fillPath(pill_path, QColor(pill_hex))
+
+        painter.end()

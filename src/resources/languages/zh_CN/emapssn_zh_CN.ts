@@ -827,23 +827,23 @@
     </message>
     <message>
         <location line="+34"/>
-        <location line="+5652"/>
+        <location line="+5705"/>
         <source>Visual Effects</source>
         <translation type="unfinished">视觉效果</translation>
     </message>
     <message>
-        <location line="-5653"/>
+        <location line="-5706"/>
         <source>Simulation &amp; Physics</source>
         <translation type="unfinished">模拟与物理</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+6281"/>
+        <location line="+6334"/>
         <source>Directories</source>
         <translation type="unfinished">目录</translation>
     </message>
     <message>
-        <location line="-6259"/>
+        <location line="-6312"/>
         <source>(custom)</source>
         <translation type="unfinished">（自定义）</translation>
     </message>
@@ -884,7 +884,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
 {summary}</translation>
     </message>
     <message>
-        <location line="+780"/>
+        <location line="+784"/>
         <location line="+20"/>
         <location line="+50"/>
         <source>Missing examples: {examples}</source>
@@ -933,12 +933,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location line="+4"/>
-        <location line="+5184"/>
+        <location line="+5233"/>
         <source>Export Layout Settings</source>
         <translation type="unfinished">导出布局设置</translation>
     </message>
     <message>
-        <location line="-5181"/>
+        <location line="-5230"/>
         <source>Export a generation-only JSON file for the selected new layout cache.</source>
         <translation type="unfinished">为所选的新布局缓存导出仅用于生成布局的 JSON 文件。</translation>
     </message>
@@ -963,7 +963,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
         <translation type="unfinished">选择 FASTA 子集和 HDF5 网络文件，然后点击计算。</translation>
     </message>
     <message>
-        <location line="+285"/>
+        <location line="+289"/>
         <source>New profile name</source>
         <translation type="unfinished">新配置方案名称</translation>
     </message>
@@ -981,12 +981,12 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
     </message>
     <message>
         <location filename="../../../EMAPSSN_Config.py" line="+238"/>
-        <location line="+3826"/>
+        <location line="+3871"/>
         <source>Unavailable saved device [{device}]</source>
         <translation type="unfinished">不可用的已保存设备 [{device}]</translation>
     </message>
     <message>
-        <location line="-3568"/>
+        <location line="-3613"/>
         <source>this tab does not provide a default profile</source>
         <translation type="unfinished">此选项卡不提供默认配置方案</translation>
     </message>
@@ -1003,7 +1003,7 @@ Matched: {matched} of %n FASTA header(s) | Missing: {missing} | Different sequen
 {error}</translation>
     </message>
     <message>
-        <location line="+466"/>
+        <location line="+476"/>
         <source>Running Consistency Check...</source>
         <translation type="unfinished">正在运行一致性检查…</translation>
     </message>
@@ -1064,14 +1064,14 @@ Missing nodes remain plotted but are excluded from alignment-dependent analyses.
         <translation type="obsolete">成功：参考 ID“{reference}”解析为 {header}。</translation>
     </message>
     <message numerus="yes">
-        <location line="-1758"/>
+        <location line="-1772"/>
         <source>It matches %n header(s) equally; the first in network order is used. Others: {others}</source>
         <translation type="unfinished">
             <numerusform>它与 %n 个序列标题的匹配程度相同，将使用网络顺序中的第一个。其他：{others}</numerusform>
         </translation>
     </message>
     <message>
-        <location line="+1802"/>
+        <location line="+1816"/>
         <source>Error during consistency check: {error}</source>
         <translation type="unfinished">一致性检查出错：{error}</translation>
     </message>
@@ -1378,7 +1378,7 @@ Serves as the layout cache to avoid recalculating layouts when reopening network
 作为布局缓存，重新打开网络时无需重新计算布局。</translation>
     </message>
     <message>
-        <location line="+657"/>
+        <location line="+666"/>
         <source>Directory where command-line layout generation JSON settings are exported.</source>
         <translation type="unfinished">导出命令行布局生成所用 JSON 设置的目录。</translation>
     </message>
@@ -1525,7 +1525,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">两者都只使用每个节点最强的边，因此都不使用“相似性阈值”或“保留高分边 %”。</translation>
     </message>
     <message>
-        <location line="+958"/>
+        <location line="+965"/>
         <source>Target Cache: Missing input files</source>
         <translation type="unfinished">目标缓存：缺少输入文件</translation>
     </message>
@@ -1578,17 +1578,17 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">正在检查输入文件…</translation>
     </message>
     <message>
-        <location line="-4497"/>
+        <location line="-4531"/>
         <source>(cache saved)</source>
         <translation type="unfinished">（缓存已保存）</translation>
     </message>
     <message>
-        <location line="+2590"/>
+        <location line="+2608"/>
         <source>Viewer Launch Failed</source>
         <translation type="unfinished">查看器启动失败</translation>
     </message>
     <message>
-        <location line="+522"/>
+        <location line="+531"/>
         <source>Lights up in the active theme color and opens the matched workspace folder when it exists on disk; otherwise opens the parent Saved Layouts folder.</source>
         <translation type="unfinished">当匹配的工作区文件夹在磁盘上存在时，以当前主题色高亮显示并打开该文件夹；否则打开上级已保存布局文件夹。</translation>
     </message>
@@ -1618,13 +1618,13 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">更改时会实时更新未修改及重置为默认的节点；已显式着色的节点保持不变。</translation>
     </message>
     <message>
-        <location line="+1411"/>
-        <location line="+1551"/>
+        <location line="+1421"/>
+        <location line="+1567"/>
         <source>Open Folder</source>
         <translation type="unfinished">打开文件夹</translation>
     </message>
     <message>
-        <location line="-1490"/>
+        <location line="-1506"/>
         <source>Sequence Set / Subset (.fasta):</source>
         <translation type="unfinished">序列集/子集（.fasta）：</translation>
     </message>
@@ -1634,7 +1634,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="unfinished">网络边输入（.h5）：</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+147"/>
         <source>MSA Input (.fasta / _sparse.h5):</source>
         <translation type="unfinished">MSA 输入（.fasta / _sparse.h5）：</translation>
     </message>
@@ -1678,16 +1678,16 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     </message>
     <message>
         <location line="+179"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-1961"/>
-        <location line="+1231"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1980"/>
+        <location line="+1250"/>
         <source>Global (Needleman-Wunsch)</source>
         <comment>alignment score mode</comment>
         <translation type="unfinished">全局（Needleman-Wunsch）</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-1230"/>
-        <location line="+1231"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1249"/>
+        <location line="+1250"/>
         <source>Local (Smith-Waterman)</source>
         <comment>alignment score mode</comment>
         <translation type="unfinished">局部（Smith-Waterman）</translation>
@@ -1795,7 +1795,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">正在计算网络统计…对于大型 HDF5 网络，这可能需要一点时间。</translation>
     </message>
     <message numerus="yes">
-        <location line="-3861"/>
+        <location line="-3910"/>
         <source>FASTA file is NOT a strict subset of the network file. The network lacks %n sequence(s).</source>
         <translation type="unfinished">
             <numerusform>FASTA 文件不是网络文件的真子集。网络中缺少 %n 条序列。</numerusform>
@@ -1806,12 +1806,12 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">开启“改用流形布局绘图”时，节点无法拖动，因此只有选择框适用。</translation>
     </message>
     <message>
-        <location line="+4142"/>
+        <location line="+4191"/>
         <source>Warning: No valid edges were found in the selected FASTA subset.</source>
         <translation type="unfinished">警告：在所选 FASTA 子集中未找到有效的边。</translation>
     </message>
     <message>
-        <location line="-4740"/>
+        <location line="-4789"/>
         <source>Metric: Log10(E-Value)</source>
         <translation type="unfinished">指标：Log10(期望值)</translation>
     </message>
@@ -1820,7 +1820,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">移动时减少绘制边：</translation>
     </message>
     <message>
-        <location filename="../../../desktop/Cache_Cards.py" line="+579"/>
+        <location filename="../../../desktop/Cache_Cards.py" line="+626"/>
         <location line="+62"/>
         <location filename="../../../EMAPSSN_Config.py" line="+4"/>
         <source>Global</source>
@@ -1848,7 +1848,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
         <translation type="obsolete">无缩放和侧边栏动画：</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-670"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-674"/>
         <source>Update Colors After Mouse Release:</source>
         <translation type="unfinished">松开鼠标后再更新颜色：</translation>
     </message>
@@ -1865,7 +1865,7 @@ The default uses $cache_file$ and follows the Cache File Directory; custom relat
     <message>
         <location filename="../../../desktop/Cache_Cards.py" line="+1"/>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="+1"/>
-        <location filename="../../../EMAPSSN_Config.py" line="+669"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+673"/>
         <source>Shorter Sequence</source>
         <comment>normalization</comment>
         <translation type="unfinished">较短序列长度</translation>
@@ -1969,7 +1969,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
 可显著提高大型网络的响应速度并降低绘制延迟。</translation>
     </message>
     <message>
-        <location line="+4119"/>
+        <location line="+4168"/>
         <source>Embedding Input (.h5):</source>
         <translation type="unfinished">Embedding 输入（.h5）：</translation>
     </message>
@@ -2086,7 +2086,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">选择颜色</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-5607"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5660"/>
         <source>No Zoom Animation:</source>
         <translation type="unfinished">无缩放动画：</translation>
     </message>
@@ -2100,7 +2100,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="obsolete">（从缓存加载）</translation>
     </message>
     <message>
-        <location line="+684"/>
+        <location line="+688"/>
         <source>Metric: EFI alignment score</source>
         <translation type="unfinished">指标：EFI 比对得分</translation>
     </message>
@@ -2203,7 +2203,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">“{reference}”解析为 {header}</translation>
     </message>
     <message>
-        <location line="+1662"/>
+        <location line="+1676"/>
         <source>Failed to launch EMAPSSN_Viewer.py: {error}</source>
         <translation type="unfinished">无法启动 EMAPSSN_Viewer.py：{error}</translation>
     </message>
@@ -2232,7 +2232,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">保持打开</translation>
     </message>
     <message>
-        <location line="+303"/>
+        <location line="+312"/>
         <source>Resolves to {folder}.</source>
         <translation type="unfinished">解析为 {folder}。</translation>
     </message>
@@ -3004,7 +3004,7 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <location filename="../../../desktop/Cache_Cards.py" line="+197"/>
         <location line="+62"/>
         <location line="+518"/>
-        <location filename="../../../EMAPSSN_Config.py" line="+165"/>
+        <location filename="../../../EMAPSSN_Config.py" line="+172"/>
         <location line="+3"/>
         <location line="+3"/>
         <location line="+30"/>
@@ -3262,11 +3262,16 @@ Significantly improves responsiveness and reduces rendering latency for large ne
         <translation type="unfinished">窗口</translation>
     </message>
     <message>
+        <location line="+2575"/>
+        <source>Drag to resize the cache card area. Double-click to reset.</source>
+        <translation type="unfinished">拖动以调整缓存卡片区域大小。双击可重置。</translation>
+    </message>
+    <message>
         <source>Drop / Window</source>
         <translation type="obsolete">降幅 / 窗口</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="-2568"/>
         <source>Progressive</source>
         <translation type="unfinished">渐进退火</translation>
     </message>
@@ -3410,7 +3415,7 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">工作区文件夹：{folder}</translation>
     </message>
     <message>
-        <location line="+381"/>
+        <location line="+384"/>
         <source>Method:</source>
         <translation type="unfinished">方法：</translation>
     </message>
@@ -3427,7 +3432,7 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="obsolete">打开已保存布局文件夹</translation>
     </message>
     <message>
-        <location line="+159"/>
+        <location line="+175"/>
         <source>PaCMAP Nearest Neighbors:</source>
         <translation type="unfinished">PaCMAP 最近邻数：</translation>
     </message>
@@ -3463,8 +3468,8 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="obsolete">低资源模式：</translation>
     </message>
     <message>
-        <location line="-1758"/>
-        <location line="+2149"/>
+        <location line="-1777"/>
+        <location line="+2168"/>
         <source>Auto Benchmark</source>
         <translation type="unfinished">自动基准测试</translation>
     </message>
@@ -3501,20 +3506,20 @@ A new workspace folder will be created when generating a layout.</source>
     <message>
         <location filename="../../../desktop/Viewer_Session_Card.py" line="+662"/>
         <location line="+1406"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-2230"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-2249"/>
         <location line="+6"/>
-        <location line="+2004"/>
+        <location line="+2023"/>
         <location line="+227"/>
         <source>Auto ON</source>
         <translation type="unfinished">自动</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-5932"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-5985"/>
         <source>Database Metadata Directory:</source>
         <translation type="unfinished">数据库元数据目录：</translation>
     </message>
     <message>
-        <location line="+3155"/>
+        <location line="+3182"/>
         <source>Minimum similarity score threshold (identity fraction, normalized score, -Log10 E-Value or EFI alignment score) to retain an edge.</source>
         <translation type="unfinished">保留一条边所需的最低相似性得分阈值（一致性比例、归一化得分、-Log10 期望值或 EFI 比对得分）。</translation>
     </message>
@@ -3569,13 +3574,13 @@ A new workspace folder will be created when generating a layout.</source>
     <message>
         <location line="+8"/>
         <location line="+10"/>
-        <location line="+915"/>
+        <location line="+922"/>
         <location line="+333"/>
         <source>New Layout</source>
         <translation type="unfinished">新建布局</translation>
     </message>
     <message>
-        <location line="-1255"/>
+        <location line="-1262"/>
         <source>Each card previews the saved network layout alongside its scoring, filter, MSA, and embedding; choosing a card auto-fills the fields below and Simulation &amp; Physics, and editing any field shows an amber override indicator.</source>
         <translation type="unfinished">每张卡片都会预览已保存的网络布局及其打分方式、筛选、MSA 和 embedding；选择卡片会自动填充下方字段和“模拟与物理”，修改任意字段时会显示琥珀色覆盖提示图标。</translation>
     </message>
@@ -3639,7 +3644,7 @@ A new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">默认使用 `$cache_file$`，并随“缓存文件目录”变化；用于存放本地 SQLite 缓存（`cache.sqlite3`）和自动构建索引的 `blast_dbs`。</translation>
     </message>
     <message>
-        <location line="+458"/>
+        <location line="+465"/>
         <source>Open Saved Layouts folder.
 Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace folder will be created when generating a layout.</source>
         <translation type="unfinished">打开已保存布局文件夹。
@@ -3647,12 +3652,12 @@ Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace fol
     </message>
     <message>
         <location line="+6"/>
-        <location line="+851"/>
+        <location line="+854"/>
         <source>Open Saved Layouts folder</source>
         <translation type="unfinished">打开已保存布局文件夹</translation>
     </message>
     <message>
-        <location line="-570"/>
+        <location line="-573"/>
         <source>Target Cache: </source>
         <translation type="unfinished">目标缓存：</translation>
     </message>
@@ -3667,12 +3672,12 @@ Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace fol
         <translation type="unfinished">无匹配的布局缓存</translation>
     </message>
     <message>
-        <location line="+312"/>
+        <location line="+315"/>
         <source>Layout Cache:</source>
         <translation type="unfinished">布局缓存：</translation>
     </message>
     <message>
-        <location line="+210"/>
+        <location line="+226"/>
         <source>Min Distance:</source>
         <translation type="unfinished">最小距离：</translation>
     </message>
@@ -3710,9 +3715,9 @@ Workspace folder &apos;{folder}&apos; does not exist yet — a new workspace fol
     <message>
         <location line="+669"/>
         <location line="+1406"/>
-        <location filename="../../../EMAPSSN_Config.py" line="-1913"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-1932"/>
         <location line="+6"/>
-        <location line="+2004"/>
+        <location line="+2023"/>
         <location line="+227"/>
         <source>Auto OFF</source>
         <translation type="unfinished">自动</translation>
@@ -3874,8 +3879,8 @@ Command-line usage:
         <translation type="unfinished">缓存选择错误</translation>
     </message>
     <message>
-        <location line="-4119"/>
-        <location line="+4184"/>
+        <location line="-4154"/>
+        <location line="+4219"/>
         <location line="+87"/>
         <source>Viewer Launch Error</source>
         <translation type="unfinished">查看器启动错误</translation>
@@ -3912,8 +3917,8 @@ Command-line usage:
 {error}</translation>
     </message>
     <message>
-        <location line="-4250"/>
-        <location line="+4271"/>
+        <location line="-4285"/>
+        <location line="+4306"/>
         <source>Failed to launch EMAPSSN_Viewer.py:
 {error}</source>
         <translation type="unfinished">无法启动 EMAPSSN_Viewer.py：
@@ -9973,7 +9978,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">SSN 应用程序故障</translation>
     </message>
     <message>
-        <location filename="../../../EMAPSSN_Config.py" line="-6589"/>
+        <location filename="../../../EMAPSSN_Config.py" line="-6642"/>
         <source>Enter a profile name.</source>
         <translation type="unfinished">请输入配置方案名称。</translation>
     </message>
@@ -10015,7 +10020,7 @@ The whole output is in {log}.</source>
         <translation type="obsolete">得分分布（{mode}）</translation>
     </message>
     <message>
-        <location line="+1664"/>
+        <location line="+1672"/>
         <source>the JSON root must be an object</source>
         <translation type="unfinished">JSON 的根必须是对象</translation>
     </message>

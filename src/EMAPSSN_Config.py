@@ -817,10 +817,14 @@ if __name__ == "__main__":
     )
     from desktop.Adaptive_Switch_Grid import AdaptiveSwitchGridLayout
     from desktop.Cache_Cards import (
+        MAX_CARD_LIST_HEIGHT,
         CacheCardListWidget,
         CacheLayoutCard,
+        CacheResizeHandle,
         ElidedLabel,
         build_cache_card_tip_html,
+        save_cache_list_height,
+        saved_cache_list_height,
     )
     from desktop.Studio_Theme import (
         TOKENS,
@@ -1749,6 +1753,10 @@ if __name__ == "__main__":
             )
             self._cache_hash_cache = dict(carried["cache_hashes"]) if carried else {}
             self._carried_cache_choice = None
+            if carried is not None and "cache_list_height" in carried:
+                self._initial_cache_list_height = carried["cache_list_height"]
+            else:
+                self._initial_cache_list_height = saved_cache_list_height()
             self._cache_hash_request_id = 0
             self._cache_hash_workers = {}
             self._cache_hash_pending_keys = None
@@ -2591,6 +2599,10 @@ if __name__ == "__main__":
             if hasattr(self, "cache_card_list"):
                 self.cache_card_list.refresh_theme()
                 self._refresh_cache_thumbnails()
+            if hasattr(self, "cache_file_separator") and hasattr(
+                self.cache_file_separator, "refresh_theme"
+            ):
+                self.cache_file_separator.refresh_theme()
 
             for badge in self._override_badge_keys:
                 badge.refresh_icon()
@@ -2681,6 +2693,12 @@ if __name__ == "__main__":
                 ),
                 "edge_filter_mode": self._edge_filter_mode,
                 "cache_choice": {**self._current_cache_choice(), "preserve_edits": True},
+                "cache_list_height": (
+                    self.cache_card_list.max_list_height()
+                    if hasattr(self, "cache_card_list")
+                    and self.cache_card_list.max_list_height() != MAX_CARD_LIST_HEIGHT
+                    else None
+                ),
                 # Its figures, not its text, so it comes back in the new language.
                 "statistics": self._statistics,
             }
@@ -3142,6 +3160,15 @@ if __name__ == "__main__":
                                 self._clear_active_cache_tip()
                                 self.tip_panel.setTip(tip)
                         return True
+                if obj is getattr(self, "cache_file_separator", None):
+                    if event_type == QEvent.Type.ToolTip:
+                        if obj.is_on_handle(event.pos()):
+                            tip = obj.resize_tooltip_text()
+                            if tip and self.tip_panel.shows_tip():
+                                self._clear_active_cache_tip()
+                                self.tip_panel.setTip(tip)
+                        return True
+                    return super().eventFilter(obj, event)
                 if (
                     event_type == QEvent.Type.FocusIn
                     and obj is getattr(self, "line_new_cache", None)
@@ -3771,10 +3798,17 @@ if __name__ == "__main__":
                 self.tip_db.pop(badge, None)
                 badge.installEventFilter(self)
 
+            # Route the cache resize handle's live tooltip to the Tip Panel on hover without
+            # caching a static tooltip when non-interactive or clearing locked reports on drag.
+            cache_sep = getattr(self, "cache_file_separator", None)
+            if cache_sep is not None:
+                self.tip_db.pop(cache_sep, None)
+                cache_sep.installEventFilter(self)
+
             # Any remaining native Qt tooltip is also displayed in the shared
             # panel, and its native popup is suppressed by eventFilter().
             for widget in self.findChildren(QWidget):
-                if widget in self._override_badge_keys:
+                if widget in self._override_badge_keys or widget is cache_sep:
                     continue
                 if widget.toolTip():
                     self._register_tip_targets(
@@ -4866,6 +4900,9 @@ if __name__ == "__main__":
             elapsed_ms = (time.perf_counter() - started) * 1000
             self._cache_recheck_timer.setInterval(max(CONFIG_CACHE_RECHECK_MS, round(elapsed_ms * 20)))
 
+        def _on_cache_list_height_committed(self, height):
+            save_cache_list_height(height)
+
         def create_inputs_tab(self):
             tab = QWidget()
             layout = QFormLayout(tab)
@@ -4967,12 +5004,19 @@ if __name__ == "__main__":
             # --- Cache Selection Section (Layout Cache: + Colored Status + Dual Folder Button + Method: + Cards) ---
             self.cache_selection_section = QWidget()
             self.cache_selection_section.setObjectName("cacheSelectionSection")
+            self.cache_selection_section.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+            )
             cache_section_lay = QVBoxLayout(self.cache_selection_section)
             cache_section_lay.setContentsMargins(0, 2, 0, 0)
             cache_section_lay.setSpacing(CONFIG_TAB_ROW_SPACING)
+            cache_section_lay.setAlignment(Qt.AlignmentFlag.AlignTop)
 
             self.cache_header = QWidget()
             self.cache_header.setObjectName("cacheHeaderRow")
+            self.cache_header.setSizePolicy(
+                QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+            )
             cache_header_lay = QHBoxLayout(self.cache_header)
             cache_header_lay.setContentsMargins(0, 0, 0, 0)
             cache_header_lay.setSpacing(0)
@@ -5056,6 +5100,8 @@ if __name__ == "__main__":
                 self.line_new_cache,
                 refresh_callback=self._refresh_cache_file_combo,
             )
+            if self._initial_cache_list_height is not None:
+                self.cache_card_list.set_max_list_height(self._initial_cache_list_height)
             self.cache_card_list.setEnabled(False)
             self.cb_cache_file = self.cache_card_list
             cache_section_lay.addWidget(self.cache_card_list)
@@ -5070,10 +5116,24 @@ if __name__ == "__main__":
             self.cb_cache_file.activated.connect(self._cache_file_activated)
             self.cache_card_list.cardDoubleClicked.connect(self._run_cache_from_card)
 
-            # --- Bottom Horizontal Divider ---
-            self.cache_file_separator = self._add_padded_separator(
-                layout, "cache_file_separator"
+            # --- Bottom Horizontal Divider / Cache Area Resize Handle ---
+            separator_footprint = (
+                2 * (CONFIG_SEPARATOR_PADDING - CONFIG_TAB_ROW_SPACING)
+                + CONFIG_SEPARATOR_THICKNESS
             )
+            self.cache_file_separator = CacheResizeHandle(
+                self.cache_card_list,
+                object_name="cache_file_separator",
+                height=separator_footprint,
+            )
+            self.cache_card_list.resizeBoundsChanged.connect(
+                self.cache_file_separator.set_resizable
+            )
+            self.cache_file_separator.set_resizable(self.cache_card_list.can_resize())
+            self.cache_file_separator.heightCommitted.connect(
+                self._on_cache_list_height_committed
+            )
+            layout.addRow(self.cache_file_separator)
 
             # =================================================================
             # Per-Layout / Overridable Inputs & Parameters (Below Divider)

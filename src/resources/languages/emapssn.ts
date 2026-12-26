@@ -755,6 +755,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Drag to resize the cache card area. Double-click to reset.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>EMAP-SSN Configuration</source>
         <translation type="unfinished"></translation>
     </message>
