@@ -226,16 +226,16 @@ Localized `.txt` and English `.json` reports (`Benchmark_Report_<date>_<time>.*`
 
 ## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/icons/zap-dark.svg"><img src="docs/assets/icons/zap-light.svg" width="18" height="18" alt=""></picture> Platform & Hardware Compatibility
 
-*Compatibility snapshot: December 2026.* Each `.venv` installs one pinned PyTorch backend and marks an accelerator as validated only after a live tensor calculation succeeds, falling back safely to CPU otherwise.
+*Compatibility snapshot: December 2026.* Each `.venv` installs one pinned PyTorch backend and marks an accelerator as validated only after a live tensor calculation succeeds, falling back safely to CPU otherwise. *Scroll horizontally on the table below to view all accelerator columns and notes.*
 
-| Platform | Status | CPU | NVIDIA CUDA | AMD ROCm | Intel XPU | Apple MPS | Notes |
+| Platform | Status | CPU | NVIDIA&nbsp;CUDA | AMD&nbsp;ROCm | Intel&nbsp;XPU | Apple&nbsp;MPS | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Windows x64** | Supported | Win 10 1809+ / Win 11 | CUDA 13.2 / 12.6 | Win 11 25H2 (26200+) ROCm 10.1 | Win 11 (listed PCI IDs) | N/A | Recommended platform; Win 11 preferred. |
-| **Linux x86_64** | Tested (Ubuntu/Debian); Provisional (other) | glibc 2.34+ | CUDA 13.2 / 12.6 | Ubuntu 22.04–26.04 & listed Instinct OS (ROCm 10.1) | Ubuntu 22.04–26.04 (listed PCI IDs) | N/A | Auto-installs Qt/XCB/QtWebEngine libs on Debian/Ubuntu. |
-| **macOS Apple Silicon** | Supported | macOS 14+ | N/A | N/A | N/A | macOS 14+ | ARM64 Macs only (`EMAP-SSN.app`). |
-| **Windows ARM64** | Unsupported | — | — | — | — | — | `vispy`/`freetype-py`, `PySide6` (`QtWebEngine`), and `rdkit`/`biotite`/`zstd` lack native `win_arm64` Python 3.13 wheels; GPU builds are x64-only. |
-| **macOS Intel (`x86_64`)** | Unsupported | — | — | — | — | — | Pinned PyTorch 2.14.0 does not ship an Intel macOS runtime. |
-| **Linux ARM64** | Unsupported | — | — | — | — | — | Complete pinned Python 3.13 dependency set is not resolved or tested on ARM64 Linux. |
+| **Windows&nbsp;x64** | Supported | Win&nbsp;10&nbsp;1809+&nbsp;/&nbsp;Win&nbsp;11 | CUDA&nbsp;13.2&nbsp;/&nbsp;12.6 | Win&nbsp;11&nbsp;25H2&nbsp;(26200+)<br>ROCm&nbsp;10.1 | Win&nbsp;11&nbsp;(listed&nbsp;PCI&nbsp;IDs) | N/A | Recommended&nbsp;platform;&nbsp;Win&nbsp;11&nbsp;preferred. |
+| **Linux&nbsp;x86_64** | Tested&nbsp;(Ubuntu/Debian);<br>Provisional&nbsp;(other) | glibc&nbsp;2.34+ | CUDA&nbsp;13.2&nbsp;/&nbsp;12.6 | Ubuntu&nbsp;22.04–26.04&nbsp;&amp;&nbsp;Instinct&nbsp;OS<br>(ROCm&nbsp;10.1) | Ubuntu&nbsp;22.04–26.04<br>(listed&nbsp;PCI&nbsp;IDs) | N/A | Auto-installs&nbsp;Qt/XCB/QtWebEngine&nbsp;libs&nbsp;on&nbsp;Debian/Ubuntu. |
+| **macOS&nbsp;Apple&nbsp;Silicon** | Supported | macOS&nbsp;14+ | N/A | N/A | N/A | macOS&nbsp;14+ | ARM64&nbsp;Macs&nbsp;only&nbsp;(`EMAP-SSN.app`). |
+| **Windows&nbsp;ARM64** | Unsupported | — | — | — | — | — | `vispy`/`freetype-py`,&nbsp;`PySide6`&nbsp;(`QtWebEngine`),&nbsp;and&nbsp;`rdkit`/`biotite`/`zstd`<br>lack&nbsp;native&nbsp;`win_arm64`&nbsp;Python&nbsp;3.13&nbsp;wheels;&nbsp;GPU&nbsp;builds&nbsp;are&nbsp;x64-only. |
+| **macOS&nbsp;Intel&nbsp;(`x86_64`)** | Unsupported | — | — | — | — | — | Pinned&nbsp;PyTorch&nbsp;2.14.0&nbsp;does&nbsp;not&nbsp;ship&nbsp;an&nbsp;Intel&nbsp;macOS&nbsp;runtime. |
+| **Linux&nbsp;ARM64** | Unsupported | — | — | — | — | — | Complete&nbsp;pinned&nbsp;Python&nbsp;3.13&nbsp;dependency&nbsp;set&nbsp;is&nbsp;not&nbsp;resolved&nbsp;or&nbsp;tested&nbsp;on&nbsp;ARM64&nbsp;Linux. |
 
 - **[Platform & Hardware Compatibility Guide](docs/compatibility.md)** — Complete NVIDIA CUDA driver/CC rules, AMD ROCm GFX/OS matrix, Intel XPU PCI device IDs, Apple MPS details, runtime-compiled GPU kernels (`NVRTC`/`hiprtc`), start-up screen & log files, additional language fonts, and full Windows/Linux/macOS troubleshooting.
 
