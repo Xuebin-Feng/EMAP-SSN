@@ -18,7 +18,6 @@
   <a href="docs/quickstart.html">Quick Start Manual</a> &middot;
   <a href="docs/list_of_commands.html">Command Reference</a> &middot;
   <a href="docs/compatibility.md">Compatibility Guide</a> &middot;
-  <a href="docs/linux_macos_testing.md">Linux &amp; macOS Testing</a> &middot;
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -83,7 +82,6 @@ chmod +x install.sh
 On the first run, the managed launcher automatically installs `uv`, creates a pinned Python 3.13 `.venv`, selects and validates one GPU or CPU PyTorch backend, and displays a progress splash screen with expandable live details (no external terminal window; per-run logs are written to `temp/logs/`). Later launches reuse the validated `.venv` automatically, and passing `--console` (or running `python src/Install_Dependencies.py --refresh-backend`) is supported when terminal output or backend re-detection is needed.
 
 - Full OS/GPU matrices, start-up screen & log files, custom fonts, and OS troubleshooting: **[Platform & Hardware Compatibility Guide](docs/compatibility.md)**
-- Step-by-step Linux x86_64 & Apple Silicon verification workflows: **[Linux & macOS Testing Guide](docs/linux_macos_testing.md)**
 
 ---
 
@@ -240,7 +238,6 @@ Localized `.txt` and English `.json` reports (`Benchmark_Report_<date>_<time>.*`
 | **Linux ARM64** | Unsupported | — | — | — | — | — | Complete pinned Python 3.13 dependency set is not resolved or tested on ARM64 Linux. |
 
 - **[Platform & Hardware Compatibility Guide](docs/compatibility.md)** — Complete NVIDIA CUDA driver/CC rules, AMD ROCm GFX/OS matrix, Intel XPU PCI device IDs, Apple MPS details, runtime-compiled GPU kernels (`NVRTC`/`hiprtc`), start-up screen & log files, additional language fonts, and full Windows/Linux/macOS troubleshooting.
-- **[Linux & macOS Testing Guide](docs/linux_macos_testing.md)** — Cross-platform verification procedures and test checklists for Linux x86_64 and Apple Silicon macOS.
 
 ---
 
@@ -280,7 +277,6 @@ EMAP-SSN/
 │   ├── quickstart.html              # Interactive Quick Start Manual & GUI guide
 │   ├── list_of_commands.html        # Interactive Viewer Command Reference
 │   ├── compatibility.md             # Complete hardware/OS matrix, logs, and troubleshooting
-│   ├── linux_macos_testing.md       # Linux x86_64 & Apple Silicon verification guide
 │   ├── mcp_settings.md              # MCP client setup, actions, and strict JSON contracts
 │   ├── web_plugin_development.md    # Browser utility extension contract
 │   ├── metadata_template.xlsx       # Sample Excel template for Meta Data import
