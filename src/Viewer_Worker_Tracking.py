@@ -1,6 +1,7 @@
 # Copyright 2026 Xuebin Feng
 # SPDX-License-Identifier: Apache-2.0
 """Correlate detached command workers without owning their terminal lifetime."""
+import atexit
 import codecs
 import json
 import os
@@ -12,7 +13,86 @@ import sys
 import threading
 import weakref
 import psutil
-from PySide6 import QtCore
+
+
+def __getattr__(name):
+    """Lazily expose ``QtCore`` on demand without importing PySide6 at module load."""
+    if name == "QtCore":
+        from PySide6 import QtCore as _qt_core
+        globals()["QtCore"] = _qt_core
+        return _qt_core
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _qt_core_module():
+    """Return ``PySide6.QtCore`` if already imported (never forces PySide6 import)."""
+    return globals().get("QtCore") or sys.modules.get("PySide6.QtCore")
+
+
+def _qt_app_instance():
+    qt_core = _qt_core_module()
+    if qt_core is None:
+        return None
+    return qt_core.QCoreApplication.instance()
+
+
+class _PollingTimer:
+    """Qt-free repeating timer with ``isActive()`` / ``stop()`` compatible with QTimer."""
+
+    def __init__(self, interval_sec, callback):
+        self._interval = interval_sec
+        self._callback = callback
+        self._active = True
+        self._lock = threading.Lock()
+        self._timer = None
+        self._schedule()
+
+    def _schedule(self):
+        with self._lock:
+            if not self._active:
+                return
+            self._timer = threading.Timer(self._interval, self._tick)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def _tick(self):
+        with self._lock:
+            if not self._active:
+                return
+        try:
+            self._callback()
+        except Exception:
+            pass
+        self._schedule()
+
+    def isActive(self):
+        with self._lock:
+            return self._active
+
+    def stop(self):
+        with self._lock:
+            self._active = False
+            timer, self._timer = self._timer, None
+        if timer is not None:
+            timer.cancel()
+
+
+class _HeadlessSignal:
+    """Minimal Qt-free Signal stand-in for headless/VR trackers."""
+
+    def __init__(self):
+        self._callbacks = []
+        self._lock = threading.Lock()
+
+    def connect(self, callback, *_args, **_kwargs):
+        with self._lock:
+            self._callbacks.append(callback)
+
+    def emit(self, *args):
+        with self._lock:
+            callbacks = list(self._callbacks)
+        for callback in callbacks:
+            callback(*args)
 
 
 def worker_directory():
@@ -20,18 +100,14 @@ def worker_directory():
     return Path(__file__).resolve().parent.parent / 'temp' / 'command_workers'
 
 
-class WorkerTracker(QtCore.QObject):
+class WorkerTracker:
     """Reports a worker process's status file, and its output, to the command's portal record.
 
-    By default the tracker is the job: it adds its own job to the record, named
-    after the status file it makes. A job that exists already, such as one the
-    background scheduler runs, gives its own ``job_id`` and the ``path`` of
-    the status file its worker was told to write, and ``add_job=False``: the
-    tracker then reports into that job's entry.
+    Uses ``QTimer`` on the Qt event loop when a ``QCoreApplication`` is active
+    and falls back cleanly to a daemon ``_PollingTimer`` in Qt-free VR sessions.
     """
 
     def __init__(self, context, *, job_id=None, path=None, add_job=True):
-        super().__init__(context.portal)
         self.context = context
         self.job_id = str(job_id) if job_id is not None else 'worker-' + uuid.uuid4().hex
         self.path = Path(path) if path is not None else worker_directory() / (self.job_id + '.json')
@@ -48,9 +124,15 @@ class WorkerTracker(QtCore.QObject):
         self.log_decoders = {stream: codecs.getincrementaldecoder('utf-8')('replace') for stream in self.log_offsets}
         if add_job:
             context.add_job(self.job_id)
-        self.timer = QtCore.QTimer(self)
-        self.timer.timeout.connect(self.poll)
-        self.timer.start(250)
+        qt_core = _qt_core_module()
+        portal = getattr(context, 'portal', None)
+        if qt_core is not None and qt_core.QCoreApplication.instance() is not None:
+            parent = portal if isinstance(portal, qt_core.QObject) else None
+            self.timer = qt_core.QTimer(parent)
+            self.timer.timeout.connect(self.poll)
+            self.timer.start(250)
+        else:
+            self.timer = _PollingTimer(0.25, self.poll)
 
     def attach_hidden(self, process, log_path):
         """Record the windowless process that runs this job, and the log its output goes to.
@@ -73,6 +155,19 @@ class WorkerTracker(QtCore.QObject):
         """End the job as cancelled, because its worker was stopped; the tracker polls no more."""
         self.timer.stop()
         self.context.job_event(self.job_id, 'cancelled', message)
+
+    def deleteLater(self):
+        """Stop polling and release the underlying QTimer if present."""
+        try:
+            self.timer.stop()
+        except RuntimeError:
+            pass
+        delete = getattr(self.timer, "deleteLater", None)
+        if callable(delete):
+            try:
+                delete()
+            except RuntimeError:
+                pass
 
     def poll(self):
         for stream in self.log_offsets:
@@ -191,9 +286,12 @@ def track_hidden_worker(process):
     with _hidden_lock:
         _hidden_workers.difference_update([worker for worker in _hidden_workers if worker.poll() is not None])
         _hidden_workers.add(process)
-    application = QtCore.QCoreApplication.instance()
+    application = _qt_app_instance()
     if application is not None and not _hidden_quit_hooked:
         application.aboutToQuit.connect(stop_hidden_workers)
+        _hidden_quit_hooked = True
+    elif application is None and not _hidden_quit_hooked:
+        atexit.register(stop_hidden_workers)
         _hidden_quit_hooked = True
 
 
@@ -357,9 +455,12 @@ def track_worker(process, *, input_path=None, output_dir=None, tracker=None):
     with _started_lock:
         _started_workers[:] = [started for started in _started_workers if started not in ended]
         _started_workers.append(worker)
-    application = QtCore.QCoreApplication.instance()
+    application = _qt_app_instance()
     if application is not None and not _started_quit_hooked:
         application.aboutToQuit.connect(tidy_workers)
+        _started_quit_hooked = True
+    elif application is None and not _started_quit_hooked:
+        atexit.register(tidy_workers)
         _started_quit_hooked = True
     return worker
 
@@ -475,29 +576,90 @@ def start_command_script(path, finished):
     CommandScript stops it; so do `run stop` and the application quitting.
     """
     global _quit_hooked
-    application = QtCore.QCoreApplication.instance()
+    application = _qt_app_instance()
     if application is not None and not _quit_hooked:
         application.aboutToQuit.connect(stop_command_scripts)
+        _quit_hooked = True
+    elif application is None and not _quit_hooked:
+        atexit.register(stop_command_scripts)
         _quit_hooked = True
     return CommandScript(path, finished)
 
 
-class ScriptTracker(QtCore.QObject):
+_QT_RELAY_CLASS = None
+_HEADLESS_ACTIVE_OWNERS = set()
+_HEADLESS_OWNERS_LOCK = threading.Lock()
+
+
+class _ScriptTrackerQtBridge:
+    """Lazily creates a cached Qt queued signal relay when a QCoreApplication is active."""
+
+    @staticmethod
+    def _relay_class(qt_core):
+        global _QT_RELAY_CLASS
+        if _QT_RELAY_CLASS is None:
+            class _Relay(qt_core.QObject):
+                finished = qt_core.Signal(object)
+
+            _QT_RELAY_CLASS = _Relay
+        return _QT_RELAY_CLASS
+
+    @staticmethod
+    def attach(parent, owner, callback, *, release_on_emit=True):
+        qt_core = _qt_core_module()
+        if qt_core is not None and qt_core.QCoreApplication.instance() is not None:
+            relay_cls = _ScriptTrackerQtBridge._relay_class(qt_core)
+            relay = relay_cls(parent if isinstance(parent, qt_core.QObject) else None)
+            # Keep owner alive as long as the Qt relay (parented to portal) lives,
+            # matching the original QObject(context.portal) ownership contract.
+            relay._owner = owner
+
+            def _dispatch(result):
+                try:
+                    callback(result)
+                finally:
+                    if release_on_emit:
+                        relay._owner = None
+                        relay.deleteLater()
+
+            relay._dispatch = _dispatch
+            relay.finished.connect(_dispatch, qt_core.Qt.ConnectionType.QueuedConnection)
+            return relay, relay.finished
+
+        sig = _HeadlessSignal()
+        if release_on_emit:
+            with _HEADLESS_OWNERS_LOCK:
+                _HEADLESS_ACTIVE_OWNERS.add(owner)
+
+            def _dispatch_headless(result):
+                try:
+                    callback(result)
+                finally:
+                    with _HEADLESS_OWNERS_LOCK:
+                        _HEADLESS_ACTIVE_OWNERS.discard(owner)
+
+            sig.connect(_dispatch_headless)
+        else:
+            sig.connect(callback)
+        return None, sig
+
+
+class ScriptTracker:
     """A Python command script that a command run for the portal starts; the commands it prints become child commands.
 
     ``keep_command`` is a function of one command line that says whether the
     script may run it; the command that starts the script decides, so that this
     module names no command. Without it every line a script prints is kept.
     """
-    finished = QtCore.Signal(object)
 
     def __init__(self, context, path, keep_command=None):
-        super().__init__(context.portal)
         self.context = context
         self._keep_command = keep_command
         self.job_id = 'script-' + uuid.uuid4().hex
         context.add_job(self.job_id, status_detail='Executing selected Python command script')
-        self.finished.connect(self._finish, QtCore.Qt.ConnectionType.QueuedConnection)
+        self._relay, self.finished = _ScriptTrackerQtBridge.attach(
+            context.portal, self, self._finish, release_on_emit=True
+        )
         context.job_event(self.job_id, 'running')
         self._script = start_command_script(path, self.finished)
 
@@ -526,29 +688,22 @@ class ScriptTracker(QtCore.QObject):
         self.context.job_event(self.job_id, 'succeeded', f'Prepared {len(commands)} child commands')
 
 
-class TypedScriptRun(QtCore.QObject):
+class TypedScriptRun:
     """A Python command script that a typed `run` runs in the background.
 
     The Viewer stays usable while the script runs, since it only prints the
-    commands to run. When it ends, a queued signal hands its result to the GUI
-    thread, where on_finished(viewer, result) reports a failure or runs the
-    commands. The Viewer's command_script_run names the run from its start until
-    its commands have run, which is how a second run is refused.
-
-    Nothing here keeps the Viewer alive, and nothing touches a Viewer that has
-    closed: a run abandoned when the window closes or the application quits
-    stops its script and drops its result, and the thread is a daemon. A
-    script `run stop` ends leaves nothing to report either.
+    commands to run. When it ends, a queued signal (or direct callback in
+    Qt-free VR) hands its result to on_finished(viewer, result).
     """
-    finished = QtCore.Signal(object)
 
     def __init__(self, viewer, path, on_finished):
-        super().__init__()
         self._viewer = weakref.ref(viewer)
         self._on_finished = on_finished
         self._abandoned = False
-        self.finished.connect(self._finish, QtCore.Qt.ConnectionType.QueuedConnection)
-        application = QtCore.QCoreApplication.instance()
+        self._relay, self.finished = _ScriptTrackerQtBridge.attach(
+            None, self, self._finish, release_on_emit=False
+        )
+        application = _qt_app_instance()
         if application is not None:
             application.aboutToQuit.connect(self.abandon)
         # The canvas of a stand-in Viewer has no events. vispy keeps a bound method weakly.
@@ -563,17 +718,29 @@ class TypedScriptRun(QtCore.QObject):
         self._abandoned = True
         self._script.stop()
 
+    def _cleanup_relay(self):
+        relay, self._relay = self._relay, None
+        if relay is not None:
+            relay._owner = None
+            try:
+                relay.deleteLater()
+            except RuntimeError:
+                pass
+
     def _finish(self, result):
         viewer = self._viewer()
         if viewer is None:
+            self._cleanup_relay()
             return
         if self._abandoned or self._script.stopped:
             self._release(viewer)
             return
         if getattr(viewer, '_command_dispatch_active', False):
-            # Another command is mid-dispatch, and its event processing delivered this signal. Its
-            # outcome and the Viewer's state are not ours to touch: wait for it to end, as typed input does.
-            QtCore.QTimer.singleShot(20, lambda: self._finish(result))
+            qt_core = _qt_core_module()
+            if qt_core is not None and qt_core.QCoreApplication.instance() is not None:
+                qt_core.QTimer.singleShot(20, lambda: self._finish(result))
+            else:
+                threading.Timer(0.02, lambda: self._finish(result)).start()
             return
         from Viewer_Command_Portal import bind
         # As Command_Engine.execute_command does: input typed while the commands run, and the command
@@ -589,3 +756,4 @@ class TypedScriptRun(QtCore.QObject):
     def _release(self, viewer):
         if getattr(viewer, 'command_script_run', None) is self:
             viewer.command_script_run = None
+        self._cleanup_relay()

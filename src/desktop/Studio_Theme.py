@@ -63,6 +63,12 @@ from desktop.Theme_Colors import (
     BLACK_ACCENTS,
     DEFAULT_THEME_COLOR,
     HIGH_CONTRAST_SHADES,
+    WEB_PAGE_PROPERTIES,
+    _chevron,
+    _rgba,
+    page_tokens,
+    web_page_properties as _theme_web_page_properties,
+    web_theme_css as _theme_web_theme_css,
     NEUTRAL_SHADES,
     THEME_COLORS,
     oklch_hex,
@@ -138,14 +144,6 @@ def _tokens(color, high_contrast=False, dark=False):
 def theme_tokens(color=DEFAULT_THEME_COLOR, *, high_contrast=False, dark=False):
     """The windows' tokens (as TOKENS holds them) in ``color``, light or dark, in high contrast mode or not."""
     return dict(_tokens(color, bool(high_contrast), bool(dark)))
-
-
-def page_tokens(color=DEFAULT_THEME_COLOR, *, dark=False, high_contrast=False):
-    """The web pages' colours in ``color``: the windows' and a few more, or the dark mode's."""
-    if dark:
-        return shade_set("dark_page", color, high_contrast=high_contrast)
-    return {**shade_set("light", color, high_contrast=high_contrast),
-            **shade_set("light_page", color, high_contrast=high_contrast)}
 
 
 TOKENS = theme_tokens()
@@ -659,76 +657,8 @@ def restore_widget_class_fonts(app, fonts):
 
 
 # =====================================================================
-# The Web Pages' Colours
+# The Web Pages' Colours (delegated to Qt-free desktop/Theme_Colors.py)
 # =====================================================================
-
-def _rgba(color, alpha):
-    red, green, blue = (int(color[index:index + 2], 16) for index in (1, 3, 5))
-    return f"rgba({red}, {green}, {blue}, {alpha})"
-
-
-def _chevron(color):
-    # The select boxes' arrow: Lucide's chevron-down, as a data URL.
-    stroke = color.replace("#", "%23")
-    return (
-        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' "
-        f"fill='none' stroke='{stroke}' stroke-width='2' stroke-linecap='round' "
-        "stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
-    )
-
-
-# The custom properties of the Agent and Meta Data pages that take the theme
-# colour: (property, light value, dark value), each value a page_tokens name or
-# a function of the tokens. The pages keep their own status colours, shadows
-# and geometry.
-WEB_PAGE_PROPERTIES = (
-    ("--bg-main", "window", "window"),
-    ("--bg-card", "surface", "surface"),
-    ("--bg-muted", "surface_muted", "surface_muted"),
-    ("--bg-inset", "inset", "inset"),
-    ("--bg-table-header", "inset", "inset"),
-    ("--border-color", "border", "border"),
-    ("--field-border", "field_border", "field_border"),
-    ("--field-border-hover", "field_border_hover", "field_border_hover"),
-    ("--text-primary", "text", "text"),
-    ("--text-soft", "text_soft", "text_soft"),
-    ("--text-secondary", "text_muted", "text_muted"),
-    ("--text-subtle", "text_subtle", "text_subtle"),
-    ("--text-disabled", "text_disabled", "text_disabled"),
-    ("--input-bg", "field", "window"),
-    ("--input-text", "text", "text"),
-    ("--input-disabled-bg", "field_disabled", "surface"),
-    ("--primary", "primary", "primary"),
-    ("--primary-hover", "primary_hover", "primary_hover"),
-    ("--primary-pressed", "primary_pressed", "primary_pressed"),
-    ("--primary-text", "primary_text", "primary_text"),
-    ("--primary-disabled", "primary_disabled", "primary_disabled"),
-    ("--primary-disabled-text", "primary_disabled_text", "primary_disabled_text"),
-    ("--accent", "accent", "accent"),
-    ("--accent-soft", "accent_soft", "accent_soft"),
-    ("--selection", lambda t: _rgba(t["accent"], 0.1), lambda t: _rgba(t["accent"], 0.16)),
-    ("--text-badge-bg", "accent_soft", "accent_soft"),
-    ("--text-badge-border", "badge_border", lambda t: _rgba(t["accent"], 0.4)),
-    ("--text-badge-text", "badge_text", "badge_text"),
-    ("--bg-bubble-user", "surface_muted", "surface_muted"),
-    ("--text-bubble-user", "text", "text"),
-    ("--text-bubble-agent", "text", "text"),
-    ("--code-bg", "inset", "inset"),
-    ("--code-border", "border", "border"),
-    ("--code-text", "code_text", "code_text"),
-    ("--code-inline-bg", "surface_muted", "surface_muted"),
-    ("--code-inline-text", "code_text", "text"),
-    ("--switch-off", "switch_off", "switch_off"),
-    ("--switch-off-hover", "switch_off_hover", "switch_off_hover"),
-    ("--switch-on", "switch_on", "switch_on"),
-    ("--switch-on-hover", "switch_on_hover", "switch_on_hover"),
-    ("--switch-thumb", "switch_thumb", "switch_thumb"),
-    ("--switch-thumb-on", "switch_thumb_on", "switch_thumb_on"),
-    ("--scroll", "scroll", "scroll"),
-    ("--scroll-hover", "scroll_hover", "scroll_hover"),
-    ("--select-chevron", lambda t: _chevron(t["text_subtle"]), lambda t: _chevron(t["text_muted"])),
-)
-
 
 def web_page_properties(color=None, *, dark=False, high_contrast=None):
     """The theme colour's values of WEB_PAGE_PROPERTIES, light or dark, by property.
@@ -737,12 +667,8 @@ def web_page_properties(color=None, *, dark=False, high_contrast=None):
     mode is on; by default, as TOKENS holds them.
     """
     contrast = _current_high_contrast if high_contrast is None else high_contrast
-    tokens = page_tokens(theme_color() if color is None else color, dark=dark, high_contrast=contrast)
-    column = 2 if dark else 1
-    return {
-        entry[0]: entry[column](tokens) if callable(entry[column]) else tokens[entry[column]]
-        for entry in WEB_PAGE_PROPERTIES
-    }
+    chosen = theme_color() if color is None else color
+    return _theme_web_page_properties(chosen, dark=dark, high_contrast=contrast)
 
 
 def web_theme_css(color=None, high_contrast=None):
@@ -752,14 +678,9 @@ def web_theme_css(color=None, high_contrast=None):
     page's own values (which are Purple's), so it wins. color and
     high_contrast are as web_page_properties takes them.
     """
-    blocks = []
-    for selector, dark in ((":root", False), ('[data-theme="dark"]', True)):
-        lines = "\n".join(
-            f"    {name}: {value};"
-            for name, value in web_page_properties(color, dark=dark, high_contrast=high_contrast).items()
-        )
-        blocks.append(f"{selector} {{\n{lines}\n}}")
-    return "\n".join(blocks)
+    contrast = _current_high_contrast if high_contrast is None else high_contrast
+    chosen = theme_color() if color is None else color
+    return _theme_web_theme_css(chosen, high_contrast=contrast)
 
 
 def set_role(widget, role):

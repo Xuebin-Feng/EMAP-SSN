@@ -40,7 +40,7 @@ import numpy as np
 from scipy import sparse
 
 import Command_Engine
-from desktop.Desktop_App import translate
+from utilities.Localization import ui_translate as translate
 from desktop.Node_Colors import CLUSTER_PALETTE, NOISE_COLOR, declare_categories
 from utilities.Direct_Coupling import (
     AA_TO_STD_INDEX,

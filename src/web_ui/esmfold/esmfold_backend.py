@@ -16,10 +16,11 @@
 import os
 import json
 import re
+import sys
 import threading
 from urllib.parse import unquote
 import EMAPSSN_Config as cfg
-from desktop.Desktop_App import translate
+from utilities.Localization import ui_translate as translate
 from web_ui.esmfold import residue_layers
 from web_ui.Plugin_Manager import ensure_registry
 from desktop.Viewer_State import resolve_selected_cache
@@ -228,9 +229,23 @@ def handle_open_log(viewer, data):
     The run is found by its id among those this Viewer started; a path in the request is never read.
     Where no one is at the Viewer, or the log is gone, nothing opens and the page is told.
     """
-    from desktop.Viewer_Jobs import open_log_file
     run = _run_id(data.get("run"))
-    if not open_log_file(viewer, _log_of(run) if run else None):
+    log_path = _log_of(run) if run else None
+    opened = False
+    if "PySide6" in sys.modules:
+        from desktop.Viewer_Jobs import open_log_file
+        opened = bool(open_log_file(viewer, log_path))
+    elif log_path and os.path.isfile(log_path):
+        try:
+            if sys.platform == "win32":
+                os.startfile(log_path)
+                opened = True
+            else:
+                from utilities import Desktop_Open
+                opened = bool(Desktop_Open.open_path(log_path))
+        except OSError:
+            opened = False
+    if not opened:
         viewer.broadcast_event({"type": "esmfold_job", "event": "log_not_opened"})
 
 

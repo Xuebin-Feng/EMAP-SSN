@@ -41,9 +41,8 @@ from Metadata_Fetch import (
     start_database_fetch,
 )
 from Viewer_Command_Portal import CURRENT
-from desktop.Desktop_App import translate
 from utilities.Database_Metadata_Normalize import FIELD_GROUPS, validate_field_groups
-from utilities.Localization import Message
+from utilities.Localization import Message, ui_translate as translate
 from desktop.Command_Metadata import argument, choice, entry
 
 # --- What this command declares about itself ---
@@ -626,9 +625,10 @@ def run(viewer, args):
 
         # {off} in braces names a property; only a bare clear/off closes the display.
         prop_name, braced = show_property_name(args[1:])
+        hud_displays = getattr(viewer, 'hud_displays', None)
         if not braced and prop_name.lower() in ['clear', 'off']:
-            if 'meta_display' in viewer.hud_displays:
-                viewer.hud_displays['meta_display'].hide()
+            if isinstance(hud_displays, dict) and 'meta_display' in hud_displays:
+                hud_displays['meta_display'].hide()
             viewer.meta_display_prop = None
             # Closed by the user: undo and redo leave it closed until a show opens it.
             viewer.meta_display_dismissed = True
@@ -665,48 +665,49 @@ def run(viewer, args):
         viewer.meta_display_prop = resolved_prop
         viewer.meta_display_dismissed = False
 
-        if 'meta_display' not in viewer.hud_displays:
-            from EMAPSSN_Viewer import HUDDisplay
-            
-            class MetaHUDDisplay(HUDDisplay):
-                def __init__(self, main_viewer):
-                    super().__init__(
-                        viewer=main_viewer,
-                        name='meta_display',
-                        pos_fn=lambda size: main_viewer._status_hud_position(1, size),
-                        anchor_x='right',
-                        # As Hidden Nodes below it: the position is the bottom of the line.
-                        anchor_y=main_viewer.hud_layout["status_anchor_y"],
-                    )
+        if isinstance(hud_displays, dict):
+            if 'meta_display' not in hud_displays:
+                from EMAPSSN_Viewer import HUDDisplay
                 
-                def on_node_clicked(self, node_idx):
-                    p_name = getattr(self.viewer, 'meta_display_prop', None)
-                    if p_name and getattr(self.viewer, 'metadata', None) and p_name in self.viewer.metadata:
-                        val = self.viewer.metadata[p_name]["values"][node_idx]
-                        val_str = (
-                            format_metadata_value(val).strip()
-                            if pd.notna(val) and val is not None
-                            else translate("Viewer", "N/A")
+                class MetaHUDDisplay(HUDDisplay):
+                    def __init__(self, main_viewer):
+                        super().__init__(
+                            viewer=main_viewer,
+                            name='meta_display',
+                            pos_fn=lambda size: main_viewer._status_hud_position(1, size),
+                            anchor_x='right',
+                            # As Hidden Nodes below it: the position is the bottom of the line.
+                            anchor_y=main_viewer.hud_layout["status_anchor_y"],
                         )
-                        self.show(f"{p_name}: {val_str}")
-                    else:
-                        not_available = translate("Viewer", "N/A")
-                        self.show(f"{p_name}: {not_available}")
+                    
+                    def on_node_clicked(self, node_idx):
+                        p_name = getattr(self.viewer, 'meta_display_prop', None)
+                        if p_name and getattr(self.viewer, 'metadata', None) and p_name in self.viewer.metadata:
+                            val = self.viewer.metadata[p_name]["values"][node_idx]
+                            val_str = (
+                                format_metadata_value(val).strip()
+                                if pd.notna(val) and val is not None
+                                else translate("Viewer", "N/A")
+                            )
+                            self.show(f"{p_name}: {val_str}")
+                        else:
+                            not_available = translate("Viewer", "N/A")
+                            self.show(f"{p_name}: {not_available}")
 
-            viewer.hud_displays['meta_display'] = MetaHUDDisplay(viewer)
+                hud_displays['meta_display'] = MetaHUDDisplay(viewer)
 
-        display = viewer.hud_displays['meta_display']
-        node_idx = getattr(viewer, 'selected_node_idx', None)
-        if node_idx is not None and getattr(viewer, 'metadata', None) and resolved_prop in viewer.metadata:
-            val = viewer.metadata[resolved_prop]["values"][node_idx]
-            val_str = (
-                format_metadata_value(val).strip()
-                if pd.notna(val) and val is not None
-                else translate("Viewer", "N/A")
-            )
-            display.show(f"{resolved_prop}: {val_str}")
-        else:
-            display.show(f"{resolved_prop}: -")
+            display = hud_displays['meta_display']
+            node_idx = getattr(viewer, 'selected_node_idx', None)
+            if node_idx is not None and getattr(viewer, 'metadata', None) and resolved_prop in viewer.metadata:
+                val = viewer.metadata[resolved_prop]["values"][node_idx]
+                val_str = (
+                    format_metadata_value(val).strip()
+                    if pd.notna(val) and val is not None
+                    else translate("Viewer", "N/A")
+                )
+                display.show(f"{resolved_prop}: {val_str}")
+            else:
+                display.show(f"{resolved_prop}: -")
 
         Command_Engine.print_help(
             viewer, Message("Metadata display enabled for property: '{property}'", property=resolved_prop)

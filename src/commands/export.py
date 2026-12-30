@@ -16,9 +16,9 @@
 import Command_Engine
 import os
 import re
+import sys
 import EMAPSSN_Config as cfg
 import Cache_Manifest as cache_manifest
-from desktop.Desktop_App import open_in_file_manager
 from desktop.Viewer_State import format_cutoff_suffix
 from desktop.Viewer_Window import viewer_shows_windows
 from utilities.Localization import Message
@@ -92,6 +92,15 @@ def _refused_output_name(viewer, name, source):
         Command_Engine.command_failed(viewer, msg)
         return True
     return False
+
+def open_in_file_manager(out_dir):
+    """Open ``out_dir`` in the system file manager when Qt is active, else print its path."""
+    if "PySide6" in sys.modules:
+        from desktop.Desktop_App import open_in_file_manager as _desktop_open
+        return _desktop_open(out_dir)
+    print(f"Export folder: {out_dir}")
+    return False
+
 
 # The plain names that need no # around them: letters, digits, underscores,
 # hyphens and periods, as a group name is written, and not starting with a hyphen.

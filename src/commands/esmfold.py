@@ -25,15 +25,23 @@ import weakref
 import Command_Engine
 import EMAPSSN_Config as cfg
 import web_ui.esmfold.esmfold_backend as esmfold_backend
-from PySide6.QtWidgets import QApplication, QMessageBox
 from desktop import Biohub_Token_Dialog as token_dialog
-from desktop.Desktop_App import translate
 from utilities import Residue_Data
-from utilities.Localization import JoinedMessage, Message
+from utilities.Localization import JoinedMessage, Message, ui_translate as translate
 from utilities.Terminal_Launcher import launch_without_window
 from Viewer_Worker_Tracking import worker_directory
 from web_ui.Browser_Page import is_headless
 from desktop.Command_Metadata import argument, choice, entry
+
+def __getattr__(name):
+    """Lazily expose Qt dialog classes on demand without importing PySide6 in VR."""
+    if name in ("QApplication", "QMessageBox"):
+        from PySide6.QtWidgets import QApplication as _qapp, QMessageBox as _qmsg
+        globals()["QApplication"] = _qapp
+        globals()["QMessageBox"] = _qmsg
+        return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # --- What this command declares about itself ---
 # Starts a worker process, and `large` spends Biohub credit.
@@ -980,7 +988,13 @@ def run(viewer, args):
         parent = getattr(viewer, 'main_window', None)
         from Viewer_Command_Portal import CURRENT
         if CURRENT.get() is None and not headless:
-            QMessageBox.critical(parent, translate("Viewer", "ESMFold Web Server Error"), message.display())
+            qt_widgets = sys.modules.get("PySide6.QtWidgets")
+            qapp = globals().get("QApplication") or (qt_widgets.QApplication if qt_widgets is not None else None)
+            qmsg = globals().get("QMessageBox") or (qt_widgets.QMessageBox if qt_widgets is not None else None)
+            if qapp is not None and qmsg is not None and qapp.instance() is not None:
+                qmsg.critical(
+                    parent, translate("Viewer", "ESMFold Web Server Error"), message.display()
+                )
         _set_console_text(viewer, Message("Error: Viewer web server unavailable."))
         return
 

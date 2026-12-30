@@ -32,6 +32,7 @@ from dataclasses import dataclass
 import operator
 from pathlib import Path
 import re
+import sys
 from xml.etree import ElementTree
 
 LANGUAGES_DIR = Path(__file__).resolve().parents[1] / "resources" / "languages"
@@ -60,6 +61,22 @@ def set_translator(translator):
 def translate(template, n=-1):
     """Return the shown form of an English template, counted by n (-1 for none)."""
     return english_text(template, n) if _translator is None else _translator(template, n)
+
+
+def ui_translate(context, text, disambiguation=None, n=-1):
+    """Qt-free drop-in for ``desktop.Desktop_App.translate(context, text, disambiguation, n)``.
+
+    Delegates to ``desktop.Desktop_App.translate`` when the desktop module is
+    already loaded (so Qt catalogs and plurals apply verbatim), and falls back
+    to English plural formatting without importing PySide6 in headless/VR
+    processes.
+    """
+    desktop_app = sys.modules.get("desktop.Desktop_App")
+    if desktop_app is not None:
+        desktop_translate = getattr(desktop_app, "translate", None)
+        if callable(desktop_translate):
+            return desktop_translate(context, text, disambiguation, n)
+    return text if n is None or n < 0 else english_text(text, n)
 
 
 # ---------------------------------------------------------------------

@@ -31,8 +31,6 @@ import ctypes.util
 import os
 import sys
 
-from PySide6 import QtCore, QtWidgets
-
 NORMAL = "normal"
 HIDDEN = "hidden"
 HEADLESS = "headless"
@@ -180,50 +178,70 @@ class MacActivation:
         return False
 
 
-class _ActivationWatcher(QtCore.QObject):
-    """Calls ``callback`` once, when the user takes the window.
+_ACTIVATION_WATCHER_CLASS = None
 
-    That is when the platform makes the window the foreground window
-    (``is_foreground``), or when a key or mouse button is pressed in it. Qt also
-    reports an activation when Windows activates the window inside its own
-    thread but leaves another program in the foreground; that is not the user.
-    """
 
-    _USER = (QtCore.QEvent.Type.MouseButtonPress, QtCore.QEvent.Type.KeyPress)
+def _activation_watcher_class():
+    """Define and cache ``_ActivationWatcher`` once on first Qt use."""
+    global _ACTIVATION_WATCHER_CLASS
+    if _ACTIVATION_WATCHER_CLASS is not None:
+        return _ACTIVATION_WATCHER_CLASS
+    from PySide6 import QtCore, QtWidgets
 
-    def __init__(self, window, callback, is_foreground):
-        super().__init__(window)
-        self._window = window
-        self._callback = callback
-        self._is_foreground = is_foreground
-        QtWidgets.QApplication.instance().installEventFilter(self)
+    class _ActivationWatcher(QtCore.QObject):
+        """Calls ``callback`` once, when the user takes the window.
 
-    def cancel(self):
-        window, self._window = self._window, None
-        if window is not None:
-            app = QtWidgets.QApplication.instance()
-            if app is not None:
-                app.removeEventFilter(self)
-        self.deleteLater()
+        That is when the platform makes the window the foreground window
+        (``is_foreground``), or when a key or mouse button is pressed in it. Qt also
+        reports an activation when Windows activates the window inside its own
+        thread but leaves another program in the foreground; that is not the user.
+        """
 
-    def _in_window(self, watched):
-        window = self._window
-        return watched is window or (isinstance(watched, QtWidgets.QWidget) and watched.window() is window)
+        _USER = (QtCore.QEvent.Type.MouseButtonPress, QtCore.QEvent.Type.KeyPress)
 
-    def eventFilter(self, watched, event):
-        if self._window is None:
+        def __init__(self, target_window, on_taken, check_foreground):
+            super().__init__(target_window)
+            self._window = target_window
+            self._callback = on_taken
+            self._is_foreground = check_foreground
+            QtWidgets.QApplication.instance().installEventFilter(self)
+
+        def cancel(self):
+            target_window, self._window = self._window, None
+            if target_window is not None:
+                app = QtWidgets.QApplication.instance()
+                if app is not None:
+                    app.removeEventFilter(self)
+            self.deleteLater()
+
+        def _in_window(self, watched):
+            target_window = self._window
+            return watched is target_window or (
+                isinstance(watched, QtWidgets.QWidget) and watched.window() is target_window
+            )
+
+        def eventFilter(self, watched, event):
+            if self._window is None:
+                return False
+            kind = event.type()
+            taken = False
+            if kind == QtCore.QEvent.Type.WindowActivate and watched is self._window:
+                taken = self._is_foreground()
+            elif kind in self._USER and self._in_window(watched):
+                taken = True
+            if taken:
+                cb = self._callback
+                self.cancel()
+                cb()
             return False
-        kind = event.type()
-        taken = False
-        if kind == QtCore.QEvent.Type.WindowActivate and watched is self._window:
-            taken = self._is_foreground()
-        elif kind in self._USER and self._in_window(watched):
-            taken = True
-        if taken:
-            callback = self._callback
-            self.cancel()
-            callback()
-        return False
+
+    _ACTIVATION_WATCHER_CLASS = _ActivationWatcher
+    return _ACTIVATION_WATCHER_CLASS
+
+
+def _make_activation_watcher(window, callback, is_foreground):
+    """Create a Qt event-filter watcher lazily so ``viewer_shows_windows`` stays Qt-free."""
+    return _activation_watcher_class()(window, callback, is_foreground)
 
 
 class ViewerWindow:
@@ -240,7 +258,10 @@ class ViewerWindow:
         self.platform = sys.platform if platform is None else platform
         self._native = native if native is not None else (WindowsNative() if self.platform == "win32" else None)
         self._mac = mac if mac is not None else (MacActivation() if self.platform == "darwin" else None)
-        self._alert = alert or QtWidgets.QApplication.alert
+        if alert is None:
+            from PySide6 import QtWidgets
+            alert = QtWidgets.QApplication.alert
+        self._alert = alert
         self._shown = False          # a hidden Viewer's window is on screen
         self._pinned = False         # topmost until first activated (Windows)
         self._watcher = None
@@ -260,6 +281,7 @@ class ViewerWindow:
             from desktop.Desktop_App import show_window_in_front
             show_window_in_front(self.window)
         elif self.mode == HIDDEN:
+            from PySide6 import QtCore, QtWidgets
             if self._mac is not None:
                 self._mac.accessory()
             # "Shown" for Qt, so the canvas gets its OpenGL context and resizes, but never mapped.
@@ -273,6 +295,7 @@ class ViewerWindow:
 
     def show(self):
         """Put the window on screen, on top but without the keyboard; return the state."""
+        from PySide6 import QtCore
         if self.mode == HEADLESS:
             raise WindowUnavailable(self._headless_reason("show"))
         window = self.window
@@ -305,6 +328,7 @@ class ViewerWindow:
                 "Only a Viewer started with mode='hidden' can be hidden; this one is a normal Viewer, "
                 "whose window the user closes (which ends the Viewer).")
         if self._shown:
+            from PySide6 import QtCore
             self._unpin()
             window = self.window
             window.hide()
@@ -324,7 +348,7 @@ class ViewerWindow:
             if self._native.topmost(int(window.winId())):
                 self._pinned = True
                 if self._watcher is None:
-                    self._watcher = _ActivationWatcher(window, self._unpin, self._foreground)
+                    self._watcher = _make_activation_watcher(window, self._unpin, self._foreground)
         if self._mac is not None:
             self._mac.order_front(int(window.winId()))
         try:
@@ -362,6 +386,7 @@ class ViewerWindow:
 
     def state(self):
         """What a client may know of the window: mode, whether it is on screen and in front."""
+        from PySide6 import QtWidgets
         shown = self.shows_windows()
         window = self.window
         app = QtWidgets.QApplication.instance()

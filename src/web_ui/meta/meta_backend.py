@@ -15,13 +15,12 @@
 
 import json
 import os
+import sys
 import numpy as np
-from PySide6 import QtWidgets, QtCore
 import Command_Engine
 import EMAPSSN_Config as cfg
-from desktop.Desktop_App import translate
 from desktop.Viewer_Window import viewer_shows_windows
-from utilities.Localization import Message, display_text
+from utilities.Localization import Message, display_text, ui_translate as translate
 from web_ui.Plugin_Manager import ensure_registry
 # The metadata data model lives in Metadata_Core and database fetch orchestration
 # lives in Metadata_Fetch so headless and CLI callers stay independent of Qt and
@@ -130,7 +129,9 @@ def handle_edit_cell(viewer, data):
     meta_entry["values"][row] = parsed_val
     sync_folder_metadata(viewer)
     viewer.update_nodes()
-    viewer.canvas.update()
+    canvas = getattr(viewer, "canvas", None)
+    if canvas is not None:
+        canvas.update()
     _refresh_metadata_hud(viewer, col, row)
     return True
 
@@ -143,10 +144,32 @@ def _refuse_file_dialog(viewer, message):
     return True
 
 
+def __getattr__(name):
+    """Lazily expose PySide6 modules on demand without importing Qt in VR."""
+    if name in ("QtWidgets", "QtCore"):
+        import importlib
+        mod = importlib.import_module(f"PySide6.{name}")
+        globals()[name] = mod
+        return mod
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def _qt_file_dialog_available():
+    return (globals().get("QtWidgets") or sys.modules.get("PySide6.QtWidgets")) is not None
+
+
 def handle_import_metadata(viewer, data):
     if _refuse_file_dialog(viewer, Message("Importing metadata opens a file dialog, which a Viewer that shows no windows cannot offer.")):
         return
+    if not _qt_file_dialog_available():
+        msg = "Use 'meta upload <file>' in the VR Viewer terminal to import metadata files."
+        if hasattr(viewer, "broadcast_event"):
+            viewer.broadcast_event({"type": "metadata_error", "message": msg})
+        print(msg)
+        return
     try:
+        QtWidgets = globals().get("QtWidgets") or __import__("PySide6.QtWidgets", fromlist=["QtWidgets"])
+        QtCore = globals().get("QtCore") or __import__("PySide6.QtCore", fromlist=["QtCore"])
         parent_widget = getattr(viewer, 'main_window', None)
         if not parent_widget and hasattr(viewer, 'canvas'):
             parent_widget = viewer.canvas.native
@@ -184,7 +207,15 @@ def handle_import_metadata(viewer, data):
 def handle_export_metadata(viewer, data):
     if _refuse_file_dialog(viewer, Message("Exporting metadata opens a file dialog, which a Viewer that shows no windows cannot offer.")):
         return
+    if not _qt_file_dialog_available():
+        msg = "Use 'meta download [filename]' in the VR Viewer terminal to export metadata files."
+        if hasattr(viewer, "broadcast_event"):
+            viewer.broadcast_event({"type": "metadata_error", "message": msg})
+        print(msg)
+        return
     try:
+        QtWidgets = globals().get("QtWidgets") or __import__("PySide6.QtWidgets", fromlist=["QtWidgets"])
+        QtCore = globals().get("QtCore") or __import__("PySide6.QtCore", fromlist=["QtCore"])
         parent_widget = getattr(viewer, 'main_window', None)
         if not parent_widget and hasattr(viewer, 'canvas'):
             parent_widget = viewer.canvas.native

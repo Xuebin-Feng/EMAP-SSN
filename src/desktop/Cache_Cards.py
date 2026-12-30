@@ -72,6 +72,7 @@ CACHE_RESIZE_GRIP_HEIGHT = 4
 CACHE_RESIZE_GRIP_GAP = 10
 CACHE_RESIZE_HIT_PAD_X = 10
 CACHE_CARD_LIST_HEIGHT_SETTING = "CONFIG_CACHE_CARD_LIST_HEIGHT"
+VR_CACHE_CARD_LIST_HEIGHT_SETTING = "VR_CONFIG_CACHE_CARD_LIST_HEIGHT"
 CARD_ROW_SPACING = 6
 CARD_COLUMN_SPACING = 8
 MIN_TWO_COL_CARD_WIDTH = 450
@@ -106,7 +107,7 @@ PHYSICS_TABLE_COLUMN_CANDIDATES = (6, 4, 3, 2, 1)
 PHYSICS_TABLE_DEFAULT_COLUMNS = 4
 
 
-def saved_cache_list_height(settings=None):
+def saved_cache_list_height(settings=None, *, setting_key=CACHE_CARD_LIST_HEIGHT_SETTING):
     """Return the saved custom cache card list height cap (px), or None for default."""
     if settings is None:
         try:
@@ -115,7 +116,7 @@ def saved_cache_list_height(settings=None):
             return None
     if not isinstance(settings, dict):
         return None
-    value = settings.get(CACHE_CARD_LIST_HEIGHT_SETTING)
+    value = settings.get(setting_key)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return max(
@@ -124,7 +125,7 @@ def saved_cache_list_height(settings=None):
     )
 
 
-def save_cache_list_height(height):
+def save_cache_list_height(height, *, setting_key=CACHE_CARD_LIST_HEIGHT_SETTING):
     """Persist the user-resized cache card list height cap in app_settings.json.
 
     Passing ``None`` or ``MAX_CARD_LIST_HEIGHT`` clears the custom cap (stores
@@ -139,7 +140,7 @@ def save_cache_list_height(height):
         )
         stored = None if clamped == MAX_CARD_LIST_HEIGHT else clamped
     try:
-        save_app_setting(CACHE_CARD_LIST_HEIGHT_SETTING, stored)
+        save_app_setting(setting_key, stored)
     except (AppSettingsError, OSError):
         return False
     return True
@@ -351,12 +352,16 @@ def render_cache_thumbnail_image(
     default_node_hex="#4488ff",
     boundary_hex="#09090b",
 ):
-    """Render a miniature 2D network preview ``QImage`` from a layout cache ``.h5`` file.
+    """Render a miniature 2D/3D network preview ``QImage`` from a layout cache ``.h5`` file.
 
     Thread-safe: constructs only ``QImage`` (never ``QPixmap``) so it can run
     safely on a background ``QThread``. When ``bg_hex`` is ``None`` (the default),
     renders onto a transparent RGBA canvas so the network blends directly onto
     any card background; when ``bg_hex`` is provided, fills with that color.
+    For 3D layout caches (``positions.shape[1] >= 3``), uses an orthographic XY
+    projection with back-to-front Z depth-sorting (unless an explicit non-trivial
+    ``node_render_order`` overrides) and subtle Z-depth brightness/size modulation;
+    2D caches remain 100% unchanged.
     Returns ``None`` when the cache cannot be read or has no visible finite
     node coordinates.
     """
@@ -373,6 +378,8 @@ def render_cache_thumbnail_image(
                 return None
             n_total = int(pos_raw.shape[0])
             xy = np.asarray(pos_raw[:, :2], dtype=np.float32)
+            is_3d = pos_raw.shape[1] >= 3
+            z_raw = np.asarray(pos_raw[:, 2], dtype=np.float32) if is_3d else None
 
             visible = None
             if "visible_mask" in hf and len(hf["visible_mask"]) == n_total:
@@ -406,8 +413,14 @@ def render_cache_thumbnail_image(
     except Exception:
         return None
 
+    has_explicit_render_order = (
+        render_order is not None
+        and not np.array_equal(render_order, np.arange(n_total, dtype=np.int64))
+    )
     if render_order is not None:
         xy = xy[render_order]
+        if z_raw is not None:
+            z_raw = z_raw[render_order]
         if visible is not None:
             visible = visible[render_order]
         if colors is not None:
@@ -416,6 +429,8 @@ def render_cache_thumbnail_image(
             sizes = sizes[render_order]
 
     keep = np.isfinite(xy).all(axis=1)
+    if z_raw is not None:
+        keep &= np.isfinite(z_raw)
     if visible is not None:
         keep &= visible
     if not np.any(keep):
@@ -431,6 +446,26 @@ def render_cache_thumbnail_image(
         rgba[:, :3] = default_rgb
         rgba[:, 3] = 1.0
     rel_sizes = sizes[keep] if sizes is not None else np.ones(n_vis, dtype=np.float32)
+
+    if is_3d and z_raw is not None:
+        z_vis = z_raw[keep]
+        if not has_explicit_render_order:
+            depth_order = np.argsort(z_vis, kind="stable")
+            xy = xy[depth_order]
+            z_vis = z_vis[depth_order]
+            rgba = rgba[depth_order]
+            rel_sizes = rel_sizes[depth_order]
+        z_min = float(z_vis.min())
+        z_max = float(z_vis.max())
+        span_z = z_max - z_min
+        if span_z >= 1e-6:
+            # Subtle Z-depth cues: farther points slightly darker & smaller,
+            # nearer points slightly brighter & larger for crisp 3D legibility.
+            z_norm = (z_vis - z_min) / span_z
+            shade = (0.72 + 0.34 * z_norm).astype(np.float32)
+            rgba = rgba.copy()
+            rgba[:, :3] = np.clip(rgba[:, :3] * shade[:, None], 0.0, 1.0)
+            rel_sizes = rel_sizes * (0.82 + 0.36 * z_norm).astype(np.float32)
 
     phys_w = max(16, int(round(width * dpr)))
     phys_h = max(16, int(round(height * dpr)))

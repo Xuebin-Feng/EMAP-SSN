@@ -27,17 +27,15 @@ import json
 import os
 import re
 import secrets
+import sys
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlsplit
-from PySide6 import QtCore, QtWidgets
 
-from desktop.Desktop_App import (
-    configured_appearance_mode,
-    installed_language,
-    language_web_font_css,
-    translate,
+from desktop.Theme_Colors import (
+    DEFAULT_THEME_COLOR,
+    THEME_COLORS,
+    web_theme_css as _theme_colors_web_css,
 )
-from desktop.Studio_Theme import high_contrast, web_theme_css
 from desktop.Viewer_Inspection import (
     INSPECTION_ACTIONS,
     ViewerInspectionError,
@@ -45,13 +43,99 @@ from desktop.Viewer_Inspection import (
 )
 from web_ui.Page_Texts import translated_file
 from web_ui.Plugin_Manager import ApiRequest, bundled_pages, match_api_route
-from utilities.Localization import display_text
+from utilities.Localization import display_text, ui_translate as translate
 from utilities.Viewer_Sessions import (
     SESSION_PROTOCOL_VERSION,
     VIEWER_BRIDGE_SECONDS,
     publish_viewer_session,
     remove_viewer_session,
 )
+
+
+def _configured_web_theme(settings=None, *, theme_key="THEME_COLOR"):
+    """Read ``(theme_color, high_contrast)`` from app_settings.json without Qt."""
+    if settings is None:
+        try:
+            from utilities.App_Settings import read_app_settings
+            settings = read_app_settings()
+        except Exception:
+            settings = {}
+    if not isinstance(settings, dict):
+        settings = {}
+    raw_color = settings.get(theme_key) or settings.get("THEME_COLOR")
+    color = raw_color.strip().lower() if isinstance(raw_color, str) else DEFAULT_THEME_COLOR
+    if color not in THEME_COLORS:
+        color = DEFAULT_THEME_COLOR
+    contrast = bool(settings.get("HIGH_CONTRAST", False))
+    return color, contrast
+
+
+def _qt_app_instance():
+    """Return the active QCoreApplication/QApplication without importing PySide6."""
+    qt_widgets = sys.modules.get("PySide6.QtWidgets")
+    if qt_widgets is not None:
+        app = qt_widgets.QApplication.instance()
+        if app is not None:
+            return app
+    qt_core = sys.modules.get("PySide6.QtCore")
+    if qt_core is not None:
+        return qt_core.QCoreApplication.instance()
+    return None
+
+
+def configured_appearance_mode(settings=None):
+    """Return saved APPEARANCE_MODE ('system', 'light', or 'dark') without importing PySide6."""
+    desktop_app = sys.modules.get("desktop.Desktop_App")
+    if desktop_app is not None and callable(getattr(desktop_app, "configured_appearance_mode", None)):
+        return desktop_app.configured_appearance_mode(settings)
+    if settings is None:
+        try:
+            from utilities.App_Settings import read_app_settings
+            settings = read_app_settings()
+        except Exception:
+            settings = {}
+    if isinstance(settings, dict):
+        raw = settings.get("APPEARANCE_MODE")
+        if isinstance(raw, str) and raw.strip().lower() in ("system", "light", "dark"):
+            return raw.strip().lower()
+    return "system"
+
+
+def installed_language():
+    """Return the active UI language code without importing PySide6."""
+    desktop_app = sys.modules.get("desktop.Desktop_App")
+    if desktop_app is not None and callable(getattr(desktop_app, "installed_language", None)):
+        return desktop_app.installed_language()
+    return None
+
+
+def language_web_font_css(language, url_prefix):
+    """Return bundled @font-face CSS for ``language`` without importing PySide6."""
+    desktop_app = sys.modules.get("desktop.Desktop_App")
+    if desktop_app is not None and callable(getattr(desktop_app, "language_web_font_css", None)):
+        return desktop_app.language_web_font_css(language, url_prefix)
+    return ""
+
+
+def high_contrast():
+    """Return whether high contrast mode is active without importing PySide6."""
+    studio = sys.modules.get("desktop.Studio_Theme")
+    if studio is not None and callable(getattr(studio, "high_contrast", None)):
+        return bool(studio.high_contrast())
+    _, contrast = _configured_web_theme()
+    return bool(contrast)
+
+
+def web_theme_css(color=None, high_contrast=None):
+    """Return themed page CSS, delegating to Studio_Theme when loaded else Theme_Colors."""
+    studio = sys.modules.get("desktop.Studio_Theme")
+    if studio is not None and callable(getattr(studio, "web_theme_css", None)):
+        return studio.web_theme_css(color=color, high_contrast=high_contrast)
+    cfg_color, cfg_contrast = _configured_web_theme()
+    return _theme_colors_web_css(
+        cfg_color if color is None else color,
+        high_contrast=cfg_contrast if high_contrast is None else bool(high_contrast),
+    )
 
 
 LOOPBACK_HOST = "127.0.0.1"
@@ -105,22 +189,34 @@ def _gesture_message(data):
     return None
 
 
-class QtCommunicator(QtCore.QObject):
-    action_signal = QtCore.Signal(dict)
-    
+class HeadlessCommunicator:
+    """Qt-free action dispatcher for headless/VR Viewers (serialized worker thread).
+
+    Preserves the exact gesture-coalescing semantics of ``QtCommunicator`` so
+    all bundled web plugins (``dca``, ``tree``, ``meta``, ``esmfold``,
+    ``agent``) can post ``/api/action`` updates safely without a Qt event loop.
+    """
+
     def __init__(self, viewer):
-        super().__init__()
         self.viewer = viewer
-        self._held = collections.deque()
-        # The newest update of each open gesture that has not run yet, by gesture id: the Viewer answers the
-        # page before it runs the action, so the page cannot pace itself on the replies, and an update that a
-        # newer one has overtaken is skipped here (coalesced), never run.
         self._latest = {}
         self._latest_lock = threading.Lock()
-        self.action_signal.connect(self.dispatch_action)
+        self._queue = queue.Queue()
+        self._stopped = False
+        self._thread = None
+
+    def _ensure_worker(self):
+        if self._thread is None or not self._thread.is_alive():
+            self._thread = threading.Thread(
+                target=self._run,
+                name="SSN-Headless-Web-Actions",
+                daemon=True,
+            )
+            self._thread.start()
 
     def handle_action(self, data):
-        # Called from HTTP thread to safely execute on the main thread via Qt Signal
+        if self._stopped:
+            return
         message = _gesture_message(data)
         if message is not None:
             gesture_id, phase = message
@@ -129,62 +225,78 @@ class QtCommunicator(QtCore.QObject):
                     waiting = gesture_id in self._latest
                     self._latest[gesture_id] = data
                     if waiting:
-                        return          # the signal that is on its way takes this one instead
+                        return
                 elif phase in ("end", "cancel"):
-                    self._latest.pop(gesture_id, None)      # the end carries the final nodes itself
-        self.action_signal.emit(data)
+                    self._latest.pop(gesture_id, None)
+        self._ensure_worker()
+        self._queue.put(data)
 
     def _resolve(self, data):
-        """What to run for ``data``: for a gesture's update, the newest one waiting (or None if it is gone)."""
         message = _gesture_message(data)
         if message is not None and message[1] == "update":
             with self._latest_lock:
                 return self._latest.pop(message[0], None)
         return data
 
-    def _owns_gesture(self, data):
-        """Whether ``data`` belongs to the selection gesture that is open now: those never wait for a gesture."""
-        message = _gesture_message(data)
-        gesture = getattr(self.viewer, "outside_selection_gesture", None)
-        return message is not None and gesture is not None and gesture.owns(message[0])
-
-    def _gesture_open(self):
-        from Command_Queue import gesture_open
-        return gesture_open(self.viewer)
-
-    def dispatch_action(self, data):
-        # An action can change the selection or the nodes, so, like a command, it waits while a drag, a box
-        # or a Ctrl + wheel turn is open (Command_Queue.gesture_open), and those that waited keep their order.
-        if self._owns_gesture(data):
-            data = self._resolve(data)
-            if data is not None:
-                self._deliver(data)
-            return
-        if self._held or self._gesture_open():
-            self._held.append(data)
-            if len(self._held) == 1:
-                QtCore.QTimer.singleShot(GESTURE_RETRY_MS, self._release_held)
-            return
-        data = self._resolve(data)
-        if data is not None:
-            self._deliver(data)
-
-    def _release_held(self):
-        try:
-            while self._held and not self._gesture_open():
-                data = self._resolve(self._held.popleft())
-                if data is not None:
-                    self._deliver(data)
-        finally:
-            # Whatever is still held, a gesture or a handler that raised, gets another look: a raise
-            # costs its own action only, and is reported as a raising slot was.
-            if self._held:
-                QtCore.QTimer.singleShot(GESTURE_RETRY_MS, self._release_held)
+    def _run(self):
+        while not self._stopped:
+            try:
+                data = self._queue.get(timeout=0.5)
+            except queue.Empty:
+                if not getattr(self.viewer, "running", True):
+                    return
+                continue
+            if data is None:
+                return
+            resolved = self._resolve(data)
+            if resolved is None:
+                continue
+            lock = getattr(self.viewer, "_command_lock", None)
+            try:
+                if lock is not None:
+                    with lock:
+                        self._deliver(resolved)
+                else:
+                    self._deliver(resolved)
+            except Exception as exc:
+                print(f"Warning: Web action handler raised: {exc}")
 
     def _deliver(self, data):
-        # Delegate all web action execution to the viewer's registered action handlers
         if hasattr(self.viewer, "handle_web_action"):
             self.viewer.handle_web_action(data)
+
+    def stop(self):
+        self._stopped = True
+        self._queue.put(None)
+
+
+class HeadlessInspectionBridge:
+    """Qt-free inspection bridge for headless/VR Viewers."""
+
+    def __init__(self, viewer):
+        self.viewer = viewer
+        self.service = getattr(viewer, "viewer_inspection", None)
+        if self.service is None:
+            self.service = ViewerInspectionService(viewer)
+
+    def _lock_for(self, method_name=None):
+        if method_name == "command_action":
+            return getattr(self.viewer, "_command_lock", None)
+        return getattr(self.viewer, "_state_lock", None) or getattr(self.viewer, "_command_lock", None)
+
+    def request(self, method_name, *, timeout=None, **arguments):
+        lock = self._lock_for(method_name)
+        if lock is not None:
+            with lock:
+                return getattr(self.service, method_name)(**arguments)
+        return getattr(self.service, method_name)(**arguments)
+
+    def call(self, callback, *, timeout=None):
+        lock = self._lock_for()
+        if lock is not None:
+            with lock:
+                return callback()
+        return callback()
 
 
 class _InspectionCall:
@@ -197,58 +309,148 @@ class _InspectionCall:
         self.error = None
 
 
-class QtInspectionBridge(QtCore.QObject):
-    """Run read-only snapshots on the Viewer's owning Qt thread."""
+_QT_CLASSES_LOADED = False
 
-    inspection_signal = QtCore.Signal(object)
 
-    def __init__(self, viewer):
-        super().__init__()
-        self.service = getattr(viewer, "viewer_inspection", None)
-        if self.service is None:
-            self.service = ViewerInspectionService(viewer)
-        self.inspection_signal.connect(
-            self._dispatch,
-            QtCore.Qt.ConnectionType.QueuedConnection,
-        )
+def _ensure_qt_classes():
+    """Define ``QtCommunicator`` and ``QtInspectionBridge`` lazily on first Qt use."""
+    global _QT_CLASSES_LOADED
+    if _QT_CLASSES_LOADED:
+        return
+    from PySide6 import QtCore
 
-    def request(self, method_name, *, timeout=None, **arguments):
-        if QtCore.QThread.currentThread() == self.thread():
-            return getattr(self.service, method_name)(**arguments)
-        call = _InspectionCall(method_name, arguments)
-        self.inspection_signal.emit(call)
-        # Shorter than the client's wait (utilities.Viewer_Sessions), so its 503 reaches the client.
-        timeout = VIEWER_BRIDGE_SECONDS if timeout is None else timeout
-        if not call.event.wait(timeout):
-            raise TimeoutError("The Viewer did not answer the inspection request in time.")
-        if call.error is not None:
-            raise call.error
-        return call.result
+    class QtCommunicator(QtCore.QObject):
+        action_signal = QtCore.Signal(dict)
 
-    def call(self, callback, *, timeout=None):
-        """Run a short read-only callable on the Viewer's owning Qt thread."""
-        if QtCore.QThread.currentThread() == self.thread():
-            return callback()
-        pending = _InspectionCall(None, None, callback=callback)
-        self.inspection_signal.emit(pending)
-        timeout = VIEWER_BRIDGE_SECONDS if timeout is None else timeout
-        if not pending.event.wait(timeout):
-            raise TimeoutError("The Viewer did not answer the inspection request in time.")
-        if pending.error is not None:
-            raise pending.error
-        return pending.result
+        def __init__(self, viewer):
+            super().__init__()
+            self.viewer = viewer
+            self._held = collections.deque()
+            self._latest = {}
+            self._latest_lock = threading.Lock()
+            self.action_signal.connect(self.dispatch_action)
 
-    @QtCore.Slot(object)
-    def _dispatch(self, call):
-        try:
-            if call.callback is not None:
-                call.result = call.callback()
-            else:
-                call.result = getattr(self.service, call.method_name)(**call.arguments)
-        except Exception as error:
-            call.error = error
-        finally:
-            call.event.set()
+        def handle_action(self, data):
+            message = _gesture_message(data)
+            if message is not None:
+                gesture_id, phase = message
+                with self._latest_lock:
+                    if phase == "update":
+                        waiting = gesture_id in self._latest
+                        self._latest[gesture_id] = data
+                        if waiting:
+                            return
+                    elif phase in ("end", "cancel"):
+                        self._latest.pop(gesture_id, None)
+            self.action_signal.emit(data)
+
+        def _resolve(self, data):
+            message = _gesture_message(data)
+            if message is not None and message[1] == "update":
+                with self._latest_lock:
+                    return self._latest.pop(message[0], None)
+            return data
+
+        def _owns_gesture(self, data):
+            message = _gesture_message(data)
+            gesture = getattr(self.viewer, "outside_selection_gesture", None)
+            return message is not None and gesture is not None and gesture.owns(message[0])
+
+        def _gesture_open(self):
+            from Command_Queue import gesture_open
+            return gesture_open(self.viewer)
+
+        def dispatch_action(self, data):
+            if self._owns_gesture(data):
+                data = self._resolve(data)
+                if data is not None:
+                    self._deliver(data)
+                return
+            if self._held or self._gesture_open():
+                self._held.append(data)
+                if len(self._held) == 1:
+                    QtCore.QTimer.singleShot(GESTURE_RETRY_MS, self._release_held)
+                return
+            data = self._resolve(data)
+            if data is not None:
+                self._deliver(data)
+
+        def _release_held(self):
+            try:
+                while self._held and not self._gesture_open():
+                    data = self._resolve(self._held.popleft())
+                    if data is not None:
+                        self._deliver(data)
+            finally:
+                if self._held:
+                    QtCore.QTimer.singleShot(GESTURE_RETRY_MS, self._release_held)
+
+        def _deliver(self, data):
+            if hasattr(self.viewer, "handle_web_action"):
+                self.viewer.handle_web_action(data)
+
+    class QtInspectionBridge(QtCore.QObject):
+        """Run read-only snapshots on the Viewer's owning Qt thread."""
+
+        inspection_signal = QtCore.Signal(object)
+
+        def __init__(self, viewer):
+            super().__init__()
+            self.service = getattr(viewer, "viewer_inspection", None)
+            if self.service is None:
+                self.service = ViewerInspectionService(viewer)
+            self.inspection_signal.connect(
+                self._dispatch,
+                QtCore.Qt.ConnectionType.QueuedConnection,
+            )
+
+        def request(self, method_name, *, timeout=None, **arguments):
+            if QtCore.QThread.currentThread() == self.thread():
+                return getattr(self.service, method_name)(**arguments)
+            call = _InspectionCall(method_name, arguments)
+            self.inspection_signal.emit(call)
+            timeout = VIEWER_BRIDGE_SECONDS if timeout is None else timeout
+            if not call.event.wait(timeout):
+                raise TimeoutError("The Viewer did not answer the inspection request in time.")
+            if call.error is not None:
+                raise call.error
+            return call.result
+
+        def call(self, callback, *, timeout=None):
+            if QtCore.QThread.currentThread() == self.thread():
+                return callback()
+            pending = _InspectionCall(None, None, callback=callback)
+            self.inspection_signal.emit(pending)
+            timeout = VIEWER_BRIDGE_SECONDS if timeout is None else timeout
+            if not pending.event.wait(timeout):
+                raise TimeoutError("The Viewer did not answer the inspection request in time.")
+            if pending.error is not None:
+                raise pending.error
+            return pending.result
+
+        @QtCore.Slot(object)
+        def _dispatch(self, call):
+            try:
+                if call.callback is not None:
+                    call.result = call.callback()
+                else:
+                    call.result = getattr(self.service, call.method_name)(**call.arguments)
+            except Exception as error:
+                call.error = error
+            finally:
+                call.event.set()
+
+    globals()["QtCommunicator"] = QtCommunicator
+    globals()["QtInspectionBridge"] = QtInspectionBridge
+    _QT_CLASSES_LOADED = True
+
+
+def __getattr__(name):
+    if name in ("QtCommunicator", "QtInspectionBridge"):
+        _ensure_qt_classes()
+        return globals()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 class ThreadSafeHTTPServer(http.server.ThreadingHTTPServer):
     def server_bind(self):
@@ -258,7 +460,11 @@ class ThreadSafeHTTPServer(http.server.ThreadingHTTPServer):
     def __init__(self, server_address, RequestHandlerClass, viewer):
         super().__init__(server_address, RequestHandlerClass)
         self.viewer = viewer
-        self.inspection_bridge = QtInspectionBridge(viewer)
+        if getattr(viewer, "_qt_free_web_server", False) or _qt_app_instance() is None:
+            self.inspection_bridge = HeadlessInspectionBridge(viewer)
+        else:
+            _ensure_qt_classes()
+            self.inspection_bridge = globals()["QtInspectionBridge"](viewer)
         self.inspection_token = secrets.token_urlsafe(32)
         from utilities.Viewer_Sessions import ensure_viewer_identity
         self.inspection_session_id = ensure_viewer_identity(viewer)
@@ -1027,18 +1233,28 @@ class WebServerHandler(http.server.BaseHTTPRequestHandler):
                     headers={"WWW-Authenticate": "Bearer", **closing},
                 )
                 return
-            qapp = QtWidgets.QApplication.instance()
-            if qapp is None:
-                self._send_json(503, {"error": "Viewer application is unavailable."}, headers=closing)
+            qapp = _qt_app_instance()
+            if qapp is not None:
+                qt_core = sys.modules.get("PySide6.QtCore")
+                queued = bool(
+                    qt_core is not None
+                    and qt_core.QMetaObject.invokeMethod(
+                        qapp, "quit", qt_core.Qt.ConnectionType.QueuedConnection
+                    )
+                )
+                if not queued:
+                    self._send_json(503, {"error": "Could not queue Viewer shutdown."}, headers=closing)
+                    return
+                self._send_json(202, {"status": "accepted", "message": "Viewer shutdown queued."},
+                                headers=closing)
                 return
-            queued = QtCore.QMetaObject.invokeMethod(
-                qapp, "quit", QtCore.Qt.ConnectionType.QueuedConnection
-            )
-            if not queued:
-                self._send_json(503, {"error": "Could not queue Viewer shutdown."}, headers=closing)
+            request_shutdown = getattr(self.server.viewer, "request_shutdown", None)
+            if callable(request_shutdown):
+                request_shutdown()
+                self._send_json(202, {"status": "accepted", "message": "Viewer shutdown requested."},
+                                headers=closing)
                 return
-            self._send_json(202, {"status": "accepted", "message": "Viewer shutdown queued."},
-                            headers=closing)
+            self._send_json(503, {"error": "Viewer application is unavailable."}, headers=closing)
             return
 
         if self._plugin_api("POST", urlsplit(self.path).path):

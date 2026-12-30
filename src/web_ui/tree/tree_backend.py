@@ -62,7 +62,7 @@ from urllib.parse import parse_qs
 import numpy as np
 from scipy import sparse
 
-from desktop.Desktop_App import translate
+from utilities.Localization import ui_translate as translate
 from desktop.Node_Colors import NOISE_COLOR, declare_categories, key_state
 from desktop.Viewer_Selection_Gesture import PHASES as GESTURE_PHASES, selection_gesture_of
 from utilities import Alignment_Profiles, Phylo_Evolution

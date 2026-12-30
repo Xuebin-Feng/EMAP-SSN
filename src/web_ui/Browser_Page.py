@@ -15,14 +15,21 @@
 
 """Shared duplicate-safe opening for the bundled browser pages."""
 
+import sys
 import time
 
-from PySide6.QtWidgets import QMessageBox
-
-from desktop.Desktop_App import translate
 from desktop.Viewer_Window import viewer_shows_windows
 from utilities import Desktop_Open
-from utilities.Localization import Message, display_text
+from utilities.Localization import Message, display_text, ui_translate as translate
+
+
+def __getattr__(name):
+    """Lazily expose QMessageBox on demand without importing PySide6 in VR."""
+    if name == "QMessageBox":
+        from PySide6.QtWidgets import QMessageBox as _qmsg
+        globals()["QMessageBox"] = _qmsg
+        return _qmsg
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 PENDING_OPEN_SECONDS = 10.0
@@ -56,13 +63,17 @@ def _set_console_message(viewer, message):
 
 def _report_existing_page(viewer, message, show_dialog):
     _set_console_message(viewer, message)
-    # Nobody is at a Viewer that shows no windows to close the dialog.
+    # Nobody is at a Viewer that shows no windows to close the dialog, and a
+    # Qt-free VR process has no QApplication to host a QMessageBox.
     if show_dialog and not is_headless(viewer):
-        QMessageBox.information(
-            getattr(viewer, "main_window", None),
-            translate("Viewer", "Browser Page Already Open"),
-            display_text(message),
-        )
+        qt_widgets = sys.modules.get("PySide6.QtWidgets")
+        qmsg = globals().get("QMessageBox") or (qt_widgets.QMessageBox if qt_widgets is not None else None)
+        if qmsg is not None and (qt_widgets is None or qt_widgets.QApplication.instance() is not None):
+            qmsg.information(
+                getattr(viewer, "main_window", None),
+                translate("Viewer", "Browser Page Already Open"),
+                display_text(message),
+            )
 
 
 def _pending_opens(viewer):

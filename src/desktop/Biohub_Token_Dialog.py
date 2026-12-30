@@ -10,14 +10,13 @@ the dialog to the settings file (Biohub_API.write_api_settings) and nowhere else
 in no message, event, record or log, and a command never takes it as an argument.
 """
 
-from PySide6 import QtWidgets
-
-from desktop.Desktop_App import translate
 from resources import Biohub_API
+from utilities.Localization import ui_translate as translate
 
 
 def make_dialog(parent, *, replacement=False):
     """The dialog, not yet shown: one line of hidden text, with Biohub's reason for asking above it."""
+    from PySide6 import QtWidgets
     dialog = QtWidgets.QInputDialog(parent)
     dialog.setInputMode(QtWidgets.QInputDialog.InputMode.TextInput)
     dialog.setTextEchoMode(QtWidgets.QLineEdit.EchoMode.Password)
@@ -43,6 +42,12 @@ def ask_token(parent, *, replacement=False, shown=None):
     ``shown(dialog)`` is called with the dialog before it opens, for a caller that may
     have to close it from elsewhere.
     """
+    from PySide6 import QtWidgets
+    if QtWidgets.QApplication.instance() is None:
+        from Viewer_Command_Portal import CommandInteractionError
+        raise CommandInteractionError(
+            "Biohub API token dialog requires a Qt desktop window. Set ESM_API_KEY or save the token in EMAP-SSN Tools."
+        )
     dialog = make_dialog(parent, replacement=replacement)
     if shown is not None:
         shown(dialog)
