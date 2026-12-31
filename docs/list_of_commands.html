@@ -95,6 +95,8 @@
                 <li class="menu-item" data-target="cmd-play"><a href="#cmd-play"><span>play</span></a></li>
                 <li class="menu-item" data-target="cmd-repack"><a href="#cmd-repack"><span>repack</span></a></li>
                 <li class="menu-item" data-target="cmd-cutoff"><a href="#cmd-cutoff"><span>cutoff</span></a></li>
+                <li class="menu-item" data-target="cmd-physics"><a href="#cmd-physics"><span>physics</span></a></li>
+                <li class="menu-item" data-target="cmd-recompute"><a href="#cmd-recompute"><span>recompute</span></a></li>
                 <li class="menu-item" data-target="cmd-save"><a href="#cmd-save"><span>save</span></a></li>
                 <li class="menu-item" data-target="cmd-reset"><a href="#cmd-reset"><span>reset</span></a></li>
                 <li class="menu-item" data-target="cmd-hide"><a href="#cmd-hide"><span>hide</span></a></li>
@@ -156,10 +158,10 @@
                 <h1>EMAP-SSN Viewer</h1>
                 <div class="subtitle">Command Line Interface (CLI) Manual &amp; Reference Guide</div>
                 <p>
-                    This reference documents all available visual, physical, alignment, co-evolutionary, metadata, and community-clustering commands. Use the sidebar to search or filter commands dynamically. Permanent built-in core commands (defined in <code>src/Core_Commands.py</code>) control simulation, repacking, edge cutoffs, node visibility (<code>hide</code>, <code>unhide</code>), persistent layer ordering (<code>order</code>), history, zoom, reset, cache saving, background jobs, scripts, and help, while plugin command modules in <code>src/commands/</code> provide styling, selection, clustering, alignment, co-evolutionary MSA &amp; DCA Studio analysis, phylogenetic tree exploration, metadata, structure prediction, and export workflows.
+                    This reference documents all available visual, physical, alignment, co-evolutionary, metadata, and community-clustering commands. Use the sidebar to search or filter commands dynamically. Permanent built-in core commands (defined in <code>src/Core_Commands.py</code>) control simulation, repacking, edge cutoffs &amp; edge-pool reloading, live physics/packing settings, live UMAP/PaCMAP manifold recomputation, node visibility (<code>hide</code>, <code>unhide</code>), persistent layer ordering (<code>order</code>), history, zoom, reset, cache saving, background jobs, scripts, and help, while plugin command modules in <code>src/commands/</code> provide styling, selection, clustering, alignment, co-evolutionary MSA &amp; DCA Studio analysis, phylogenetic tree exploration, metadata, structure prediction, and export workflows.
                 </p>
                 <p>
-                    <code>COMMAND help</code>, <code>COMMAND -h</code> or <code>COMMAND --help</code> prints a command's own help in the Console; all 14 built-in core commands (<code>play</code>, <code>repack</code>, <code>cutoff</code>, <code>hide</code>, <code>unhide</code>, <code>order</code>, <code>undo</code>, <code>redo</code>, <code>zoom</code>, <code>help</code>, <code>reset</code>, <code>save</code>, <code>jobs</code>, and <code>run</code>) as well as <code>export</code> and <code>label</code> also accept <code>-?</code>. <code>label help</code> needs no alignment or reference. <code>help COMMAND</code> prints the same help, and <code>help</code> alone lists every command with a one-line summary.
+                    <code>COMMAND help</code>, <code>COMMAND -h</code> or <code>COMMAND --help</code> prints a command's own help in the Console; all 16 built-in core commands (<code>play</code>, <code>repack</code>, <code>cutoff</code>, <code>physics</code>, <code>recompute</code>, <code>hide</code>, <code>unhide</code>, <code>order</code>, <code>undo</code>, <code>redo</code>, <code>zoom</code>, <code>help</code>, <code>reset</code>, <code>save</code>, <code>jobs</code>, and <code>run</code>) as well as <code>export</code> and <code>label</code> also accept <code>-?</code>. <code>label help</code> needs no alignment or reference. <code>help COMMAND</code> prints the same help, and <code>help</code> alone lists every command with a one-line summary.
                 </p>
                 <p>
                     A command may have aliases, other names that run it: <code>help</code> lists them beside the command, as in <code>cutoff (threshold)</code>, and its card below names them. An alias is typed as the command is, in any letter case, and the Viewer treats it as the command itself: <code>threshold 5%</code> is <code>cutoff 5%</code>, and <code>help threshold</code> prints the help of <code>cutoff</code>. What you typed stays in the command history. A command's own name always wins over an alias. The aliases are <code>threshold</code> for <code>cutoff</code>, <code>show</code> for <code>unhide</code>, <code>layer</code> for <code>order</code>, <code>dist</code> for <code>distribution</code>, <code>spec</code> for <code>spectrum</code>, <code>align</code> for <code>alignment</code>, <code>embed</code> for <code>embedding</code>, <code>ref</code> for <code>reference</code>, and <code>msa</code> for <code>dca</code>.
@@ -356,27 +358,87 @@
                 <div class="command-card-header">
                     <div class="command-card-title">
                         <span class="command-card-name">cutoff</span>
-                        <span class="command-card-desc-title">&ndash; Effective Edge Cutoff Control</span>
+                        <span class="command-card-desc-title">&ndash; Effective Edge Cutoff &amp; Edge Pool Reload</span>
                     </div>
                 </div>
                 <div class="syntax-box">
-                    <div class="syntax-content">cutoff [&lt;score|percent%&gt; | reset]</div>
+                    <div class="syntax-content">cutoff [&lt;score|percent%&gt; | reset | reload [global|local] [norm] [&lt;score|percent%&gt;]]</div>
                     <button class="copy-btn" onclick="copyText('cutoff', this)">Copy</button>
                 </div>
                 <p><strong>Alias:</strong> <code>threshold</code> runs this command, with the same arguments.</p>
-                <p><strong>Function:</strong> Queries or adjusts the bottom similarity/top-% edge cutoff slider and Effective Cutoff (lightning) switch in SSN (physics) mode. Unavailable in UMAP and PaCMAP layouts. Use <code>cutoff reset</code> / <code>threshold reset</code> (or <code>reset cutoff</code> / <code>reset threshold</code>) to turn the Effective Cutoff (lightning) switch <strong>OFF</strong> and restore the baseline cutoff.</p>
+                <p><strong>Function:</strong> Queries, tightens, resets, or reloads the SSN similarity/top-% edge cutoff and loaded edge pool in SSN (physics) mode. Unavailable in UMAP and PaCMAP layouts (use <code>recompute</code> there). Use <code>cutoff reset</code> / <code>threshold reset</code> (or <code>reset cutoff</code> / <code>reset threshold</code>) to turn the Effective Cutoff (lightning) switch <strong>OFF</strong> and restore the baseline cutoff.</p>
                 <div class="subheading">Forms</div>
                 <ul>
-                    <li><strong><code>cutoff</code> (no arguments):</strong> Reports the current similarity cutoff score, equivalent top-% of all possible node pairs, active and total loaded edge counts, and whether the Effective Cutoff (lightning) switch is currently ON or OFF.</li>
-                    <li><strong><code>cutoff &lt;score|percent%&gt;</code>:</strong> Updates the cutoff slider and displayed edges to a raw similarity score (e.g. <code>0.85</code>) or a top percentage of possible node pairs ending with <code>%</code> (e.g. <code>5%</code>; an optional space before <code>%</code> such as <code>5 %</code> is also accepted), and automatically turns the Effective Cutoff (lightning) switch <strong>ON</strong> so downstream commands (<code>play</code>, <code>repack</code>, <code>cluster</code>, <code>subcluster</code>, <code>hide single</code>) use the active cutoff edges.</li>
-                    <li><strong><code>cutoff reset</code> / <code>threshold reset</code>:</strong> Turns the Effective Cutoff (lightning) switch <strong>OFF</strong> and restores the layout&rsquo;s baseline similarity cutoff (same as <code>reset cutoff</code>).</li>
+                    <li><strong><code>cutoff</code> (no arguments):</strong> Reports the current similarity cutoff score, equivalent top-% of all possible node pairs, scoring/normalization mode (alignment networks), active and total loaded edge counts, and whether the Effective Cutoff (lightning) switch is currently ON or OFF.</li>
+                    <li><strong><code>cutoff &lt;score|percent%&gt;</code>:</strong> Tightens the cutoff slider within currently loaded edges to a raw similarity score (e.g. <code>0.85</code>) or a top percentage of possible node pairs ending with <code>%</code> (e.g. <code>5%</code>; an optional space before <code>%</code> such as <code>5 %</code> is also accepted), and automatically turns the Effective Cutoff (lightning) switch <strong>ON</strong> so downstream commands (<code>play</code>, <code>repack</code>, <code>cluster</code>, <code>subcluster</code>, <code>hide single</code>) use the active cutoff edges.</li>
+                    <li><strong><code>cutoff reload [global|local] [norm] [&lt;score|percent%&gt;]</code>:</strong> Atomically reloads the SSN edge pool from <code>INPUT_HDF5</code> on the command queue&rsquo;s worker thread (matching the Session card&rsquo;s <strong>Reload Edges</strong> button). Can widen or tighten loaded edges and switch score/normalization mode (<code>alignment_length</code> for global only, or <code>shorter_sequence</code>/<code>shorter</code>, <code>longer_sequence</code>/<code>longer</code>, <code>average_sequence</code>/<code>average</code>; scoring and normalization apply to embedding-alignment networks only). Preserves node positions, styling, clusters, groups, visibility, render order, and selection; stops active live simulation; resets Effective Cutoff <strong>OFF</strong> at the new baseline; non-undoable. Follow with <code>play until &lt;rmsd&gt;</code> and <code>repack</code> to re-equilibrate.</li>
+                    <li><strong><code>cutoff reset</code> / <code>threshold reset</code>:</strong> Turns the Effective Cutoff (lightning) switch <strong>OFF</strong> and restores the loaded edge pool&rsquo;s baseline similarity cutoff (same as <code>reset cutoff</code>).</li>
                 </ul>
                 <div class="subheading">Examples</div>
                 <ul class="example-list">
                     <li class="example-item"><span>cutoff</span><button class="copy-btn" onclick="copyText('cutoff', this)">Copy</button></li>
                     <li class="example-item"><span>cutoff 0.85</span><button class="copy-btn" onclick="copyText('cutoff 0.85', this)">Copy</button></li>
                     <li class="example-item"><span>threshold 5%</span><button class="copy-btn" onclick="copyText('threshold 5%', this)">Copy</button></li>
+                    <li class="example-item"><span>cutoff reload local shorter 10%</span><button class="copy-btn" onclick="copyText('cutoff reload local shorter 10%', this)">Copy</button></li>
                     <li class="example-item"><span>cutoff reset</span><button class="copy-btn" onclick="copyText('cutoff reset', this)">Copy</button></li>
+                </ul>
+            </section>
+
+
+            <section class="command-card" id="cmd-physics">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">physics</span>
+                        <span class="command-card-desc-title">&ndash; Live SSN Physics &amp; Packing Settings</span>
+                    </div>
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">physics [&lt;key&gt;=&lt;value&gt; ... | profile &lt;name|list&gt; | reset]</div>
+                    <button class="copy-btn" onclick="copyText('physics', this)">Copy</button>
+                </div>
+                <p><strong>Function:</strong> Inspects or live-updates SSN physics simulation and component packing parameters (matching the Session card&rsquo;s <strong>Physics</strong> tab). Available in SSN (physics) mode only. All updates remain in memory for the current session and never write disk. Force and timestep changes hot-push directly into an active continuous <code>play</code> simulation; changing the compute device requires stopping live simulation first (<code>play stop</code>).</p>
+                <div class="subheading">Forms &amp; Keys</div>
+                <ul>
+                    <li><strong><code>physics</code> (no arguments):</strong> Reports the current compute device, force parameters, timestep (<code>AUTO_DT</code>, <code>DT</code>), <code>RMSD_WINDOW</code>, packing settings, and active profile.</li>
+                    <li><strong><code>physics &lt;key&gt;=&lt;value&gt; [...]</code>:</strong> Applies one or more validated updates (case-insensitive keys): <code>spring_k</code> (<code>spring</code>, <code>1.0..20.0</code>), <code>coulomb_k</code> (<code>coulomb</code>, <code>1.0..30.0</code>), <code>coulomb_cutoff</code> (<code>cutoff</code>, <code>1.0..100.0</code>), <code>damping</code> (<code>0.1..2.0</code>), <code>dt</code> (<code>&gt; 0</code>), <code>auto_dt</code> (<code>on|off|true|false</code>), <code>rmsd_window</code> (<code>10..1000</code>), <code>device</code> (<code>auto|cpu|cuda:N|xpu:N|mps</code>), <code>packing_geometry</code> (<code>geometry</code>, <code>square|circle</code>), and <code>packing_grid_size</code> (<code>grid_size</code>, <code>1.0..200.0</code>).</li>
+                    <li><strong><code>physics profile list</code> / <code>physics profile &lt;name&gt;</code>:</strong> Lists available physics profiles or loads <code>(cache saved)</code> (alias <code>(cache)</code>), <code>(default)</code>, <code>(custom)</code>, or a named Config physics profile.</li>
+                    <li><strong><code>physics reset</code>:</strong> Restores the cache&rsquo;s original saved physics settings (or built-in defaults).</li>
+                </ul>
+                <div class="subheading">Examples</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>physics</span><button class="copy-btn" onclick="copyText('physics', this)">Copy</button></li>
+                    <li class="example-item"><span>physics spring_k=8 damping=0.85 auto_dt=on</span><button class="copy-btn" onclick="copyText('physics spring_k=8 damping=0.85 auto_dt=on', this)">Copy</button></li>
+                    <li class="example-item"><span>physics packing_geometry=circle packing_grid_size=12</span><button class="copy-btn" onclick="copyText('physics packing_geometry=circle packing_grid_size=12', this)">Copy</button></li>
+                    <li class="example-item"><span>physics profile (default)</span><button class="copy-btn" onclick="copyText('physics profile (default)', this)">Copy</button></li>
+                    <li class="example-item"><span>physics reset</span><button class="copy-btn" onclick="copyText('physics reset', this)">Copy</button></li>
+                </ul>
+            </section>
+
+
+            <section class="command-card" id="cmd-recompute">
+                <div class="command-card-header">
+                    <div class="command-card-title">
+                        <span class="command-card-name">recompute</span>
+                        <span class="command-card-desc-title">&ndash; Live UMAP / PaCMAP Manifold Layout Recompute</span>
+                    </div>
+                </div>
+                <div class="syntax-box">
+                    <div class="syntax-content">recompute [status | stop | [global|local] [norm] [neighbors=&lt;int&gt;] [min_dist=&lt;float&gt;] [seed=&lt;int|none&gt;]]</div>
+                    <button class="copy-btn" onclick="copyText('recompute', this)">Copy</button>
+                </div>
+                <p><strong>Function:</strong> Inspects, recomputes, or cancels a UMAP or PaCMAP manifold layout directly from <code>INPUT_HDF5</code> (matching the Session card&rsquo;s <strong>Recompute Layout</strong> button). Available in UMAP and PaCMAP modes only (in SSN mode use <code>cutoff reload</code>, <code>physics</code>, <code>play</code>, and <code>repack</code>). Runs on the command queue&rsquo;s worker thread, preserves colors, sizes, shapes, visibility, render order, clusters, groups, and selection, records one undo step, fits the view, and blocks later queued commands until complete.</p>
+                <div class="subheading">Forms &amp; Options</div>
+                <ul>
+                    <li><strong><code>recompute status</code>:</strong> Reports active manifold method, scoring/normalization mode, <code>neighbors</code> (and <code>min_dist</code> for UMAP), <code>seed</code>, and loaded edge count without modifying state.</li>
+                    <li><strong><code>recompute [...]</code>:</strong> Re-extracts k-NN edges and recomputes coordinates using current settings overridden by any supplied options: <code>global</code>/<code>local</code> and normalization (<code>alignment_length</code> for global only, <code>shorter_sequence</code>/<code>shorter</code>, <code>longer_sequence</code>/<code>longer</code>, <code>average_sequence</code>/<code>average</code>; embedding networks only), <code>neighbors=&lt;int&gt;</code> (<code>2..500</code> for UMAP, <code>2..50</code> for PaCMAP), <code>min_dist=&lt;float&gt;</code> (<code>0.0..1.0</code>, UMAP only), and <code>seed=&lt;int|none&gt;</code>.</li>
+                    <li><strong><code>recompute stop</code>:</strong> Immediately cancels an in-flight recompute (restoring pre-recompute positions) and removes queued recomputes; runs ahead of waiting commands.</li>
+                </ul>
+                <div class="subheading">Examples</div>
+                <ul class="example-list">
+                    <li class="example-item"><span>recompute status</span><button class="copy-btn" onclick="copyText('recompute status', this)">Copy</button></li>
+                    <li class="example-item"><span>recompute neighbors=30 min_dist=0.05</span><button class="copy-btn" onclick="copyText('recompute neighbors=30 min_dist=0.05', this)">Copy</button></li>
+                    <li class="example-item"><span>recompute local shorter neighbors=20</span><button class="copy-btn" onclick="copyText('recompute local shorter neighbors=20', this)">Copy</button></li>
+                    <li class="example-item"><span>recompute stop</span><button class="copy-btn" onclick="copyText('recompute stop', this)">Copy</button></li>
                 </ul>
             </section>
 

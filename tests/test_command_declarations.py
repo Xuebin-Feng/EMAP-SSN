@@ -65,10 +65,14 @@ class DeclaredCasesTests(unittest.TestCase):
             ("esmfold", ["stop"], SOURCES), ("esmfold", ["STOP", "large"], SOURCES),
             ("esmfold", [], ()), ("esmfold", ["large"], ()), ("esmfold", ["multi"], ()),
             ("play", ["stop"], SOURCES), ("play", ["STOP"], SOURCES),
+            ("recompute", ["stop"], SOURCES), ("recompute", ["STOP"], SOURCES),
             ("play", ["help"], SOURCES), ("repack", ["help"], SOURCES),
             ("cutoff", ["help"], SOURCES), ("threshold", ["help"], SOURCES),
+            ("physics", ["help"], SOURCES), ("recompute", ["help"], SOURCES),
             ("play", [], ()), ("play", ["until", "1e-4"], ()),
-            ("repack", [], ()), ("cutoff", ["0.85"], ()),
+            ("repack", [], ()), ("cutoff", ["0.85"], ()), ("cutoff", ["reload", "10%"], ()),
+            ("physics", [], ()), ("physics", ["spring_k=8"], ()),
+            ("recompute", [], ()), ("recompute", ["status"], ()),
             ("hide", ["single"], ()), ("unhide", ["all"], ()), ("show", ["all"], ()),
             ("order", ["front"], ()), ("layer", ["reset"], ()),
             ("hide", ["help"], SOURCES), ("unhide", ["help"], SOURCES), ("show", ["help"], SOURCES),
@@ -114,8 +118,11 @@ class DeclaredCasesTests(unittest.TestCase):
                 ("esmfold", ["stop"], True), ("esmfold", ["STOP"], True), ("esmfold", ["stop", "large"], False),
                 ("play", ["stop"], True), ("play", ["STOP"], True),
                 ("play", ["stop", "extra"], True), ("play", [], False),
+                ("recompute", ["stop"], True), ("recompute", ["STOP"], True),
+                ("recompute", [], False), ("recompute", ["status"], False),
+                ("physics", [], False), ("physics", ["reset"], False),
                 ("play", ["until", "1e-4"], False), ("repack", [], False),
-                ("cutoff", ["0.85"], False),
+                ("cutoff", ["0.85"], False), ("cutoff", ["reload", "10%"], False),
                 ("esmfold", [], False), ("run", ["stop"], True), ("run", [], False), ("run", ["stop", "x"], False),
                 ("select", ["stop"], False), ("undo", [], False), ("nosuchcommand", ["stop"], False)]:
             with self.subTest(command=name, args=args):
@@ -125,6 +132,8 @@ class DeclaredCasesTests(unittest.TestCase):
         for command, expected in [
                 ("esmfold stop", True), ("  ESMFOLD   stop  ", True), ("run stop", True), ("Run Stop", True),
                 ("play stop", True), ("  PLAY   STOP  ", True), ("play", False),
+                ("recompute stop", True), ("  RECOMPUTE   STOP  ", True), ("recompute", False),
+                ("recompute status", False), ("physics", False),
                 ("play until 1e-4", False), ("repack", False),
                 ("jobs", True), ("JOBS cancel all", True),
                 ("esmfold stop large", False), ("esmfold", False), ("run", False), ("select stop", False),
@@ -166,7 +175,7 @@ class DeclaredCasesTests(unittest.TestCase):
                      if any(hasattr(declarations.command_module(name), attribute)
                             for attribute in ("QUEUE", "queue_kind", "STARTS_MODEL_REQUEST", "starts_model_request",
                                               "ACTS_ON_JOBS", "acts_on_jobs", "CONSOLE_BUTTON"))}
-        self.assertEqual(declaring, {"jobs", "zoom", "run", "esmfold", "undo", "redo", "meta", "agent", "help", "tree", "dca", "play"})
+        self.assertEqual(declaring, {"jobs", "zoom", "run", "esmfold", "undo", "redo", "meta", "agent", "help", "tree", "dca", "play", "recompute"})
 
     def test_exactly_these_commands_declare_a_console_button(self):
         # Only a command that declares one is run by name when a layout cache lists it: a cache cannot extend this.
@@ -442,7 +451,7 @@ class AgentDeclarationsOfAPluginTests(PortalFixture, unittest.TestCase):
         with scratch_commands(AGENT_PLUGINS):
             text = render_system_prompt(template)
         self.assertIn("\n3. `zagentful [wipe]`\n   - Does the declared thing.\n", text)
-        self.assertIn("\n36. `zagentless`\n    - The zagentless command; its module declares no description.\n", text)
+        self.assertIn("\n38. `zagentless`\n    - The zagentless command; its module declares no description.\n", text)
         self.assertIn("`zagentful` waits for the user to press Run only with the first word `wipe`", text)
         self.assertIn("; is refused only with the first word `nuke`; any other form runs at once.", text)
         self.assertNotIn("zagent", render_system_prompt(template))
@@ -466,7 +475,7 @@ NOT_CENTRAL_FILES = frozenset({"Core_Commands.py"})
 # The names of commands that are ordinary words as well: nouns of the network and the alignment, and the verbs of what
 # is done to them. "help" is the word every command answers (the engine handles it for all of them, as it does -h,
 # --help and -?), so it counts only where a command is meant, even in the files that dispatch.
-AMBIGUOUS_NAMES = frozenset({"alignment", "embedding", "cluster", "group", "label", "play", "repack", "cutoff", "style", "hide", "order", "offset", "reference",
+AMBIGUOUS_NAMES = frozenset({"alignment", "embedding", "cluster", "group", "label", "play", "repack", "cutoff", "physics", "style", "hide", "order", "offset", "reference",
                              "select", "reset", "print", "save", "export", "query", "help"})
 # The calls that take a command's line, and those that take a command's name, as their first argument.
 LINE_CALLS = frozenset({"process_command", "execute_command", "agent_policy"})

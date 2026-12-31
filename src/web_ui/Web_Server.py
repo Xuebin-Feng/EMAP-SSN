@@ -193,8 +193,8 @@ class HeadlessCommunicator:
     """Qt-free action dispatcher for headless/VR Viewers (serialized worker thread).
 
     Preserves the exact gesture-coalescing semantics of ``QtCommunicator`` so
-    all bundled web plugins (``dca``, ``tree``, ``meta``, ``esmfold``,
-    ``agent``) can post ``/api/action`` updates safely without a Qt event loop.
+    registered web plugins can post ``/api/action`` updates safely without a Qt
+    event loop.
     """
 
     def __init__(self, viewer):

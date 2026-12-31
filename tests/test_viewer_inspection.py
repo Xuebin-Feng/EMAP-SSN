@@ -160,6 +160,37 @@ class ViewerInspectionTests(unittest.TestCase):
             "EMAP-SSN Viewer [3FA9C1D2]",
         )
 
+    def test_snapshot_summary_reports_layout_mode_edge_pool_and_ssn_physics(self):
+        self.config.ALIGNMENT_SCORE = "local"
+        self.config.NORM_MODE = "shorter_sequence"
+        self.config.INPUT_IS_EVALUE = False
+        self.config.TOP_EDGE_PERCENT = 10.0
+        self.config.SIMILARITY_THRESHOLD = 6.897
+        self.config.UMAP_MODE = False
+        self.config.LAYOUT_METHOD = "umap"
+        self.config.SPRING_K = 7.5
+        self.config.PACKING_GEOMETRY = "Circle"
+        sid = self.service.capture_snapshot()
+        summary = self.service.snapshots.execute("get_summary", sid)
+        ns = summary["network_settings"]
+        self.assertEqual(ns["layout_mode"], "ssn")
+        self.assertEqual(ns["ALIGNMENT_SCORE"], "local")
+        self.assertEqual(ns["NORM_MODE"], "shorter_sequence")
+        self.assertAlmostEqual(ns["TOP_EDGE_PERCENT"], 10.0)
+        self.assertAlmostEqual(ns["SIMILARITY_THRESHOLD"], 6.897)
+        self.assertAlmostEqual(ns["physics"]["SPRING_K"], 7.5)
+        self.assertEqual(ns["physics"]["PACKING_GEOMETRY"], "Circle")
+
+        # In PaCMAP/UMAP mode, layout_mode switches and physics block is omitted.
+        self.config.UMAP_MODE = True
+        self.config.LAYOUT_METHOD = "pacmap"
+        self.config.PACMAP_NEIGHBORS = 14
+        sid_pm = self.service.capture_snapshot()
+        ns_pm = self.service.snapshots.execute("get_summary", sid_pm)["network_settings"]
+        self.assertEqual(ns_pm["layout_mode"], "pacmap")
+        self.assertEqual(ns_pm["PACMAP_NEIGHBORS"], 14)
+        self.assertNotIn("physics", ns_pm)
+
 
 class SnapshotTests(SnapshotFixture, unittest.TestCase):
     def test_isolation_and_duplicates(self):

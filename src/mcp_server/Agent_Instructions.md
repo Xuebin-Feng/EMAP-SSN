@@ -10,11 +10,7 @@ point matching the user's task; do not run every discovery tool for every reques
 | `emapssn_viewer_data` | Read sessions, summaries, node pages and captured Viewer logs |
 | `emapssn_viewer_control` | Export/validate Viewer settings, launch, connect, disconnect and close |
 
-Each call supplies an action and an arguments object. Use action="help" with no
-arguments to list actions. Use action="describe", arguments={"action": "start_job"}
-on the pipeline entry point to obtain that action's schema, effects and example.
-Put all operation parameters inside arguments. Discovery does not execute work.
-Unknown actions, unexpected arguments and invalid types fail before dispatch.
+Each call supplies an action and an arguments object. Use action="help" to list actions and action="describe", arguments={"action": "start_job"} for an action's schema, effects and example. Put all parameters inside arguments. Discovery executes nothing; unknown actions or invalid types fail before dispatch.
 
 ## Run a pipeline
 
@@ -65,47 +61,41 @@ lists stage times, devices and report paths.
 ## Reuse saved settings
 
 For Viewer launches use viewer-control action="export_settings"; for layouts use
-pipeline action="export_layout_settings". Both inherit the relevant `viewer_settings.json`
-preferences: layout exports include simulation/physics; Viewer exports include
-alignment/display preferences. Execute the full exported JSON with only necessary
-edits. Never construct minimal JSON from schema defaults instead. Use
-`emapssn_pipeline(action="export_tool_settings")` for saved pipeline settings. Exports
-create files; explicit output paths must be unused.
+pipeline action="export_layout_settings". Both inherit saved `viewer_settings.json`
+preferences (simulation/physics for layouts; alignment/display for Viewers); for
+pipeline tools use `emapssn_pipeline(action="export_tool_settings")`. Edit only
+needed fields (and paired dependent inputs) in the exported JSON; never rebuild
+minimal JSON from schema defaults. Explicit export paths must not exist.
 
-When editing JSON, preserve user-defined parameters unless they invalidate the job. For
-a different input file, replace only that field plus necessary dependent fields (paired
-embedding and network files may need matching sources). Do not reset unrelated settings
-or guess dependent files. Explain any required changes.
-
-When reporting calculations or generations, always list the effective parameters and
-input files actually used, including preserved values and applied defaults, from the
-executed settings rather than just the requested edits.
-
-Exporting executes nothing, and an exported layout cache filename is a preview,
-not a reservation. Viewer exports may select the newest compatible cache: verify it is
-the intended one.
-Relative input paths follow each tool's directory rules, not the settings file's folder.
+When reporting runs, list the effective parameters and input files actually used
+(including preserved values and applied defaults). Exporting runs nothing, an
+exported layout cache name is only a preview, and relative input paths follow
+each tool's directory rules rather than the settings file's folder. Verify Viewer
+exports selected the intended cache.
 
 ## Calculate a layout
 
 Choose the edge filter from evidence: `emapssn_pipeline(action="network_statistics")`
 scores a network as the layout will (pass node_fasta_file, alignment_score and norm_mode)
-and reports kept edges, clusters and isolated nodes per cutoff. Prefer the user's
-criterion when given. `emapssn_pipeline(action="get_layout_schema")` explains every field.
+and reports kept edges, clusters and isolated nodes per cutoff. `emapssn_pipeline(action="get_layout_schema")` explains every field.
 
 Then call `emapssn_pipeline(action="export_layout_settings")` with node_fasta_file,
-input_hdf5 and the filter in parameters. Keep the exported simulation and physics values
-unless changes are required, and pass the document to
-`emapssn_pipeline(action="start_layout_job")`; individual arguments substitute built-in
-defaults. Layout JSON differs from pipeline and Viewer JSON. Resolve export errors instead of bypassing saved preferences.
+input_hdf5 and the filter in parameters, keep exported simulation/physics values
+unless changes are needed, and pass the document to `emapssn_pipeline(action="start_layout_job")`
+(individual arguments substitute built-in defaults; there is no separate layout validator).
+For SSN, prefer a moderately permissive baseline (such as top 10%-15% with few
+isolated nodes) so live Viewer tuning covers tighter cutoffs without recomputing a
+new cache. Layout dimensions are 2 (desktop Viewer) or 3; layout seed defaults to
+42 (or null for unseeded). The finished job's result reports nodes, edges,
+effective threshold, clusters and isolated nodes; a layout job does not open a Viewer.
 
-layout.LAYOUT_DIMENSIONS is 2 (desktop Viewer) or 3; layout.LAYOUT_SEED is a
-non-negative integer, default 42, or null (unseeded). Ask for missing scientific choices
-when they cannot be established from the request or inspected metadata. The start
-operation validates before enqueueing; there is no separate layout validator. The
-finished job's `result` reports nodes, edges, effective threshold, clusters and isolated
-nodes. Inspect the cache and use its identity and matching inputs to prepare Viewer
-settings. Do not assume a layout job opens a Viewer.
+Live adjustment vs. new layout job (check network_settings in get_summary first):
+- Tighten SSN cutoff in an open Viewer: `cutoff <score|percent%>` then `play until <rmsd>` and `repack` (optional `save`).
+- Widen SSN edges or switch score/norm in an open Viewer: `cutoff reload [global|local] [norm] [<score|percent%>]` then `play until <rmsd>` and `repack`.
+- Tune SSN forces/packing live: `physics <key>=<value>` (or `physics profile <name>`, `physics reset`), hot-pushed into active `play`.
+- Recompute open UMAP/PaCMAP live: `recompute [global|local] [norm] [neighbors=<k>] [min_dist=<d>] [seed=<n|none>]` (`recompute status` inspects, `recompute stop` cancels).
+- Reuse an existing cache's positions at launch with changed Tab 1/Tab 2 settings: supply overrides in Viewer JSON, then `play until` and `repack`.
+- Run `emapssn_pipeline(action="start_layout_job")` only for a fresh baseline cache, 3D layout, or switching layout method (SSN/UMAP/PaCMAP).
 
 ## Open and inspect a Viewer
 
@@ -139,37 +129,30 @@ layout, physics, BOX_SCALE, or cache_fallback to Viewer JSON: cache provenance
 supplies generation settings internally, while FASTA/network paths stay explicit.
 
 Launch modes: `normal` opens a visible Viewer (start-up screen, no terminal). `hidden` opens no window
-but renders, so capture_view and print work; `emapssn_viewer_control(action="show_session")`
-puts its window on screen for the user (on top, without keyboard focus: if
-window.foreground is false, ask the user to click it) and
-`emapssn_viewer_control(action="hide_session")` removes it. Closing a shown window ends
-the Viewer. `headless` cannot render on Windows or macOS. With no display `hidden` runs
-headless and the launch result's fallback_reason says why; show_session then fails.
-Until shown, a hidden Viewer refuses dialogs, browser pages and terminals. A ready
-launch connects this transport; status="starting" means still loading: call
+but renders (capture_view/print work); `emapssn_viewer_control(action="show_session")`
+shows it (on top, without taking focus: if window.foreground is false, ask the user
+to click it) and `emapssn_viewer_control(action="hide_session")` hides it again.
+Closing a shown window ends the Viewer. `headless` cannot render on Windows/macOS;
+without a display `hidden` falls back to headless (check fallback_reason) and
+show_session fails. Hidden Viewers refuse dialogs/pages until shown. Ready launches
+connect this transport; status="starting" means still loading: call
 `emapssn_viewer_control(action="wait_session")` with its launch_id, never relaunch.
 
 Inspect summary-first through `emapssn_viewer_data`: get_summary captures an
-immutable metadata/membership snapshot (including slider_cutoff_active,
-effective_edge_count, and last_cluster_cutoff when clustering used an active
-SSN cutoff). Reuse its snapshot_id with describe_fields,
-create_subset, summarize_subset, query_nodes, and read_value. create_subset requires all, visible, or selected scope; an optional
-header/metadata/label/selection expression intersects that scope. Empty selection
-stays empty. Residue predicates need an include_alignment=true snapshot; file
-predicates are unavailable. Execute user commands through the separate command portal when requested.
-Summarize the population before reading individual records; do not exhaustively
-page nodes when aggregates answer the question. query_nodes defaults to 25 rows
-and no metadata columns. Request only relevant columns. Node keys are snapshot ID
-plus original index; full headers need not be unique. Check mapped/unmapped counts,
-missing/invalid values, noise, and overlapping groups before interpreting results.
+immutable snapshot (including network settings, layout mode, SSN physics,
+slider_cutoff_active, effective_edge_count, and last_cluster_cutoff). Reuse its
+snapshot_id with describe_fields, create_subset, summarize_subset, query_nodes,
+and read_value. create_subset intersects all, visible, or selected scope with an
+optional expression (residues need include_alignment=true; file predicates are
+unavailable). Summarize before paging individual records; query_nodes defaults to
+25 rows with no metadata. Check mapped/unmapped counts, missing/invalid values,
+noise, and overlapping groups before interpreting results.
 Trees: get_summary include_tree=true, then query_clades (contains, within, min_leaves, min_support, attributes) or query_tree_names; never page every clade; subset #clade:N#.
 
-Data responses default to 16 KiB (max_bytes maximum 64 KiB); use next_cursor to
-continue the same snapshot/query. Oversized values have explicit read_value
-references: concatenate its JSON-text slices from next_offset, then JSON-decode.
-Snapshots expire after 15 idle minutes;
-only two and 256 MiB are retained per Viewer, with 32 subsets each. Refresh via
-get_summary after expiry or to see edits; never mix different snapshots.
+Data responses default to 16 KiB (max 64 KiB); continue with next_cursor.
+Oversized values give read_value references (concatenate JSON slices from
+next_offset, then decode). Snapshots expire after 15 idle minutes (2 retained,
+256 MiB, 32 subsets each); refresh via get_summary after edits or expiry.
 
 
 ## Connections, progress, and recovery

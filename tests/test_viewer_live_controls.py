@@ -733,7 +733,8 @@ class TestReloadNetworkEdges(unittest.TestCase):
         expected_order = viewer.node_render_order.copy()
         expected_clusters = viewer.cluster_labels.copy()
 
-        # Start live sim to confirm reload stops it cleanly.
+        # Start live sim and turn Effective Cutoff ON to confirm reload stops sim and resets cutoff OFF.
+        viewer.slider_cutoff_active = True
         self.assertTrue(sim_ctrl.start())
         self.assertTrue(sim_ctrl.is_running)
 
@@ -745,6 +746,7 @@ class TestReloadNetworkEdges(unittest.TestCase):
         )
         self.assertTrue(ok, msg)
         self.assertFalse(sim_ctrl.is_running)
+        self.assertFalse(viewer.slider_cutoff_active)
 
         # Non-undoable: no extra undo entry from reload itself (sim stop only pushes if nodes moved).
         # Verify positions/visuals/clusters/groups/selection stayed intact relative to post-stop state:

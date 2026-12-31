@@ -103,7 +103,11 @@ The public MCP catalog still contains exactly three entry points. All following
 actions belong to `emapssn_viewer_data`, using its `action` and `arguments` shape:
 
 1. `get_summary` captures a fresh snapshot and returns `snapshot_id`, capture time,
-   population counts, metadata preview, loaded edge count, SSN cutoff state
+   population counts, metadata preview, loaded edge count, `network_settings`
+   (active `layout_mode`, `ALIGNMENT_SCORE`, `NORM_MODE`, `INPUT_IS_EVALUE`,
+   `TOP_EDGE_PERCENT`, `SIMILARITY_THRESHOLD`, `UMAP_MODE`, `LAYOUT_METHOD`,
+   `UMAP_NEIGHBORS`, `UMAP_MIN_DIST`, `PACMAP_NEIGHBORS`, `LAYOUT_SEED`, and live
+   SSN `physics` settings when in SSN mode), SSN cutoff state
    (`slider_cutoff_active`, `effective_edge_count`, and `last_cluster_cutoff` when
    clustering used an active SSN cutoff), alignment coverage and
    effective reference information, and the embedding block (`available`, `file`,
@@ -980,16 +984,17 @@ A command's `jobs` list has an entry per background job it queued (a file, a fol
 background scheduler (files, folds, database metadata) give theirs while they run.
 
 A command that waits or computes in the Viewer's command queue (`cluster`, `subcluster`, `play until` / `play <steps>`,
-`repack`, `identity summary` and `print` always, or any other command given while one waits) is not a background job: it
+`repack`, `cutoff reload`, `recompute`, `identity summary` and `print` always, or any other command given while one waits) is not a background job: it
 has no entry in `jobs` and no number, and `jobs` does not list it. Its own record has a `queue` object instead: `status`
 (`queued`, then `running`, `applying` and how it ended), `position` in the line (1 for the command at its turn),
 `progress`, `started_at`, `finished_at` and `message`; a command that never waited has none, and no field says whether it
 can be stopped. A command that computes gives the text it reports as `progress` (MCL clustering's iterations, `print
-full`'s tiles, `play` simulation progress, and `repack` component packing today), copied in about twice a second, at most
+full`'s tiles, `play` simulation progress, `recompute` UMAP/PaCMAP progress, `cutoff reload` extraction, and `repack` component packing today), copied in about twice a second, at most
 256 characters, with the last line kept after it ends. `wait_command_request`'s progress notifications include it, as
 `queue` or as a job. `jobs cancel` does not reach a command in the queue, and an `undo` sent through `execute_commands`
 waits its turn behind it, so a client cannot stop most queued computations directly—except live or converging `play`
-runs, which `play stop` interrupts immediately via `acts_on_jobs`; for other queued commands, the user can stop them by
+runs (which `play stop` interrupts immediately via `acts_on_jobs`) and live UMAP/PaCMAP `recompute` runs (which
+`recompute stop` interrupts immediately via `acts_on_jobs`); for other queued commands, the user can stop them by
 typing `undo` in the Viewer, pressing Ctrl+Z or clicking its Undo button.
 
 Agent batches are sequential and stop after failure/cancellation; completed effects
@@ -1118,8 +1123,8 @@ window of its own, which needs a visible Viewer) and `background_work`. The firs
 command's `CATALOG_ENTRY`; `background_work` is read from both `CATALOG_ENTRY(..., background_work=True)`
 and the command module's source AST: true when it computes on the command queue's worker thread, queues a
 background scheduler job (file, folding, or database metadata), or starts a tracked worker or script
-(`print`, `cluster`, `subcluster`, `label`, `logo`, `identity`, `esmfold`, `meta`, `play`, `repack`, and
-`run` — 11 commands today). A command module dropped into
+(`print`, `cluster`, `subcluster`, `label`, `logo`, `identity`, `esmfold`, `meta`, `play`, `repack`, `cutoff`,
+`recompute`, and `run` — 13 commands today). A command module dropped into
 `src/commands` without a `CATALOG_ENTRY` is still listed: its `summary` is the first line of its module
 docstring, else the Description or Usage line of its help; `arguments` and `requires` are empty; `writes_files`
 and `opens_interface` are true because nothing says otherwise; `agent_policy` waits for approval, like any

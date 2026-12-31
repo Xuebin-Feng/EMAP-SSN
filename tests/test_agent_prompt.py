@@ -28,7 +28,7 @@ COMMANDS = sorted(
 
 # The commands that have an item, in the order of their numbers. The order is each module's AGENT_PROMPT_ORDER; a
 # command added later may come between them, so the test keeps the relative order of these.
-ITEM_ORDER = ['style', 'select', 'hide', 'unhide', 'order', 'reset', 'zoom', 'play', 'repack', 'cutoff', 'undo', 'redo', 'save', 'run', 'reference', 'offset', 'alignment',
+ITEM_ORDER = ['style', 'select', 'hide', 'unhide', 'order', 'reset', 'zoom', 'play', 'repack', 'cutoff', 'physics', 'recompute', 'undo', 'redo', 'save', 'run', 'reference', 'offset', 'alignment',
               'embedding', 'query', 'distribution', 'cluster', 'subcluster', 'spectrum', 'meta', 'group', 'export', 'label', 'identity', 'logo', 'print',
               'esmfold', 'tree', 'dca', 'jobs']
 

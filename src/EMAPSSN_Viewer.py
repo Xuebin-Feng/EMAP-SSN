@@ -6615,40 +6615,41 @@ class MainViewer:
         if hasattr(self, "slider_overlay"):
             self.position_slider_overlay()
 
-    def reload_network_edges(
+    def _prepare_reload_network_edges(
         self,
         *,
         alignment_score=None,
         normalization=None,
         top_edge_percent=None,
         similarity_threshold=None,
+        reject_scoring_on_blast=False,
     ):
-        """Explicit, non-undoable SSN edge reload from ``INPUT_HDF5``.
-
-        Preserves current node positions, colors, sizes, shapes, visibility, render
-        order, clusters, groups, and selection while swapping edges and updating
-        ``cfg``, ``_session_config``, ``_cache_provenance``, and the bottom slider.
-        Atomic on error: leaves existing edges untouched if extraction fails.
-        """
+        """Validate SSN edge-reload settings on the GUI thread and return ``(spec, None)`` or ``(None, error)``."""
         from types import SimpleNamespace
 
         if active_layout_mode(cfg) != "ssn":
-            return False, "Reload Edges is only available for SSN layouts."
+            return None, "Reload Edges is only available for SSN layouts."
 
         hdf5_path = getattr(cfg, "INPUT_HDF5", "")
         if not hdf5_path or not os.path.isfile(hdf5_path):
-            return False, f"Network file not found: {hdf5_path or '(none)'}"
+            return None, f"Network file not found: {hdf5_path or '(none)'}"
 
         if top_edge_percent is not None and similarity_threshold is not None:
-            return False, "Specify either Top Edge % or Similarity Threshold, not both."
+            return None, "Specify either Top Edge % or Similarity Threshold, not both."
 
         try:
             net_meta = cache_manifest.validate_network_schema(hdf5_path)
             network_type = net_meta.network_type
         except Exception as error:
-            return False, f"Invalid network file: {error}"
+            return None, f"Invalid network file: {error}"
 
         if network_type == "blast":
+            if reject_scoring_on_blast and (alignment_score is not None or normalization is not None):
+                return (
+                    None,
+                    "Score mode and normalization are not applicable to BLAST / E-value networks; "
+                    "pass only a score or top-% cutoff (e.g. 'cutoff reload 10%').",
+                )
             eff_align = "global"
             eff_norm = "alignment_length"
         else:
@@ -6665,33 +6666,37 @@ class MainViewer:
             eff_align = str(raw_align).strip().lower()
             eff_norm = str(raw_norm).strip().lower()
             if eff_align not in PROFILE_ENUM_VALUES["ALIGNMENT_SCORE"]:
-                return False, f"Invalid alignment score mode: {raw_align!r}."
+                return None, f"Invalid alignment score mode: {raw_align!r}."
             if eff_norm not in PROFILE_ENUM_VALUES["NORM_MODE"]:
-                return False, f"Invalid normalization mode: {raw_norm!r}."
+                return None, f"Invalid normalization mode: {raw_norm!r}."
             if eff_align == "local" and eff_norm == "alignment_length":
-                return False, "Normalization 'alignment_length' is unavailable for local alignment scores."
+                return (
+                    None,
+                    "Normalization 'alignment_length' is unavailable for local alignment scores "
+                    "(use 'shorter_sequence', 'longer_sequence', or 'average_sequence').",
+                )
 
         eff_top = None
         eff_thr = None
         if top_edge_percent is not None:
             if isinstance(top_edge_percent, bool):
-                return False, "Top Edge % must be a number."
+                return None, "Top Edge % must be a number."
             try:
                 eff_top = float(top_edge_percent)
             except (TypeError, ValueError):
-                return False, f"Invalid Top Edge %: {top_edge_percent!r}."
+                return None, f"Invalid Top Edge %: {top_edge_percent!r}."
             lo, hi = PROFILE_RANGES["TOP_EDGE_PERCENT"]
             if not math.isfinite(eff_top) or eff_top <= lo or eff_top > hi:
-                return False, f"Top Edge % must be greater than {lo:g} and at most {hi:g}."
+                return None, f"Top Edge % must be greater than {lo:g} and at most {hi:g}."
         elif similarity_threshold is not None:
             if isinstance(similarity_threshold, bool):
-                return False, "Similarity Threshold must be a number."
+                return None, "Similarity Threshold must be a number."
             try:
                 eff_thr = float(similarity_threshold)
             except (TypeError, ValueError):
-                return False, f"Invalid Similarity Threshold: {similarity_threshold!r}."
+                return None, f"Invalid Similarity Threshold: {similarity_threshold!r}."
             if not math.isfinite(eff_thr):
-                return False, "Similarity Threshold must be finite."
+                return None, "Similarity Threshold must be finite."
         else:
             from desktop.Viewer_State import top_edge_percent as _cfg_top_edge_percent
             cur_top = _cfg_top_edge_percent(cfg)
@@ -6700,10 +6705,9 @@ class MainViewer:
             else:
                 cur_thr = getattr(cfg, "SIMILARITY_THRESHOLD", None)
                 if cur_thr is None or cur_thr == "None":
-                    return False, "Provide Top Edge % or Similarity Threshold."
+                    return None, "Provide Top Edge % or Similarity Threshold."
                 eff_thr = float(cur_thr)
 
-        # Extract edges atomically on a local namespace before mutating any live state.
         prep_dict = session_config_to_viewer_settings({
             "layout_method": "ssn",
             "network_type": network_type,
@@ -6721,23 +6725,48 @@ class MainViewer:
             "TOP_EDGE_PERCENT": eff_top,
             "SIMILARITY_THRESHOLD": eff_thr,
         })
-        prep_settings = SimpleNamespace(**prep_dict)
-        selected_fasta_headers = self._selected_fasta_headers_for_reload()
-        try:
-            with h5py.File(hdf5_path, "r") as raw_data:
-                expected_headers, new_edges, new_scores = prepare_network(
-                    raw_data,
-                    settings=prep_settings,
-                    selected_fasta_headers=selected_fasta_headers,
-                )
-            if len(expected_headers) != int(getattr(self, "n_nodes", len(self.pos))):
-                raise RuntimeError(
-                    f"Reloaded network has {len(expected_headers)} nodes, expected {self.n_nodes}."
-                )
-        except Exception as error:
-            return False, f"Failed to reload network edges: {error}"
+        spec = {
+            "hdf5_path": hdf5_path,
+            "network_type": network_type,
+            "eff_align": eff_align,
+            "eff_norm": eff_norm,
+            "eff_top": eff_top,
+            "eff_thr": eff_thr,
+            "prep_settings": SimpleNamespace(**prep_dict),
+            "selected_fasta_headers": self._selected_fasta_headers_for_reload(),
+            "expected_node_count": int(getattr(self, "n_nodes", len(self.pos))),
+        }
+        return spec, None
 
-        # Commit cleanly (non-undoable): stop active live simulation / repack first.
+    @staticmethod
+    def _extract_reloaded_network_edges(spec):
+        """Extract filtered edges from ``INPUT_HDF5`` off the GUI thread (pure HDF5/NumPy, no Viewer mutation)."""
+        prep_settings = spec["prep_settings"]
+        with h5py.File(spec["hdf5_path"], "r") as raw_data:
+            expected_headers, new_edges, new_scores = prepare_network(
+                raw_data,
+                settings=prep_settings,
+                selected_fasta_headers=spec["selected_fasta_headers"],
+            )
+        if len(expected_headers) != spec["expected_node_count"]:
+            raise RuntimeError(
+                f"Reloaded network has {len(expected_headers)} nodes, expected {spec['expected_node_count']}."
+            )
+        resolved_threshold = (
+            float(prep_settings.SIMILARITY_THRESHOLD)
+            if prep_settings.SIMILARITY_THRESHOLD is not None
+            else None
+        )
+        return new_edges, new_scores, resolved_threshold
+
+    def _commit_reloaded_network_edges(self, spec, new_edges, new_scores, resolved_threshold):
+        """Commit extracted SSN edges on the GUI thread and reset Effective Cutoff OFF at the new baseline."""
+        network_type = spec["network_type"]
+        eff_align = spec["eff_align"]
+        eff_norm = spec["eff_norm"]
+        eff_top = spec["eff_top"]
+        eff_thr = spec["eff_thr"]
+
         _finalize_viewer_repack(self)
         _stop_viewer_live_sim(self)
 
@@ -6746,17 +6775,19 @@ class MainViewer:
             cfg.ALIGNMENT_SCORE = eff_align
             cfg.NORM_MODE = eff_norm
         cfg.TOP_EDGE_PERCENT = eff_top
-        cfg.SIMILARITY_THRESHOLD = (
-            float(prep_settings.SIMILARITY_THRESHOLD)
-            if prep_settings.SIMILARITY_THRESHOLD is not None
-            else None
-        )
+        cfg.SIMILARITY_THRESHOLD = resolved_threshold
 
         self._rebuild_edge_layer_and_caches(new_edges, new_scores)
         self._rebuild_slider_for_edges(
             top_percent=eff_top,
             similarity_threshold=cfg.SIMILARITY_THRESHOLD,
         )
+
+        setter = getattr(self, "set_slider_cutoff_active", None)
+        if callable(setter):
+            setter(False)
+        else:
+            self.slider_cutoff_active = False
 
         prov = getattr(self, "_cache_provenance", None)
         if isinstance(prov, dict):
@@ -6782,6 +6813,12 @@ class MainViewer:
             sc["similarity_threshold"] = None if eff_top is not None else eff_thr
             sc["edge_count"] = int(len(self.edges))
 
+        announcer = getattr(self, "_announce_threshold", None)
+        if callable(announcer):
+            announcer()
+        notifier = getattr(self, "_notify_cutoff_consumers", None)
+        if callable(notifier):
+            notifier()
         if hasattr(self, "update_edges"):
             self.update_edges()
         if hasattr(self, "update_nodes"):
@@ -6791,7 +6828,39 @@ class MainViewer:
         canvas = getattr(self, "canvas", None)
         if canvas is not None and hasattr(canvas, "update"):
             canvas.update()
-        return True, f"Reloaded {len(self.edges):,} edges."
+        return f"Reloaded {len(self.edges):,} edges."
+
+    def reload_network_edges(
+        self,
+        *,
+        alignment_score=None,
+        normalization=None,
+        top_edge_percent=None,
+        similarity_threshold=None,
+    ):
+        """Explicit, non-undoable SSN edge reload from ``INPUT_HDF5``.
+
+        Preserves current node positions, colors, sizes, shapes, visibility, render
+        order, clusters, groups, and selection while swapping edges and updating
+        ``cfg``, ``_session_config``, ``_cache_provenance``, and the bottom slider.
+        Atomic on error: leaves existing edges untouched if extraction fails.
+        """
+        spec, err = self._prepare_reload_network_edges(
+            alignment_score=alignment_score,
+            normalization=normalization,
+            top_edge_percent=top_edge_percent,
+            similarity_threshold=similarity_threshold,
+        )
+        if err is not None:
+            return False, err
+
+        try:
+            new_edges, new_scores, resolved_threshold = self._extract_reloaded_network_edges(spec)
+        except Exception as error:
+            return False, f"Failed to reload network edges: {error}"
+
+        msg = self._commit_reloaded_network_edges(spec, new_edges, new_scores, resolved_threshold)
+        return True, msg
 
     @staticmethod
     def _coerce_profile_value(key, raw, default):
@@ -7197,6 +7266,8 @@ class MainViewer:
         elif result.method == "pacmap":
             if result.pacmap_neighbors is not None:
                 cfg.PACMAP_NEIGHBORS = int(result.pacmap_neighbors)
+        if getattr(result, "seed_explicit", False):
+            cfg.LAYOUT_SEED = result.layout_seed
 
         if result.edges is not None and result.edge_scores is not None:
             self._rebuild_edge_layer_and_caches(result.edges, result.edge_scores)
@@ -7208,6 +7279,8 @@ class MainViewer:
                 "UMAP_MIN_DIST": getattr(cfg, "UMAP_MIN_DIST", INPUT_PROFILE_DEFAULTS["UMAP_MIN_DIST"]),
                 "PACMAP_NEIGHBORS": getattr(cfg, "PACMAP_NEIGHBORS", INPUT_PROFILE_DEFAULTS["PACMAP_NEIGHBORS"]),
             }
+            if getattr(result, "seed_explicit", False):
+                override_map["LAYOUT_SEED"] = result.layout_seed
             if result.network_type != "blast":
                 override_map["ALIGNMENT_SCORE"] = getattr(cfg, "ALIGNMENT_SCORE", "global")
                 override_map["NORM_MODE"] = getattr(cfg, "NORM_MODE", "alignment_length")
@@ -7226,6 +7299,8 @@ class MainViewer:
                 sc["umap_min_dist"] = float(result.umap_min_dist)
             elif result.method == "pacmap":
                 sc["pacmap_neighbors"] = int(result.pacmap_neighbors)
+            if getattr(result, "seed_explicit", False):
+                sc["layout_seed"] = result.layout_seed
             if result.edges is not None:
                 sc["edge_count"] = int(len(result.edges))
 
@@ -7250,7 +7325,7 @@ class MainViewer:
         if canvas is not None and hasattr(canvas, "update"):
             canvas.update()
 
-    def start_manifold_recompute(
+    def _prepare_manifold_recompute(
         self,
         *,
         alignment_score=None,
@@ -7258,30 +7333,39 @@ class MainViewer:
         umap_neighbors=None,
         umap_min_dist=None,
         pacmap_neighbors=None,
+        layout_seed=None,
+        seed_explicit=False,
+        reject_scoring_on_blast=False,
+        managed_by_queue=False,
         on_progress=None,
         on_finished=None,
         frame_interval=5,
     ):
-        """Launch an off-UI-thread UMAP or PaCMAP layout recompute session."""
+        """Validate UMAP/PaCMAP recompute settings and construct a ``ManifoldRecomputeSession``."""
         method = active_layout_mode(cfg)
         if method == "ssn":
-            return False, "Recompute Layout is only available for UMAP and PaCMAP layouts."
+            return None, "Recompute Layout is only available for UMAP and PaCMAP layouts."
 
         active = getattr(self, "_manifold_recompute_session", None)
         if active is not None and getattr(active, "running", False):
-            return False, "A manifold layout recompute is already running."
+            return None, "A manifold layout recompute is already running."
 
         hdf5_path = getattr(cfg, "INPUT_HDF5", "")
         if not hdf5_path or not os.path.isfile(hdf5_path):
-            return False, f"Network file not found: {hdf5_path or '(none)'}"
+            return None, f"Network file not found: {hdf5_path or '(none)'}"
 
         try:
             net_meta = cache_manifest.validate_network_schema(hdf5_path)
             network_type = net_meta.network_type
         except Exception as error:
-            return False, f"Invalid network file: {error}"
+            return None, f"Invalid network file: {error}"
 
         if network_type == "blast":
+            if reject_scoring_on_blast and (alignment_score is not None or normalization is not None):
+                return (
+                    None,
+                    "Score mode and normalization are not applicable to BLAST / E-value networks.",
+                )
             eff_align = None
             eff_norm = None
         else:
@@ -7298,11 +7382,15 @@ class MainViewer:
             eff_align = str(raw_align).strip().lower()
             eff_norm = str(raw_norm).strip().lower()
             if eff_align not in PROFILE_ENUM_VALUES["ALIGNMENT_SCORE"]:
-                return False, f"Invalid alignment score mode: {raw_align!r}."
+                return None, f"Invalid alignment score mode: {raw_align!r}."
             if eff_norm not in PROFILE_ENUM_VALUES["NORM_MODE"]:
-                return False, f"Invalid normalization mode: {raw_norm!r}."
+                return None, f"Invalid normalization mode: {raw_norm!r}."
             if eff_align == "local" and eff_norm == "alignment_length":
-                return False, "Normalization 'alignment_length' is unavailable for local alignment scores."
+                return (
+                    None,
+                    "Normalization 'alignment_length' is unavailable for local alignment scores "
+                    "(use 'shorter_sequence', 'longer_sequence', or 'average_sequence').",
+                )
 
         try:
             eff_umap_k = self._coerce_profile_value(
@@ -7324,17 +7412,23 @@ class MainViewer:
                 INPUT_PROFILE_DEFAULTS["PACMAP_NEIGHBORS"],
             )
         except ValueError as error:
-            return False, str(error)
+            return None, str(error)
 
-        layout_seed = getattr(cfg, "LAYOUT_SEED", 42)
-        prov = getattr(self, "_cache_provenance", None)
-        if isinstance(prov, dict) and isinstance(prov.get("layout_compatibility_json"), str):
-            try:
-                parsed_prov = json.loads(prov["layout_compatibility_json"])
-                if isinstance(parsed_prov, dict) and "LAYOUT_SEED" in parsed_prov:
-                    layout_seed = parsed_prov["LAYOUT_SEED"]
-            except (TypeError, ValueError):
-                pass
+        if seed_explicit:
+            if layout_seed is not None:
+                if isinstance(layout_seed, bool) or not isinstance(layout_seed, int) or layout_seed < 0:
+                    return None, f"LAYOUT_SEED must be a non-negative integer or none; got {layout_seed!r}."
+            eff_seed = layout_seed
+        else:
+            eff_seed = getattr(cfg, "LAYOUT_SEED", 42)
+            prov = getattr(self, "_cache_provenance", None)
+            if isinstance(prov, dict) and isinstance(prov.get("layout_compatibility_json"), str):
+                try:
+                    parsed_prov = json.loads(prov["layout_compatibility_json"])
+                    if isinstance(parsed_prov, dict) and "LAYOUT_SEED" in parsed_prov:
+                        eff_seed = parsed_prov["LAYOUT_SEED"]
+                except (TypeError, ValueError):
+                    pass
 
         session = ManifoldRecomputeSession(
             self,
@@ -7349,14 +7443,43 @@ class MainViewer:
             umap_min_dist=eff_umap_md,
             pacmap_neighbors=eff_pacmap_k,
             box_scale=float(getattr(cfg, "BOX_SCALE", 2.0)),
-            layout_seed=layout_seed,
+            layout_seed=eff_seed,
+            seed_explicit=bool(seed_explicit),
+            managed_by_queue=bool(managed_by_queue),
             frame_interval=frame_interval,
             on_progress=on_progress,
             on_finished=on_finished,
         )
+        return session, None
+
+    def start_manifold_recompute(
+        self,
+        *,
+        alignment_score=None,
+        normalization=None,
+        umap_neighbors=None,
+        umap_min_dist=None,
+        pacmap_neighbors=None,
+        on_progress=None,
+        on_finished=None,
+        frame_interval=5,
+    ):
+        """Launch an off-UI-thread UMAP or PaCMAP layout recompute session."""
+        session, err = self._prepare_manifold_recompute(
+            alignment_score=alignment_score,
+            normalization=normalization,
+            umap_neighbors=umap_neighbors,
+            umap_min_dist=umap_min_dist,
+            pacmap_neighbors=pacmap_neighbors,
+            on_progress=on_progress,
+            on_finished=on_finished,
+            frame_interval=frame_interval,
+        )
+        if err is not None:
+            return False, err
         self._manifold_recompute_session = session
         session.start()
-        label = "PaCMAP" if method == "pacmap" else "UMAP"
+        label = "PaCMAP" if session.method == "pacmap" else "UMAP"
         return True, f"Started {label} layout recompute."
 
     def cancel_manifold_recompute(self):

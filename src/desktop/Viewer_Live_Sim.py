@@ -2820,6 +2820,8 @@ class ManifoldRecomputeResult:
     umap_neighbors: int | None = None
     umap_min_dist: float | None = None
     pacmap_neighbors: int | None = None
+    layout_seed: int | None = None
+    seed_explicit: bool = False
     elapsed: float = 0.0
     frames_emitted: int = 0
 
@@ -2854,6 +2856,8 @@ class ManifoldRecomputeSession(QtCore.QObject):
         pacmap_neighbors: int = 10,
         box_scale: float = 2.0,
         layout_seed: int | None = 42,
+        seed_explicit: bool = False,
+        managed_by_queue: bool = False,
         frame_interval: int = 5,
         glide_duration_s: float = _MANIFOLD_GLIDE_DURATION_S,
         on_progress=None,
@@ -2884,6 +2888,8 @@ class ManifoldRecomputeSession(QtCore.QObject):
         self._pacmap_neighbors = int(pacmap_neighbors)
         self._box_scale = float(box_scale)
         self._layout_seed = layout_seed
+        self._seed_explicit = bool(seed_explicit)
+        self._managed_by_queue = bool(managed_by_queue)
         self._frame_interval = max(1, int(frame_interval))
         self._glide_duration_s = max(0.0, float(glide_duration_s))
         self._on_progress = on_progress
@@ -2964,6 +2970,71 @@ class ManifoldRecomputeSession(QtCore.QObject):
         self._timer.start()
         self._thread.start()
         return True
+
+    def attach_for_queue(self) -> bool:
+        """Attach GUI frame pumping when ``CommandQueue`` owns worker execution and finalization."""
+        if self._running or self._finalized:
+            return False
+        viewer = self._viewer_ref()
+        if viewer is None:
+            return False
+        self._managed_by_queue = True
+        self._running = True
+        if not is_headless_or_hidden(viewer):
+            edge_layer = getattr(viewer, "edge_layer", None)
+            if edge_layer is not None and hasattr(edge_layer, "set_live_motion"):
+                edge_layer.set_live_motion(True)
+            self._timer.start()
+        return True
+
+    def run_worker_sync(self, progress=None) -> ManifoldRecomputeResult:
+        """Execute extraction and UMAP/PaCMAP on the calling worker thread (for ``CommandQueue``)."""
+        return self._execute_worker(progress=progress)
+
+    def finalize_from_queue(self, viewer, result: ManifoldRecomputeResult | None) -> tuple[str, str]:
+        """Commit or roll back a ``CommandQueue``-managed recompute on the GUI thread.
+
+        Returns ``(status, message)`` where status is ``'succeeded'``, ``'cancelled'``, or ``'failed'``.
+        """
+        if self._finalized:
+            if self._cancelled or (result is not None and result.cancelled):
+                return "cancelled", "Layout recompute cancelled."
+            if result is not None and result.ok:
+                label = "PaCMAP" if result.method == "pacmap" else "UMAP"
+                return "succeeded", f"{label} layout recomputed ({len(result.edges):,} edges, {result.elapsed:.1f} s)."
+            err = None if result is None else result.error
+            return "failed", f"Layout recompute failed: {err or 'unknown error'}"
+
+        if result is None or result.cancelled or self._cancel_event.is_set():
+            self.cancel()
+            return "cancelled", "Layout recompute cancelled."
+
+        if not result.ok or result.error is not None:
+            self._finalized = True
+            self._running = False
+            try:
+                self._timer.stop()
+            except RuntimeError:
+                pass
+            self._teardown_live_motion(viewer)
+            if viewer is not None:
+                if hasattr(viewer, "pos") and viewer.pos is not None:
+                    viewer.pos = self.start_pos.copy()
+                if hasattr(viewer, "update_nodes"):
+                    viewer.update_nodes()
+                if hasattr(viewer, "update_edges"):
+                    viewer.update_edges()
+                if hasattr(viewer, "_refresh_history_buttons"):
+                    viewer._refresh_history_buttons()
+                if hasattr(viewer, "_refresh_session_card"):
+                    viewer._refresh_session_card()
+            msg = f"Layout recompute failed: {result.error}"
+            self._deliver_finished(False, msg)
+            return "failed", msg
+
+        self._commit_success(viewer, result)
+        label = "PaCMAP" if result.method == "pacmap" else "UMAP"
+        return "succeeded", f"{label} layout recomputed ({len(result.edges):,} edges, {result.elapsed:.1f} s)."
 
     def join(self, timeout: float = 10.0) -> None:
         """Wait for the background thread to finish (for cleanup and tests)."""
@@ -3058,23 +3129,34 @@ class ManifoldRecomputeSession(QtCore.QObject):
         self._deliver_finished(False, "Layout recompute cancelled.")
 
     def _run_worker(self) -> None:
+        self._execute_worker(progress=None)
+
+    def _execute_worker(self, *, progress=None) -> ManifoldRecomputeResult:
         from types import SimpleNamespace
         import h5py
         from desktop.Viewer_State import prepare_network
 
+        def _is_cancelled() -> bool:
+            return self._cancel_event.is_set() or bool(getattr(progress, "cancelled", False))
+
+        def _report_progress(status: str, fraction: float | None) -> None:
+            self._publish_progress(status, fraction)
+            if callable(progress):
+                progress(status)
+
         started_at = time.monotonic()
         result: ManifoldRecomputeResult | None = None
         try:
-            if self._cancel_event.is_set():
+            if _is_cancelled():
                 result = ManifoldRecomputeResult(
                     method=self.method,
                     ok=False,
                     cancelled=True,
                     elapsed=time.monotonic() - started_at,
                 )
-                return
+                return result
 
-            self._publish_progress("Extracting edges...", 0.05)
+            _report_progress("Extracting edges...", 0.05)
             prep_dict = session_config_to_viewer_settings({
                 "layout_method": self.method,
                 "network_type": self._network_type,
@@ -3134,14 +3216,14 @@ class ManifoldRecomputeSession(QtCore.QObject):
                     with_pair_source=None if scan is None else _capture_mid_near,
                 )
 
-            if self._cancel_event.is_set():
+            if _is_cancelled():
                 result = ManifoldRecomputeResult(
                     method=self.method,
                     ok=False,
                     cancelled=True,
                     elapsed=time.monotonic() - started_at,
                 )
-                return
+                return result
 
             n_nodes = len(full_headers)
             if n_nodes != self._n_nodes:
@@ -3160,7 +3242,7 @@ class ManifoldRecomputeSession(QtCore.QObject):
             if self.method == "pacmap":
                 import Layout_Engine_PaCMAP as pacmap_engine
 
-                self._publish_progress("Running PaCMAP...", 0.15)
+                _report_progress("Running PaCMAP...", 0.15)
                 params = {
                     "LAYOUT_DIMENSIONS": 2,
                     "LAYOUT_SEED": self._layout_seed,
@@ -3171,11 +3253,14 @@ class ManifoldRecomputeSession(QtCore.QObject):
 
                 def _on_pacmap_frame(frame_pos, step, total):
                     frac = 0.15 + 0.85 * (step / max(total, 1))
+                    status_line = f"PaCMAP iteration {step}/{total}"
                     self._publish_frame(
                         frame_pos,
-                        f"PaCMAP iteration {step}/{total}",
+                        status_line,
                         frac,
                     )
+                    if callable(progress):
+                        progress(status_line)
 
                 try:
                     final_pos, box_limit = pacmap_engine.calculate_layout(
@@ -3183,7 +3268,7 @@ class ManifoldRecomputeSession(QtCore.QObject):
                         n_nodes,
                         params,
                         on_frame=_on_pacmap_frame,
-                        cancel_check=self._cancel_event.is_set,
+                        cancel_check=_is_cancelled,
                         frame_interval=self._frame_interval,
                     )
                 except pacmap_engine.LayoutCancelledError:
@@ -3194,11 +3279,11 @@ class ManifoldRecomputeSession(QtCore.QObject):
                         elapsed=time.monotonic() - started_at,
                         frames_emitted=self.frames_emitted,
                     )
-                    return
+                    return result
             else:
                 import Layout_Engine_UMAP as umap_engine
 
-                self._publish_progress("Running UMAP...", 0.20)
+                _report_progress("Running UMAP...", 0.20)
                 params = {
                     "LAYOUT_DIMENSIONS": 2,
                     "LAYOUT_SEED": self._layout_seed,
@@ -3209,14 +3294,14 @@ class ManifoldRecomputeSession(QtCore.QObject):
                 final_pos, box_limit = umap_engine.calculate_layout(
                     connectivity, n_nodes, params
                 )
-                if self._cancel_event.is_set():
+                if _is_cancelled():
                     result = ManifoldRecomputeResult(
                         method=self.method,
                         ok=False,
                         cancelled=True,
                         elapsed=time.monotonic() - started_at,
                     )
-                    return
+                    return result
 
             final_pos = np.asarray(final_pos, dtype=np.float32)
             if final_pos.shape != (n_nodes, 2) or not np.isfinite(final_pos).all():
@@ -3238,10 +3323,22 @@ class ManifoldRecomputeSession(QtCore.QObject):
                 umap_neighbors=self._umap_neighbors,
                 umap_min_dist=self._umap_min_dist,
                 pacmap_neighbors=self._pacmap_neighbors,
+                layout_seed=self._layout_seed,
+                seed_explicit=self._seed_explicit,
                 elapsed=time.monotonic() - started_at,
                 frames_emitted=self.frames_emitted,
             )
+            return result
         except Exception as error:
+            if type(error).__name__ == "CommandCancelled":
+                result = ManifoldRecomputeResult(
+                    method=self.method,
+                    ok=False,
+                    cancelled=True,
+                    elapsed=time.monotonic() - started_at,
+                    frames_emitted=self.frames_emitted,
+                )
+                return result
             result = ManifoldRecomputeResult(
                 method=self.method,
                 ok=False,
@@ -3250,14 +3347,16 @@ class ManifoldRecomputeSession(QtCore.QObject):
                 elapsed=time.monotonic() - started_at,
                 frames_emitted=self.frames_emitted,
             )
+            return result
         finally:
             with self._lock:
                 self._result = result
             self._worker_done.set()
-            try:
-                self._worker_finished.emit()
-            except RuntimeError:
-                pass
+            if not self._managed_by_queue:
+                try:
+                    self._worker_finished.emit()
+                except RuntimeError:
+                    pass
 
     def _on_tick(self) -> None:
         if self._finalized:
@@ -3297,7 +3396,7 @@ class ManifoldRecomputeSession(QtCore.QObject):
             if callable(fast_apply):
                 fast_apply()
 
-        if self._worker_done.is_set() and not self._finalized:
+        if not self._managed_by_queue and self._worker_done.is_set() and not self._finalized:
             self._on_worker_finished()
 
     def _on_worker_finished(self) -> None:
@@ -3403,6 +3502,8 @@ class ManifoldRecomputeSession(QtCore.QObject):
             elif result.method == "pacmap":
                 if result.pacmap_neighbors is not None:
                     cfg.PACMAP_NEIGHBORS = int(result.pacmap_neighbors)
+            if result.seed_explicit:
+                cfg.LAYOUT_SEED = result.layout_seed
             if result.edges is not None:
                 viewer.edges = result.edges
             if result.edge_scores is not None:
@@ -3414,6 +3515,8 @@ class ManifoldRecomputeSession(QtCore.QObject):
                     "UMAP_MIN_DIST": getattr(cfg, "UMAP_MIN_DIST", 0.1),
                     "PACMAP_NEIGHBORS": getattr(cfg, "PACMAP_NEIGHBORS", 10),
                 }
+                if result.seed_explicit:
+                    override_map["LAYOUT_SEED"] = result.layout_seed
                 viewer._cache_provenance = apply_provenance_overrides(prov, override_map)
             sc = getattr(viewer, "_session_config", None)
             if isinstance(sc, dict):

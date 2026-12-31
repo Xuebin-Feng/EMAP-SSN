@@ -10,6 +10,7 @@ from contextlib import redirect_stdout
 import io
 import json
 import os
+from pathlib import Path
 import sys
 import tempfile
 import time
@@ -500,7 +501,13 @@ class _BaseLayoutTest(unittest.TestCase):
 
 class CoreMetadataAndParsingTests(_BaseLayoutTest):
     def test_declarations_catalog_policy_and_prompt(self):
-        for cmd in ("play", "play until 1e-4", "play stop", "repack circle", "cutoff 0.85", "threshold 5%", "reset cutoff", "reset zoom"):
+        for cmd in (
+            "play", "play until 1e-4", "play stop", "repack circle",
+            "cutoff 0.85", "cutoff reload local shorter 10%", "threshold 5%",
+            "physics", "physics spring_k=8", "physics reset",
+            "recompute status", "recompute neighbors=20", "recompute stop",
+            "reset cutoff", "reset zoom",
+        ):
             self.assertEqual(agent_policy(cmd), "run", cmd)
 
         play_entry = command_catalog("play")["commands"][0]
@@ -523,26 +530,52 @@ class CoreMetadataAndParsingTests(_BaseLayoutTest):
         self.assertEqual(cutoff_entry["aliases"], ["threshold"])
         self.assertIs(cutoff_entry["writes_files"], False)
         self.assertIs(cutoff_entry["opens_interface"], False)
-        self.assertIs(cutoff_entry["background_work"], False)
+        self.assertIs(cutoff_entry["background_work"], True)
         self.assertIn("cutoff <score|percent%>", cutoff_entry["syntax"])
         self.assertIn("cutoff reset", cutoff_entry["syntax"])
+        self.assertIn("cutoff reload [global|local] [norm] [<score|percent%>]", cutoff_entry["syntax"])
         self.assertEqual(command_catalog("threshold")["commands"][0]["command"], "cutoff")
+
+        physics_entry = command_catalog("physics")["commands"][0]
+        self.assertEqual(physics_entry["command"], "physics")
+        self.assertIs(physics_entry["writes_files"], False)
+        self.assertIs(physics_entry["opens_interface"], False)
+        self.assertIs(physics_entry["background_work"], False)
+        self.assertIn("physics reset", physics_entry["syntax"])
+
+        recompute_entry = command_catalog("recompute")["commands"][0]
+        self.assertEqual(recompute_entry["command"], "recompute")
+        self.assertIs(recompute_entry["writes_files"], False)
+        self.assertIs(recompute_entry["opens_interface"], False)
+        self.assertIs(recompute_entry["background_work"], True)
+        self.assertIn("recompute status", recompute_entry["syntax"])
+        self.assertIn("recompute stop", recompute_entry["syntax"])
 
         for source in ("typed", "script", "portal"):
             self.assertEqual(ce.queue_kind("play", ["stop"], source), "instant")
             self.assertEqual(ce.queue_kind("play", ["STOP"], source), "instant")
+            self.assertEqual(ce.queue_kind("recompute", ["stop"], source), "instant")
+            self.assertEqual(ce.queue_kind("recompute", ["STOP"], source), "instant")
             self.assertEqual(ce.queue_kind("play", ["help"], source), "instant")
             self.assertEqual(ce.queue_kind("repack", ["help"], source), "instant")
             self.assertEqual(ce.queue_kind("cutoff", ["help"], source), "instant")
             self.assertEqual(ce.queue_kind("threshold", ["help"], source), "instant")
+            self.assertEqual(ce.queue_kind("physics", ["help"], source), "instant")
+            self.assertEqual(ce.queue_kind("recompute", ["help"], source), "instant")
             self.assertEqual(ce.queue_kind("play", [], source), "ordered")
             self.assertEqual(ce.queue_kind("play", ["until", "1e-4"], source), "ordered")
             self.assertEqual(ce.queue_kind("repack", [], source), "ordered")
             self.assertEqual(ce.queue_kind("cutoff", ["0.85"], source), "ordered")
+            self.assertEqual(ce.queue_kind("cutoff", ["reload", "10%"], source), "ordered")
+            self.assertEqual(ce.queue_kind("physics", [], source), "ordered")
+            self.assertEqual(ce.queue_kind("recompute", [], source), "ordered")
 
         self.assertTrue(declarations.acts_on_jobs("play", ["stop"]))
         self.assertTrue(declarations.acts_on_jobs("play", ["STOP"]))
         self.assertFalse(declarations.acts_on_jobs("play", []))
+        self.assertTrue(declarations.acts_on_jobs("recompute", ["stop"]))
+        self.assertTrue(declarations.acts_on_jobs("recompute", ["STOP"]))
+        self.assertFalse(declarations.acts_on_jobs("recompute", []))
         self.assertFalse(declarations.acts_on_jobs("play", ["until", "1e-4"]))
         self.assertFalse(declarations.acts_on_jobs("repack", []))
         self.assertFalse(declarations.acts_on_jobs("cutoff", ["0.85"]))
@@ -1012,12 +1045,14 @@ class LayoutCutoffAndSequentialPipelineTests(_BaseLayoutTest):
         status_low, out_low = self.run_direct(viewer, "cutoff 0.10")
         self.assertEqual(status_low, "failed")
         self.assertIn("baseline threshold", out_low)
+        self.assertIn("cutoff reload 0.10", out_low)
         status_high, out_high = self.run_direct(viewer, "cutoff 2.5")
         self.assertEqual(status_high, "failed")
         self.assertIn("maximum edge score", out_high)
         status_pct_hi, out_pct_hi = self.run_direct(viewer, "cutoff 50%")
         self.assertEqual(status_pct_hi, "failed")
         self.assertIn("exceeds the loaded network", out_pct_hi)
+        self.assertIn("cutoff reload 50%", out_pct_hi)
         self.assertEqual(viewer.current_slider_threshold, prev_thr)
 
         # 6. `cutoff reset extra` / `threshold reset extra` are refused and leave active cutoff untouched.
@@ -1156,10 +1191,10 @@ class CoreCommandsArchitectureTests(_BaseLayoutTest):
     """Built-in core commands live in Core_Commands.py, cannot be shadowed by plugins, and reject removed commands."""
 
     EXPECTED_CORE = (
-        "cutoff", "help", "hide", "jobs", "order", "play", "redo", "repack", "reset", "run", "save", "undo", "unhide", "zoom",
+        "cutoff", "help", "hide", "jobs", "order", "physics", "play", "recompute", "redo", "repack", "reset", "run", "save", "undo", "unhide", "zoom",
     )
 
-    def test_exactly_the_fourteen_core_commands_are_registered(self):
+    def test_exactly_the_sixteen_core_commands_are_registered(self):
         from desktop.Command_Metadata import core_command_names
 
         self.assertEqual(Core_Commands.core_command_names(), self.EXPECTED_CORE)
@@ -1195,13 +1230,15 @@ class CoreCommandsArchitectureTests(_BaseLayoutTest):
             "def run(viewer, args):\n"
             "    raise AssertionError('rogue plugin shadowed built-in core command')\n"
         )
-        with scratch_commands({"play": rogue, "cutoff": rogue, "hide": rogue, "unhide": rogue, "order": rogue, "undo": rogue, "help": rogue}):
-            for name in ("play", "cutoff", "hide", "unhide", "order", "undo", "help"):
+        with scratch_commands({"play": rogue, "cutoff": rogue, "physics": rogue, "recompute": rogue, "hide": rogue, "unhide": rogue, "order": rogue, "undo": rogue, "help": rogue}):
+            for name in ("play", "cutoff", "physics", "recompute", "hide", "unhide", "order", "undo", "help"):
                 with self.subTest(command=name):
                     self.assertIs(declarations.command_module(name), Core_Commands.get_command(name))
                     self.assertIs(ce.load_command_module(SimpleNamespace(), name), Core_Commands.get_command(name))
             self.assertEqual(agent_policy("play"), "run")
             self.assertEqual(agent_policy("cutoff 0.8"), "run")
+            self.assertEqual(agent_policy("physics spring_k=8"), "run")
+            self.assertEqual(agent_policy("recompute status"), "run")
             self.assertEqual(agent_policy("hide single"), "run")
             self.assertEqual(agent_policy("unhide"), "run")
             self.assertEqual(agent_policy("show all"), "run")
@@ -1227,7 +1264,7 @@ class CoreCommandsArchitectureTests(_BaseLayoutTest):
             commands.__path__.remove(override_dir)
             sys.modules.pop("commands.play", None)
 
-    def test_all_fourteen_core_commands_survive_removing_every_plugin_command(self):
+    def test_all_sixteen_core_commands_survive_removing_every_plugin_command(self):
         from desktop.Command_Metadata import command_paths
 
         with only_commands({}):
@@ -1239,12 +1276,258 @@ class CoreCommandsArchitectureTests(_BaseLayoutTest):
             viewer = self.make_viewer(headless=True)
             out = self.run_via_engine(viewer, "cutoff")
             self.assertIn("Effective Cutoff:", out)
+            out_phys = self.run_via_engine(viewer, "physics")
+            self.assertIn("Physics:", out_phys)
             out_help = self.run_via_engine(viewer, "help zoom")
             self.assertIn("Usage: zoom", out_help)
             out_order_help = self.run_via_engine(viewer, "layer help")
             self.assertIn("Order (Persistent Node Layer Ordering)", out_order_help)
             out_show_help = self.run_via_engine(viewer, "show help")
             self.assertIn("Unhide (Restore Hidden Nodes)", out_show_help)
+
+
+class LiveSessionControlsCommandTests(unittest.TestCase):
+    """End-to-end tests for `cutoff reload`, `physics`, and `recompute` through CommandQueue & ViewerCommandPortal."""
+
+    def setUp(self):
+        self._saved_cfg = dict(cfg.__dict__)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(self._restore_cfg)
+
+    def _restore_cfg(self):
+        cfg.__dict__.clear()
+        cfg.__dict__.update(self._saved_cfg)
+
+    def _make_real_viewer(self, *, umap_mode=False, layout_method="umap"):
+        from tests.test_viewer_live_controls import _build_viewer_harness
+        from Command_Queue import CommandQueue
+        from Viewer_Command_Portal import get_portal
+        from vispy.geometry import Rect
+
+        viewer, app, fasta_path, hdf5_path, _msa_path, _headers = _build_viewer_harness(
+            Path(self.tmp.name), n_nodes=12, umap_mode=umap_mode, layout_method=layout_method
+        )
+
+        class _RectCamera:
+            def __init__(self):
+                self._rect = Rect(0.0, 0.0, 250.0, 250.0)
+                self._real_rect = None
+
+            @property
+            def rect(self):
+                return self._rect
+
+            @rect.setter
+            def rect(self, value):
+                self._rect = value if isinstance(value, Rect) else Rect(*value)
+
+            def set_range(self, x=None, y=None, margin=0.0):
+                if x is not None and y is not None:
+                    self._rect = Rect(float(x[0]), float(y[0]), float(x[1]) - float(x[0]), float(y[1]) - float(y[0]))
+
+        viewer.view.camera = _RectCamera()
+        viewer.headless = True
+        viewer.command_queue = CommandQueue(viewer)
+        viewer.command_portal = get_portal(viewer)
+        viewer.live_sim = LiveSimController(viewer, overlay=None, force_cpu=True)
+        viewer.repack_controller = RepackController(viewer)
+        self.addCleanup(viewer.command_queue.shutdown)
+        self.addCleanup(viewer.command_portal.shutdown)
+        return viewer, app, fasta_path, hdf5_path
+
+    def _run_portal(self, viewer, app, sub_id, commands, timeout=30.0):
+        req = viewer.command_portal.submit(sub_id, commands)
+        rid = req["request_id"]
+        done = _wait_until(
+            app,
+            lambda: viewer.command_portal.get(rid)["status"] in ("succeeded", "failed", "cancelled", "skipped"),
+            timeout=timeout,
+        )
+        self.assertTrue(done, f"Portal request {sub_id} timed out: {viewer.command_portal.get(rid)}")
+        return viewer.command_portal.get(rid)
+
+    def test_cutoff_reload_portal_pipeline_and_validation(self):
+        viewer, app, _fasta, hdf5_path = self._make_real_viewer(umap_mode=False)
+
+        # Tighten slider first, then reload wider edge pool + switch to local/shorter_sequence in one portal batch.
+        r_tight = self._run_portal(viewer, app, "c-tight", ["cutoff 0.80"])
+        self.assertEqual(r_tight["status"], "succeeded", r_tight)
+        self.assertTrue(viewer.slider_cutoff_active)
+
+        r_batch = self._run_portal(
+            viewer, app, "c-reload-batch",
+            ["cutoff reload local shorter 50%", "play 5", "repack circle"],
+        )
+        self.assertEqual(r_batch["status"], "succeeded", r_batch)
+        self.assertEqual(cfg.ALIGNMENT_SCORE, "local")
+        self.assertEqual(cfg.NORM_MODE, "shorter_sequence")
+        self.assertAlmostEqual(cfg.TOP_EDGE_PERCENT, 50.0)
+        self.assertFalse(viewer.slider_cutoff_active)
+        self.assertIn("local, shorter_sequence", r_batch["commands"][0]["messages"][-1]["text"])
+
+        # Alias `threshold reload` + raw score + key=value forms work cleanly.
+        r_alias = self._run_portal(viewer, app, "c-alias", ["threshold reload score_mode=global norm=alignment_length score=0.75"])
+        self.assertEqual(r_alias["status"], "succeeded", r_alias)
+        self.assertEqual(cfg.ALIGNMENT_SCORE, "global")
+        self.assertEqual(cfg.NORM_MODE, "alignment_length")
+        self.assertIsNone(cfg.TOP_EDGE_PERCENT)
+        self.assertAlmostEqual(cfg.SIMILARITY_THRESHOLD, 0.75, places=5)
+
+        # Invalid arguments and local + alignment_length fail atomically without changing edges.
+        edges_before = viewer.edges.copy()
+        for idx, bad_cmd in enumerate((
+            "cutoff reload",
+            "cutoff reload local alignment_length 20%",
+            "cutoff reload 10% 0.5",
+            "cutoff reload global local 10%",
+            "cutoff reload bogus_token",
+        )):
+            res = self._run_portal(viewer, app, f"c-bad-{idx}", [bad_cmd])
+            self.assertEqual(res["status"], "failed", (bad_cmd, res))
+        self.assertTrue(np.array_equal(viewer.edges, edges_before))
+
+        # Missing HDF5 leaves existing edges untouched.
+        with mock.patch.object(cfg, "INPUT_HDF5", str(Path(self.tmp.name) / "missing.h5")):
+            r_miss = self._run_portal(viewer, app, "c-miss", ["cutoff reload 30%"])
+            self.assertEqual(r_miss["status"], "failed", r_miss)
+        self.assertTrue(np.array_equal(viewer.edges, edges_before))
+
+        # BLAST network rejects score/norm tokens cleanly while accepting threshold reload.
+        blast_h5 = Path(self.tmp.name) / "blast.h5"
+        import h5py
+        with h5py.File(hdf5_path, "r") as src_hf, h5py.File(blast_h5, "w") as dst_hf:
+            dst_hf.attrs["model_name"] = "blast"
+            dst_hf.attrs["score_kind"] = "evalue"
+            dst_hf.create_dataset("headers", data=src_hf["headers"][:])
+            dst_hf.create_dataset("i", data=src_hf["i"][:])
+            dst_hf.create_dataset("j", data=src_hf["j"][:])
+            dst_hf.create_dataset("score", data=np.linspace(50.0, 5.0, len(src_hf["i"]), dtype=np.float32))
+        with mock.patch.object(cfg, "INPUT_HDF5", str(blast_h5)):
+            r_blast_bad = self._run_portal(viewer, app, "c-blast-bad", ["cutoff reload local 20%"])
+            self.assertEqual(r_blast_bad["status"], "failed", r_blast_bad)
+            self.assertIn("BLAST", r_blast_bad["commands"][0]["messages"][-1]["text"])
+            r_blast_ok = self._run_portal(viewer, app, "c-blast-ok", ["cutoff reload 30%"])
+            self.assertEqual(r_blast_ok["status"], "succeeded", r_blast_ok)
+            self.assertTrue(cfg.INPUT_IS_EVALUE)
+
+    def test_physics_command_inspect_update_hot_push_profile_and_reset(self):
+        viewer, app, _fasta, _hdf5 = self._make_real_viewer(umap_mode=False)
+
+        r_status = self._run_portal(viewer, app, "p-status", ["physics"])
+        self.assertEqual(r_status["status"], "succeeded", r_status)
+        self.assertIn("spring_k=", r_status["commands"][0]["messages"][-1]["text"])
+
+        # Update forces, timestep, and packing in one call.
+        r_upd = self._run_portal(
+            viewer, app, "p-upd",
+            ["physics spring_k=11.5 coulomb_k=18 damping=1.2 auto_dt=on packing_geometry=circle packing_grid_size=24"],
+        )
+        self.assertEqual(r_upd["status"], "succeeded", r_upd)
+        self.assertAlmostEqual(cfg.SPRING_K, 11.5)
+        self.assertAlmostEqual(cfg.COULOMB_K, 18.0)
+        self.assertAlmostEqual(cfg.DAMPING, 1.2)
+        self.assertTrue(cfg.AUTO_DT)
+        self.assertEqual(cfg.PACKING_GEOMETRY, "Circle")
+        self.assertAlmostEqual(cfg.PACKING_GRID_SIZE, 24.0)
+
+        # While continuous `play` runs: force update hot-pushes, but changing `device` is refused.
+        self.assertTrue(viewer.live_sim.start())
+        self.addCleanup(lambda: viewer.live_sim.stop(print_summary=False))
+        r_hot = self._run_portal(viewer, app, "p-hot", ["physics spring=9.0"])
+        self.assertEqual(r_hot["status"], "succeeded", r_hot)
+        self.assertAlmostEqual(cfg.SPRING_K, 9.0)
+        r_dev_locked = self._run_portal(viewer, app, "p-dev-lock", ["physics device=cpu"])
+        self.assertEqual(r_dev_locked["status"], "failed", r_dev_locked)
+        self.assertIn("play stop", r_dev_locked["commands"][0]["messages"][-1]["text"])
+        viewer.live_sim.stop(print_summary=False)
+
+        # After stop: device unlocks, profile list & profile load & reset work cleanly.
+        r_dev_ok = self._run_portal(viewer, app, "p-dev-ok", ["physics device=cpu"])
+        self.assertEqual(r_dev_ok["status"], "succeeded", r_dev_ok)
+        self.assertEqual(cfg.LAYOUT_DEVICE_SELECTION, "cpu")
+
+        r_plist = self._run_portal(viewer, app, "p-plist", ["physics profile list"])
+        self.assertEqual(r_plist["status"], "succeeded", r_plist)
+        self.assertIn("(default)", r_plist["commands"][0]["messages"][-1]["text"])
+
+        r_pdef = self._run_portal(viewer, app, "p-pdef", ["physics profile (default)"])
+        self.assertEqual(r_pdef["status"], "succeeded", r_pdef)
+        self.assertAlmostEqual(cfg.SPRING_K, 5.0)
+
+        r_pcache = self._run_portal(viewer, app, "p-pcache", ["physics profile (cache)"])
+        self.assertEqual(r_pcache["status"], "succeeded", r_pcache)
+
+        self._run_portal(viewer, app, "p-tweak", ["physics spring_k=14"])
+        r_reset = self._run_portal(viewer, app, "p-reset", ["physics reset"])
+        self.assertEqual(r_reset["status"], "succeeded", r_reset)
+        self.assertAlmostEqual(cfg.SPRING_K, 5.0)
+
+        # Validation failures and UMAP refusal.
+        for idx, bad in enumerate(("physics spring_k=999", "physics unknown_key=1", "physics auto_dt=maybe")):
+            res = self._run_portal(viewer, app, f"p-bad-{idx}", [bad])
+            self.assertEqual(res["status"], "failed", (bad, res))
+
+        with mock.patch.object(cfg, "UMAP_MODE", True):
+            r_umap = self._run_portal(viewer, app, "p-umap", ["physics"])
+            self.assertEqual(r_umap["status"], "failed", r_umap)
+            self.assertIn("SSN mode only", r_umap["commands"][0]["messages"][-1]["text"])
+
+    def test_recompute_command_pacmap_and_umap_with_undo_and_validation(self):
+        # 1. PaCMAP recompute via portal: updates coordinates, preserves colors, records 1 undo step.
+        viewer, app, _fasta, _hdf5 = self._make_real_viewer(umap_mode=True, layout_method="pacmap")
+        initial_pos = viewer.pos.copy()
+        viewer.current_colors[0] = np.array([0.2, 0.8, 0.4, 1.0], dtype=np.float32)
+        saved_colors = viewer.current_colors.copy()
+
+        r_status = self._run_portal(viewer, app, "rc-pm-status", ["recompute status"])
+        self.assertEqual(r_status["status"], "succeeded", r_status)
+        self.assertIn("PaCMAP", r_status["commands"][0]["messages"][-1]["text"])
+
+        # min_dist is rejected in PaCMAP mode.
+        r_md_err = self._run_portal(viewer, app, "rc-pm-md", ["recompute min_dist=0.2"])
+        self.assertEqual(r_md_err["status"], "failed", r_md_err)
+        self.assertIn("UMAP layouts only", r_md_err["commands"][0]["messages"][-1]["text"])
+
+        r_pm = self._run_portal(viewer, app, "rc-pm-run", ["recompute local shorter neighbors=4 seed=9"])
+        self.assertEqual(r_pm["status"], "succeeded", r_pm)
+        self.assertEqual(cfg.ALIGNMENT_SCORE, "local")
+        self.assertEqual(cfg.NORM_MODE, "shorter_sequence")
+        self.assertEqual(cfg.PACMAP_NEIGHBORS, 4)
+        self.assertEqual(cfg.LAYOUT_SEED, 9)
+        self.assertTrue(np.array_equal(viewer.current_colors, saved_colors))
+        self.assertEqual(len(viewer.position_history), 1)
+        self.assertFalse(np.array_equal(viewer.pos, initial_pos))
+
+        # Single undo restores pre-recompute coordinates.
+        self.assertTrue(viewer._do_undo())
+        np.testing.assert_allclose(viewer.pos, initial_pos)
+
+        # `recompute stop` with nothing running succeeds cleanly.
+        r_stop_idle = self._run_portal(viewer, app, "rc-stop-idle", ["recompute stop"])
+        self.assertEqual(r_stop_idle["status"], "succeeded", r_stop_idle)
+
+        # SSN mode refuses recompute and points to SSN commands.
+        with mock.patch.object(cfg, "UMAP_MODE", False):
+            r_ssn = self._run_portal(viewer, app, "rc-ssn", ["recompute status"])
+            self.assertEqual(r_ssn["status"], "failed", r_ssn)
+            self.assertIn("cutoff reload", r_ssn["commands"][0]["messages"][-1]["text"])
+
+        # 2. UMAP recompute via portal (using stubbed umap_engine.calculate_layout for speed/determinism).
+        viewer_u, app_u, _fu, _hu = self._make_real_viewer(umap_mode=True, layout_method="umap")
+        u_start = viewer_u.pos.copy()
+        fake_pos = u_start + 3.0
+        with mock.patch("Layout_Engine_UMAP.calculate_layout", return_value=(fake_pos, 10.0)) as mock_umap:
+            r_u = self._run_portal(viewer_u, app_u, "rc-u-run", ["recompute local longer neighbors=5 min_dist=0.25 seed=11"])
+        self.assertEqual(r_u["status"], "succeeded", r_u)
+        mock_umap.assert_called_once()
+        self.assertEqual(cfg.ALIGNMENT_SCORE, "local")
+        self.assertEqual(cfg.NORM_MODE, "longer_sequence")
+        self.assertEqual(cfg.UMAP_NEIGHBORS, 5)
+        self.assertAlmostEqual(cfg.UMAP_MIN_DIST, 0.25)
+        self.assertEqual(cfg.LAYOUT_SEED, 11)
+        np.testing.assert_allclose(viewer_u.pos[:, :2], fake_pos[:, :2])
+        self.assertEqual(len(viewer_u.position_history), 1)
 
 
 if __name__ == "__main__":

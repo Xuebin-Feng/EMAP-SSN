@@ -78,6 +78,18 @@ class GuideLoadingTests(unittest.TestCase):
         self.assertIn("embedding_cropping", guide)
         self.assertIn("full-protein context", guide)
 
+    def test_the_guide_explains_live_cutoff_reload_physics_recompute_and_overrides(self):
+        guide = " ".join(_load_agent_instructions().split())
+        self.assertIn("cutoff <score|percent%>", guide)
+        self.assertIn("cutoff reload", guide)
+        self.assertIn("play until <rmsd>", guide)
+        self.assertIn("repack", guide)
+        self.assertIn("physics <key>=<value>", guide)
+        self.assertIn("recompute [global|local]", guide)
+        self.assertIn("recompute stop", guide)
+        self.assertIn("overrides", guide)
+        self.assertLessEqual(len(guide.split()), 2000)
+
     def test_missing_unreadable_or_invalid_utf8_guide_is_actionable(self):
         for error in (FileNotFoundError(), PermissionError(),
                       UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid")):

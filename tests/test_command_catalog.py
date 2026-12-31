@@ -27,7 +27,7 @@ from desktop.Viewer_Inspection import command_catalog, _command_syntax  # noqa: 
 # The commands that ship in Core_Commands.py and src/commands. A test that names them checks what is known of them;
 # none is a list that a command added later has to join.
 SHIPPED = ('agent', 'alignment', 'cluster', 'cutoff', 'distribution', 'embedding', 'esmfold', 'export', 'group', 'help', 'hide',
-           'jobs', 'label', 'logo', 'meta', 'offset', 'order', 'play', 'print', 'query', 'redo', 'reference', 'repack', 'reset', 'run', 'save',
+           'jobs', 'label', 'logo', 'meta', 'offset', 'order', 'physics', 'play', 'print', 'query', 'recompute', 'redo', 'reference', 'repack', 'reset', 'run', 'save',
            'select', 'spectrum', 'style', 'subcluster', 'undo', 'unhide', 'zoom')
 
 
@@ -360,10 +360,10 @@ class PluginWithoutMetadataTests(unittest.TestCase):
                 self.assertIs(self.entries[name]['background_work'], background)
 
     def test_the_shipped_commands_that_queue_or_compute_in_the_background_say_so(self):
-        for name in ('print', 'cluster', 'subcluster', 'label', 'play', 'repack', 'logo', 'esmfold', 'run', 'meta'):
+        for name in ('print', 'cluster', 'subcluster', 'label', 'play', 'repack', 'cutoff', 'recompute', 'logo', 'esmfold', 'run', 'meta'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], True)
-        for name in ('select', 'zoom', 'jobs', 'style', 'cutoff', 'hide', 'unhide', 'order', 'save', 'export', 'alignment', 'embedding', 'agent'):
+        for name in ('select', 'zoom', 'jobs', 'style', 'physics', 'hide', 'unhide', 'order', 'save', 'export', 'alignment', 'embedding', 'agent'):
             with self.subTest(command=name):
                 self.assertIs(self.shipped[name]['background_work'], False)
 
@@ -421,9 +421,11 @@ TODAYS_POLICY = {
         ('', 'show', 'display', 'delete', 'remove', 'clear', 'help', '-h', '--help', '--register-only'), 'run')),
     'offset': ('run', {}),
     'order': ('run', {}),
+    'physics': ('run', {}),
     'play': ('run', {}),
     'print': ('approve', {}),
     'query': ('run', {}),
+    'recompute': ('run', {}),
     'redo': ('run', {}),
     'reference': ('run', {}),
     'repack': ('run', {}),
@@ -455,8 +457,10 @@ RUNS_WITHOUT_REVIEW = {
     'meta': {'', 'show', 'display', 'delete', 'remove', 'clear', 'help', '-h', '--help', '--register-only'},
     'offset': {'*'},
     'order': {'*'},
+    'physics': {'*'},
     'play': {'*'},
     'query': {'*'},
+    'recompute': {'*'},
     'redo': {'*'},
     'reference': {'*'},
     'repack': {'*'},
@@ -536,7 +540,9 @@ class AgentPolicyTests(unittest.TestCase):
                     'reset colors', 'reset alpha', 'reset selection', 'reset cutoff', 'reset zoom',
                     'undo', 'redo', 'offset 2', 'reference P12', 'meta', 'meta show GRAVY', 'jobs',
                     'meta delete GRAVY', 'meta HELP', 'play', 'play until 1e-4',
-                    'play stop', 'repack circle', 'cutoff 0.85', 'cutoff reset', 'threshold 5%'],
+                    'play stop', 'repack circle', 'cutoff 0.85', 'cutoff reset', 'cutoff reload local shorter 10%',
+                    'threshold 5%', 'physics', 'physics spring_k=8', 'physics reset',
+                    'recompute status', 'recompute neighbors=20', 'recompute stop'],
             'approve': ['select save picked.txt', 'SELECT Save picked.fasta', 'save', 'save x.h5', 'print svg',
                         'export clusters', 'logo [1-3]', 'label', 'label clusters 40 98', 'label reset', 'esmfold',
                         'esmfold large multi', 'run', 'alignment msa.fasta', 'embedding emb.h5', 'meta upload a.csv',

@@ -187,11 +187,34 @@ class SnapshotStore:
             alignment = getattr(v, 'alignment', None)
             mapping = getattr(alignment, 'viewer_to_aln', ())
             cutoff_snap = capture_cutoff_snapshot(v)
+            from desktop.Viewer_State import knn_topology_layout, layout_method, PHYSICS_PROFILE_DEFAULTS
+            cfg_obj = service._configuration
+            active_mode = ('pacmap' if layout_method(cfg_obj) == 'pacmap' else 'umap') if knn_topology_layout(cfg_obj) else 'ssn'
+            network_settings = {
+                'layout_mode': active_mode,
+                **{k: json_value(getattr(cfg_obj, k, None)) for k in (
+                    'ALIGNMENT_SCORE', 'NORM_MODE', 'INPUT_IS_EVALUE',
+                    'TOP_EDGE_PERCENT', 'SIMILARITY_THRESHOLD',
+                    'UMAP_MODE', 'LAYOUT_METHOD', 'UMAP_NEIGHBORS', 'UMAP_MIN_DIST',
+                    'PACMAP_NEIGHBORS', 'LAYOUT_SEED',
+                )},
+            }
+            if active_mode == 'ssn':
+                phys_getter = getattr(v, '_current_physics_settings_dict', None)
+                phys_map = phys_getter() if callable(phys_getter) else {
+                    k: getattr(cfg_obj, k, default) for k, default in PHYSICS_PROFILE_DEFAULTS.items()
+                }
+                network_settings['physics'] = {
+                    k: json_value(phys_map.get(k)) for k in (
+                        'LAYOUT_DEVICE_SELECTION', 'SPRING_K', 'COULOMB_K', 'COULOMB_CUTOFF',
+                        'DAMPING', 'AUTO_DT', 'DT', 'RMSD_WINDOW', 'PACKING_GEOMETRY', 'PACKING_GRID_SIZE',
+                    )
+                }
             data['overview'] = {'session_id': getattr(v, 'inspection_session_id', None),
                 'captured_at': datetime.now(timezone.utc).isoformat(), 'node_count': n,
                 'inputs': data.pop('inputs'), 'loaded_edge_count': len(getattr(v, 'edges', ())),
                 'window_title': english_window_title(v), 'window': service.window_state(),
-                'active_threshold': json_value(getattr(v, 'current_slider_threshold', getattr(service._configuration, 'SIMILARITY_THRESHOLD', None))),
+                'active_threshold': json_value(getattr(v, 'current_slider_threshold', getattr(cfg_obj, 'SIMILARITY_THRESHOLD', None))),
                 'slider_cutoff_active': cutoff_snap.active,
                 'effective_edge_count': cutoff_snap.effective_edge_count,
                 'threshold_comparison': '>= on viewer edge_scores',
@@ -206,7 +229,7 @@ class SnapshotStore:
                 'metadata_column_count': len(data['metadata']), 'provenance': {'status': 'unavailable'},
                 'clustering_parameters': json_value(getattr(v, 'last_cluster_params', None)),
                 'last_cluster_cutoff': json_value(getattr(v, 'last_cluster_cutoff', None)),
-                'network_settings': {k: json_value(getattr(service._configuration, k, None)) for k in ('ALIGNMENT_SCORE', 'NORM_MODE', 'INPUT_IS_EVALUE')},
+                'network_settings': network_settings,
                 'capabilities': ['describe_fields', 'create_subset', 'summarize_subset', 'query_nodes', 'read_value']}
             from Viewer_Visual_State import visual_overview
             data['overview'].update(visual_overview(v, service._configuration))

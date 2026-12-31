@@ -15,12 +15,13 @@
 
 """Built-in core Viewer commands (permanent Viewer controls and shell commands).
 
-Unlike removable plugin commands in ``src/commands/``, these 14 commands drive
+Unlike removable plugin commands in ``src/commands/``, these 16 commands drive
 permanent built-in Viewer capabilities (live SSN physics simulation, boolean-grid
-repacking, effective edge cutoff, node visibility hiding/unhiding, persistent node
-layer ordering, undo/redo history, camera zoom, CLI help, state reset, layout-cache
-saving, background job management, and script execution) and cannot be silently
-shadowed by drop-in plugins in ``src/commands/``.
+repacking, effective edge cutoff & edge-pool reloading, live SSN physics/packing
+settings, live UMAP/PaCMAP manifold recompute, node visibility hiding/unhiding,
+persistent node layer ordering, undo/redo history, camera zoom, CLI help, state
+reset, layout-cache saving, background job management, and script execution) and
+cannot be silently shadowed by drop-in plugins in ``src/commands/``.
 
 Active override directories placed ahead of ``src/commands`` on ``commands.__path__``
 (such as ``opt_vr/src/commands`` in the headless VR viewer) still take precedence,
@@ -58,12 +59,17 @@ import EMAPSSN_Config as cfg
 from desktop.Command_Metadata import argument, choice, entry, EXPRESSION
 from desktop.Viewer_State import (
     DEFAULTS,
+    INPUT_PROFILE_DEFAULTS,
+    PHYSICS_PROFILE_DEFAULTS,
+    PROFILE_ENUM_VALUES,
+    PROFILE_RANGES,
     capture_cutoff_snapshot,
     count_scores_at_or_above,
     extract_ssn_packing_params,
     extract_ssn_physics_params,
     format_cutoff_summary,
     knn_topology_layout,
+    layout_method,
     low_resource_animations,
     percent_to_score_threshold,
     resolve_selected_cache,
@@ -129,23 +135,77 @@ CORE_COMMANDS = {
         'ALIASES': ('threshold',),
         'AGENT_POLICY': 'run',
         'CATALOG_ENTRY': entry(
-            'Inspect, set, or reset the effective similarity/top-% edge cutoff (SSN mode only).',
+            'Inspect, tighten, reset, or reload the SSN edge cutoff and loaded edge pool from INPUT_HDF5 (SSN mode only).',
             argument(
-                'value',
-                'Omit to report the current cutoff, active edge count, and Effective Cutoff state; '
-                'give a numeric score (e.g. 0.85) or top percentage of possible node pairs ending with % (e.g. 5%) '
-                'to set the slider and automatically turn Effective Cutoff ON; or pass reset to turn Effective Cutoff '
-                'OFF and restore the baseline cutoff (same as reset cutoff).',
+                'action',
+                'Omit to report the current cutoff, loaded scoring/normalization mode, active edge count, and Effective '
+                'Cutoff state; give a numeric score (e.g. 0.85) or top percentage ending with % (e.g. 5%) to tighten the '
+                'slider within loaded edges and automatically turn Effective Cutoff ON; pass reset to turn Effective '
+                'Cutoff OFF and restore the loaded baseline (same as reset cutoff); or pass reload [global|local] '
+                '[alignment_length|shorter_sequence|longer_sequence|average_sequence] [<score|percent%>] to reload the '
+                'edge pool from INPUT_HDF5 (can widen or tighten edges and switch scoring/normalization, preserving '
+                'positions, styles, clusters, and groups).',
                 choice('reset'),
+                choice('reload'),
             ),
+            background_work=True,
         ),
         'AGENT_PROMPT_ORDER': 56,
         'AGENT_PROMPT': """
-`cutoff [<SCORE|PERCENT%> | reset]`
-- Inspects, sets, or resets the effective similarity/top-% edge cutoff (`threshold` is an alias). Available in SSN (physics) mode only; UMAP and PaCMAP layouts have no similarity cutoff.
-- `cutoff` (no value) reports the current score cutoff, equivalent top-% of all possible node pairs, edge counts, and whether Effective Cutoff is ON or OFF.
-- `cutoff <SCORE|PERCENT%>` updates the cutoff slider and automatically turns Effective Cutoff ON (`cutoff 0.85` or `cutoff 5%`).
-- `cutoff reset` (or `threshold reset`, same as `reset cutoff`) turns Effective Cutoff OFF and restores the layout's baseline cutoff.
+`cutoff [<SCORE|PERCENT%> | reset | reload [global|local] [NORM] [<SCORE|PERCENT%>]]`
+- Inspects, tightens, resets, or reloads the SSN similarity/top-% edge cutoff (`threshold` is an alias). Available in SSN (physics) mode only; UMAP and PaCMAP layouts have no similarity cutoff.
+- `cutoff` (no value) reports the current score cutoff, equivalent top-% of all possible node pairs, scoring/normalization mode (for alignment networks), edge counts, and whether Effective Cutoff is ON or OFF.
+- `cutoff <SCORE|PERCENT%>` tightens the cutoff slider within currently loaded edges and automatically turns Effective Cutoff ON (`cutoff 0.85` or `cutoff 5%`).
+- `cutoff reset` (or `threshold reset`, same as `reset cutoff`) turns Effective Cutoff OFF and restores the currently loaded edge pool's baseline cutoff.
+- `cutoff reload [global|local] [alignment_length|shorter_sequence|shorter|longer_sequence|longer|average_sequence|average] [<SCORE|PERCENT%>]` reloads the SSN edge pool from the network HDF5 (equivalent to the Session card's Reload Edges button): it can widen or tighten loaded edges and change score/normalization mode (`global`/`local` and normalization apply to embedding-alignment networks only, and `local` cannot use `alignment_length`), preserves node positions, styling, clusters, groups, and selection, stops active live simulation, resets Effective Cutoff OFF at the new baseline, is non-undoable, and blocks later queued commands until complete. Follow with `play until <RMSD>` and `repack` to re-equilibrate the layout.
+""",
+    },
+    'physics': {
+        'AGENT_POLICY': 'run',
+        'CATALOG_ENTRY': entry(
+            'Inspect or live-update SSN physics and packing settings, load a saved physics profile, or reset to cache/default physics (SSN mode only).',
+            argument(
+                'action',
+                'Omit to report current live physics and packing settings; pass one or more key=value updates '
+                '(spring_k, coulomb_k, coulomb_cutoff, damping, dt, auto_dt, rmsd_window, device, packing_geometry, '
+                'packing_grid_size); pass profile <name|list> to list or load a saved Config physics profile '
+                '((cache saved), (default), (custom), or a named profile); or pass reset to restore cache-loaded (or default) '
+                'physics settings.',
+                choice('profile'),
+                choice('reset'),
+            ),
+        ),
+        'AGENT_PROMPT_ORDER': 57,
+        'AGENT_PROMPT': """
+`physics [<KEY>=<VALUE> ... | profile <NAME|list> | reset]`
+- Inspects or live-updates SSN physics simulation and packing parameters (matching the Session card's Physics tab). Available in SSN (physics) mode only; changes only in-memory session settings and never writes disk.
+- `physics` (no arguments) reports current device, force parameters (`SPRING_K`, `COULOMB_K`, `COULOMB_CUTOFF`, `DAMPING`), timestep (`AUTO_DT`, `DT`), `RMSD_WINDOW`, packing (`PACKING_GEOMETRY`, `PACKING_GRID_SIZE`), and active profile.
+- `physics <KEY>=<VALUE> [...]` validates and applies one or more parameters (case-insensitive keys and aliases: `spring_k`/`spring`, `coulomb_k`/`coulomb`, `coulomb_cutoff`/`cutoff`, `damping`, `dt`, `auto_dt` (`on`/`off`/`true`/`false`), `rmsd_window`, `device`/`layout_device_selection`, `packing_geometry`/`geometry` (`square`/`circle`), `packing_grid_size`/`grid_size`). Force and timestep changes hot-push into an already-running live `play` simulation; changing `device` requires stopping live simulation first (`play stop`).
+- `physics profile list` lists available profiles; `physics profile <NAME>` loads `(cache saved)` (alias `(cache)`), `(default)`, `(custom)`, or a named saved physics profile. `physics reset` restores the cache's original physics settings (or built-in defaults).
+""",
+    },
+    'recompute': {
+        'AGENT_POLICY': 'run',
+        'CATALOG_ENTRY': entry(
+            'Inspect, recompute, or cancel a UMAP or PaCMAP manifold layout with updated scoring, normalization, neighbors, min_dist, or seed (UMAP/PaCMAP mode only).',
+            argument(
+                'action',
+                'Omit to recompute using current manifold settings; pass status to inspect current UMAP/PaCMAP settings '
+                'without recomputing; pass stop to cancel an in-flight or queued recompute immediately; or pass any '
+                'combination of [global|local], [alignment_length|shorter_sequence|longer_sequence|average_sequence], '
+                'neighbors=<int>, min_dist=<float> (UMAP only), and seed=<int|none> to recompute live from INPUT_HDF5.',
+                choice('status'),
+                choice('stop'),
+            ),
+            background_work=True,
+        ),
+        'AGENT_PROMPT_ORDER': 58,
+        'AGENT_PROMPT': """
+`recompute [status | stop | [global|local] [NORM] [neighbors=<K>] [min_dist=<D>] [seed=<N|none>]]`
+- Inspects, recomputes, or stops a live UMAP or PaCMAP manifold layout (matching the Session card's Recompute Layout control). Available in UMAP and PaCMAP modes only; in SSN mode use `cutoff reload`, `physics`, `play`, and `repack`.
+- `recompute status` reports the active layout method, scoring/normalization mode, `neighbors` (and `min_dist` for UMAP), `seed`, and loaded edge count without modifying state.
+- `recompute [...]` re-extracts k-NN edges from `INPUT_HDF5` and recomputes coordinates on the command queue's worker thread, preserving colors, sizes, shapes, visibility, render order, clusters, groups, and selection, recording one undo step, fitting the view, and blocking later commands in the same request until complete. `global`/`local` and normalization apply to embedding-alignment networks only (`local` cannot use `alignment_length`); `min_dist` applies to UMAP only (`0.0..1.0`); `neighbors` ranges `2..500` for UMAP and `2..50` for PaCMAP; `seed` takes a non-negative integer or `none`.
+- `recompute stop` cancels an in-flight recompute immediately (restoring pre-recompute positions) and removes queued recomputes; it runs ahead of waiting commands.
 """,
     },
     'hide': {
@@ -429,6 +489,41 @@ DEFAULT_PLAY_UNTIL_MAX_STEPS = 50000
 HELP_WORDS = ('help', '-h', '--help', '-?')
 _HELP_WORDS = frozenset(HELP_WORDS)
 _GEOMETRIES = {'square': 'Square', 'circle': 'Circle'}
+_SCORE_MODES = {'global': 'global', 'local': 'local'}
+_NORM_MODES = {
+    'alignment_length': 'alignment_length',
+    'shorter_sequence': 'shorter_sequence',
+    'shorter': 'shorter_sequence',
+    'longer_sequence': 'longer_sequence',
+    'longer': 'longer_sequence',
+    'average_sequence': 'average_sequence',
+    'average': 'average_sequence',
+}
+_PHYSICS_KEY_ALIASES = {
+    'device': 'LAYOUT_DEVICE_SELECTION',
+    'compute_device': 'LAYOUT_DEVICE_SELECTION',
+    'layout_device_selection': 'LAYOUT_DEVICE_SELECTION',
+    'spring': 'SPRING_K',
+    'spring_k': 'SPRING_K',
+    'coulomb': 'COULOMB_K',
+    'coulomb_k': 'COULOMB_K',
+    'coulomb_cutoff': 'COULOMB_CUTOFF',
+    'cutoff': 'COULOMB_CUTOFF',
+    'damping': 'DAMPING',
+    'dt': 'DT',
+    'auto_dt': 'AUTO_DT',
+    'rmsd_window': 'RMSD_WINDOW',
+    'max_steps': 'MAX_STEPS',
+    'rmsd_threshold': 'RMSD_THRESHOLD',
+    'percentage_drop_threshold': 'PERCENTAGE_DROP_THRESHOLD',
+    'enable_progressive_simulation': 'ENABLE_PROGRESSIVE_SIMULATION',
+    'packing_geometry': 'PACKING_GEOMETRY',
+    'geometry': 'PACKING_GEOMETRY',
+    'packing_grid_size': 'PACKING_GRID_SIZE',
+    'grid_size': 'PACKING_GRID_SIZE',
+}
+_BOOL_TRUE = frozenset({'true', '1', 't', 'y', 'yes', 'on'})
+_BOOL_FALSE = frozenset({'false', '0', 'f', 'n', 'no', 'off'})
 _STEP_COUNT = re.compile(r"[0-9]+")
 _ALL_STEPS = 10 ** 9
 _JOB_NUMBER = re.compile(r"#?([0-9]+)")
@@ -1345,37 +1440,248 @@ class CutoffResetPlan:
     heavy = False
 
 
+@dataclass(frozen=True)
+class CutoffReloadPlan:
+    alignment_score: str | None = None
+    normalization: str | None = None
+    top_edge_percent: float | None = None
+    similarity_threshold: float | None = None
+    heavy = True
+
+
+@dataclass(frozen=True)
+class _CutoffReloadInputs:
+    spec: dict
+    old_snapshot: object
+    extractor: object
+
+
+@dataclass(frozen=True)
+class _CutoffReloadResult:
+    spec: dict
+    old_snapshot: object
+    edges: object = None
+    scores: object = None
+    resolved_threshold: float | None = None
+    error: str | None = None
+
+
 def _print_help_cutoff():
     print("""
-    Cutoff / Threshold (Effective Edge Cutoff)
-    ==========================================
+    Cutoff / Threshold (Effective Edge Cutoff & Edge Reload)
+    ========================================================
     Usage:
       cutoff
       cutoff <score|percent%>
       cutoff reset
+      cutoff reload [global|local] [norm] [<score|percent%>]
       cutoff help
 
     Alias:
       threshold  (runs cutoff with the same arguments)
 
     Description:
-      Inspects, sets, or resets the SSN edge cutoff. With no value, reports the
-      current cutoff score, equivalent top-% of all possible node pairs, edge
-      counts, and Effective Cutoff state. Passing a raw score (e.g. 0.85) or top
-      percentage of all possible node pairs (e.g. 5%) updates the cutoff slider
-      and automatically enables Effective Cutoff (ON) so live simulation,
-      repack, cluster, subcluster, hide single/free, and connected-node
-      highlighting use only edges at or above the cutoff. Use 'cutoff reset'
-      (or 'threshold reset', same as 'reset cutoff') to disable Effective Cutoff
-      (OFF) and restore the layout's baseline cutoff.
+      Inspects, tightens, resets, or reloads the SSN edge cutoff.
+        cutoff
+            Reports the current cutoff score, equivalent top-% of all possible
+            node pairs, scoring/normalization mode (alignment networks), edge
+            counts, and Effective Cutoff state.
+        cutoff <score|percent%>
+            Tightens the cutoff slider within currently loaded edges (e.g.
+            0.85 or 5%) and automatically enables Effective Cutoff (ON) so
+            live simulation, repack, cluster, subcluster, hide single/free,
+            and connected-node highlighting use only edges at or above the
+            cutoff.
+        cutoff reset
+            Disables Effective Cutoff (OFF) and restores the loaded edge
+            pool's baseline cutoff (same as 'reset cutoff').
+        cutoff reload [global|local] [norm] [<score|percent%>]
+            Reloads the SSN edge pool from INPUT_HDF5 (matching the Session
+            card's Reload Edges button). Can widen or tighten loaded edges and
+            switch scoring/normalization mode. Preserves positions, styling,
+            clusters, groups, visibility, render order, and selection; stops
+            active live simulation and resets Effective Cutoff OFF at the new
+            baseline. Non-undoable.
+            Norm choices (embedding-alignment networks only):
+              alignment_length (global only), shorter_sequence (shorter),
+              longer_sequence (longer), average_sequence (average).
 
     Examples:
       cutoff
       cutoff 0.85
       cutoff 5%
+      cutoff reload 10%
+      cutoff reload local shorter 10%
+      cutoff reload global alignment_length 6.5
       threshold 0.90
       cutoff reset
     """)
+
+
+def _parse_cutoff_reload_args(viewer, raw_args):
+    """Parse arguments after ``cutoff reload`` into a ``CutoffReloadPlan`` or fail."""
+    usage_str = "cutoff reload [global|local] [norm] [<score|percent%>]"
+    if not raw_args:
+        _fail(
+            viewer,
+            Message(
+                "Error: 'cutoff reload' requires at least one setting "
+                "(score mode, normalization mode, or a score/top-% cutoff)."
+            ),
+            usage=usage_str,
+        )
+        return None
+
+    # Merge optional space before '%', e.g. ['10', '%'] -> ['10%'].
+    tokens = []
+    idx = 0
+    while idx < len(raw_args):
+        tok = str(raw_args[idx]).strip()
+        if idx + 1 < len(raw_args) and str(raw_args[idx + 1]).strip() == '%':
+            tokens.append(tok + '%')
+            idx += 2
+        else:
+            tokens.append(tok)
+            idx += 1
+
+    align = None
+    norm = None
+    top_pct = None
+    score_thr = None
+
+    for tok in tokens:
+        low = tok.lower()
+        if '=' in tok:
+            k_raw, v_raw = tok.split('=', 1)
+            key = k_raw.strip().lower()
+            val = v_raw.strip()
+            val_low = val.lower()
+            if key in ('score_mode', 'alignment_score', 'mode'):
+                mapped = _SCORE_MODES.get(val_low)
+                if mapped is None:
+                    _fail(viewer, Message("Error: Invalid score mode '{value}'. Use 'global' or 'local'.", value=val), usage=usage_str)
+                    return None
+                if align is not None:
+                    _fail(viewer, Message("Error: Score mode specified more than once."), usage=usage_str)
+                    return None
+                align = mapped
+                continue
+            if key in ('norm', 'norm_mode', 'normalization'):
+                mapped = _NORM_MODES.get(val_low)
+                if mapped is None:
+                    _fail(
+                        viewer,
+                        Message(
+                            "Error: Invalid normalization mode '{value}'. Use alignment_length, "
+                            "shorter_sequence (shorter), longer_sequence (longer), or average_sequence (average).",
+                            value=val,
+                        ),
+                        usage=usage_str,
+                    )
+                    return None
+                if norm is not None:
+                    _fail(viewer, Message("Error: Normalization mode specified more than once."), usage=usage_str)
+                    return None
+                norm = mapped
+                continue
+            if key in ('top', 'top_percent', 'top_edge_percent', 'percent'):
+                num_str = val[:-1].strip() if val.endswith('%') else val
+                try:
+                    pct = float(num_str)
+                except ValueError:
+                    _fail(viewer, Message("Error: Invalid Top Edge % '{value}'.", value=val), usage=usage_str)
+                    return None
+                if not math.isfinite(pct) or pct <= 0.0 or pct > 100.0:
+                    _fail(viewer, Message("Error: Top Edge % must be greater than 0% and at most 100%; got '{value}'.", value=val), usage=usage_str)
+                    return None
+                if top_pct is not None or score_thr is not None:
+                    _fail(viewer, Message("Error: Specify either a top-% or a score cutoff, not both."), usage=usage_str)
+                    return None
+                top_pct = pct
+                continue
+            if key in ('score', 'threshold', 'similarity_threshold', 'cutoff'):
+                if val.endswith('%'):
+                    _fail(viewer, Message("Error: '{token}' expects a numeric score, not a percentage.", token=tok), usage=usage_str)
+                    return None
+                try:
+                    sc = float(val)
+                except ValueError:
+                    _fail(viewer, Message("Error: Invalid similarity threshold '{value}'.", value=val), usage=usage_str)
+                    return None
+                if not math.isfinite(sc):
+                    _fail(viewer, Message("Error: Similarity threshold must be finite; got '{value}'.", value=val), usage=usage_str)
+                    return None
+                if top_pct is not None or score_thr is not None:
+                    _fail(viewer, Message("Error: Specify either a top-% or a score cutoff, not both."), usage=usage_str)
+                    return None
+                score_thr = sc
+                continue
+            _fail(viewer, Message("Error: Unknown option '{token}' for 'cutoff reload'.", token=tok), usage=usage_str)
+            return None
+
+        if low in _SCORE_MODES:
+            if align is not None:
+                _fail(viewer, Message("Error: Score mode specified more than once."), usage=usage_str)
+                return None
+            align = _SCORE_MODES[low]
+        elif low in _NORM_MODES:
+            if norm is not None:
+                _fail(viewer, Message("Error: Normalization mode specified more than once."), usage=usage_str)
+                return None
+            norm = _NORM_MODES[low]
+        elif tok.endswith('%'):
+            num_text = tok[:-1].strip()
+            try:
+                pct = float(num_text)
+            except ValueError:
+                _fail(viewer, Message("Error: Invalid Top Edge % '{value}'.", value=tok), usage=usage_str)
+                return None
+            if not math.isfinite(pct) or pct <= 0.0 or pct > 100.0:
+                _fail(viewer, Message("Error: Top Edge % must be greater than 0% and at most 100%; got '{value}'.", value=tok), usage=usage_str)
+                return None
+            if top_pct is not None or score_thr is not None:
+                _fail(viewer, Message("Error: Specify either a top-% or a score cutoff, not both."), usage=usage_str)
+                return None
+            top_pct = pct
+        else:
+            try:
+                sc = float(tok)
+            except ValueError:
+                _fail(
+                    viewer,
+                    Message(
+                        "Error: Unrecognized argument '{value}' for 'cutoff reload'. "
+                        "Use global|local, a normalization mode, or a numeric score / top-% cutoff.",
+                        value=tok,
+                    ),
+                    usage=usage_str,
+                )
+                return None
+            if not math.isfinite(sc):
+                _fail(viewer, Message("Error: Similarity threshold must be finite; got '{value}'.", value=tok), usage=usage_str)
+                return None
+            if top_pct is not None or score_thr is not None:
+                _fail(viewer, Message("Error: Specify either a top-% or a score cutoff, not both."), usage=usage_str)
+                return None
+            score_thr = sc
+
+    if align == 'local' and norm == 'alignment_length':
+        _fail(
+            viewer,
+            Message(
+                "Error: Normalization 'alignment_length' is unavailable for local alignment scores "
+                "(use 'shorter_sequence', 'longer_sequence', or 'average_sequence')."
+            ),
+            usage=usage_str,
+        )
+        return None
+
+    return CutoffReloadPlan(
+        alignment_score=align,
+        normalization=norm,
+        top_edge_percent=top_pct,
+        similarity_threshold=score_thr,
+    )
 
 
 def _plan_cutoff(viewer, args):
@@ -1393,6 +1699,9 @@ def _plan_cutoff(viewer, args):
             Command_Engine.run_reset_shortcut(viewer, args, ("cutoff",), command_name="cutoff")
             return None
         return CutoffResetPlan()
+
+    if head == 'reload':
+        return _parse_cutoff_reload_args(viewer, args[1:])
 
     # Support optional space before '%', e.g. 'cutoff 10 %' as well as 'cutoff 10%'.
     if len(args) == 2 and str(args[1]).strip() == '%':
@@ -1529,29 +1838,41 @@ def _run_cutoff_status(viewer):
     pct_str = _format_edge_percent(pct_value) if theoretical_max_edges(n_nodes) > 0 else "N/A"
     score_str = _format_score(threshold, min_thr, max_thr)
 
+    is_blast = bool(getattr(cfg, 'INPUT_IS_EVALUE', False))
+    if is_blast:
+        pool_tag = "BLAST"
+    else:
+        align_mode = getattr(cfg, 'ALIGNMENT_SCORE', None)
+        norm_mode = getattr(cfg, 'NORM_MODE', None)
+        pool_tag = f"{align_mode}/{norm_mode}" if align_mode and norm_mode else ""
+    pool_suffix = f" [{pool_tag}]" if pool_tag else ""
+
     if snap.active:
         msg = Message(
-            "Cutoff: score >= {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON).",
+            "Cutoff: score >= {score} ({percent} of pairs, {active} / {loaded} edges; Effective Cutoff: ON){pool}.",
             score=score_str,
             percent=pct_str,
             active=f"{snap.effective_edge_count:,}",
             loaded=f"{snap.loaded_edge_count:,}",
+            pool=pool_suffix,
         )
     elif displayed_count < snap.loaded_edge_count:
         msg = Message(
             "Cutoff: display score >= {score} ({percent} of pairs, {displayed} / {loaded} displayed edges; "
-            "Effective Cutoff: OFF, all {loaded} loaded edges active).",
+            "Effective Cutoff: OFF, all {loaded} loaded edges active){pool}.",
             score=score_str,
             percent=pct_str,
             displayed=f"{displayed_count:,}",
             loaded=f"{snap.loaded_edge_count:,}",
+            pool=pool_suffix,
         )
     else:
         msg = Message(
-            "Cutoff: score >= {score} ({percent} of pairs, {loaded} / {loaded} edges; Effective Cutoff: OFF, baseline).",
+            "Cutoff: score >= {score} ({percent} of pairs, {loaded} / {loaded} edges; Effective Cutoff: OFF, baseline){pool}.",
             score=score_str,
             percent=pct_str,
             loaded=f"{snap.loaded_edge_count:,}",
+            pool=pool_suffix,
         )
     _succeed(viewer, msg)
 
@@ -1589,7 +1910,7 @@ def _run_cutoff_set(viewer, cutoff_plan):
                 viewer,
                 Message(
                     "Error: Requested cutoff {requested} exceeds the loaded network's top-{limit} edge range "
-                    "({loaded} of {pairs} possible pairs).",
+                    "({loaded} of {pairs} possible pairs). Use 'cutoff reload {requested}' to reload a wider edge pool from the network file.",
                     requested=cutoff_plan.raw_text,
                     limit=_format_edge_percent(upper_pct),
                     loaded=f"{len(sorted_scores):,}",
@@ -1618,7 +1939,7 @@ def _run_cutoff_set(viewer, cutoff_plan):
                 viewer,
                 Message(
                     "Error: Cutoff score {value} is below this layout's baseline threshold ({low}); "
-                    "edges below {low} are not loaded in this cache.",
+                    "edges below {low} are not loaded in this cache. Use 'cutoff reload {value}' to reload edges from the network file.",
                     value=cutoff_plan.raw_text,
                     low=_format_score(min_thr),
                 ),
@@ -1708,6 +2029,49 @@ def _restore_cutoff_baseline(viewer):
     )
 
 
+def _start_cutoff_reload(viewer, reload_plan):
+    if knn_topology_layout(cfg):
+        _fail(
+            viewer,
+            Message("Error: Cutoff reload is available in SSN mode only (UMAP/PaCMAP layouts use 'recompute')."),
+        )
+        return None
+
+    preparer = getattr(viewer, '_prepare_reload_network_edges', None)
+    extractor = getattr(viewer, '_extract_reloaded_network_edges', None)
+    committer = getattr(viewer, '_commit_reloaded_network_edges', None)
+    if not (callable(preparer) and callable(extractor) and callable(committer)):
+        _fail(
+            viewer,
+            Message("Error: Reloading network edges is unavailable in this viewer."),
+        )
+        return None
+
+    spec, err = preparer(
+        alignment_score=reload_plan.alignment_score,
+        normalization=reload_plan.normalization,
+        top_edge_percent=reload_plan.top_edge_percent,
+        similarity_threshold=reload_plan.similarity_threshold,
+        reject_scoring_on_blast=True,
+    )
+    if err is not None:
+        _fail(viewer, Message("Error: {detail}", detail=err))
+        return None
+
+    old_job = _current_command_job()
+    old_snapshot = (
+        old_job.cutoff_snapshot
+        if old_job is not None and getattr(old_job, 'cutoff_snapshot', None) is not None
+        else capture_cutoff_snapshot(viewer)
+    )
+
+    status = Message("Reloading network edges...")
+    if hasattr(viewer, 'console_text'):
+        Command_Engine.show_status(viewer, status)
+    print(status)
+    return _CutoffReloadInputs(spec=spec, old_snapshot=old_snapshot, extractor=extractor)
+
+
 def _start_cutoff(viewer, cutoff_plan):
     if isinstance(cutoff_plan, CutoffStatusPlan):
         _run_cutoff_status(viewer)
@@ -1718,19 +2082,882 @@ def _start_cutoff(viewer, cutoff_plan):
     if isinstance(cutoff_plan, CutoffResetPlan):
         Command_Engine.run_reset_shortcut(viewer, ["reset"], ("cutoff",), command_name="cutoff")
         return None
+    if isinstance(cutoff_plan, CutoffReloadPlan):
+        return _start_cutoff_reload(viewer, cutoff_plan)
     _fail(viewer, Message("Error: Unsupported cutoff plan."))
     return None
+
+
+def _compute_cutoff(inputs, progress):
+    if not isinstance(inputs, _CutoffReloadInputs):
+        return _CutoffReloadResult(spec={}, old_snapshot=None, error="Unsupported cutoff compute inputs.")
+    if callable(progress):
+        progress("Reloading network edges...")
+    try:
+        new_edges, new_scores, resolved_threshold = inputs.extractor(inputs.spec)
+    except Exception as error:
+        return _CutoffReloadResult(
+            spec=inputs.spec,
+            old_snapshot=inputs.old_snapshot,
+            error=f"Failed to reload network edges: {error}",
+        )
+    return _CutoffReloadResult(
+        spec=inputs.spec,
+        old_snapshot=inputs.old_snapshot,
+        edges=new_edges,
+        scores=new_scores,
+        resolved_threshold=resolved_threshold,
+    )
+
+
+def _apply_cutoff(viewer, cutoff_plan, result):
+    if not isinstance(result, _CutoffReloadResult):
+        _fail(viewer, Message("Error: Unexpected cutoff reload result."))
+        return
+    if result.error is not None:
+        _fail(viewer, Message("Error: {detail}", detail=result.error))
+        return
+
+    viewer._commit_reloaded_network_edges(
+        result.spec,
+        result.edges,
+        result.scores,
+        result.resolved_threshold,
+    )
+    _propagate_cutoff_to_waiting_jobs(viewer, result.old_snapshot)
+
+    spec = result.spec
+    edge_count = len(getattr(viewer, 'edges', ()))
+    if spec.get("eff_top") is not None:
+        thr_part = (
+            f"Top {_format_edge_percent(spec['eff_top'])}"
+            + (f", score >= {_format_score(result.resolved_threshold)}" if result.resolved_threshold is not None else "")
+        )
+    else:
+        thr_part = f"score >= {_format_score(spec['eff_thr'])}"
+
+    if spec.get("network_type") == "blast":
+        detail = f"BLAST, {thr_part}"
+    else:
+        detail = f"{spec['eff_align']}, {spec['eff_norm']}, {thr_part}"
+
+    msg = Message(
+        "Reloaded {edges} edges ({detail}; Effective Cutoff: OFF).",
+        edges=f"{edge_count:,}",
+        detail=detail,
+    )
+    _succeed(viewer, msg)
 
 
 def _run_cutoff(viewer, args):
     cmd_plan = _plan_cutoff(viewer, list(args))
     if cmd_plan is None:
         return
-    _start_cutoff(viewer, cmd_plan)
+    inputs = _start_cutoff(viewer, cmd_plan)
+    if inputs is None:
+        return
+    from Command_Queue import no_progress
+    result = _compute_cutoff(inputs, no_progress)
+    _apply_cutoff(viewer, cmd_plan, result)
 
 
 # =====================================================================
-# 3b. hide — Hide Nodes & Reset Target
+# 3a. physics — Live SSN Physics & Packing Controls
+# =====================================================================
+
+@dataclass(frozen=True)
+class PhysicsStatusPlan:
+    heavy = False
+
+
+@dataclass(frozen=True)
+class PhysicsUpdatePlan:
+    updates: tuple[tuple[str, object], ...]
+    heavy = False
+
+
+@dataclass(frozen=True)
+class PhysicsProfilePlan:
+    name: str | None
+    list_only: bool = False
+    heavy = False
+
+
+@dataclass(frozen=True)
+class PhysicsResetPlan:
+    heavy = False
+
+
+def _print_help_physics():
+    print("""
+    Physics (Live SSN Physics & Packing Settings)
+    =============================================
+    Usage:
+      physics
+      physics <key>=<value> [<key>=<value> ...]
+      physics profile list
+      physics profile <name>
+      physics reset
+      physics help
+
+    Description:
+      Inspects or live-updates SSN physics simulation and packing parameters
+      (matching the Session card's Physics tab; SSN mode only). Changes stay
+      in memory for the current session and never write to disk. Force and
+      timestep updates hot-push into a running live 'play' simulation;
+      changing the compute device requires stopping live simulation first.
+
+    Keys (case-insensitive):
+      spring_k (spring)            1.0 .. 20.0
+      coulomb_k (coulomb)          1.0 .. 30.0
+      coulomb_cutoff (cutoff)      1.0 .. 100.0
+      damping                      0.1 .. 2.0
+      dt                           > 0 (e.g. 0.005)
+      auto_dt                      on | off | true | false
+      rmsd_window                  10 .. 1000
+      device                       auto | cpu | cuda:N | xpu:N | mps
+      packing_geometry (geometry)  square | circle
+      packing_grid_size (grid_size) 1.0 .. 200.0
+
+    Profiles:
+      (cache saved)  Original physics parameters saved in the loaded cache (alias: (cache))
+      (default)      Built-in default physics parameters
+      (custom)       Saved viewer_settings.json physics parameters
+      <name>         Named Config physics profile
+
+    Examples:
+      physics
+      physics spring_k=8 damping=0.85 auto_dt=on
+      physics packing_geometry=circle packing_grid_size=12
+      physics profile list
+      physics profile (default)
+      physics reset
+    """)
+
+
+def _coerce_physics_cli_value(key, raw_text):
+    """Parse one CLI string token for physics key ``key`` against ``PHYSICS_PROFILE_DEFAULTS``."""
+    default = PHYSICS_PROFILE_DEFAULTS[key]
+    val_text = str(raw_text).strip()
+    low = val_text.lower()
+
+    if isinstance(default, bool):
+        if low in _BOOL_TRUE:
+            return True
+        if low in _BOOL_FALSE:
+            return False
+        raise ValueError(f"{key}: expected on/off or true/false, got {raw_text!r}.")
+
+    if isinstance(default, int):
+        try:
+            num = float(val_text)
+        except ValueError as exc:
+            raise ValueError(f"{key}: expected an integer, got {raw_text!r}.") from exc
+        if not math.isfinite(num) or not num.is_integer():
+            raise ValueError(f"{key}: expected an integer, got {raw_text!r}.")
+        val = int(num)
+    elif isinstance(default, float):
+        try:
+            num = float(val_text)
+        except ValueError as exc:
+            raise ValueError(f"{key}: expected a finite number, got {raw_text!r}.") from exc
+        if not math.isfinite(num):
+            raise ValueError(f"{key}: expected a finite number, got {raw_text!r}.")
+        val = float(num)
+    else:
+        val = val_text
+        if key == "PACKING_GEOMETRY":
+            if low == "square":
+                val = "Square"
+            elif low == "circle":
+                val = "Circle"
+        elif key == "LAYOUT_DEVICE_SELECTION":
+            try:
+                from utilities import Hardware_Acceleration as hw
+                val = hw.normalize_device_selection(val)
+            except Exception:
+                val = low or "auto"
+
+    if key in PROFILE_ENUM_VALUES and val not in PROFILE_ENUM_VALUES[key]:
+        allowed = ", ".join(sorted(PROFILE_ENUM_VALUES[key]))
+        raise ValueError(f"{key}: expected one of {allowed}, got {raw_text!r}.")
+    if key in PROFILE_RANGES:
+        lo, hi = PROFILE_RANGES[key]
+        if not (lo <= val <= hi):
+            raise ValueError(f"{key}: expected value between {lo:g} and {hi:g}, got {raw_text!r}.")
+    if key == "DT" and val <= 0.0:
+        raise ValueError(f"DT: expected a positive number, got {raw_text!r}.")
+    if key == "MAX_STEPS" and val < 1:
+        raise ValueError(f"MAX_STEPS: expected at least 1, got {raw_text!r}.")
+    if key in ("RMSD_THRESHOLD", "PERCENTAGE_DROP_THRESHOLD") and val < 0.0:
+        raise ValueError(f"{key}: cannot be negative, got {raw_text!r}.")
+    return val
+
+
+def _plan_physics(viewer, args):
+    if not args:
+        return PhysicsStatusPlan()
+
+    head = str(args[0]).lower()
+    if head in _HELP_WORDS:
+        _print_help_physics()
+        _printed_help(viewer)
+        return None
+
+    if head == 'reset':
+        if len(args) > 1:
+            _fail(
+                viewer,
+                Message("Error: Unexpected argument '{argument}' for 'physics reset'.", argument=args[1]),
+                usage="physics reset",
+            )
+            return None
+        return PhysicsResetPlan()
+
+    if head == 'profile':
+        if len(args) < 2:
+            _fail(
+                viewer,
+                Message("Error: 'physics profile' requires a profile name or 'list'."),
+                usage="physics profile <name|list>",
+            )
+            return None
+        if len(args) == 2 and str(args[1]).lower() == 'list':
+            return PhysicsProfilePlan(name=None, list_only=True)
+        name = " ".join(str(tok) for tok in args[1:]).strip()
+        if len(name) >= 2 and name[0] == name[-1] and name[0] in "\"'":
+            name = name[1:-1].strip()
+        if not name:
+            _fail(viewer, Message("Error: Profile name cannot be empty."), usage="physics profile <name|list>")
+            return None
+        return PhysicsProfilePlan(name=name, list_only=False)
+
+    updates = {}
+    for token in args:
+        text = str(token).strip()
+        if '=' not in text:
+            _fail(
+                viewer,
+                Message(
+                    "Error: Expected '<key>=<value>', 'profile <name|list>', or 'reset'; got '{token}'.",
+                    token=text,
+                ),
+                usage="physics [<key>=<value> ... | profile <name|list> | reset]",
+            )
+            return None
+        raw_key, raw_val = text.split('=', 1)
+        canonical = _PHYSICS_KEY_ALIASES.get(raw_key.strip().lower())
+        if canonical is None:
+            _fail(
+                viewer,
+                Message(
+                    "Error: Unknown physics parameter '{key}'. Supported keys: spring_k, coulomb_k, "
+                    "coulomb_cutoff, damping, dt, auto_dt, rmsd_window, device, packing_geometry, packing_grid_size.",
+                    key=raw_key.strip(),
+                ),
+                usage="physics <key>=<value> [...]",
+            )
+            return None
+        if canonical in updates:
+            _fail(
+                viewer,
+                Message("Error: Physics parameter '{key}' specified more than once.", key=canonical),
+                usage="physics <key>=<value> [...]",
+            )
+            return None
+        try:
+            updates[canonical] = _coerce_physics_cli_value(canonical, raw_val)
+        except ValueError as error:
+            _fail(viewer, Message("Error: {detail}", detail=error), usage="physics <key>=<value> [...]")
+            return None
+
+    return PhysicsUpdatePlan(updates=tuple(updates.items()))
+
+
+def _current_physics_state(viewer):
+    getter = getattr(viewer, '_current_physics_settings_dict', None)
+    if callable(getter):
+        data = dict(getter())
+    else:
+        data = {key: getattr(cfg, key, default) for key, default in PHYSICS_PROFILE_DEFAULTS.items()}
+    active_profile = getattr(viewer, '_active_physics_profile', None)
+    return data, active_profile
+
+
+def _format_physics_summary(data, active_profile=None):
+    parts = [
+        f"device={data.get('LAYOUT_DEVICE_SELECTION', 'auto')}",
+        f"spring_k={data.get('SPRING_K'):g}",
+        f"coulomb_k={data.get('COULOMB_K'):g}",
+        f"coulomb_cutoff={data.get('COULOMB_CUTOFF'):g}",
+        f"damping={data.get('DAMPING'):g}",
+        f"auto_dt={'on' if data.get('AUTO_DT') else 'off'}",
+        f"dt={data.get('DT'):g}",
+        f"rmsd_window={int(data.get('RMSD_WINDOW', 50))}",
+        f"packing_geometry={data.get('PACKING_GEOMETRY', 'Square')}",
+        f"packing_grid_size={data.get('PACKING_GRID_SIZE'):g}",
+    ]
+    suffix = f" [profile: {active_profile}]" if active_profile else ""
+    return f"Physics: {', '.join(parts)}{suffix}."
+
+
+def _apply_physics_dict(viewer, updates):
+    applier = getattr(viewer, 'apply_physics_settings', None)
+    if callable(applier):
+        return applier(dict(updates))
+    for key, value in updates.items():
+        setattr(cfg, key, value)
+    sc = getattr(viewer, '_session_config', None)
+    if isinstance(sc, dict):
+        phys = sc.get('physics')
+        if not isinstance(phys, dict):
+            phys = {}
+            sc['physics'] = phys
+        phys.update(updates)
+    return _current_physics_state(viewer)[0]
+
+
+def _run_physics_plan(viewer, phys_plan):
+    if knn_topology_layout(cfg):
+        _fail(
+            viewer,
+            Message("Error: Physics settings are available in SSN mode only (UMAP/PaCMAP layouts have no physics simulation)."),
+        )
+        return
+
+    if isinstance(phys_plan, PhysicsStatusPlan):
+        data, active_profile = _current_physics_state(viewer)
+        _succeed(viewer, Message("{summary}", summary=_format_physics_summary(data, active_profile)))
+        return
+
+    sim = getattr(viewer, 'live_sim', None)
+    sim_running = bool(sim is not None and getattr(sim, 'is_running', getattr(sim, 'running', False)))
+
+    if isinstance(phys_plan, PhysicsUpdatePlan):
+        updates = dict(phys_plan.updates)
+        if 'LAYOUT_DEVICE_SELECTION' in updates and sim_running:
+            _fail(
+                viewer,
+                Message("Error: Cannot change compute device while live SSN simulation is running; run 'play stop' first."),
+            )
+            return
+        try:
+            applied = _apply_physics_dict(viewer, updates)
+        except Exception as error:
+            _fail(viewer, Message("Error: {detail}", detail=error))
+            return
+        refresher = getattr(viewer, '_refresh_session_card', None)
+        if callable(refresher):
+            refresher()
+        changed = ", ".join(
+            f"{k}={('on' if v else 'off') if isinstance(v, bool) else (f'{v:g}' if isinstance(v, float) else v)}"
+            for k, v in updates.items()
+        )
+        hot_note = " (hot-pushed to live simulation)" if sim_running else ""
+        _succeed(
+            viewer,
+            Message("Updated physics ({changes}){note}.", changes=changed, note=hot_note),
+            terminal_text=f"Updated physics ({changed}){hot_note}.\n{_format_physics_summary(applied, getattr(viewer, '_active_physics_profile', None))}",
+        )
+        return
+
+    if isinstance(phys_plan, PhysicsProfilePlan):
+        maker = getattr(viewer, '_make_session_card_controller', None)
+        ctrl = maker() if callable(maker) else None
+        if ctrl is None:
+            _fail(viewer, Message("Error: Saved physics profiles are unavailable in this viewer."))
+            return
+        if phys_plan.list_only:
+            try:
+                names = list(ctrl.list_profiles("physics") or [])
+            except Exception as error:
+                _fail(viewer, Message("Error: Could not list physics profiles: {detail}", detail=error))
+                return
+            _succeed(
+                viewer,
+                Message("Physics profiles: {profiles}.", profiles=", ".join(names) if names else "(none)"),
+            )
+            return
+        profile_name = "(cache saved)" if phys_plan.name.strip().lower() == "(cache)" else phys_plan.name
+        try:
+            applied = ctrl.load_profile("physics", profile_name)
+        except Exception as error:
+            _fail(viewer, Message("Error: Could not load physics profile '{name}': {detail}", name=profile_name, detail=error))
+            return
+        refresher = getattr(viewer, '_refresh_session_card', None)
+        if callable(refresher):
+            refresher()
+        _succeed(
+            viewer,
+            Message("Loaded physics profile '{name}'.", name=profile_name),
+            terminal_text=f"Loaded physics profile '{profile_name}'.\n{_format_physics_summary(applied, profile_name)}",
+        )
+        return
+
+    if isinstance(phys_plan, PhysicsResetPlan):
+        cached = getattr(viewer, '_cache_loaded_physics', None)
+        if not isinstance(cached, dict) or not cached:
+            maker = getattr(viewer, '_make_session_card_controller', None)
+            ctrl = maker() if callable(maker) else None
+            if ctrl is not None and hasattr(ctrl, '_cache_loaded_physics'):
+                cached = ctrl._cache_loaded_physics()
+        if isinstance(cached, dict) and cached:
+            target = dict(PHYSICS_PROFILE_DEFAULTS)
+            for key in PHYSICS_PROFILE_DEFAULTS:
+                if key in cached:
+                    target[key] = cached[key]
+            profile_label = "(cache saved)"
+        else:
+            target = dict(PHYSICS_PROFILE_DEFAULTS)
+            profile_label = "(default)"
+        if sim_running:
+            target.pop("LAYOUT_DEVICE_SELECTION", None)
+        try:
+            applied = _apply_physics_dict(viewer, target)
+            viewer._active_physics_profile = profile_label
+        except Exception as error:
+            _fail(viewer, Message("Error: {detail}", detail=error))
+            return
+        refresher = getattr(viewer, '_refresh_session_card', None)
+        if callable(refresher):
+            refresher()
+        _succeed(
+            viewer,
+            Message("Physics reset to {source}.", source=profile_label),
+            terminal_text=f"Physics reset to {profile_label}.\n{_format_physics_summary(applied, profile_label)}",
+        )
+        return
+
+    _fail(viewer, Message("Error: Unsupported physics plan."))
+
+
+def _start_physics(viewer, phys_plan):
+    _run_physics_plan(viewer, phys_plan)
+    return None
+
+
+def _run_physics(viewer, args):
+    cmd_plan = _plan_physics(viewer, list(args))
+    if cmd_plan is None:
+        return
+    _run_physics_plan(viewer, cmd_plan)
+
+
+# =====================================================================
+# 3b. recompute — Live UMAP / PaCMAP Manifold Layout Recompute
+# =====================================================================
+
+@dataclass(frozen=True)
+class RecomputeStatusPlan:
+    heavy = False
+
+
+@dataclass(frozen=True)
+class RecomputeRunPlan:
+    alignment_score: str | None = None
+    normalization: str | None = None
+    neighbors: int | None = None
+    min_dist: float | None = None
+    layout_seed: int | None = None
+    seed_explicit: bool = False
+    heavy = True
+
+
+@dataclass(frozen=True)
+class _RecomputeInputs:
+    session: object
+
+
+def _recompute_queue_kind(args, source):
+    """`recompute stop` runs immediately; all other forms wait their turn."""
+    if args and str(args[0]).lower() == 'stop':
+        return 'instant'
+    return 'ordered'
+
+
+def _recompute_acts_on_jobs(args):
+    """The command portal runs `recompute stop` ahead of a request waiting on an active recompute."""
+    return bool(args and str(args[0]).lower() == 'stop')
+
+
+def _print_help_recompute():
+    print("""
+    Recompute (Live UMAP / PaCMAP Manifold Layout)
+    ==============================================
+    Usage:
+      recompute
+      recompute [global|local] [norm] [neighbors=<int>] [min_dist=<float>] [seed=<int|none>]
+      recompute status
+      recompute stop
+      recompute help
+
+    Description:
+      Inspects, recomputes, or cancels a UMAP or PaCMAP manifold layout from
+      INPUT_HDF5 (matching the Session card's Recompute Layout button).
+      Available in UMAP and PaCMAP modes only; in SSN mode use 'cutoff reload',
+      'physics', 'play', and 'repack'.
+
+      Preserves node colors, sizes, shapes, visibility, render order, clusters,
+      groups, and selection; records one undo step; fits the view; and blocks
+      later queued commands until finished.
+
+      Options:
+        global | local     Alignment score mode (embedding networks only)
+        norm               alignment_length (global only), shorter_sequence
+                           (shorter), longer_sequence (longer), or
+                           average_sequence (average)
+        neighbors=<int>    UMAP (2..500) or PaCMAP (2..50) neighbor count
+                           (aliases: umap_neighbors, pacmap_neighbors, k)
+        min_dist=<float>   UMAP min_dist (0.0..1.0; UMAP mode only)
+        seed=<int|none>    Non-negative integer seed, or 'none' for unseeded
+
+    Examples:
+      recompute status
+      recompute neighbors=30 min_dist=0.05
+      recompute local shorter neighbors=20
+      recompute seed=123
+      recompute stop
+    """)
+
+
+def _plan_recompute(viewer, args):
+    usage_str = "recompute [status | stop | [global|local] [norm] [neighbors=<int>] [min_dist=<float>] [seed=<int|none>]]"
+    if not args:
+        return RecomputeRunPlan()
+
+    head = str(args[0]).lower()
+    if head in _HELP_WORDS:
+        _print_help_recompute()
+        _printed_help(viewer)
+        return None
+
+    if head == 'status':
+        if len(args) > 1:
+            _fail(
+                viewer,
+                Message("Error: Unexpected argument '{argument}' for 'recompute status'.", argument=args[1]),
+                usage="recompute status",
+            )
+            return None
+        return RecomputeStatusPlan()
+
+    if head == 'stop':
+        if len(args) > 1:
+            _fail(
+                viewer,
+                Message("Error: Unexpected argument '{argument}' for 'recompute stop'.", argument=args[1]),
+                usage="recompute stop",
+            )
+            return None
+        _run_recompute_stop(viewer, list(args))
+        return None
+
+    align = None
+    norm = None
+    neighbors = None
+    min_dist = None
+    seed = None
+    seed_explicit = False
+
+    for token in args:
+        tok = str(token).strip()
+        low = tok.lower()
+        if '=' in tok:
+            k_raw, v_raw = tok.split('=', 1)
+            key = k_raw.strip().lower()
+            val = v_raw.strip()
+            val_low = val.lower()
+            if key in ('score_mode', 'alignment_score', 'mode'):
+                mapped = _SCORE_MODES.get(val_low)
+                if mapped is None:
+                    _fail(viewer, Message("Error: Invalid score mode '{value}'. Use 'global' or 'local'.", value=val), usage=usage_str)
+                    return None
+                if align is not None:
+                    _fail(viewer, Message("Error: Score mode specified more than once."), usage=usage_str)
+                    return None
+                align = mapped
+            elif key in ('norm', 'norm_mode', 'normalization'):
+                mapped = _NORM_MODES.get(val_low)
+                if mapped is None:
+                    _fail(
+                        viewer,
+                        Message(
+                            "Error: Invalid normalization mode '{value}'. Use alignment_length, "
+                            "shorter_sequence (shorter), longer_sequence (longer), or average_sequence (average).",
+                            value=val,
+                        ),
+                        usage=usage_str,
+                    )
+                    return None
+                if norm is not None:
+                    _fail(viewer, Message("Error: Normalization mode specified more than once."), usage=usage_str)
+                    return None
+                norm = mapped
+            elif key in ('neighbors', 'n_neighbors', 'umap_neighbors', 'pacmap_neighbors', 'k'):
+                parsed = _parse_positive_int(val)
+                if parsed is None:
+                    _fail(viewer, Message("Error: neighbors must be a positive integer; got '{value}'.", value=val), usage=usage_str)
+                    return None
+                if neighbors is not None:
+                    _fail(viewer, Message("Error: neighbors specified more than once."), usage=usage_str)
+                    return None
+                neighbors = parsed
+            elif key in ('min_dist', 'umap_min_dist'):
+                try:
+                    md = float(val)
+                except ValueError:
+                    _fail(viewer, Message("Error: min_dist must be a finite number; got '{value}'.", value=val), usage=usage_str)
+                    return None
+                lo, hi = PROFILE_RANGES['UMAP_MIN_DIST']
+                if not math.isfinite(md) or not (lo <= md <= hi):
+                    _fail(viewer, Message("Error: min_dist must be between {lo:g} and {hi:g}; got '{value}'.", lo=lo, hi=hi, value=val), usage=usage_str)
+                    return None
+                if min_dist is not None:
+                    _fail(viewer, Message("Error: min_dist specified more than once."), usage=usage_str)
+                    return None
+                min_dist = md
+            elif key in ('seed', 'layout_seed'):
+                if seed_explicit:
+                    _fail(viewer, Message("Error: seed specified more than once."), usage=usage_str)
+                    return None
+                if val_low in ('none', 'null'):
+                    seed = None
+                    seed_explicit = True
+                else:
+                    if not val.lstrip('+').isdigit():
+                        _fail(viewer, Message("Error: seed must be a non-negative integer or 'none'; got '{value}'.", value=val), usage=usage_str)
+                        return None
+                    seed = int(val, 10)
+                    seed_explicit = True
+            else:
+                _fail(viewer, Message("Error: Unknown option '{token}' for 'recompute'.", token=tok), usage=usage_str)
+                return None
+        elif low in _SCORE_MODES:
+            if align is not None:
+                _fail(viewer, Message("Error: Score mode specified more than once."), usage=usage_str)
+                return None
+            align = _SCORE_MODES[low]
+        elif low in _NORM_MODES:
+            if norm is not None:
+                _fail(viewer, Message("Error: Normalization mode specified more than once."), usage=usage_str)
+                return None
+            norm = _NORM_MODES[low]
+        else:
+            _fail(
+                viewer,
+                Message(
+                    "Error: Unrecognized argument '{value}' for 'recompute'. "
+                    "Use status, stop, global|local, a normalization mode, or key=value (neighbors=, min_dist=, seed=).",
+                    value=tok,
+                ),
+                usage=usage_str,
+            )
+            return None
+
+    if align == 'local' and norm == 'alignment_length':
+        _fail(
+            viewer,
+            Message(
+                "Error: Normalization 'alignment_length' is unavailable for local alignment scores "
+                "(use 'shorter_sequence', 'longer_sequence', or 'average_sequence')."
+            ),
+            usage=usage_str,
+        )
+        return None
+
+    return RecomputeRunPlan(
+        alignment_score=align,
+        normalization=norm,
+        neighbors=neighbors,
+        min_dist=min_dist,
+        layout_seed=seed,
+        seed_explicit=seed_explicit,
+    )
+
+
+def _run_recompute_status(viewer):
+    if not knn_topology_layout(cfg):
+        _fail(
+            viewer,
+            Message("Error: Recompute is available for UMAP and PaCMAP layouts only. In SSN mode, use 'cutoff reload', 'physics', 'play', and 'repack'."),
+        )
+        return
+
+    method = layout_method(cfg)
+    edge_count = len(getattr(viewer, 'edges', ()))
+    is_blast = bool(getattr(cfg, 'INPUT_IS_EVALUE', False))
+    scoring = "BLAST" if is_blast else f"{getattr(cfg, 'ALIGNMENT_SCORE', 'global')}/{getattr(cfg, 'NORM_MODE', 'alignment_length')}"
+    seed_val = getattr(cfg, 'LAYOUT_SEED', 42)
+    if method == 'pacmap':
+        params = f"neighbors={int(getattr(cfg, 'PACMAP_NEIGHBORS', INPUT_PROFILE_DEFAULTS['PACMAP_NEIGHBORS']))}"
+        label = "PaCMAP"
+    else:
+        k = int(getattr(cfg, 'UMAP_NEIGHBORS', INPUT_PROFILE_DEFAULTS['UMAP_NEIGHBORS']))
+        md = float(getattr(cfg, 'UMAP_MIN_DIST', INPUT_PROFILE_DEFAULTS['UMAP_MIN_DIST']))
+        params = f"neighbors={k}, min_dist={md:g}"
+        label = "UMAP"
+    msg = Message(
+        "Manifold layout ({method}): {scoring}, {params}, seed={seed}, {edges} edges.",
+        method=label,
+        scoring=scoring,
+        params=params,
+        seed="none" if seed_val is None else str(seed_val),
+        edges=f"{edge_count:,}",
+    )
+    _succeed(viewer, msg)
+
+
+def _run_recompute_stop(viewer, args):
+    if len(args) > 1:
+        _fail(
+            viewer,
+            Message("Error: Unexpected argument '{argument}' for 'recompute stop'.", argument=args[1]),
+            usage="recompute stop",
+        )
+        return
+
+    stopped_any = False
+    messages = []
+
+    session = getattr(viewer, '_manifold_recompute_session', None)
+    if session is not None and getattr(session, 'running', False):
+        stopped_any = True
+        session.cancel()
+        messages.append(Message("Cancelled active manifold layout recompute."))
+
+    queue = getattr(viewer, 'command_queue', None)
+    if queue is not None:
+        queued_jobs = [
+            job for job in list(getattr(queue, 'jobs', ()))
+            if getattr(job, 'status', None) == 'queued' and isinstance(getattr(job, 'plan', None), RecomputeRunPlan)
+        ]
+        for job in queued_jobs:
+            queue.cancel(job, Message("Stopped by recompute stop."))
+        if queued_jobs:
+            stopped_any = True
+            messages.append(Message("Cancelled %n queued recompute command(s).", n=len(queued_jobs)))
+
+    if not stopped_any:
+        _succeed(viewer, Message("No manifold layout recompute is running."))
+        return
+
+    final_msg = JoinedMessage(messages) if len(messages) > 1 else messages[0]
+    if hasattr(viewer, 'console_text'):
+        Command_Engine.show_status(viewer, final_msg)
+    Command_Engine.command_succeeded(viewer, final_msg)
+
+
+def _start_recompute(viewer, recompute_plan):
+    if isinstance(recompute_plan, RecomputeStatusPlan):
+        _run_recompute_status(viewer)
+        return None
+    if not isinstance(recompute_plan, RecomputeRunPlan):
+        _fail(viewer, Message("Error: Unsupported recompute plan."))
+        return None
+
+    if not knn_topology_layout(cfg):
+        _fail(
+            viewer,
+            Message("Error: Recompute is available for UMAP and PaCMAP layouts only. In SSN mode, use 'cutoff reload', 'physics', 'play', and 'repack'."),
+        )
+        return None
+
+    method = layout_method(cfg)
+    if method == 'pacmap' and recompute_plan.min_dist is not None:
+        _fail(
+            viewer,
+            Message("Error: min_dist applies to UMAP layouts only (PaCMAP uses neighbors only)."),
+        )
+        return None
+
+    preparer = getattr(viewer, '_prepare_manifold_recompute', None)
+    if not callable(preparer):
+        _fail(viewer, Message("Error: Manifold layout recompute is unavailable in this viewer."))
+        return None
+
+    session, err = preparer(
+        alignment_score=recompute_plan.alignment_score,
+        normalization=recompute_plan.normalization,
+        umap_neighbors=recompute_plan.neighbors if method != 'pacmap' else None,
+        umap_min_dist=recompute_plan.min_dist if method != 'pacmap' else None,
+        pacmap_neighbors=recompute_plan.neighbors if method == 'pacmap' else None,
+        layout_seed=recompute_plan.layout_seed,
+        seed_explicit=recompute_plan.seed_explicit,
+        reject_scoring_on_blast=True,
+        managed_by_queue=True,
+    )
+    if err is not None:
+        _fail(viewer, Message("Error: {detail}", detail=err))
+        return None
+
+    viewer._manifold_recompute_session = session
+    session.attach_for_queue()
+    label = "PaCMAP" if method == 'pacmap' else "UMAP"
+    status = Message("Recomputing {method} layout...", method=label)
+    if hasattr(viewer, 'console_text'):
+        Command_Engine.show_status(viewer, status)
+    print(status)
+    return _RecomputeInputs(session=session)
+
+
+def _compute_recompute(inputs, progress):
+    if not isinstance(inputs, _RecomputeInputs):
+        return None, None
+    return inputs.session, inputs.session.run_worker_sync(progress=progress)
+
+
+def _apply_recompute(viewer, recompute_plan, payload):
+    if isinstance(payload, tuple) and len(payload) == 2:
+        session, result = payload
+    else:
+        session, result = getattr(viewer, '_manifold_recompute_session', None), payload
+    if session is None:
+        if result is not None and result.cancelled:
+            Command_Engine.command_cancelled(viewer, Message("Layout recompute cancelled."))
+        elif result is not None and result.ok:
+            label = "PaCMAP" if result.method == "pacmap" else "UMAP"
+            _succeed(
+                viewer,
+                Message(
+                    "{method} layout recomputed ({edges} edges, {elapsed} s).",
+                    method=label,
+                    edges=f"{len(result.edges):,}",
+                    elapsed=f"{result.elapsed:.1f}",
+                ),
+            )
+        else:
+            err = None if result is None else result.error
+            _fail(viewer, Message("Error: Layout recompute failed: {detail}", detail=err or "unknown error"))
+        return
+
+    status, message = session.finalize_from_queue(viewer, result)
+    if status == "succeeded":
+        _succeed(viewer, Message("{detail}", detail=message))
+    elif status == "cancelled":
+        if hasattr(viewer, 'console_text'):
+            Command_Engine.show_status(viewer, Message("{detail}", detail=message))
+        Command_Engine.command_cancelled(viewer, Message("{detail}", detail=message))
+    else:
+        _fail(viewer, Message("Error: {detail}", detail=message))
+
+
+def _run_recompute(viewer, args):
+    if args and str(args[0]).lower() == 'stop':
+        _run_recompute_stop(viewer, list(args))
+        return
+    cmd_plan = _plan_recompute(viewer, list(args))
+    if cmd_plan is None:
+        return
+    inputs = _start_recompute(viewer, cmd_plan)
+    if inputs is None:
+        return
+    from Command_Queue import no_progress
+    result = _compute_recompute(inputs, no_progress)
+    _apply_recompute(viewer, cmd_plan, result)
+
+
+# =====================================================================
+# 3c. hide — Hide Nodes & Reset Target
 # =====================================================================
 
 _HIDE_RESET_TARGETS = ('hide', 'hidden')
@@ -4046,11 +5273,42 @@ _CORE_REGISTRY = {
         run=_run_cutoff,
         plan=_plan_cutoff,
         start=_start_cutoff,
+        compute=_compute_cutoff,
+        apply=_apply_cutoff,
         print_help=_print_help_cutoff,
         extra={
             'CutoffStatusPlan': CutoffStatusPlan,
             'CutoffSetPlan': CutoffSetPlan,
             'CutoffResetPlan': CutoffResetPlan,
+            'CutoffReloadPlan': CutoffReloadPlan,
+        },
+    ),
+    'physics': CoreCommand(
+        'physics',
+        run=_run_physics,
+        plan=_plan_physics,
+        start=_start_physics,
+        print_help=_print_help_physics,
+        extra={
+            'PhysicsStatusPlan': PhysicsStatusPlan,
+            'PhysicsUpdatePlan': PhysicsUpdatePlan,
+            'PhysicsProfilePlan': PhysicsProfilePlan,
+            'PhysicsResetPlan': PhysicsResetPlan,
+        },
+    ),
+    'recompute': CoreCommand(
+        'recompute',
+        run=_run_recompute,
+        plan=_plan_recompute,
+        start=_start_recompute,
+        compute=_compute_recompute,
+        apply=_apply_recompute,
+        print_help=_print_help_recompute,
+        queue_kind=_recompute_queue_kind,
+        acts_on_jobs=_recompute_acts_on_jobs,
+        extra={
+            'RecomputeStatusPlan': RecomputeStatusPlan,
+            'RecomputeRunPlan': RecomputeRunPlan,
         },
     ),
     'hide': CoreCommand(
@@ -4179,12 +5437,19 @@ def core_command_names():
 __all__ = [
     'CORE_COMMANDS',
     'CoreCommand',
+    'CutoffReloadPlan',
     'CutoffResetPlan',
     'CutoffSetPlan',
     'CutoffStatusPlan',
     'DEFAULT_PLAY_UNTIL_MAX_STEPS',
+    'PhysicsProfilePlan',
+    'PhysicsResetPlan',
+    'PhysicsStatusPlan',
+    'PhysicsUpdatePlan',
     'PlayStartPlan',
     'PlayTargetPlan',
+    'RecomputeRunPlan',
+    'RecomputeStatusPlan',
     'RepackPlan',
     'ResetOutcome',
     'core_command_names',
