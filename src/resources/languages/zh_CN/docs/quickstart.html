@@ -194,7 +194,7 @@
             </div>
 
             <!-- SECTION 2: COMPLETE WORKFLOW -->
-            <div id="workflow" class="section-divider" data-source-sha256="22bf0eb92aab1bb3cca40ddf2b0253a63de8b35a4aa119424649010d18a3fe79">
+            <div id="workflow" class="section-divider" data-source-sha256="fa6111bde5fe304f38bc53a9ad00e8890502b6513447a20913f84a920e32bd43">
                 <span>2. 完整的端到端系统工作流程</span>
             </div>
 
@@ -264,7 +264,7 @@
                 </p>
                 <ul>
                     <li>
-                        <strong>力导向模拟（弹簧-静电模型）：</strong>将节点视为相互排斥的带电粒子（库仑斥力），并将保留的边视为强度相同的弹簧，把所连接的蛋白质拉在一起（胡克定律吸引力）。成对相似性得分只决定是否保留这条边，不决定引力大小。这会形成有机的、符合生物学直觉的簇拓扑，其中空间距离反映进化关系。
+                        <strong>力导向模拟（弹簧-静电模型）：</strong>将节点视为相互排斥的带电粒子（库仑斥力），并将保留的边视为强度相同的弹簧，把所连接的蛋白质拉在一起（胡克定律吸引力）。成对相似性得分只决定是否保留这条边，不决定引力大小。这会形成有机的、符合生物学直觉的簇拓扑：在同一连通分量内，位置靠近的节点通常连接紧密。不同连通分量各自独立模拟，再并排排布，因此它们之间的距离没有含义。
                     </li>
                     <li>
                         <strong>UMAP 非线性流形投影：</strong>将 UMAP（Uniform Manifold Approximation and Projection）应用于由网络成对得分构建的 <i>k</i> 最近邻图，同时保留局部簇微观结构和全局家族几何。

@@ -267,7 +267,7 @@
                 <ul>
                     <li>
                         <strong>Force-Directed Simulation (Spring-Electrical Physics):</strong>
-                        Treats nodes as charged particles repelling each other (Coulomb repulsion) and retained edges as springs, all of the same strength, pulling the proteins they connect together (Hooke's attraction). A pair's similarity score decides only whether its edge is kept, not how strongly it pulls. This creates an organic, biologically intuitive cluster topology where spatial distances reflect evolutionary relationships.
+                        Treats nodes as charged particles repelling each other (Coulomb repulsion) and retained edges as springs, all of the same strength, pulling the proteins they connect together (Hooke's attraction). A pair's similarity score decides only whether its edge is kept, not how strongly it pulls. This creates an organic, biologically intuitive cluster topology: within a connected component, nodes that lie close together are usually densely connected. Separate components are simulated independently and then packed side by side, so the distance between them carries no meaning.
                     </li>
                     <li>
                         <strong>UMAP Non-Linear Manifold Projection:</strong>
